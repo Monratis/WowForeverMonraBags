@@ -17,6 +17,7 @@ ignore:
   - "CURSEFORGE_DESCRIPTION.md"
   - "dist"
   - "images"
+  - ".githooks"
   - "logo.webp"
   - "check.ps1"
   - "tools"

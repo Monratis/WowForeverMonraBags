@@ -26,6 +26,8 @@
 ## OptionalDeps: EllesmereUI, ElvUI, Tukui, Pawn, Auctionator, TradeSkillMaster
 ## IconTexture: Interface/AddOns/MonraBagSystem/icon.tga
 ## Author: Monratis
+## X-Website: https://github.com/Monratis/WowForeverMonraBags
+## X-Curse-Project-ID: 1856377
 ## Version: 0.2.0
 ## SavedVariables: MonraBagSystemDB
 ## SavedVariablesPerCharacter: MonraBagSystemCharDB

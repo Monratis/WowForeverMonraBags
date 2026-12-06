@@ -223,6 +223,7 @@ function Panel.Init()
     AddSlider("bagColumns", "bag_columns", "bag_columns_tip", 6, 18, 1, false)
     AddSlider("bankColumns", "bank_columns", "bank_columns_tip", 6, 20, 1, false)
     AddSlider("bgOpacity", "bg_opacity", "bg_opacity_tip", 0.50, 1.00, 5, true)
+    AddCheckbox("showLogo", "show_logo", "show_logo_tip")
     AddCheckbox("qualityBorder", "quality_border", "quality_border_tip")
     AddDropdown("qualityBorderMin", "quality_border_min", "quality_border_min_tip", function()
         return {

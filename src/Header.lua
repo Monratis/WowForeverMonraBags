@@ -18,6 +18,7 @@ local TEX_CLOSE       = ADDON_MEDIA .. "close"
 local TEX_SORT        = ADDON_MEDIA .. "sort"
 local TEX_BAG         = ADDON_MEDIA .. "bag-btn"
 local TEX_COIN        = ADDON_MEDIA .. "coin"
+local TEX_LOGO        = ADDON_MEDIA .. "logo"
 local TEX_LOCK_CLOSED = ADDON_MEDIA .. "lock-closed"
 local TEX_LOCK_OPEN   = ADDON_MEDIA .. "lock-open"
 
@@ -86,6 +87,10 @@ function Header.Create(parent, opts)
     local title = hdr:CreateFontString(nil, "OVERLAY")
     title:SetFont(face, 13, "")
     title:SetPoint("LEFT", hdr, "LEFT", 12, 0)
+    local logo = hdr:CreateTexture(nil, "ARTWORK")
+    logo:SetSize(22, 22)
+    logo:SetPoint("LEFT", hdr, "LEFT", 8, 0)
+    logo:SetTexture(TEX_LOGO)
     title:SetText(opts.title or (isBank and L("bank") or L("inventory")))
     Theme.PaintText(title, "text", 1)
     hdr._title = title
@@ -235,6 +240,11 @@ function Header.Create(parent, opts)
     }
 
     function hdr:UpdateButtons()
+        local showLogo = Data.GetSetting("showLogo") ~= false
+        logo:SetShown(showLogo)
+        title:ClearAllPoints()
+        title:SetPoint("LEFT", hdr, "LEFT", showLogo and 36 or 12, 0)
+
         local locked = Data.GetSetting(lockKey) == true
         lockBtn._icon:SetTexture(locked and TEX_LOCK_CLOSED or TEX_LOCK_OPEN)
         lockBtn._active = locked

@@ -7,6 +7,7 @@ local DEFAULTS = {
     language = "auto",
     theme = "dark",
     accent = "theme",   -- "theme" follows the active theme's own accent
+    showLogo = true,            -- MonraBagSystem logo in the window headers
     bgCustom = nil,             -- hex override of the theme window background
     barOpacity = 1.0,           -- header / footer / sidebar bar opacity
     hideBagSlots = false,       -- Blizzard bag buttons 1-4
