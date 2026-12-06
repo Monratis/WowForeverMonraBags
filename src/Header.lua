@@ -162,7 +162,7 @@ function Header.Create(parent, opts)
 
     local lockBtn = MakeIconButton(hdr, TEX_LOCK_OPEN, 22, function(self)
         if ns.db then
-            ns.db[lockKey] = not (ns.db[lockKey] == true)
+            ns.db[lockKey] = ns.db[lockKey] ~= true
         end
         hdr:UpdateButtons()
         if opts.onLockToggled then opts.onLockToggled(Data.GetSetting(lockKey) == true) end

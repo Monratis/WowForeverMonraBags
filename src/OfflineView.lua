@@ -168,7 +168,7 @@ local function EnsureFrame()
     _modeLabel:SetTextColor(0.86, 0.90, 0.95, 1)
     _modeBtn:SetScript("OnClick", function()
         if ns.db then
-            ns.db.bankGroupByCategory = not (Data.GetSetting("bankGroupByCategory") ~= false)
+            ns.db.bankGroupByCategory = Data.GetSetting("bankGroupByCategory") == false
         end
         OfflineView.Refresh()
     end)
