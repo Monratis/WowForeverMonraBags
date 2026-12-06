@@ -204,6 +204,50 @@ end
 for _, f in ipairs(files) do
     CheckFile(f, Report)
 end
+-- Lua 5.1 (the game's parser) allows at most 60 upvalues per function, luac 5.4 allows 255. A function past 60
+-- compiles here and then fails to load in the game, so count them from the luac listing (5.4 also counts _ENV).
+local function CheckUpvalues(luac, path)
+    local cmd = '"' .. luac .. '" -l -l -p "' .. path .. '" 2>&1'
+    if package.config:sub(1, 1) == "\\" then cmd = '"' .. cmd .. '"' end -- cmd.exe strips one outer pair of quotes
+    local pipe = io.popen(cmd)
+    if not pipe then return end
+    local where, count, lastFn = nil, nil, nil
+    local function Flush()
+        if where and count and count > 60 then
+            Report(path, 0, ("function %s has %d upvalues (Lua 5.1 allows 60: the game cannot load this file)"):format(where, count))
+        end
+        where, count = nil, nil
+    end
+    for line in pipe:lines() do
+        lastFn = line:match("^function <([^>]*)>") or line:match("^main <([^>]*)>") or lastFn
+        local n = line:match("^upvalues %((%d+)%)")
+        if n then
+            where, count = lastFn, tonumber(n)
+        elseif where and line:match("^%s+%d+%s+_ENV%s") then
+            count = count - 1
+        elseif where and not line:match("^%s+%d+%s") then
+            Flush()
+        end
+    end
+    Flush()
+    pipe:close()
+end
+
+do
+    local interpreter = arg and arg[-1] or "lua"
+    local luac = interpreter:gsub("lua$", "luac"):gsub("lua%.exe$", "luac.exe")
+    local probe = io.popen('"' .. luac .. '" -v 2>&1')
+    local version = probe and probe:read("a") or ""
+    if probe then probe:close() end
+    if version:find("Lua", 1, true) then
+        for _, f in ipairs(files) do
+            CheckUpvalues(luac, f)
+        end
+    else
+        print("  (luac not found next to the Lua interpreter: upvalue limit not checked)")
+    end
+end
+
 if problems > 0 then
     print(problems .. " problem(s): Lua that may not run in the game")
     os.exit(1)

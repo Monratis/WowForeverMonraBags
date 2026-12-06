@@ -91,10 +91,30 @@ jobs:
       - name: Run Luacheck
         run: luacheck src
 
+  lua51:
+    name: Lua 5.1 Compile Check (WoW Lua)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Setup Lua 5.1
+        uses: leafo/gh-actions-lua@v13
+        with:
+          luaVersion: "5.1"
+
+      - name: Compile every addon file with the real Lua 5.1 compiler
+        run: |
+          luac -v
+          for f in src/*.lua src/locales/*.lua; do
+            echo "$f"
+            luac -p "$f" || exit 1
+          done
+
   package:
     name: Build WoW Addon Zip & Release
     runs-on: ubuntu-latest
-    needs: lint
+    needs: [lint, lua51]
     permissions:
       contents: write
     steps:

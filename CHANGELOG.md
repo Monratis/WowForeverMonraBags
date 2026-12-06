@@ -3,6 +3,7 @@
 ## 0.2.0.1
 
 - Release tooling: the simulator test runner now also works on Linux, so the GitHub release workflow can run it. Two luacheck warnings are fixed so the lint step passes.
+- Build checks: CI now compiles every file with the real Lua 5.1 compiler (the version WoW parses), and the local check rejects functions over the 5.1 limit of 60 upvalues.
 
 ## 0.2.0
 
