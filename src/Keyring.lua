@@ -1,0 +1,146 @@
+local _, ns = ...
+
+local L = ns.L
+local CreateInsetBorder = ns.CreateInsetBorder
+local RegisterEscapeClose = ns.RegisterEscapeClose
+local Theme = ns.Theme
+local Data = ns.Data
+local Slots = ns.Slots
+
+local Keyring = {}
+ns.Keyring = Keyring
+
+local KEYRING_BAG_ID = (Enum and Enum.BagIndex and Enum.BagIndex.Keyring) or -2
+local GetSlotsFn = C_Container and C_Container.GetContainerNumSlots or _G.GetContainerNumSlots
+local GetContainerItemInfoFn = C_Container and C_Container.GetContainerItemInfo
+local GetLinkFn = C_Container and C_Container.GetContainerItemLink or _G.GetContainerItemLink
+
+local _frame
+local _bagCarrier
+local _buttons = {}
+local _emptySlots = {}
+
+local function ReleaseButtons()
+    for i = #_buttons, 1, -1 do
+        Slots.ReleaseItemButton(_buttons[i], _frame)
+        _buttons[i] = nil
+    end
+    for i = #_emptySlots, 1, -1 do
+        Slots.ReleaseEmptySlot(_emptySlots[i])
+        _emptySlots[i] = nil
+    end
+end
+
+local function EnsureFrame()
+    if _frame then return _frame end
+
+    local f = CreateFrame("Frame", "MonraBagKeyringFrame", UIParent)
+    f:SetSize(220, 180)
+    f:SetPoint("CENTER", UIParent, "CENTER", -220, 0)
+    f:SetFrameStrata("HIGH")
+    f:SetClampedToScreen(true)
+    f:EnableMouse(true)
+    f:SetMovable(true)
+    f:RegisterForDrag("LeftButton")
+    f:SetScript("OnDragStart", function(self) self:StartMoving() end)
+    f:SetScript("OnDragStop", function(self) self:StopMovingOrSizing() end)
+    f:Hide()
+
+    Theme.ApplyWindowBackground(f, Data.GetSetting("bgOpacity"))
+    CreateInsetBorder(f, 1, Theme.Accent())
+
+    local face = Theme.FontInfo().path
+    local title = f:CreateFontString(nil, "OVERLAY")
+    title:SetFont(face, 12, "")
+    title:SetPoint("TOPLEFT", 12, -10)
+    title:SetText(L("keyring"))
+    Theme.PaintText(title, "text", 1)
+
+    local closeBtn = CreateFrame("Button", nil, f)
+    closeBtn:SetSize(20, 20)
+    closeBtn:SetPoint("TOPRIGHT", -8, -8)
+    local cTxt = closeBtn:CreateFontString(nil, "OVERLAY")
+    cTxt:SetFont(face, 12, "")
+    cTxt:SetPoint("CENTER")
+    cTxt:SetText("x")
+    Theme.PaintText(cTxt, "muted", 1)
+    closeBtn:SetScript("OnClick", function() f:Hide() end)
+
+    _bagCarrier = CreateFrame("Frame", nil, f)
+    _bagCarrier:SetID(KEYRING_BAG_ID)
+    _bagCarrier:SetAllPoints(f)
+
+    f:SetScript("OnShow", function() Keyring.Refresh() end)
+    f:SetScript("OnHide", ReleaseButtons)
+
+    RegisterEscapeClose("MonraBagKeyringFrame")
+    Theme.OnRestyle(function()
+        Theme.ApplyWindowBackground(f, Data.GetSetting("bgOpacity"))
+    end)
+
+    _frame = f
+    return f
+end
+
+function Keyring.Refresh()
+    if not _frame or not _frame:IsShown() then return end
+    ReleaseButtons()
+
+    local numSlots = GetSlotsFn and GetSlotsFn(KEYRING_BAG_ID) or 0
+    local slotSize = Data.GetSetting("slotSize") or 36
+    local spacing = Data.GetSetting("slotSpacing") or 4
+    local cols = 4
+    local pad = 12
+    local topY = 36
+
+    if numSlots <= 0 then
+        _frame:SetSize(200, 96)
+        return
+    end
+
+    local rows = math.ceil(numSlots / cols)
+    _frame:SetSize(pad * 2 + cols * slotSize + (cols - 1) * spacing, topY + pad + rows * slotSize + (rows - 1) * spacing)
+
+    for slot = 1, numSlots do
+        local col = (slot - 1) % cols
+        local row = math.floor((slot - 1) / cols)
+        local x = pad + col * (slotSize + spacing)
+        local y = -(topY + row * (slotSize + spacing))
+
+        local info = GetContainerItemInfoFn and GetContainerItemInfoFn(KEYRING_BAG_ID, slot)
+        if info and info.itemID then
+            local btn = Slots.AcquireItemButton(_bagCarrier, KEYRING_BAG_ID, slot, slotSize)
+            if btn then
+                btn:ClearAllPoints()
+                btn:SetPoint("TOPLEFT", _frame, "TOPLEFT", x, y)
+                local link = info.hyperlink or (GetLinkFn and GetLinkFn(KEYRING_BAG_ID, slot))
+                Slots.UpdateItemSlot(btn, {
+                    bag = KEYRING_BAG_ID,
+                    slot = slot,
+                    info = info,
+                    itemLink = link,
+                }, { isBank = false })
+                _buttons[#_buttons + 1] = btn
+            end
+        else
+            local empty = Slots.AcquireEmptySlot(_frame, slotSize)
+            empty:ClearAllPoints()
+            empty:SetPoint("TOPLEFT", _frame, "TOPLEFT", x, y)
+            _emptySlots[#_emptySlots + 1] = empty
+        end
+    end
+end
+
+function Keyring.Toggle()
+    local f = EnsureFrame()
+    if f:IsShown() then
+        f:Hide()
+    else
+        local bagFrame = ns.BagWindow and ns.BagWindow.GetFrame and ns.BagWindow.GetFrame()
+        if bagFrame and bagFrame:IsShown() then
+            f:ClearAllPoints()
+            f:SetPoint("TOPRIGHT", bagFrame, "TOPLEFT", -8, 0)
+        end
+        f:Show()
+    end
+end

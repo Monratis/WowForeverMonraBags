@@ -1,0 +1,866 @@
+local _, ns = ...
+
+local L = ns.L
+local DEFAULTS = ns.DEFAULTS
+local FifthSlotFamily = ns.FifthSlotFamily
+local CreateInsetBorder = ns.CreateInsetBorder
+local SaveWindowPos = ns.SaveWindowPos
+local SettleWindowPos = ns.SettleWindowPos
+local RegisterEscapeClose = ns.RegisterEscapeClose
+local ShowConfirmPopup = ns.ShowConfirmPopup
+local ShowWidgetTooltip = ns.ShowWidgetTooltip
+local HideWidgetTooltip = ns.HideWidgetTooltip
+local Theme = ns.Theme
+local Categories = ns.CategoryManager
+local Data = ns.Data
+local Slots = ns.Slots
+local Select = ns.Select
+local Sidebar = ns.Sidebar
+local Header = ns.Header
+local Footer = ns.Footer
+local OfflineView = ns.OfflineView
+
+local BagWindow = {}
+ns.BagWindow = BagWindow
+
+local GetSlotsFn = C_Container and C_Container.GetContainerNumSlots or _G.GetContainerNumSlots
+local PickupItemFn = C_Container and C_Container.PickupContainerItem or _G.PickupContainerItem
+local SortBagsFn = C_Container and C_Container.SortBags or _G.SortBags
+
+local _frame
+local _header
+local _sidebar
+local _footer
+local _scroll
+local _content
+local _bagsBar
+local _bagParents = {}
+local _buttons = {}
+local _emptySlots = {}
+local _plusButtons = {}
+local _sectionHeaders = {}
+local _collapsedSections = {}
+local _searchQuery = ""
+local _lastScan = nil
+local _dirty = true
+local _hooksInstalled = false
+-- Window height of the last non-OneBag view, so OneBag does not resize the window.
+local _stableWindowH = nil
+local _suppressSortConfirm = false
+
+-------------------------------------------------------------------------------
+--  Cleanup pooled widgets before re-layout
+-------------------------------------------------------------------------------
+
+local function ReleaseGridWidgets()
+    Select.ClearRegisteredSlots()
+    for i = #_buttons, 1, -1 do
+        Slots.ReleaseItemButton(_buttons[i], _frame)
+        _buttons[i] = nil
+    end
+    for i = #_emptySlots, 1, -1 do
+        Slots.ReleaseEmptySlot(_emptySlots[i])
+        _emptySlots[i] = nil
+    end
+    for i = #_plusButtons, 1, -1 do
+        Select.ReleasePlusButton(_plusButtons[i])
+        _plusButtons[i] = nil
+    end
+    for _, hdr in ipairs(_sectionHeaders) do
+        hdr:Hide()
+    end
+end
+
+local function AcquireSectionHeader(idx)
+    local h = _sectionHeaders[idx]
+    if h then return h end
+
+    h = CreateFrame("Button", nil, _content)
+    h:SetHeight(22)
+    h:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+
+    local face = Theme.FontInfo().path
+    local chevron = h:CreateFontString(nil, "OVERLAY")
+    chevron:SetFont(face, 10, "")
+    chevron:SetPoint("LEFT", 2, 0)
+    Theme.PaintText(chevron, "muted", 1)
+    h._chevron = chevron
+
+    local lbl = h:CreateFontString(nil, "OVERLAY")
+    lbl:SetFont(face, 11, "")
+    lbl:SetPoint("LEFT", chevron, "RIGHT", 6, 0)
+    Theme.PaintText(lbl, "text", 1)
+    h._label = lbl
+
+    local plusBtn = CreateFrame("Button", nil, h)
+    plusBtn:SetSize(16, 16)
+    plusBtn:SetPoint("LEFT", lbl, "RIGHT", 6, 0)
+    local pTxt = plusBtn:CreateFontString(nil, "OVERLAY")
+    pTxt:SetFont(face, 12, "")
+    pTxt:SetPoint("CENTER")
+    pTxt:SetText("+")
+    Theme.PaintText(pTxt, "muted", 1)
+    plusBtn:SetScript("OnEnter", function(self)
+        local ar, ag, ab = Theme.Accent()
+        pTxt:SetTextColor(ar, ag, ab, 1)
+        ShowWidgetTooltip(self, h._catIsPin and L("pin_plus_tip") or L("assign_plus_tip"))
+    end)
+    plusBtn:SetScript("OnLeave", function()
+        Theme.PaintText(pTxt, "muted", 1)
+        HideWidgetTooltip()
+    end)
+    plusBtn:Hide()
+    h._plusBtn = plusBtn
+
+    local line = h:CreateTexture(nil, "BORDER")
+    line:SetHeight(1)
+    line:SetPoint("LEFT", lbl, "RIGHT", 26, 0)
+    line:SetPoint("RIGHT", h, "RIGHT", -2, 0)
+    Theme.Paint(line, "edge", 0.75)
+    h._line = line
+
+    _sectionHeaders[idx] = h
+    return h
+end
+
+-------------------------------------------------------------------------------
+--  Equipped Bags bar popup (0..4 + 5th/Reagent bag)
+-------------------------------------------------------------------------------
+
+local function EnsureBagsBar()
+    if _bagsBar then return _bagsBar end
+
+    local bar = CreateFrame("Frame", "MonraBagEquippedBar", _frame)
+    bar:SetHeight(54)
+    bar:SetPoint("BOTTOMRIGHT", _header, "TOPRIGHT", 0, 6)
+    bar:SetFrameStrata("DIALOG")
+    bar:Hide()
+    Theme.ApplyWindowBackground(bar, 0.96)
+    CreateInsetBorder(bar, 1, Theme.Accent())
+
+    bar._slots = {}
+    for bagID = 0, 5 do
+        local b = CreateFrame("Button", nil, bar)
+        b:SetSize(36, 36)
+        b._bagID = bagID
+        local tex = b:CreateTexture(nil, "ARTWORK")
+        tex:SetAllPoints(b)
+        tex:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+        b._icon = tex
+        b._border = Theme.PaintBorder(CreateInsetBorder(b, 1), "edge", 0.85)
+        b:RegisterForDrag("LeftButton")
+        b:SetScript("OnClick", function(self)
+            if self._bagID == 0 then return end
+            local invSlot = C_Container and C_Container.ContainerIDToInventoryID and C_Container.ContainerIDToInventoryID(self._bagID)
+            if not invSlot then return end
+            if CursorHasItem and CursorHasItem() and PutItemInBag then
+                PutItemInBag(invSlot)
+            elseif PickupBagFromSlot then
+                PickupBagFromSlot(invSlot)
+            end
+        end)
+        b:SetScript("OnReceiveDrag", function(self)
+            if self._bagID == 0 then return end
+            local invSlot = C_Container and C_Container.ContainerIDToInventoryID and C_Container.ContainerIDToInventoryID(self._bagID)
+            if invSlot and CursorHasItem and CursorHasItem() and PutItemInBag then
+                PutItemInBag(invSlot)
+            end
+        end)
+        b:SetScript("OnEnter", function(self)
+            local name = Data.BagDisplayName(self._bagID)
+            local num = GetContainerNumSlots and GetContainerNumSlots(self._bagID) or 0
+            ShowWidgetTooltip(self, name .. " (" .. num .. ")")
+        end)
+        b:SetScript("OnLeave", HideWidgetTooltip)
+        bar._slots[bagID] = b
+    end
+
+    _bagsBar = bar
+    return bar
+end
+
+local function UpdateBagsBar()
+    if not _bagsBar or not _bagsBar:IsShown() then return end
+    local x = 10
+    local count = 0
+    for bagID = 0, 5 do
+        local btn = _bagsBar._slots[bagID]
+        local num = GetSlotsFn and GetSlotsFn(bagID) or 0
+        if bagID <= 4 or num > 0 or FifthSlotFamily() ~= 0 then
+            count = count + 1
+            if bagID == 0 then
+                btn._icon:SetTexture(133633)
+            else
+                local invSlot = C_Container and C_Container.ContainerIDToInventoryID and C_Container.ContainerIDToInventoryID(bagID)
+                local tex = invSlot and GetInventoryItemTexture and GetInventoryItemTexture("player", invSlot)
+                btn._icon:SetTexture(tex or 136511)
+            end
+            btn:ClearAllPoints()
+            btn:SetPoint("LEFT", _bagsBar, "LEFT", x, 0)
+            btn:Show()
+            x = x + 42
+        else
+            btn:Hide()
+        end
+    end
+    _bagsBar:SetWidth(x + 4)
+end
+
+local function ToggleBagsBar()
+    local bar = EnsureBagsBar()
+    if bar:IsShown() then
+        bar:Hide()
+    else
+        bar:Show()
+        UpdateBagsBar()
+    end
+end
+
+-------------------------------------------------------------------------------
+--  Sort runner (supports All Items, OneBag, MultiBag + confirm prompt)
+-------------------------------------------------------------------------------
+
+local function ExecutePhysicalSort()
+    local sortToBottom = Data.GetSetting("sortToBottom") == true
+    if C_Container and C_Container.SetSortBagsRightToLeft then
+        C_Container.SetSortBagsRightToLeft(sortToBottom)
+    elseif SetSortBagsRightToLeft then
+        SetSortBagsRightToLeft(sortToBottom)
+    end
+    if C_Container and C_Container.SetInsertItemsLeftToRight then
+        C_Container.SetInsertItemsLeftToRight(not sortToBottom)
+    elseif SetInsertItemsLeftToRight then
+        SetInsertItemsLeftToRight(not sortToBottom)
+    end
+    if SortBagsFn then
+        SortBagsFn()
+    end
+    _dirty = true
+    BagWindow.Refresh()
+end
+
+local function RunSort()
+    local view = _sidebar and _sidebar:GetActiveView() or Data.VIEW_ALL
+    if view == Data.VIEW_ALL then
+        -- Reset manual category order for visual re-sort + consolidate stacks
+        if ns.db and ns.db.visualOrder then
+            for k in pairs(ns.db.visualOrder) do ns.db.visualOrder[k] = nil end
+        end
+        ExecutePhysicalSort()
+        return
+    end
+
+    if _suppressSortConfirm or (ns.accountDB and ns.accountDB.skipSortConfirm) then
+        ExecutePhysicalSort()
+        return
+    end
+
+    local msg = view == Data.VIEW_MULTIBAG and L("confirm_multibag_sort") or L("confirm_onebag_sort")
+    ShowConfirmPopup(L("confirm_sort_title"), msg, L("confirm"), L("cancel"), function()
+        ExecutePhysicalSort()
+    end, {
+        dontShowText = L("dont_show_again"),
+        onDontShowChanged = function(checked)
+            _suppressSortConfirm = checked
+            if ns.accountDB then ns.accountDB.skipSortConfirm = checked end
+        end,
+    })
+end
+
+-------------------------------------------------------------------------------
+--  Search matching helper
+-------------------------------------------------------------------------------
+
+local function MatchesSearch(data, q, catName)
+    if not q or q == "" then return true end
+    local name = (data._sortName or ""):lower()
+    if name == "" and data.itemLink then
+        name = (data.itemLink:match("%[(.-)%]") or ""):lower()
+    end
+    if name:find(q, 1, true) then return true end
+    if catName and catName:lower():find(q, 1, true) then return true end
+    return false
+end
+
+-------------------------------------------------------------------------------
+--  Grid Layout Helpers
+-------------------------------------------------------------------------------
+
+local function PlaceItemTile(data, x, y, slotSize, catName)
+    local parent = _bagParents[data.bag]
+    if not parent then return end
+    local btn = Slots.AcquireItemButton(parent, data.bag, data.slot, slotSize)
+    if not btn then return end
+    btn:ClearAllPoints()
+    btn:SetPoint("TOPLEFT", _content, "TOPLEFT", x, y)
+    Slots.UpdateItemSlot(btn, data, {
+        isBank = false,
+        matchesSearch = MatchesSearch(data, _searchQuery, catName),
+    })
+    Select.RegisterSlot(btn, data, false)
+    _buttons[#_buttons + 1] = btn
+end
+
+local function PlaceEmptyTile(bag, slot, x, y, slotSize)
+    local empty = Slots.AcquireEmptySlot(_content, slotSize)
+    empty:ClearAllPoints()
+    empty:SetPoint("TOPLEFT", _content, "TOPLEFT", x, y)
+    Slots.Meta(empty).onDrop = function()
+        if CursorHasItem and CursorHasItem() and PickupItemFn then
+            PickupItemFn(bag, slot)
+        end
+    end
+    _emptySlots[#_emptySlots + 1] = empty
+end
+
+-------------------------------------------------------------------------------
+--  Render views (All Items / OneBag / MultiBag)
+-------------------------------------------------------------------------------
+
+local function RenderAllItemsView(scan, cols, slotSize, spacing)
+    local cats = Categories:GetCategories()
+    local dc = ns.accountDB and ns.accountDB.disabledCategories
+    local selectedCat = _sidebar and _sidebar:GetSelectedCategory()
+    local hideEmpty = Data.GetSetting("hideEmptyCategories") ~= false
+    local y = 0
+    local hdrIdx = 0
+
+    for ci, cat in ipairs(cats) do
+        local matchesSelected = (selectedCat == nil) or (selectedCat == ci)
+        local list = scan.byCategory[ci] or {}
+        local isOff = Categories:IsCategoryOff(cat, dc)
+        local isPinnedCat = cat.isPinned == true
+        local isRecentCat = cat.isRecent == true
+
+        local skip = not matchesSelected
+        if isPinnedCat and Data.GetSetting("showPinnedItems") == false then skip = true end
+        if isRecentCat and Data.GetSetting("showRecentItems") == false then skip = true end
+        if isOff and selectedCat ~= ci then skip = true end
+        if #list == 0 and hideEmpty and not isPinnedCat and selectedCat ~= ci then skip = true end
+
+        if not skip then
+            local work = {}
+            for i, item in ipairs(list) do work[i] = item end
+            table.sort(work, Data.VisualSortCompare)
+            Data.ApplySavedOrder(ci, work)
+            local displayList = Data.MergeDuplicates(work)
+
+            -- If searching and no items match in this category, skip unless Pinned with items
+            local anyMatch = (_searchQuery == "")
+            if not anyMatch then
+                for _, d in ipairs(displayList) do
+                    if MatchesSearch(d, _searchQuery, cat.name) then
+                        anyMatch = true
+                        break
+                    end
+                end
+            end
+
+            if anyMatch or selectedCat == ci then
+                hdrIdx = hdrIdx + 1
+                local hdr = AcquireSectionHeader(hdrIdx)
+                local isCol = _collapsedSections[ci] == true
+                hdr._catIsPin = isPinnedCat
+                hdr._chevron:SetText(isCol and "+" or "-")
+                hdr._label:SetText(cat.name .. " (" .. tostring(#list) .. ")")
+                hdr:ClearAllPoints()
+                hdr:SetPoint("TOPLEFT", _content, "TOPLEFT", 0, y)
+                hdr:SetPoint("TOPRIGHT", _content, "TOPRIGHT", 0, y)
+
+                local canPlus = isPinnedCat or cat.isJunk or Categories:CanAssignToCategory(ci)
+                hdr._plusBtn:SetShown(canPlus and not isCol)
+                if canPlus then
+                    hdr._plusBtn:SetScript("OnClick", function()
+                        Select.EnterAssignSelectMode(ci)
+                    end)
+                end
+
+                hdr:SetScript("OnClick", function()
+                    if CursorHasItem and CursorHasItem() then
+                        if Select.HandleCursorDropOnCategory(ci) then return end
+                    end
+                    _collapsedSections[ci] = not isCol
+                    BagWindow.Refresh()
+                end)
+                hdr:SetScript("OnReceiveDrag", function()
+                    Select.HandleCursorDropOnCategory(ci)
+                end)
+                hdr:Show()
+                y = y - 24
+
+                if not isCol then
+                    local tileCount = #displayList
+                    for idx, data in ipairs(displayList) do
+                        local col = (idx - 1) % cols
+                        local row = math.floor((idx - 1) / cols)
+                        PlaceItemTile(data, col * (slotSize + spacing), y - row * (slotSize + spacing), slotSize, cat.name)
+                    end
+
+                    -- Append '+' interactive tile for Pinned Items (or custom categories)
+                    if isPinnedCat or cat.isUserCreated then
+                        local pIdx = tileCount + 1
+                        local col = (pIdx - 1) % cols
+                        local row = math.floor((pIdx - 1) / cols)
+                        local plus = Select.AcquirePlusButton(_content, slotSize, isPinnedCat and "pin" or "assign", ci)
+                        plus:ClearAllPoints()
+                        plus:SetPoint("TOPLEFT", _content, "TOPLEFT", col * (slotSize + spacing), y - row * (slotSize + spacing))
+                        _plusButtons[#_plusButtons + 1] = plus
+                        tileCount = pIdx
+                    end
+
+                    local rows = math.max(1, math.ceil(tileCount / cols))
+                    y = y - rows * (slotSize + spacing) - 8
+                end
+            end
+        end
+    end
+
+    return math.abs(y)
+end
+
+local function RenderOneBagView(scan, cols, slotSize, spacing)
+    local sepFifth = Data.GetSetting("separateFifthSlot") ~= false and (FifthSlotFamily() ~= 0)
+    local slotByKey = {}
+    for _, d in ipairs(scan.allItems) do
+        slotByKey[d.bag * 1000 + d.slot] = d
+    end
+
+    local function DrawBagRange(bags, startY)
+        local cursor = 0
+        for _, bag in ipairs(bags) do
+            local num = scan.capPerBag[bag] or 0
+            for slot = 1, num do
+                cursor = cursor + 1
+                local col = (cursor - 1) % cols
+                local row = math.floor((cursor - 1) / cols)
+                local x = col * (slotSize + spacing)
+                local yy = startY - row * (slotSize + spacing)
+                local data = slotByKey[bag * 1000 + slot]
+                if data then
+                    PlaceItemTile(data, x, yy, slotSize, nil)
+                else
+                    PlaceEmptyTile(bag, slot, x, yy, slotSize)
+                end
+            end
+        end
+        local rows = math.max(1, math.ceil(cursor / cols))
+        return startY - rows * (slotSize + spacing) - 8
+    end
+
+    local y = 0
+    if sepFifth then
+        y = DrawBagRange({ 0, 1, 2, 3, 4 }, y)
+        if (scan.capPerBag[5] or 0) > 0 then
+            local hdr = AcquireSectionHeader(1)
+            hdr._chevron:SetText("-")
+            hdr._label:SetText(Data.BagDisplayName(5))
+            hdr._plusBtn:Hide()
+            hdr:ClearAllPoints()
+            hdr:SetPoint("TOPLEFT", _content, "TOPLEFT", 0, y)
+            hdr:SetPoint("TOPRIGHT", _content, "TOPRIGHT", 0, y)
+            hdr:Show()
+            y = y - 24
+            y = DrawBagRange({ 5 }, y)
+        end
+    else
+        y = DrawBagRange({ 0, 1, 2, 3, 4, 5 }, y)
+    end
+    return math.abs(y)
+end
+
+local function RenderMultiBagView(scan, cols, slotSize, spacing)
+    local slotByKey = {}
+    for _, d in ipairs(scan.allItems) do
+        slotByKey[d.bag * 1000 + d.slot] = d
+    end
+
+    local y = 0
+    local hdrIdx = 0
+    for bag = 0, 5 do
+        local num = scan.capPerBag[bag] or 0
+        if num > 0 then
+            hdrIdx = hdrIdx + 1
+            local hdr = AcquireSectionHeader(hdrIdx)
+            local isCol = _collapsedSections["bag_" .. bag] == true
+            local free = scan.freePerBag[bag] or 0
+            hdr._chevron:SetText(isCol and "+" or "-")
+            hdr._label:SetText(string.format("%s  (%d / %d)", Data.BagDisplayName(bag), free, num))
+            hdr._plusBtn:Hide()
+            hdr:ClearAllPoints()
+            hdr:SetPoint("TOPLEFT", _content, "TOPLEFT", 0, y)
+            hdr:SetPoint("TOPRIGHT", _content, "TOPRIGHT", 0, y)
+            hdr:SetScript("OnClick", function()
+                _collapsedSections["bag_" .. bag] = not isCol
+                BagWindow.Refresh()
+            end)
+            hdr:Show()
+            y = y - 24
+
+            if not isCol then
+                for slot = 1, num do
+                    local col = (slot - 1) % cols
+                    local row = math.floor((slot - 1) / cols)
+                    local x = col * (slotSize + spacing)
+                    local yy = y - row * (slotSize + spacing)
+                    local data = slotByKey[bag * 1000 + slot]
+                    if data then
+                        PlaceItemTile(data, x, yy, slotSize, nil)
+                    else
+                        PlaceEmptyTile(bag, slot, x, yy, slotSize)
+                    end
+                end
+                local rows = math.ceil(num / cols)
+                y = y - rows * (slotSize + spacing) - 8
+            end
+        end
+    end
+    return math.abs(y)
+end
+
+-------------------------------------------------------------------------------
+--  Ensure main Bag frame & layout
+-------------------------------------------------------------------------------
+
+local function EnsureFrame()
+    if _frame then return _frame end
+
+    local f = CreateFrame("Frame", "MonraBagFrame", UIParent)
+    f:SetSize(640, 520)
+    f:SetPoint("BOTTOMRIGHT", UIParent, "BOTTOMRIGHT", -40, 72)
+    f:SetFrameStrata("HIGH")
+    f:SetClampedToScreen(true)
+    f:EnableMouse(true)
+    f:SetMovable(true)
+    f:SetResizable(true)
+    f:RegisterForDrag("LeftButton")
+    f:SetScript("OnDragStart", function(self)
+        if Data.GetSetting("windowLocked") == true then return end
+        self:StartMoving()
+    end)
+    f:SetScript("OnDragStop", function(self)
+        self:StopMovingOrSizing()
+        SaveWindowPos(self, "bagPos")
+    end)
+    f:Hide()
+
+    Theme.ApplyWindowBackground(f, Data.GetSetting("bgOpacity"))
+    CreateInsetBorder(f, 1, Theme.Accent())
+
+    -- Create secure bag parent ID carriers
+    for bagID = 0, 5 do
+        local carrier = CreateFrame("Frame", nil, f)
+        carrier:SetID(bagID)
+        carrier:SetAllPoints(f)
+        _bagParents[bagID] = carrier
+    end
+
+    _header = Header.Create(f, {
+        isBank = false,
+        title = L("inventory"),
+        onClose = function() f:Hide() end,
+        onSort = RunSort,
+        onRefresh = function() BagWindow.Refresh() end,
+        onSearchChanged = function(txt)
+            _searchQuery = (txt or ""):lower()
+            BagWindow.Refresh()
+        end,
+        onLockToggled = function()
+            if _footer then _footer:UpdateLockVisual() end
+        end,
+        onToggleBagsBar = ToggleBagsBar,
+    })
+
+    _footer = Footer.Create(f, {
+        isBank = false,
+        onResizeStart = function()
+            f._resizing = true
+            f:StartSizing("BOTTOMRIGHT")
+        end,
+        onResizeStop = function()
+            f._resizing = nil
+            f:StopMovingOrSizing()
+            local sbW = _sidebar and _sidebar:GetWidthPx() or Data.SIDEBAR_W_EXPANDED
+            local slotSize = Data.GetSetting("slotSize") or 36
+            local spacing = Data.GetSetting("slotSpacing") or 4
+            local availW = f:GetWidth() - sbW - 24
+            local newCols = math.max(6, math.min(20, math.floor((availW + spacing) / (slotSize + spacing) + 0.5)))
+            if ns.db then ns.db.bagColumns = newCols end
+            BagWindow.Refresh()
+        end,
+    })
+
+    _sidebar = Sidebar.Create(f, {
+        collapsedKey = "sidebarCollapsed",
+        isBank = false,
+        onViewChanged = function() BagWindow.Refresh() end,
+        onSelectCategory = function() BagWindow.Refresh() end,
+        onToggleBank = function()
+            if ns.BankWindow and ns.BankWindow.IsAtBank and ns.BankWindow.IsAtBank() then
+                ns.BankWindow.Toggle()
+            else
+                OfflineView.Toggle()
+            end
+        end,
+        onRefresh = function() BagWindow.Refresh() end,
+    })
+
+    _scroll = CreateFrame("ScrollFrame", nil, f)
+    _scroll:SetPoint("TOPLEFT", _sidebar, "TOPRIGHT", 10, -8)
+    _scroll:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -10, Data.FOOTER_H + 8)
+    _scroll:EnableMouseWheel(true)
+
+    _content = CreateFrame("Frame", nil, _scroll)
+    _content:SetSize(380, 1)
+    _scroll:SetScrollChild(_content)
+    -- Item buttons must live under the scroll child to be clipped and scrolled with the wheel.
+    for _, carrier in pairs(_bagParents) do
+        carrier:SetParent(_content)
+        carrier:ClearAllPoints()
+        carrier:SetAllPoints(_content)
+    end
+    _scroll:SetScript("OnMouseWheel", function(self, delta)
+        local maxScroll = math.max(0, _content:GetHeight() - self:GetHeight())
+        local nextVal = math.max(0, math.min(maxScroll, self:GetVerticalScroll() - delta * 30))
+        self:SetVerticalScroll(nextVal)
+    end)
+
+    -- Hold defer while mouse hovers bag slots so items don't jump under cursor
+    f:HookScript("OnEnter", function()
+        Data.Hold.Set("bags")
+    end)
+    f:HookScript("OnLeave", function(self)
+        if MouseIsOver and not MouseIsOver(self) then
+            Data.Hold.Release()
+        end
+    end)
+
+    f:SetScript("OnShow", function(self)
+        SettleWindowPos(self, "bagPos")
+        if Data.HasPanelStateChangedSincePaint() or _dirty then
+            BagWindow.Refresh()
+        else
+            _header:UpdateButtons()
+            _footer:UpdateMoney()
+            _footer:UpdateCurrencies()
+        end
+    end)
+
+    f:SetScript("OnHide", function()
+        Data.ClearUnmergedLinks()
+        Sidebar.CloseMenus()
+        if _bagsBar then _bagsBar:Hide() end
+        Data.Hold.Release()
+        ReleaseGridWidgets()
+    end)
+
+    RegisterEscapeClose("MonraBagFrame")
+    Theme.OnRestyle(function()
+        Theme.ApplyWindowBackground(f, Data.GetSetting("bgOpacity"))
+    end)
+
+    _frame = f
+    return f
+end
+
+-------------------------------------------------------------------------------
+--  Public Refresh & Controls
+-------------------------------------------------------------------------------
+
+function BagWindow.Refresh()
+    if not _frame or not _frame:IsShown() then
+        _dirty = true
+        return
+    end
+    if InCombatLockdown and InCombatLockdown() then
+        Slots.PreWarmItemButtons(140, _frame)
+    end
+
+    _dirty = false
+    ReleaseGridWidgets()
+
+    local scale = Data.GetSetting("bagScale") or 1.0
+    _frame:SetScale(scale)
+
+    local cols = math.max(6, Data.GetSetting("bagColumns") or 10)
+    local slotSize = Data.GetSetting("slotSize") or 36
+    local spacing = Data.GetSetting("slotSpacing") or 4
+    local gridW = cols * slotSize + (cols - 1) * spacing
+
+    local scan = Data.ScanBags({ onlyReagent = false })
+    _lastScan = scan
+
+    _sidebar:Rebuild(scan.counts, scan.totalItems)
+    local sbW = _sidebar:GetWidthPx()
+
+    _content:SetWidth(gridW)
+
+    local view = _sidebar:GetActiveView() or Data.VIEW_ALL
+    local contentH
+    if view == Data.VIEW_ONEBAG then
+        contentH = RenderOneBagView(scan, cols, slotSize, spacing)
+    elseif view == Data.VIEW_MULTIBAG then
+        contentH = RenderMultiBagView(scan, cols, slotSize, spacing)
+    else
+        contentH = RenderAllItemsView(scan, cols, slotSize, spacing)
+    end
+
+    _content:SetHeight(math.max(40, contentH))
+    -- Keep the view inside the new content after sections collapse or items leave.
+    local maxScroll = math.max(0, _content:GetHeight() - _scroll:GetHeight())
+    if _scroll:GetVerticalScroll() > maxScroll then
+        _scroll:SetVerticalScroll(maxScroll)
+    end
+
+    local winW = sbW + gridW + 24
+    local desiredH = Data.HEADER_H + Data.FOOTER_H + contentH + 22
+    local maxH = math.max(360, ((UIParent and UIParent:GetHeight()) or 768) * 0.78 / scale)
+    local winH = math.max(280, math.min(maxH, desiredH))
+    if view == Data.VIEW_ONEBAG then
+        winH = _stableWindowH or winH
+    else
+        _stableWindowH = winH
+    end
+    if not _frame._resizing then
+        _frame:SetSize(winW, winH)
+    end
+
+    _header:UpdateButtons()
+    _footer:UpdateLockVisual()
+    _footer:UpdateMoney()
+    _footer:UpdateCurrencies()
+    _footer:UpdateSlotCounts(scan.mainFree, scan.mainTotal, scan.reagFree, scan.reagTotal)
+    UpdateBagsBar()
+end
+
+function BagWindow.RefreshIfShown()
+    if _frame and _frame:IsShown() then
+        BagWindow.Refresh()
+    else
+        _dirty = true
+    end
+end
+
+function BagWindow.GetFrame()
+    return _frame
+end
+
+function BagWindow.IsShown()
+    return _frame ~= nil and _frame:IsShown()
+end
+
+function BagWindow.Show()
+    local f = EnsureFrame()
+    f:Show()
+    BagWindow.Refresh()
+end
+
+function BagWindow.Hide()
+    if _frame then _frame:Hide() end
+end
+
+function BagWindow.Toggle()
+    local f = EnsureFrame()
+    if f:IsShown() then
+        f:Hide()
+    else
+        f:Show()
+        BagWindow.Refresh()
+    end
+end
+
+-------------------------------------------------------------------------------
+--  Blizzard Bag Hooks & Init
+-------------------------------------------------------------------------------
+
+-- Stock bag frames are parked under a hidden parent instead of calling :Hide()
+-- or hooking them: writing to Blizzard frames taints and they re-show themselves.
+local _blizzHidden
+
+local function ParkBlizzardContainers()
+    if not _blizzHidden then
+        _blizzHidden = CreateFrame("Frame")
+        _blizzHidden:Hide()
+        _blizzHidden:SetAllPoints(UIParent)
+    end
+    if ContainerFrameCombinedBags then
+        ContainerFrameCombinedBags:SetParent(_blizzHidden)
+    end
+    for i = 1, 13 do
+        local cf = _G["ContainerFrame" .. i]
+        if cf then cf:SetParent(_blizzHidden) end
+    end
+end
+
+local function IsHeldBag(id)
+    return type(id) == "number" and id >= 0 and id <= 5
+end
+
+-- One keypress can reach several stock entry points in the same frame
+-- (ToggleAllBags, ToggleBackpack, ToggleBag, C_Container variants), so only the
+-- first toggle per frame counts.
+local _lastToggleTime = 0
+
+local function DebouncedToggle()
+    local now = GetTime()
+    if now == _lastToggleTime then return end
+    _lastToggleTime = now
+    BagWindow.Toggle()
+end
+
+local function InstallBagHooks()
+    ParkBlizzardContainers()
+
+    if ToggleAllBags then ToggleAllBags = DebouncedToggle end
+    if ToggleBackpack then hooksecurefunc("ToggleBackpack", DebouncedToggle) end
+    if ToggleBag then
+        hooksecurefunc("ToggleBag", function(id)
+            if IsHeldBag(id) then DebouncedToggle() end
+        end)
+    end
+    if OpenAllBags then
+        hooksecurefunc("OpenAllBags", function()
+            -- OpenBackpack may already have toggled us this frame; only open if still closed.
+            if not BagWindow.IsShown() and _lastToggleTime ~= GetTime() then
+                BagWindow.Show()
+            end
+            ParkBlizzardContainers()
+        end)
+    end
+    if CloseAllBags then
+        hooksecurefunc("CloseAllBags", function()
+            if _lastToggleTime ~= GetTime() then BagWindow.Hide() end
+        end)
+    end
+    if C_Container and C_Container.ToggleAllBags then
+        hooksecurefunc(C_Container, "ToggleAllBags", DebouncedToggle)
+    end
+end
+
+function BagWindow.Init()
+    -- Hooks first: the keybind must keep working even if building the window fails.
+    if not _hooksInstalled then
+        _hooksInstalled = true
+        InstallBagHooks()
+    end
+
+    EnsureFrame()
+    Slots.PreWarmItemButtons(140, _frame)
+    Data.TakeRecentBaseline()
+
+    Data.Hold.OnRelease(function(dirtyBags)
+        if dirtyBags and _frame and _frame:IsShown() then
+            BagWindow.Refresh()
+        end
+    end)
+end
+
+function BagWindow.OnBagsUpdated()
+    Data.UpdateRecentFromCurrentBags()
+    _dirty = true
+    if _frame and _frame:IsShown() then
+        BagWindow.Refresh()
+    end
+    if ns.Keyring and ns.Keyring.Refresh then
+        ns.Keyring.Refresh()
+    end
+end

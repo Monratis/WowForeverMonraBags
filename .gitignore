@@ -1,0 +1,30 @@
+# Build output
+dist/
+release/
+*.zip
+
+# Temporary & Scratch files
+profil*.txt
+*.bak
+*.orig
+
+# World of Warcraft
+WTF/
+*.lua.bak
+
+# OS generated files
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# IDE & Editor files
+.vscode/
+.idea/
+*.sublime-project
+*.sublime-workspace
+
+# Screenshots used by the README and the CurseForge page
+!images/*.png
+
+# Local agent instructions (not committed)
+AGENTS.md

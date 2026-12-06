@@ -1,0 +1,455 @@
+-- MonraBagSystem: defaults, client detection, WoW Forever bag helpers, borders, popups and window anchors.
+local ADDON, ns = ...
+
+local L, CODES = ns.L, ns.CODES
+
+local DEFAULTS = {
+    language = "auto",
+    theme = "dark",
+    accent = "theme",   -- "theme" follows the active theme's own accent
+    bgCustom = nil,             -- hex override of the theme window background
+    barOpacity = 1.0,           -- header / footer / sidebar bar opacity
+    hideBagSlots = false,       -- Blizzard bag buttons 1-4
+    hideReagentSlot = false,    -- Blizzard reagent bag button
+    hideBagBarToggle = false,   -- Blizzard bag bar expand arrow
+    accentCustom = "0cd29f",
+
+    -- Layout & appearance
+    defaultBagView = "all",     -- "all" | "onebag" | "multibag"
+    bagScale = 1.0,
+    slotSize = 34,
+    slotSpacing = 4,
+    bagColumns = 12,
+    bankColumns = 14,
+    bankHeight = 500,
+    autoSize = false,
+    bgOpacity = 95,
+    anchorCorner = true,
+    holdLayout = false,
+    windowLocked = false,
+    bankWindowLocked = false,
+
+    -- Slot visuals & header
+    qualityBorder = true,
+    qualityBorderMin = "2",     -- lowest quality that gets a colored border (2 = uncommon, so whites stay plain)
+    questBorder = true,
+    unusableBorder = true,
+    usableQuestGlow = true,
+    showItemLevel = true,
+    showBindType = false,
+    unusableTint = true,
+    slotCountFormat = "used_total", -- "used_total" | "free_total" | "free"
+    separateFifthSlot = false,
+    showBagsIcon = true,
+    showJunkIcon = true,
+    showSortIcon = true,
+    showKeyringIcon = true,
+    sortToBottom = false,
+
+    -- Categories & pinning
+    showPinnedItems = true,
+    pinnedInOneBag = true,
+    hidePinnedInCategories = true,
+    pinsPerCharacter = true,
+    showRecentItems = false,
+    hideEmptyCategories = true,
+    mergeDuplicates = true,
+    splitSetGear = false,
+    sidebarCollapsed = false,
+    bankSidebarCollapsed = false,
+
+    -- Junk & vendor automation
+    desaturateJunk = true,
+    junkDesaturation = 0.70,    -- how much color junk icons lose
+    showJunkCoin = false,
+    autoSellJunk = true,
+    autoSellReport = true,
+    autoRepair = true,
+    autoRepairGuild = true,
+    autoRepairReport = true,
+
+    -- Auto-open bags
+    autoOpenMerchant = true,
+    autoOpenMail = true,
+    autoOpenAH = true,
+
+    -- Bank & snapshot
+    bankGroupByCategory = true,
+    bankAutoBags = true,
+    bankTooltipCount = true,
+    bankSnapshotEnabled = true,
+}
+
+local function IsForeverClient()
+    if type(_G.EllesmereUI) == "table" and _G.EllesmereUI.IS_FOREVER == true then
+        return true
+    end
+    if _G.EUI_CLIENT_FOREVER == true then
+        return true
+    end
+    if type(_G.GetBuildInfo) == "function" then
+        local _, _, _, toc = _G.GetBuildInfo()
+        if toc == 16001 then
+            return true
+        end
+    end
+    if Enum and Enum.BagIndex and Enum.BagIndex.Keyring ~= nil then
+        return true
+    end
+    return false
+end
+
+local IS_FOREVER = IsForeverClient()
+
+local function Emit(frame, text, chatType)
+    if not (frame and frame.AddMessage) then return end
+    local info = ChatTypeInfo and (ChatTypeInfo[chatType] or ChatTypeInfo.SYSTEM)
+    if info then
+        frame:AddMessage(text, info.r, info.g, info.b, info.id)
+    else
+        frame:AddMessage(text, 1, 1, 1, 0)
+    end
+end
+
+local function Print(msg)
+    Emit(DEFAULT_CHAT_FRAME, CODES.brand .. "MonraBagSystem:|r " .. tostring(msg), "SYSTEM")
+end
+
+local function FormatMoney(copper)
+    copper = math.floor(tonumber(copper) or 0)
+    if GetCoinTextureString then
+        return GetCoinTextureString(copper)
+    end
+    if C_CurrencyInfo and C_CurrencyInfo.GetCoinTextureString then
+        return C_CurrencyInfo.GetCoinTextureString(copper)
+    end
+    local g = math.floor(copper / 10000)
+    local s = math.floor((copper % 10000) / 100)
+    local c = copper % 100
+    if g > 0 then
+        return string.format("%dg %ds %dc", g, s, c)
+    elseif s > 0 then
+        return string.format("%ds %dc", s, c)
+    end
+    return string.format("%dc", c)
+end
+
+local QUALITY_FALLBACK = {
+    [0] = { 0.62, 0.62, 0.62 },
+    [1] = { 1.00, 1.00, 1.00 },
+    [2] = { 0.12, 1.00, 0.00 },
+    [3] = { 0.00, 0.44, 0.87 },
+    [4] = { 0.64, 0.21, 0.93 },
+    [5] = { 1.00, 0.50, 0.00 },
+    [6] = { 0.90, 0.80, 0.50 },
+    [7] = { 0.00, 0.80, 1.00 },
+}
+
+local function QualityColor(quality)
+    if type(quality) ~= "number" then return 0.25, 0.25, 0.28 end
+    if C_Item and C_Item.GetItemQualityColor then
+        local r, g, b = C_Item.GetItemQualityColor(quality)
+        if type(r) == "number" then return r, g, b end
+    end
+    if GetItemQualityColor then
+        local r, g, b = GetItemQualityColor(quality)
+        if type(r) == "number" then return r, g, b end
+    end
+    local fb = QUALITY_FALLBACK[quality]
+    if fb then return fb[1], fb[2], fb[3] end
+    return 0.25, 0.25, 0.28
+end
+
+-- WoW Forever special bags (quivers, ammo pouches, soul/herb/enchanting bags)
+local _specialBags = {}
+local function SpecialBags()
+    if not IS_FOREVER or not (C_Container and C_Container.GetContainerNumFreeSlots) then
+        return nil
+    end
+    wipe(_specialBags)
+    local any = false
+    for bag = 1, 4 do
+        local _, family = C_Container.GetContainerNumFreeSlots(bag)
+        if family and family ~= 0 then
+            _specialBags[bag] = true
+            any = true
+        end
+    end
+    return any and _specialBags or nil
+end
+
+local function FifthSlotFamily()
+    if not IS_FOREVER or not (C_Container and C_Container.GetContainerNumFreeSlots) then
+        return nil
+    end
+    local _, family = C_Container.GetContainerNumFreeSlots(5)
+    return family
+end
+
+local function SplitTargetBags(bag)
+    local sp = SpecialBags()
+    if not sp then
+        return bag == 5 and { 5, 0, 1, 2, 3, 4 } or { 0, 1, 2, 3, 4 }
+    end
+    local t = (sp[bag] or bag == 5) and { bag } or {}
+    for b = 0, 4 do
+        if not sp[b] then t[#t + 1] = b end
+    end
+    return t
+end
+
+-- 1px flat edge border helpers (flat, crisp)
+local WHITE8X8 = "Interface\\Buttons\\WHITE8X8"
+
+local function Snap(v)
+    return math.floor((tonumber(v) or 0) + 0.5)
+end
+
+local function CreateInsetBorder(frame, px, cr, cg, cb, ca)
+    px = px or 1
+    cr, cg, cb, ca = cr or 0.16, cg or 0.16, cb or 0.19, ca or 1
+    local t = frame:CreateTexture(nil, "OVERLAY", nil, 6)
+    t:SetTexture(WHITE8X8)
+    t:SetPoint("TOPLEFT", frame, "TOPLEFT", 0, 0)
+    t:SetPoint("TOPRIGHT", frame, "TOPRIGHT", 0, 0)
+    t:SetHeight(px)
+
+    local b = frame:CreateTexture(nil, "OVERLAY", nil, 6)
+    b:SetTexture(WHITE8X8)
+    b:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", 0, 0)
+    b:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", 0, 0)
+    b:SetHeight(px)
+
+    local l = frame:CreateTexture(nil, "OVERLAY", nil, 6)
+    l:SetTexture(WHITE8X8)
+    l:SetPoint("TOPLEFT", frame, "TOPLEFT", 0, 0)
+    l:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", 0, 0)
+    l:SetWidth(px)
+
+    local r = frame:CreateTexture(nil, "OVERLAY", nil, 6)
+    r:SetTexture(WHITE8X8)
+    r:SetPoint("TOPRIGHT", frame, "TOPRIGHT", 0, 0)
+    r:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", 0, 0)
+    r:SetWidth(px)
+
+    frame._brdT, frame._brdB, frame._brdL, frame._brdR = t, b, l, r
+    t:SetVertexColor(cr, cg, cb, ca)
+    b:SetVertexColor(cr, cg, cb, ca)
+    l:SetVertexColor(cr, cg, cb, ca)
+    r:SetVertexColor(cr, cg, cb, ca)
+    frame._brdR_, frame._brdG_, frame._brdB_, frame._brdA_, frame._brdPx = cr, cg, cb, ca, px
+    return frame
+end
+
+local function SetInsetBorderColor(frame, cr, cg, cb, ca)
+    if not frame or not frame._brdT then return end
+    ca = ca or 1
+    frame._brdT:SetVertexColor(cr, cg, cb, ca)
+    frame._brdB:SetVertexColor(cr, cg, cb, ca)
+    frame._brdL:SetVertexColor(cr, cg, cb, ca)
+    frame._brdR:SetVertexColor(cr, cg, cb, ca)
+    frame._brdR_, frame._brdG_, frame._brdB_, frame._brdA_ = cr, cg, cb, ca
+end
+
+local function SetInsetBorderThickness(frame, px)
+    if not frame._brdT then return end
+    px = px or 1
+    frame._brdT:SetHeight(px)
+    frame._brdB:SetHeight(px)
+    frame._brdL:SetWidth(px)
+    frame._brdR:SetWidth(px)
+    frame._brdPx = px
+end
+
+local function GetInsetBorderStyle(frame)
+    return frame._brdR_, frame._brdG_, frame._brdB_, frame._brdA_, frame._brdPx
+end
+
+local function PinItemButtonLevel(btn, level)
+    btn:SetFrameLevel(level)
+    if btn._textOverlay then btn._textOverlay:SetFrameLevel(level + 3) end
+end
+
+-- Window corner anchoring (Ellesmere's AnchorWindowToCorner pattern)
+local function AnchorWindowToCorner(frame)
+    local left, right = frame:GetLeft(), frame:GetRight()
+    local top, bottom = frame:GetTop(), frame:GetBottom()
+    if not (left and right and top and bottom) then return nil end
+    local ratio = UIParent:GetEffectiveScale() / frame:GetEffectiveScale()
+    local screenW, screenH = UIParent:GetWidth() * ratio, UIParent:GetHeight() * ratio
+    local isRight = (left + right) > screenW
+    local isTop = (top + bottom) > screenH
+    local x = Snap(isRight and (right - screenW) or left)
+    local y = Snap(isTop and (top - screenH) or bottom)
+    local point = (isTop and "TOP" or "BOTTOM") .. (isRight and "RIGHT" or "LEFT")
+    frame:ClearAllPoints()
+    frame:SetPoint(point, UIParent, point, x, y)
+    return { point = point, relativePoint = point, x = x, y = y, corner = true }
+end
+
+local function SaveWindowPos(frame, key)
+    if not (ns.db and frame) then return end
+    if ns.db.anchorCorner ~= false then
+        local pos = AnchorWindowToCorner(frame)
+        if pos then ns.db[key] = pos end
+    else
+        local left, top = frame:GetLeft(), frame:GetTop()
+        if not (left and top) then return end
+        left, top = Snap(left), Snap(top)
+        ns.db[key] = { point = "TOPLEFT", relativePoint = "BOTTOMLEFT", x = left, y = top }
+        frame:ClearAllPoints()
+        frame:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", left, top)
+    end
+end
+
+local function SettleWindowPos(frame, key)
+    local pos = ns.db and ns.db[key]
+    local wantCorner = not (ns.db and ns.db.anchorCorner == false)
+    if not pos or (pos.corner == true) == wantCorner then return end
+    if C_Timer and C_Timer.After then
+        C_Timer.After(0, function()
+            if ns.db and ns.db[key] == pos and frame:IsShown() and not InCombatLockdown() then
+                SaveWindowPos(frame, key)
+            end
+        end)
+    end
+end
+
+-- Tooltips for header/sidebar widgets
+local function ShowWidgetTooltip(owner, text, subtext)
+    if not (GameTooltip and owner and text) then return end
+    GameTooltip:SetOwner(owner, "ANCHOR_TOP")
+    GameTooltip:SetText(text, 1, 1, 1)
+    if subtext and subtext ~= "" then
+        GameTooltip:AddLine(subtext, 0.76, 0.76, 0.78, true)
+    end
+    GameTooltip:Show()
+end
+
+local function HideWidgetTooltip()
+    if GameTooltip then GameTooltip:Hide() end
+end
+
+-- Escape stack registration (adds named frames to UISpecialFrames once)
+local function RegisterEscapeClose(frame)
+    local name = frame and frame.GetName and frame:GetName()
+    if not (name and type(UISpecialFrames) == "table") then return end
+    for i = 1, #UISpecialFrames do
+        if UISpecialFrames[i] == name then return end
+    end
+    UISpecialFrames[#UISpecialFrames + 1] = name
+end
+
+-- Confirm / Input popups via StaticPopupDialogs (zero external dependencies)
+local popupSeq = 0
+local function EditBoxOf(dialog)
+    return dialog.editBox or (dialog.GetEditBox and dialog:GetEditBox())
+end
+
+local function ShowConfirmPopup(opts)
+    if not (StaticPopupDialogs and StaticPopup_Show and opts) then
+        if opts and opts.onConfirm then opts.onConfirm(false) end
+        return
+    end
+    popupSeq = popupSeq + 1
+    local key = "MBS_CONFIRM_" .. popupSeq
+    StaticPopupDialogs[key] = {
+        text = opts.message or "",
+        button1 = opts.confirmText or ACCEPT or "Accept",
+        button2 = opts.cancelText or CANCEL or "Cancel",
+        timeout = 0,
+        whileDead = 1,
+        hideOnEscape = 1,
+        OnAccept = function()
+            if opts.onConfirm then opts.onConfirm(false) end
+        end,
+        OnCancel = function()
+            if opts.onCancel then opts.onCancel() end
+        end,
+    }
+    StaticPopup_Show(key)
+end
+
+local function ShowInputPopup(opts)
+    if not (StaticPopupDialogs and StaticPopup_Show and opts) then return end
+    popupSeq = popupSeq + 1
+    local key = "MBS_INPUT_" .. popupSeq
+    StaticPopupDialogs[key] = {
+        text = opts.message or "",
+        button1 = opts.confirmText or ACCEPT or "Accept",
+        button2 = opts.cancelText or CANCEL or "Cancel",
+        hasEditBox = 1,
+        maxLetters = opts.maxLetters or 40,
+        timeout = 0,
+        whileDead = 1,
+        hideOnEscape = 1,
+        OnShow = function(self)
+            local box = EditBoxOf(self)
+            if box then
+                box:SetText(opts.placeholder or "")
+                box:HighlightText()
+                box:SetFocus()
+            end
+        end,
+        OnAccept = function(self)
+            local box = EditBoxOf(self)
+            if box and opts.onConfirm then
+                opts.onConfirm(box:GetText())
+            end
+        end,
+        EditBoxOnEnterPressed = function(box)
+            if opts.onConfirm then opts.onConfirm(box:GetText()) end
+            box:GetParent():Hide()
+        end,
+        EditBoxOnEscapePressed = function(box)
+            box:GetParent():Hide()
+        end,
+    }
+    StaticPopup_Show(key)
+end
+
+local function CopyTableSafe(t)
+    if type(t) ~= "table" then return t end
+    local out = {}
+    for k, v in pairs(t) do
+        out[k] = type(v) == "table" and CopyTableSafe(v) or v
+    end
+    return out
+end
+
+local function ItemStringFromLink(link)
+    if type(link) ~= "string" then return nil end
+    local s = link:match("|H(item:[^|]+)|h")
+    return s or link
+end
+
+local function ItemIDFromString(s)
+    if type(s) == "number" then return s end
+    if type(s) ~= "string" then return nil end
+    local kind, id = s:match("^(%a+):(%d+)")
+    if not kind then kind, id = s:match("|H(%a+):(%d+)") end
+    if kind == "battlepet" then return 82800 end
+    return tonumber(id)
+end
+
+local function FormatAge(ts)
+    if type(ts) ~= "number" then return L("snapshot_never") end
+    local s = math.max((time and time() or 0) - ts, 0)
+    if s < 60 then return L("snapshot_just_now") end
+    local txt = SecondsToTime and SecondsToTime(s, false, false, 1) or (math.floor(s / 60) .. "m")
+    return L("snapshot_saved_ago", txt)
+end
+
+ns.ADDON = ADDON
+ns.DEFAULTS = DEFAULTS
+ns.IS_FOREVER = IS_FOREVER
+ns.Print, ns.FormatMoney, ns.QualityColor = Print, FormatMoney, QualityColor
+ns.SpecialBags, ns.FifthSlotFamily, ns.SplitTargetBags = SpecialBags, FifthSlotFamily, SplitTargetBags
+ns.Snap, ns.CreateInsetBorder, ns.SetInsetBorderColor = Snap, CreateInsetBorder, SetInsetBorderColor
+ns.SetInsetBorderThickness, ns.GetInsetBorderStyle = SetInsetBorderThickness, GetInsetBorderStyle
+ns.PinItemButtonLevel = PinItemButtonLevel
+ns.AnchorWindowToCorner, ns.SaveWindowPos, ns.SettleWindowPos = AnchorWindowToCorner, SaveWindowPos, SettleWindowPos
+ns.ShowWidgetTooltip, ns.HideWidgetTooltip = ShowWidgetTooltip, HideWidgetTooltip
+ns.RegisterEscapeClose = RegisterEscapeClose
+ns.ShowConfirmPopup, ns.ShowInputPopup = ShowConfirmPopup, ShowInputPopup
+ns.CopyTableSafe, ns.ItemStringFromLink, ns.ItemIDFromString, ns.FormatAge = CopyTableSafe, ItemStringFromLink, ItemIDFromString, FormatAge

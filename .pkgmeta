@@ -1,0 +1,23 @@
+package-as: MonraBagSystem
+
+enable-toc-creation: no
+
+manual-changelog:
+  filename: CHANGELOG.md
+  markup-type: markdown
+
+ignore:
+  - ".github"
+  - ".gitignore"
+  - ".luacheckrc"
+  - ".luarc.json"
+  - ".pkgmeta"
+  - "AGENTS.md"
+  - "build.ps1"
+  - "CURSEFORGE_DESCRIPTION.md"
+  - "dist"
+  - "images"
+  - "logo.webp"
+  - "check.ps1"
+  - "tools"
+  - "*.zip"

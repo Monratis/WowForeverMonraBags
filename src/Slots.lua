@@ -1,0 +1,653 @@
+local _, ns = ...
+
+local L = ns.L
+local COLORS = ns.COLORS
+local QualityColor = ns.QualityColor
+local CreateInsetBorder = ns.CreateInsetBorder
+local SetInsetBorderColor = ns.SetInsetBorderColor
+local PinItemButtonLevel = ns.PinItemButtonLevel
+local Theme = ns.Theme
+local Categories = ns.CategoryManager
+local Data = ns.Data
+
+local Slots = {}
+ns.Slots = Slots
+
+local ADDON_MEDIA = "Interface\\AddOns\\MonraBagSystem\\media\\"
+local TEX_SLOT_BG = ADDON_MEDIA .. "slot-bg"
+local TEX_COIN    = ADDON_MEDIA .. "coin"
+
+-------------------------------------------------------------------------------
+--  Weak metadata table (never attach addon fields onto Blizzard item buttons)
+-------------------------------------------------------------------------------
+
+local _meta = setmetatable({}, { __mode = "k" })
+
+local function Meta(btn)
+    local m = _meta[btn]
+    if not m then
+        m = {}
+        _meta[btn] = m
+    end
+    return m
+end
+
+Slots.Meta = Meta
+
+-------------------------------------------------------------------------------
+--  Count formatter
+-------------------------------------------------------------------------------
+
+function Slots.FormatStackCount(count, isRecentGained)
+    if not count or count <= 1 then
+        if isRecentGained and count == 1 then return "+1" end
+        return ""
+    end
+    local txt
+    if count >= 10000 then
+        txt = math.floor(count / 1000) .. "k"
+    elseif count >= 1000 then
+        txt = string.format("%.1fk", count / 1000):gsub("%.0k$", "k")
+    else
+        txt = tostring(count)
+    end
+    if isRecentGained then
+        return "+" .. txt
+    end
+    return txt
+end
+
+-------------------------------------------------------------------------------
+--  Safe visual overlay layer attached via weak reference (outside taint path)
+-------------------------------------------------------------------------------
+
+local function EnsureOverlay(btn)
+    local m = Meta(btn)
+    if m.overlay then return m.overlay end
+
+    local ov = CreateFrame("Frame", nil, btn)
+    ov:SetAllPoints(btn)
+    ov:EnableMouse(false)
+
+    local bg = btn:CreateTexture(nil, "BACKGROUND", nil, -6)
+    bg:SetAllPoints(btn)
+    bg:SetTexture(TEX_SLOT_BG)
+    bg:SetVertexColor(1, 1, 1, 1)
+
+    local border = Theme.PaintBorder(CreateInsetBorder(ov, 1), "edge", 0.85)
+
+    local ilvl = ov:CreateFontString(nil, "OVERLAY")
+    ilvl:SetPoint("TOPLEFT", 3, -3)
+    ilvl:SetJustifyH("LEFT")
+    ilvl:Hide()
+
+    local bind = ov:CreateFontString(nil, "OVERLAY")
+    bind:SetPoint("BOTTOMLEFT", 3, 3)
+    bind:SetJustifyH("LEFT")
+    bind:Hide()
+
+    local count = ov:CreateFontString(nil, "OVERLAY")
+    count:SetPoint("BOTTOMRIGHT", -2, 2)
+    count:SetJustifyH("RIGHT")
+    count:Hide()
+
+    local junkCoin = ov:CreateTexture(nil, "OVERLAY", nil, 4)
+    junkCoin:SetSize(13, 13)
+    junkCoin:SetPoint("TOPRIGHT", -2, -2)
+    junkCoin:SetTexture(TEX_COIN)
+    junkCoin:Hide()
+
+    local pinDot = ov:CreateTexture(nil, "OVERLAY", nil, 5)
+    pinDot:SetSize(7, 7)
+    pinDot:SetPoint("TOPLEFT", 3, -3)
+    pinDot:SetColorTexture(0.95, 0.78, 0.18, 0.95)
+    pinDot:Hide()
+
+    -- Small quest badge in the top-right corner, clear of the item level text.
+    local questTag = ov:CreateTexture(nil, "OVERLAY", nil, 5)
+    questTag:SetPoint("TOPRIGHT", -1, -1)
+    questTag:SetSize(14, 14)
+    if questTag.SetAtlas and C_Texture and C_Texture.GetAtlasInfo and C_Texture.GetAtlasInfo("QuestNormal") then
+        questTag:SetAtlas("QuestNormal")
+    else
+        questTag:SetTexture("Interface\\GossipFrame\\AvailableQuestIcon")
+    end
+    questTag:Hide()
+
+    -- Thin gold frame that pulses on quest items with an on-use effect; it stays
+    -- inside the slot so it never covers neighbours or the corner badges.
+    local useGlow = CreateFrame("Frame", nil, ov)
+    useGlow:SetAllPoints(ov)
+    useGlow:EnableMouse(false)
+    CreateInsetBorder(useGlow, 1, 1, 0.82, 0.12, 0.80)
+    useGlow:Hide()
+    if useGlow.CreateAnimationGroup then
+        local pulse = useGlow:CreateAnimationGroup()
+        pulse:SetLooping("BOUNCE")
+        local fade = pulse:CreateAnimation("Alpha")
+        fade:SetFromAlpha(1)
+        fade:SetToAlpha(0.3)
+        fade:SetDuration(0.9)
+        fade:SetSmoothing("IN_OUT")
+        useGlow._pulse = pulse
+    end
+
+    local hoverHl = ov:CreateTexture(nil, "HIGHLIGHT")
+    hoverHl:SetPoint("TOPLEFT", 1, -1)
+    hoverHl:SetPoint("BOTTOMRIGHT", -1, 1)
+    hoverHl:SetColorTexture(1, 1, 1, 0.12)
+
+    local selectHl = ov:CreateTexture(nil, "OVERLAY", nil, 6)
+    selectHl:SetAllPoints(ov)
+    selectHl:SetColorTexture(0.05, 0.82, 0.62, 0.26)
+    selectHl:Hide()
+
+    m.overlay = {
+        frame       = ov,
+        bg          = bg,
+        border      = border,
+        ilvl        = ilvl,
+        bind        = bind,
+        count       = count,
+        junkCoin    = junkCoin,
+        pinDot      = pinDot,
+        questTag    = questTag,
+        useGlow     = useGlow,
+        selectHl    = selectHl,
+    }
+    Slots.ApplyOverlayFonts(m.overlay, 36)
+    return m.overlay
+end
+
+function Slots.ApplyOverlayFonts(ov, slotSize)
+    if not ov then return end
+    local info = Theme.FontInfo()
+    local face = info and info.path or STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF"
+    local small = math.max(9, math.floor((slotSize or 36) * 0.27 + 0.5))
+    local tiny  = math.max(8, math.floor((slotSize or 36) * 0.24 + 0.5))
+    ov.ilvl:SetFont(face, small, "OUTLINE")
+    ov.bind:SetFont(face, tiny, "OUTLINE")
+    ov.count:SetFont(face, small, "OUTLINE")
+end
+
+-------------------------------------------------------------------------------
+--  Strip default Blizzard rounded slot textures cleanly
+-------------------------------------------------------------------------------
+
+local function SkinBlizzardItemButton(btn)
+    local m = Meta(btn)
+    if m.skinned then return end
+    m.skinned = true
+
+    local normal = btn.NormalTexture or (btn.GetNormalTexture and btn:GetNormalTexture())
+    if normal then normal:SetAlpha(0) end
+    local pushed = btn.GetPushedTexture and btn:GetPushedTexture()
+    if pushed then pushed:SetAlpha(0) end
+    local hl = btn.GetHighlightTexture and btn:GetHighlightTexture()
+    if hl then hl:SetAlpha(0) end
+    if btn.SlotBackground then btn.SlotBackground:SetAlpha(0) end
+    if btn.IconBorder then btn.IconBorder:SetAlpha(0) end
+    if btn.IconOverlay then btn.IconOverlay:SetAlpha(0) end
+    if btn.IconOverlay2 then btn.IconOverlay2:SetAlpha(0) end
+    if btn.NewItemTexture then btn.NewItemTexture:SetAlpha(0) end
+    if btn.BattlepayItemTexture then btn.BattlepayItemTexture:SetAlpha(0) end
+    if btn.Count then btn.Count:SetAlpha(0) end
+
+    local icon = btn.icon or btn.Icon
+    if icon then
+        icon:ClearAllPoints()
+        icon:SetPoint("TOPLEFT", btn, "TOPLEFT", 2, -2)
+        icon:SetPoint("BOTTOMRIGHT", btn, "BOTTOMRIGHT", -2, 2)
+        icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    end
+
+    if btn.Cooldown then
+        btn.Cooldown:ClearAllPoints()
+        btn.Cooldown:SetPoint("TOPLEFT", btn, "TOPLEFT", 2, -2)
+        btn.Cooldown:SetPoint("BOTTOMRIGHT", btn, "BOTTOMRIGHT", -2, 2)
+    end
+
+    if btn.RegisterForClicks then
+        btn:RegisterForClicks("LeftButtonUp", "RightButtonUp", "MiddleButtonUp")
+    end
+
+    btn:HookScript("OnClick", function(self, mouseBtn)
+        local meta = _meta[self]
+        if not meta then return end
+        if meta.onSelectClick and meta.onSelectClick(self, meta, mouseBtn) then
+            return
+        end
+        if mouseBtn == "MiddleButton" and meta.data and meta.data.itemLink then
+            if ns.BankWindow and ns.BankWindow.IsOpen and ns.BankWindow.IsOpen() and meta.isBank then
+                local nowPinned = Data.TogglePin(meta.data.itemLink, meta.data.info and meta.data.info.itemID)
+                if ns.BagWindow and ns.BagWindow.RefreshIfShown then ns.BagWindow.RefreshIfShown() end
+                if ns.BankWindow.RefreshIfShown then ns.BankWindow.RefreshIfShown() end
+                if nowPinned then
+                    Slots.FlashPinFeedback(self, true)
+                end
+            else
+                local nowPinned = Data.TogglePin(meta.data.itemLink, meta.data.info and meta.data.info.itemID)
+                if ns.BagWindow and ns.BagWindow.RefreshIfShown then ns.BagWindow.RefreshIfShown() end
+                if nowPinned then
+                    Slots.FlashPinFeedback(self, true)
+                end
+            end
+            return
+        end
+        if mouseBtn == "RightButton" and meta.isBank == false then
+            if ns.BankWindow and ns.BankWindow.HandleBagRightClick then
+                ns.BankWindow.HandleBagRightClick(meta.bag, meta.slot)
+            end
+        end
+    end)
+
+    EnsureOverlay(btn)
+end
+
+function Slots.FlashPinFeedback(btn, pinned)
+    local ov = EnsureOverlay(btn)
+    ov.selectHl:SetColorTexture(pinned and 0.95 or 0.55, pinned and 0.78 or 0.55, pinned and 0.18 or 0.55, 0.45)
+    ov.selectHl:Show()
+    if C_Timer and C_Timer.After then
+        C_Timer.After(0.18, function()
+            if ov.selectHl then ov.selectHl:Hide() end
+        end)
+    end
+end
+
+-------------------------------------------------------------------------------
+--  Pools for secure ContainerFrameItemButtonTemplate & non-secure visual slots
+-------------------------------------------------------------------------------
+
+local _itemPool = {}
+local _emptyPool = {}
+local _displayPool = {}
+local _pendingPreWarm = 0
+local _uniqueSeq = 0
+
+local function CreateSecureItemButton(parent)
+    _uniqueSeq = _uniqueSeq + 1
+    local name = "MonraBagItemBtn" .. _uniqueSeq
+    local btn = CreateFrame("ItemButton", name, parent, "ContainerFrameItemButtonTemplate")
+    btn:Hide()
+    SkinBlizzardItemButton(btn)
+    return btn
+end
+
+function Slots.PreWarmItemButtons(targetCount, defaultParent)
+    if InCombatLockdown and InCombatLockdown() then
+        _pendingPreWarm = math.max(_pendingPreWarm, targetCount)
+        return
+    end
+    local parent = defaultParent or UIParent
+    while #_itemPool < targetCount do
+        _itemPool[#_itemPool + 1] = CreateSecureItemButton(parent)
+    end
+    _pendingPreWarm = 0
+end
+
+function Slots.FlushPendingPreWarm(defaultParent)
+    if _pendingPreWarm > 0 then
+        Slots.PreWarmItemButtons(_pendingPreWarm, defaultParent)
+    end
+end
+
+function Slots.AcquireItemButton(bagParent, bagID, slotID, size)
+    local btn = table.remove(_itemPool)
+    if not btn then
+        if InCombatLockdown and InCombatLockdown() then
+            return nil
+        end
+        btn = CreateSecureItemButton(bagParent)
+    end
+    if btn:GetParent() ~= bagParent then
+        btn:SetParent(bagParent)
+    end
+    btn:SetID(slotID)
+    btn:SetSize(size, size)
+    local m = Meta(btn)
+    m.bag = bagID
+    m.slot = slotID
+    m.inPool = false
+    PinItemButtonLevel(btn, bagParent:GetFrameLevel() + 2)
+    Slots.ApplyOverlayFonts(m.overlay, size)
+    local badge = math.max(12, math.floor(size * 0.4 + 0.5))
+    m.overlay.questTag:SetSize(badge, badge)
+    btn:Show()
+    return btn
+end
+
+function Slots.ReleaseItemButton(btn, stashParent)
+    if not btn then return end
+    local m = Meta(btn)
+    if m.inPool then return end
+    m.inPool = true
+    m.data = nil
+    m.bag = nil
+    m.slot = nil
+    m.isBank = nil
+    m.onSelectClick = nil
+    if m.overlay then
+        m.overlay.selectHl:Hide()
+        m.overlay.ilvl:Hide()
+        m.overlay.bind:Hide()
+        m.overlay.count:Hide()
+        m.overlay.junkCoin:Hide()
+        m.overlay.pinDot:Hide()
+        m.overlay.questTag:Hide()
+        m.overlay.useGlow:Hide()
+    end
+    btn:Hide()
+    btn:ClearAllPoints()
+    if stashParent and not (InCombatLockdown and InCombatLockdown()) then
+        btn:SetParent(stashParent)
+    end
+    _itemPool[#_itemPool + 1] = btn
+end
+
+function Slots.AcquireEmptySlot(parent, size)
+    local f = table.remove(_emptyPool)
+    if not f then
+        f = CreateFrame("Button", nil, parent)
+        local m = Meta(f)
+        local bg = f:CreateTexture(nil, "BACKGROUND")
+        bg:SetAllPoints(f)
+        bg:SetTexture(TEX_SLOT_BG)
+        bg:SetVertexColor(1, 1, 1, 0.55)
+        local border = Theme.PaintBorder(CreateInsetBorder(f, 1), "sep", 0.55)
+        local hl = f:CreateTexture(nil, "HIGHLIGHT")
+        hl:SetPoint("TOPLEFT", 1, -1)
+        hl:SetPoint("BOTTOMRIGHT", -1, 1)
+        hl:SetColorTexture(1, 1, 1, 0.08)
+        m.emptyBg = bg
+        m.emptyBorder = border
+        f:SetScript("OnReceiveDrag", function(self)
+            local meta = _meta[self]
+            if meta and meta.onDrop then meta.onDrop(self, meta) end
+        end)
+        f:SetScript("OnClick", function(self)
+            local meta = _meta[self]
+            if CursorHasItem and CursorHasItem() and meta and meta.onDrop then
+                meta.onDrop(self, meta)
+            end
+        end)
+    end
+    if f:GetParent() ~= parent then f:SetParent(parent) end
+    f:SetSize(size, size)
+    local m = Meta(f)
+    m.inPool = false
+    f:Show()
+    return f
+end
+
+function Slots.ReleaseEmptySlot(f)
+    if not f then return end
+    local m = Meta(f)
+    if m.inPool then return end
+    m.inPool = true
+    m.onDrop = nil
+    f:Hide()
+    f:ClearAllPoints()
+    _emptyPool[#_emptyPool + 1] = f
+end
+
+-------------------------------------------------------------------------------
+--  Read-only display button (for Bank Snapshot & combat preview)
+-------------------------------------------------------------------------------
+
+function Slots.AcquireDisplayButton(parent, size)
+    local btn = table.remove(_displayPool)
+    if not btn then
+        btn = CreateFrame("Button", nil, parent)
+        local icon = btn:CreateTexture(nil, "ARTWORK")
+        icon:SetPoint("TOPLEFT", 2, -2)
+        icon:SetPoint("BOTTOMRIGHT", -2, 2)
+        icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+        btn._icon = icon
+        EnsureOverlay(btn)
+        btn:RegisterForClicks("LeftButtonUp")
+        btn:SetScript("OnEnter", function(self)
+            local m = _meta[self]
+            if not m or not m.link or not GameTooltip then return end
+            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+            GameTooltip:SetHyperlink(m.link)
+            GameTooltip:Show()
+        end)
+        btn:SetScript("OnLeave", function()
+            if GameTooltip then GameTooltip:Hide() end
+        end)
+        btn:SetScript("OnClick", function(self)
+            local m = _meta[self]
+            if not m or not m.link then return end
+            if IsModifiedClick and IsModifiedClick("CHATLINK") and ChatEdit_InsertLink then
+                ChatEdit_InsertLink(m.link)
+            elseif IsModifiedClick and IsModifiedClick("DRESSUP") and DressUpItemLink then
+                DressUpItemLink(m.link)
+            end
+        end)
+    end
+    if btn:GetParent() ~= parent then btn:SetParent(parent) end
+    btn:SetSize(size, size)
+    local m = Meta(btn)
+    m.inPool = false
+    Slots.ApplyOverlayFonts(m.overlay, size)
+    btn:Show()
+    return btn
+end
+
+function Slots.ReleaseDisplayButton(btn)
+    if not btn then return end
+    local m = Meta(btn)
+    if m.inPool then return end
+    m.inPool = true
+    m.link = nil
+    btn:Hide()
+    btn:ClearAllPoints()
+    _displayPool[#_displayPool + 1] = btn
+end
+
+-------------------------------------------------------------------------------
+--  Populate item slot visuals (live Container button OR display button)
+-------------------------------------------------------------------------------
+
+-- True when the item has an on-use spell (the "Use:" line in its tooltip).
+function Slots.HasUseEffect(itemID, link)
+    local getSpell = (C_Item and C_Item.GetItemSpell) or GetItemSpell
+    if not getSpell then return false end
+    local spellName = getSpell(link or itemID)
+    return spellName ~= nil
+end
+
+function Slots.UpdateItemSlot(btn, data, opts)
+    opts = opts or {}
+    local m = Meta(btn)
+    local ov = EnsureOverlay(btn)
+    local info = data.info or {}
+    local link = data.itemLink or info.hyperlink
+    local itemID = info.itemID
+    local quality = info.quality or data._sortQuality or 1
+    local count = data._mergedCount or info.stackCount or 1
+    local bag, slot = data.bag, data.slot
+    local isReadOnly = opts.isReadOnly == true
+
+    m.data = data
+    m.link = link
+    m.bag = bag
+    m.slot = slot
+    m.isBank = opts.isBank == true
+    m.onSelectClick = opts.onSelectClick
+
+    -- Texture
+    local tex = info.iconFileID or data.icon
+    if not tex and itemID and C_Item and C_Item.GetItemIconByID then
+        tex = C_Item.GetItemIconByID(itemID)
+    elseif not tex and itemID and GetItemIcon then
+        tex = GetItemIcon(itemID)
+    end
+
+    if btn.SetItemButtonTexture then
+        SetItemButtonTexture(btn, tex or 134400)
+        if SetItemButtonCount then SetItemButtonCount(btn, 0) end
+        if SetItemButtonQuality then SetItemButtonQuality(btn, nil) end
+    elseif btn._icon then
+        btn._icon:SetTexture(tex or 134400)
+    end
+
+    local iconTex = btn.icon or btn.Icon or btn._icon
+    local isJunk = Categories:IsJunk(itemID, quality)
+    local showJunkIcon = isJunk and Data.GetSetting("showJunkCoin") ~= false
+    local desatJunk = isJunk and Data.GetSetting("desaturateJunk") ~= false
+
+    -- Desaturate / locked state
+    if iconTex then
+        local locked = (not isReadOnly) and info.isLocked
+        local amount = 0
+        if locked then
+            amount = 1
+        elseif desatJunk then
+            amount = tonumber(Data.GetSetting("junkDesaturation")) or 0.70
+        end
+        if iconTex.SetDesaturation then
+            iconTex:SetDesaturation(amount)
+        else
+            iconTex:SetDesaturated(amount > 0)
+        end
+    end
+
+    -- Unusable red tint
+    local unusable = false
+    if Data.GetSetting("unusableTint") ~= false and link then
+        if isReadOnly then
+            unusable = Data.IsItemUnusable(nil, nil, link)
+        else
+            unusable = Data.IsItemUnusable(bag, slot, link)
+        end
+    end
+    -- Tint the icon itself (not an overlay) so ilvl/bind/count text stays untouched.
+    if iconTex then
+        if unusable and not isJunk then
+            iconTex:SetVertexColor(1, 0.62, 0.62)
+        else
+            iconTex:SetVertexColor(1, 1, 1)
+        end
+    end
+
+    -- Quest items
+    local isQuest = false
+    if not isReadOnly and bag and slot and C_Container and C_Container.GetContainerItemQuestInfo then
+        local qInfo = C_Container.GetContainerItemQuestInfo(bag, slot)
+        isQuest = qInfo and (qInfo.isQuestItem or (qInfo.questID ~= nil and not qInfo.isActive))
+    end
+
+    -- Border color: every item gets a frame tinted by its quality, and the slot
+    -- background picks up a faint wash of the same color.
+    local minQuality = tonumber(Data.GetSetting("qualityBorderMin")) or 2
+    local hasQualityBorder = Data.GetSetting("qualityBorder") ~= false and quality >= minQuality
+    local qr, qg, qb
+    if quality >= 2 then
+        qr, qg, qb = QualityColor(quality)
+    elseif quality == 0 then
+        qr, qg, qb = 0.50, 0.50, 0.52
+    else
+        qr, qg, qb = 0.72, 0.74, 0.78
+    end
+    if unusable and not isJunk and Data.GetSetting("unusableBorder") ~= false then
+        SetInsetBorderColor(ov.border, 0.70, 0.30, 0.30, 0.65)
+    elseif isJunk then
+        SetInsetBorderColor(ov.border, 0.36, 0.36, 0.38, 0.85)
+    elseif isQuest and Data.GetSetting("questBorder") ~= false then
+        SetInsetBorderColor(ov.border, 0.85, 0.70, 0.15, 0.75)
+    elseif hasQualityBorder then
+        SetInsetBorderColor(ov.border, qr, qg, qb, 0.70)
+    elseif data.pinned then
+        local ar, ag, ab = Theme.Accent()
+        SetInsetBorderColor(ov.border, ar, ag, ab, 0.85)
+    else
+        Theme.PaintBorder(ov.border, "edge", 0.85)
+    end
+    if hasQualityBorder and not isJunk then
+        ov.bg:SetVertexColor(0.70 + qr * 0.30, 0.70 + qg * 0.30, 0.70 + qb * 0.30, 1)
+    else
+        ov.bg:SetVertexColor(1, 1, 1, 1)
+    end
+
+    -- Stack count
+    local countStr = Slots.FormatStackCount(count, data._recentGained)
+    if countStr ~= "" then
+        ov.count:SetText(countStr)
+        if data._recentGained then
+            ov.count:SetTextColor(0.45, 0.95, 0.55, 1)
+        elseif data._mergedCount then
+            ov.count:SetTextColor(1, 0.90, 0.45, 1)
+        else
+            ov.count:SetTextColor(1, 1, 1, 1)
+        end
+        ov.count:Show()
+    else
+        ov.count:Hide()
+    end
+
+    -- Item level (equipment only)
+    local showILvl = Data.GetSetting("showItemLevel") ~= false
+    if showILvl and data._isGear and (data._sortILvl or 0) > 1 then
+        ov.ilvl:SetText(tostring(data._sortILvl))
+        local r, g, b = QualityColor(quality)
+        ov.ilvl:SetTextColor(r, g, b, 1)
+        ov.ilvl:Show()
+    else
+        ov.ilvl:Hide()
+    end
+
+    -- Bind text (only if not junk and not covered by coin)
+    local showBind = Data.GetSetting("showBindType") ~= false
+    local bindTxt = (showBind and not isJunk and link) and
+        Data.GetBindTypeText(not isReadOnly and bag or nil, not isReadOnly and slot or nil, link, info.isBound)
+    if bindTxt and bindTxt ~= "" then
+        ov.bind:SetText(bindTxt)
+        if bindTxt == L("bind_wue") or bindTxt == L("bind_boa") then
+            ov.bind:SetTextColor(0.35, 0.82, 1, 1)
+        elseif bindTxt == L("bind_boe") then
+            ov.bind:SetTextColor(0.45, 0.95, 0.55, 1)
+        else
+            ov.bind:SetTextColor(0.85, 0.85, 0.88, 1)
+        end
+        ov.bind:Show()
+    else
+        ov.bind:Hide()
+    end
+
+    -- Junk coin & Pin dot
+    ov.junkCoin:SetShown(showJunkIcon)
+    ov.pinDot:SetShown(data.pinned == true and not showILvl)
+
+    -- Quest indicator
+    ov.questTag:SetShown(isQuest == true)
+
+    local showUseGlow = isQuest == true and Data.GetSetting("usableQuestGlow") ~= false
+        and Slots.HasUseEffect(itemID, link)
+    ov.useGlow:SetShown(showUseGlow)
+    if ov.useGlow._pulse then
+        if showUseGlow then
+            if not ov.useGlow._pulse:IsPlaying() then ov.useGlow._pulse:Play() end
+        else
+            ov.useGlow._pulse:Stop()
+        end
+    end
+
+    -- Cooldown (live containers only)
+    if not isReadOnly and btn.Cooldown and C_Container and C_Container.GetContainerItemCooldown and CooldownFrame_Set then
+        local start, duration, enable = C_Container.GetContainerItemCooldown(bag, slot)
+        CooldownFrame_Set(btn.Cooldown, start, duration, enable)
+    elseif btn.Cooldown then
+        btn.Cooldown:Hide()
+    end
+
+    -- Search dim & select highlight
+    local matched = opts.matchesSearch
+    if matched == false then
+        btn:SetAlpha(0.22)
+    else
+        btn:SetAlpha(1)
+    end
+    ov.selectHl:SetShown(opts.highlight == true)
+end

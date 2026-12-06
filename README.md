@@ -1,0 +1,32 @@
+<p align="center"><img src="logo.webp" alt="MonraBagSystem logo" width="280"></p>
+
+# MonraBagSystem
+
+A clean, standalone bag and bank replacement addon for **WoW Forever** (Midnight engine, Interface `16001`) with a dark interface, built with zero external dependencies.
+
+## Features
+
+- **All Items Category Grid** - Organizes your inventory into clear sections (*Pinned Items*, *Recent Items*, *Item Set Gear*, *Armor*, *Weapons / Trinkets*, *Consumables*, *Trade Goods*, *Gear Enhancements*, *Camp Items*, *Professions*, *Quest Items*, *Special Bags*, *Miscellaneous*, and *Junk*), plus *OneBag* and *MultiBag* views in the sidebar.
+- **Category Management** - Drag and drop categories in the sidebar to reorder or group them, rename categories/groups, change icons, hide sections in *All Items*, or create custom categories (`+ Add Category`).
+- **Item Pinning** - Pin important items via Middle-Click, dragging onto the `+` tile, or clicking `+` to enter *Pin Selection Mode*. Pin keys preserve upgrade tracks (`itemID + bonusIDs`) and pinned items are protected from vendor junk selling.
+- **Junk Marker & Safe Sell Junk** - Click the header coin button to enter *Junk Mark Mode* (or click with an item on your cursor / drag to *Junk*), with automatic restoration to the item's previous category on unmark, desaturation/coin badges, and safe `Sell Junk` at merchants (skips pinned items, equipment sets, special bags, zero-value items, and refundable purchases).
+- **Auto-Sell Trash & Auto-Repair** - Automatically repairs gear (with optional guild bank funds) and sells grey + Junk Marker items when visiting a merchant.
+- **Reworked Bank & Always-Ready Bank Snapshot** - Matching dark Bank window with *All Items* categories, *OneBank*, individual tabs, right-click deposit/withdraw routing, and Forever bank bag management. Your latest bank snapshot is saved automatically per character and can be viewed anytime from the **Bank** sidebar tab or `/mbs bank` (plus optional bank counts on item tooltips).
+- **No Minimap Clutter** - Configured directly in **Esc > Options > AddOns > MonraBagSystem** or via `/mbs`.
+
+## Commands
+
+- `/mbs` (or `/monrabagsystem`) - toggle your bags
+- `/mbs bank` - open the saved Bank Snapshot view
+- `/mbs options` - open WoW Settings > AddOns > MonraBagSystem
+- `/mbs reset` - reset window positions
+- `/mbs help` - show available commands
+
+## Development
+
+- `check.ps1` runs syntax checks, Lua 5.1/5.4 game compatibility checks, import checks, load tests, locale verification, and simulator scenarios.
+- `build.ps1` packages `dist/MonraBagSystem-v<version>.zip` and `dist/MonraBagSystem.zip`.
+
+## License
+
+[MIT](LICENSE)

@@ -1,0 +1,64 @@
+## Interface: 16001
+## Title: MonraBagSystem
+## Notes: Modern bag and bank system for WoW Forever: All Items categories, item pinning, junk marking, auto-sell, auto-repair, and an always-ready bank snapshot. Settings: /mbs
+## Notes-deDE: Modernes Taschen- und Banksystem für WoW Forever: Alle-Gegenstände-Kategorien, Anheften, Müll-Markierung, automatischer Verkauf & Reparatur sowie jederzeit abrufbarer Bank-Snapshot. Einstellungen: /mbs
+## Notes-frFR: Système moderne de sacs et de banque pour WoW Forever : catégories Tous les objets, épinglage, marquage des objets inutiles, vente et réparation automatiques, et aperçu de la banque. Options : /mbs
+## Notes-esES: Sistema moderno de bolsas y banco para WoW Forever: categorías Todos los objetos, fijación de objetos, marcado de chatarra, venta y reparación automáticas, y vista rápida del banco. Opciones: /mbs
+## Notes-itIT: Sistema moderno di borse e banca per WoW Forever: categorie Tutti gli oggetti, fissaggio oggetti, segnatura scarti, vendita e riparazione automatica, e snapshot della banca sempre disponibile. Opzioni: /mbs
+## Notes-ptBR: Sistema moderno de bolsas e banco para WoW Forever: categorias Todos os itens, fixação de itens, marcação de lixo, venda e reparo automáticos, e snapshot do banco sempre disponível. Opções: /mbs
+## Notes-ruRU: Современная система сумок и банка для WoW Forever: категории «Все предметы», закрепление, пометка хлама, авто-продажа и авто-ремонт, а также снимок банка под рукой. Настройки: /mbs
+## Notes-koKR: WoW Forever용 현대적 가방 및 은행 시스템: 전체 아이템 분류, 아이템 고정, 잡동사니 표시, 자동 판매 및 자동 수리, 언제든 확인 가능한 은행 스냅샷. 설정: /mbs
+## Notes-zhCN: 适用于 WoW Forever 的现代背包与银行系统：全物品分类、物品置顶、垃圾标记、自动出售与自动修理，以及随时查看的银行快照。设置：/mbs
+## Notes-zhTW: 適用於 WoW Forever 的現代背包與銀行系統：全物品分類、物品釘選、垃圾標記、自動販售與自動修理，以及隨時檢視的銀行快照。設定：/mbs
+## Category: Bags & Inventory
+## Category-deDE: Taschen & Inventar
+## Category-esES: Bolsas e Inventario
+## Category-esMX: Bolsas e Inventario
+## Category-frFR: Sacs et inventaire
+## Category-itIT: Borse e inventario
+## Category-koKR: 가방 및 소지품
+## Category-ptBR: Bolsas e Inventário
+## Category-ruRU: Сумки и инвентарь
+## Category-zhCN: 背包与库存
+## Category-zhTW: 背包與庫存
+## X-Category: Bags & Inventory
+## X-License: MIT
+## OptionalDeps: EllesmereUI, ElvUI, Tukui, Pawn, Auctionator, TradeSkillMaster
+## IconTexture: Interface/AddOns/MonraBagSystem/icon.tga
+## Author: Monratis
+## Version: 0.2.0
+## SavedVariables: MonraBagSystemDB
+## SavedVariablesPerCharacter: MonraBagSystemCharDB
+src/Locale.lua
+src/locales/enUS.lua
+src/locales/plPL.lua
+src/locales/deDE.lua
+src/locales/frFR.lua
+src/locales/esES.lua
+src/locales/itIT.lua
+src/locales/ptBR.lua
+src/locales/ruRU.lua
+src/locales/koKR.lua
+src/locales/zhCN.lua
+src/locales/zhTW.lua
+src/Palette.lua
+src/Core.lua
+src/Theme.lua
+src/Categories.lua
+src/Data.lua
+src/Slots.lua
+src/Select.lua
+src/Sidebar.lua
+src/Header.lua
+src/Footer.lua
+src/Keyring.lua
+src/Offline.lua
+src/OfflineView.lua
+src/BagWindow.lua
+src/BankWindow.lua
+src/Merchant.lua
+src/BagBar.lua
+src/Slash.lua
+src/Integrations.lua
+src/Panel.lua
+src/Main.lua

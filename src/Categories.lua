@@ -1,0 +1,965 @@
+-- MonraBagSystem: locale-safe item categorization (Enum.ItemClass), groups, custom categories, and Junk Marker logic.
+local _, ns = ...
+
+local L, IS_FOREVER, SpecialBags = ns.L, ns.IS_FOREVER, ns.SpecialBags
+local GetItemInfoInstantFn = C_Item and C_Item.GetItemInfoInstant or _G.GetItemInfoInstant
+
+local IC = Enum and Enum.ItemClass or {}
+local IC_CONSUMABLE   = IC.Consumable or 0
+local IC_CONTAINER    = IC.Container or 1
+local IC_WEAPON       = IC.Weapon or 2
+local IC_GEM          = IC.Gem or 3
+local IC_ARMOR        = IC.Armor or 4
+local IC_REAGENT      = IC.Reagent or 5
+local IC_TRADESKILL   = IC.Tradegoods or 7
+local IC_ITEM_ENHANCE = IC.ItemEnhancement or 8
+local IC_RECIPE       = IC.Recipe or 9
+local IC_QUEST        = IC.Questitem or 12
+local IC_MISC         = IC.Miscellaneous or 15
+local IC_PROFESSION   = IC.Profession or 19
+
+local JUNK_COIN = 133784 -- Interface\Icons\INV_Misc_Coin_01
+local JUNK_KEY = "Junk"
+
+local FOREVER_CAMP_IDS = {
+    [279956] = true, [279970] = true, [279990] = true, [279944] = true, [279988] = true,
+    [279955] = true, [279976] = true, [279985] = true, [279987] = true, [279950] = true,
+    [279949] = true, [279989] = true, [279962] = true, [279964] = true, [279947] = true,
+    [279978] = true, [279941] = true, [279945] = true, [279960] = true, [279948] = true,
+    [279952] = true, [279979] = true, [279969] = true, [279938] = true, [279973] = true,
+    [279943] = true, [279959] = true, [279981] = true, [279961] = true, [279957] = true,
+    [279974] = true, [279982] = true, [279968] = true, [279940] = true, [279951] = true,
+    [279967] = true, [279965] = true, [279966] = true,
+}
+
+local ITEM_TYPE_OVERRIDES = {
+    [180653] = IC_MISC,
+}
+
+local DEFAULT_CATEGORIES = {
+    { key = "Pinned Items",       loc = "cat_pinned",           types = {}, isPinned = true, noGroup = true, noMove = true, icon = 134414 },
+    { key = "Recent Items",       loc = "cat_recent",           types = {}, isRecent = true, noGroup = true, noMove = true, icon = 134376 },
+    { key = "Reagent Bag",        loc = "cat_reagent_bag",      types = {}, isReagentBag = true, noGroup = true, icon = 133633 },
+    { key = "Item Set Gear",      loc = "cat_set_gear",         types = { IC_ARMOR, IC_WEAPON }, isSetGear = true, icon = 132633, defaultGroupName = "The Armory" },
+    { key = "Weapons / Trinkets", loc = "cat_weapons_trinkets", types = { IC_WEAPON }, equipSlots = { "INVTYPE_TRINKET" }, icon = 135349, defaultGroupName = "The Armory" },
+    { key = "Armor",              loc = "cat_armor",            types = { IC_ARMOR }, excludeEquipSlots = { "INVTYPE_TRINKET" }, icon = 132631, defaultGroupName = "The Armory" },
+    { key = "Consumables",        loc = "cat_consumables",      types = { IC_CONSUMABLE }, icon = 134830, defaultGroupName = "Adventure Prep" },
+    { key = "Gear Enhancements",  loc = "cat_enhancements",     types = { IC_GEM, IC_ITEM_ENHANCE }, icon = 134071, defaultGroupName = "Adventure Prep" },
+    { key = "Trade Goods",        loc = "cat_trade_goods",      types = { IC_TRADESKILL, IC_REAGENT }, icon = 132996 },
+    { key = "Professions",        loc = "cat_professions",      types = { IC_PROFESSION, IC_RECIPE }, icon = 134939 },
+    { key = "Miscellaneous",      loc = "cat_misc",             types = { IC_MISC, IC_CONTAINER }, isCatchAll = true, icon = 134400 },
+    { key = "Quest Items",        loc = "cat_quest",            types = { IC_QUEST }, icon = 133470 },
+}
+
+if IS_FOREVER then
+    for i, def in ipairs(DEFAULT_CATEGORIES) do
+        if def.key == "Gear Enhancements" then
+            table.insert(DEFAULT_CATEGORIES, i + 1, {
+                key = "Camp Items",
+                loc = "cat_camp",
+                itemIDs = FOREVER_CAMP_IDS,
+                icon = 135805,
+                defaultGroupName = "Adventure Prep",
+            })
+            break
+        end
+    end
+    DEFAULT_CATEGORIES[#DEFAULT_CATEGORIES + 1] = {
+        key = "Special Bags",
+        loc = "cat_special_bags",
+        types = {},
+        isSpecialBag = true,
+        noGroup = true,
+        appendLast = true,
+        icon = "Interface\\Icons\\INV_Misc_Bag_EnchantedRunecloth",
+    }
+end
+
+DEFAULT_CATEGORIES[#DEFAULT_CATEGORIES + 1] = {
+    key = JUNK_KEY,
+    loc = "cat_junk",
+    types = {},
+    isJunk = true,
+    appendLast = true,
+    noGroup = true,
+    icon = JUNK_COIN,
+}
+
+local DEFAULT_GROUP_LOC = {
+    ["The Armory"] = "grp_armory",
+    ["Adventure Prep"] = "grp_prep",
+}
+
+local CategoryManager = { JUNK_KEY = JUNK_KEY, JUNK_COIN = JUNK_COIN }
+
+local function DB() return ns.accountDB or {} end
+local function CharDB() return ns.db or {} end
+
+local function DefaultLabel(key)
+    for _, def in ipairs(DEFAULT_CATEGORIES) do
+        if def.key == key then return L(def.loc) end
+    end
+    return key
+end
+
+function CategoryManager:IsJunkMarkerEnabled()
+    return CharDB().showJunkIcon ~= false
+end
+
+-- One-time move for saved orders that still hold the old default slot of Quest
+-- Items (right after Item Set Gear): it now defaults to the bottom. A manual
+-- placement elsewhere is left alone.
+local function MigrateQuestItemsToBottom(acct)
+    if acct.questOrderMigrated then return end
+    acct.questOrderMigrated = true
+    local order = acct.categoryOrder
+    if type(order) ~= "table" then return end
+    local qi
+    for i, key in ipairs(order) do
+        if key == "Quest Items" then qi = i; break end
+    end
+    if not qi or order[qi - 1] ~= "Item Set Gear" then return end
+    table.remove(order, qi)
+    local insertAt = #order + 1
+    for i, key in ipairs(order) do
+        if key == "Junk" or key == "Special Bags" then insertAt = i; break end
+    end
+    table.insert(order, insertAt, "Quest Items")
+end
+
+function CategoryManager:InitCategories()
+    local acct = DB()
+    MigrateQuestItemsToBottom(acct)
+    local userState = acct.categoryState or {}
+    local userOrder = acct.categoryOrder
+    local userCats = acct.userCategories
+
+    local defByKey = {}
+    for _, def in ipairs(DEFAULT_CATEGORIES) do
+        defByKey[def.key] = def
+    end
+    local userCatByKey = {}
+    if type(userCats) == "table" then
+        for _, uc in ipairs(userCats) do
+            userCatByKey[uc.key] = uc
+        end
+    end
+
+    local ordered = {}
+    if type(userOrder) == "table" and #userOrder > 0 then
+        local seen = {}
+        for _, key in ipairs(userOrder) do
+            if defByKey[key] then
+                ordered[#ordered + 1] = defByKey[key]
+                seen[key] = true
+            elseif userCatByKey[key] then
+                ordered[#ordered + 1] = { key = key, _isCustom = true }
+                seen[key] = true
+            end
+        end
+        for _, def in ipairs(DEFAULT_CATEGORIES) do
+            if not seen[def.key] then
+                if def.noMove then
+                    table.insert(ordered, 1, def)
+                elseif def.appendLast then
+                    ordered[#ordered + 1] = def
+                else
+                    local ins = #ordered + 1
+                    for i, od in ipairs(ordered) do
+                        if od.isCatchAll then ins = i; break end
+                    end
+                    table.insert(ordered, ins, def)
+                end
+            end
+        end
+    else
+        for _, def in ipairs(DEFAULT_CATEGORIES) do
+            ordered[#ordered + 1] = def
+        end
+    end
+
+    -- Enforce noMove at top and Junk last
+    local pinnedSet = {}
+    for _, d in ipairs(ordered) do
+        if d.noMove then pinnedSet[d.key] = true end
+    end
+    local topDefs, restDefs, junkDef = {}, {}, nil
+    for _, def in ipairs(DEFAULT_CATEGORIES) do
+        if def.noMove and pinnedSet[def.key] then topDefs[#topDefs + 1] = def end
+    end
+    for _, d in ipairs(ordered) do
+        if d.isJunk then
+            junkDef = d
+        elseif not d.noMove then
+            restDefs[#restDefs + 1] = d
+        end
+    end
+    ordered = {}
+    for _, d in ipairs(topDefs) do ordered[#ordered + 1] = d end
+    for _, d in ipairs(restDefs) do ordered[#ordered + 1] = d end
+    if junkDef and self:IsJunkMarkerEnabled() then
+        ordered[#ordered + 1] = junkDef
+    end
+
+    local cats = {}
+    local customInserted = {}
+    for _, def in ipairs(ordered) do
+        if def._isCustom then
+            local uc = userCatByKey[def.key]
+            if uc then
+                local st = userState[uc.key]
+                cats[#cats + 1] = {
+                    _defaultName = uc.key,
+                    name = (st and st.rename) or uc.name,
+                    types = {},
+                    icon = uc.icon or 134400,
+                    isUserCreated = true,
+                    groupName = st and st.groupName or nil,
+                    groupNameCustom = st and st.groupNameCustom or nil,
+                }
+                customInserted[uc.key] = true
+            end
+        else
+            local st = userState[def.key]
+            local groupName
+            if st and st.groupName ~= nil then
+                groupName = st.groupName or nil
+            elseif def.defaultGroupName then
+                groupName = def.defaultGroupName
+            end
+            local icon = (st and (type(st.icon) == "number" or type(st.icon) == "string") and st.icon) or def.icon
+            cats[#cats + 1] = {
+                _defaultName = def.key,
+                name = (st and st.rename) or L(def.loc),
+                types = def.types,
+                itemIDs = def.itemIDs,
+                icon = icon,
+                builtinIcon = def.icon,
+                equipSlots = def.equipSlots,
+                excludeEquipSlots = def.excludeEquipSlots,
+                isCatchAll = def.isCatchAll,
+                isSetGear = def.isSetGear,
+                isReagentBag = def.isReagentBag,
+                isSpecialBag = def.isSpecialBag,
+                isJunk = def.isJunk,
+                isPinned = def.isPinned,
+                isRecent = def.isRecent,
+                noGroup = def.noGroup,
+                noMove = def.noMove,
+                groupName = groupName,
+                groupNameCustom = st and st.groupNameCustom or nil,
+                defaultGroupName = def.defaultGroupName,
+            }
+            if def.isSetGear and CharDB().splitSetGear and C_EquipmentSet and C_EquipmentSet.GetEquipmentSetIDs then
+                local setIDs = C_EquipmentSet.GetEquipmentSetIDs()
+                if setIDs then
+                    local sets = {}
+                    for _, setID in ipairs(setIDs) do
+                        local sname, sicon = C_EquipmentSet.GetEquipmentSetInfo(setID)
+                        if sname then sets[#sets + 1] = { id = setID, name = sname, icon = sicon } end
+                    end
+                    table.sort(sets, function(a, b) return a.name < b.name end)
+                    for _, s in ipairs(sets) do
+                        cats[#cats + 1] = {
+                            _defaultName = "EquipSet:" .. s.id,
+                            name = s.name,
+                            types = def.types,
+                            icon = s.icon or def.icon,
+                            isSetGear = true,
+                            isEquipSet = true,
+                            equipSetID = s.id,
+                            noGroup = true,
+                        }
+                    end
+                end
+            end
+        end
+    end
+
+    if type(userCats) == "table" then
+        local catchIdx = #cats + 1
+        for i, c in ipairs(cats) do
+            if c.isCatchAll then catchIdx = i; break end
+        end
+        for _, uc in ipairs(userCats) do
+            if not customInserted[uc.key] then
+                local st = userState[uc.key]
+                table.insert(cats, catchIdx, {
+                    _defaultName = uc.key,
+                    name = (st and st.rename) or uc.name,
+                    types = {},
+                    icon = uc.icon or 134400,
+                    isUserCreated = true,
+                    groupName = st and st.groupName or nil,
+                    groupNameCustom = st and st.groupNameCustom or nil,
+                })
+                catchIdx = catchIdx + 1
+            end
+        end
+    end
+
+    self._categories = cats
+    self._builtReady = ns.accountDB ~= nil
+    local setCatIdx, hasItemIDs = {}, false
+    for i, cat in ipairs(cats) do
+        if cat.equipSetID then setCatIdx[cat.equipSetID] = i end
+        if cat.itemIDs then hasItemIDs = true end
+    end
+    self._setCatIdxBySetID = setCatIdx
+    self._hasItemIDCats = hasItemIDs
+end
+
+function CategoryManager:SaveState()
+    if not ns.accountDB then return end
+    local cats = self._categories
+    if not cats then return end
+    local userState, userOrder = {}, {}
+    local sawJunk = false
+    for _, cat in ipairs(cats) do
+        if cat.isJunk then sawJunk = true end
+        if not cat.isEquipSet then
+            userOrder[#userOrder + 1] = cat._defaultName
+            local hasState, entry = false, {}
+            if not cat.isUserCreated and cat.name ~= DefaultLabel(cat._defaultName) then
+                entry.rename = cat.name
+                hasState = true
+            elseif cat.isUserCreated then
+                local ucName
+                for _, uc in ipairs(ns.accountDB.userCategories or {}) do
+                    if uc.key == cat._defaultName then ucName = uc.name; break end
+                end
+                if ucName and cat.name ~= ucName then
+                    entry.rename = cat.name
+                    hasState = true
+                end
+            end
+            if cat.groupName then
+                entry.groupName = cat.groupName
+                hasState = true
+            elseif cat.defaultGroupName then
+                entry.groupName = false
+                hasState = true
+            end
+            if cat.groupNameCustom then
+                entry.groupNameCustom = true
+                hasState = true
+            end
+            if cat.builtinIcon ~= nil and cat.icon ~= nil and cat.icon ~= cat.builtinIcon then
+                entry.icon = cat.icon
+                hasState = true
+            end
+            if hasState then
+                userState[cat._defaultName] = entry
+            end
+        end
+    end
+    if not sawJunk and ns.accountDB.categoryState and ns.accountDB.categoryState[JUNK_KEY] then
+        userState[JUNK_KEY] = ns.accountDB.categoryState[JUNK_KEY]
+    end
+    ns.accountDB.categoryState = userState
+    ns.accountDB.categoryOrder = userOrder
+
+    local ucList = {}
+    for _, cat in ipairs(cats) do
+        if cat.isUserCreated then
+            ucList[#ucList + 1] = { key = cat._defaultName, name = cat.name, icon = cat.icon }
+        end
+    end
+    ns.accountDB.userCategories = #ucList > 0 and ucList or nil
+end
+
+function CategoryManager:GetCategories()
+    if not self._categories or (not self._builtReady and ns.accountDB ~= nil) then
+        self:InitCategories()
+    end
+    return self._categories
+end
+
+function CategoryManager:ResetCategories()
+    if ns.accountDB then
+        ns.accountDB.categoryState = nil
+        ns.accountDB.categoryOrder = nil
+        ns.accountDB.userCategories = nil
+        ns.accountDB.disabledCategories = nil
+        ns.accountDB.hiddenInAllItems = nil
+    end
+    self._categories = nil
+    self:InitCategories()
+end
+
+-- Equipment set lookup
+local _setGearLookup = {}
+local _foreverSetItems = {}
+
+local function BuildSetGearLookup()
+    wipe(_setGearLookup)
+    if not (C_EquipmentSet and C_EquipmentSet.GetEquipmentSetIDs) then return end
+    local setIDs = C_EquipmentSet.GetEquipmentSetIDs()
+    if not setIDs then return end
+    local foreverItems = IS_FOREVER and _foreverSetItems or nil
+    if foreverItems then wipe(foreverItems) end
+    for _, setID in ipairs(setIDs) do
+        local locs = not foreverItems and C_EquipmentSet.GetItemLocations and C_EquipmentSet.GetItemLocations(setID)
+        local ids = foreverItems and C_EquipmentSet.GetItemIDs and C_EquipmentSet.GetItemIDs(setID)
+        if ids then
+            for _, itemID in pairs(ids) do
+                if type(itemID) == "number" and itemID > 0 and not foreverItems[itemID] then
+                    foreverItems[itemID] = setID
+                end
+            end
+        end
+        if locs and EquipmentManager_GetLocationData then
+            for _, loc in pairs(locs) do
+                if loc and loc ~= 0 and loc ~= 1 and loc ~= -1 then
+                    local data = EquipmentManager_GetLocationData(loc)
+                    if data and data.isBags then
+                        local key = data.bag * 1000 + data.slot
+                        if not _setGearLookup[key] then _setGearLookup[key] = setID end
+                    end
+                end
+            end
+        end
+    end
+    if foreverItems and next(foreverItems) and C_Container and C_Container.GetContainerNumSlots and C_Container.GetContainerItemID then
+        for bag = 0, 5 do
+            for slot = 1, C_Container.GetContainerNumSlots(bag) or 0 do
+                local id = C_Container.GetContainerItemID(bag, slot)
+                if id and foreverItems[id] then
+                    _setGearLookup[bag * 1000 + slot] = foreverItems[id]
+                end
+            end
+        end
+        if Enum and Enum.BagIndex then
+            for _, bag in pairs(Enum.BagIndex) do
+                if type(bag) == "number" and bag > 5 then
+                    for slot = 1, C_Container.GetContainerNumSlots(bag) or 0 do
+                        local id = C_Container.GetContainerItemID(bag, slot)
+                        if id and foreverItems[id] then
+                            _setGearLookup[bag * 1000 + slot] = foreverItems[id]
+                        end
+                    end
+                end
+            end
+        end
+    end
+end
+
+function CategoryManager:GetSetGearLookup()
+    BuildSetGearLookup()
+    return _setGearLookup
+end
+
+function CategoryManager:OnEquipmentSetsChanged()
+    self._categories = nil
+end
+
+local _classifySpecial
+local _claCounts = {}
+local _claDisabledIdx = {}
+
+function CategoryManager:CanDisableCategory(cat)
+    if not cat then return false end
+    return not (cat.isCatchAll or cat.isPinned or cat.isRecent or cat.isReagentBag or cat.isSpecialBag or cat.isEquipSet)
+end
+
+function CategoryManager:IsCategoryOff(cat, dc)
+    if not dc or not cat then return false end
+    if cat.isEquipSet then return dc["Item Set Gear"] and true or false end
+    return (dc[cat._defaultName] and self:CanDisableCategory(cat)) and true or false
+end
+
+function CategoryManager:FirstOnMember(groupName, dc)
+    local cats = self:GetCategories()
+    for i = 1, #cats do
+        local c = cats[i]
+        if c.groupName == groupName and not self:IsCategoryOff(c, dc) then
+            return i, c
+        end
+    end
+end
+
+function CategoryManager:IsJunk(itemID, quality)
+    if not self:IsJunkMarkerEnabled() or not itemID then return false end
+    local assignments = DB().itemAssignments
+    local assigned = assignments and assignments[itemID]
+    if assigned == JUNK_KEY then return true end
+    if assigned then return false end
+    if quality == nil and C_Item and C_Item.GetItemInfo then
+        quality = select(3, C_Item.GetItemInfo(itemID))
+    end
+    local classID = GetItemInfoInstantFn and select(6, GetItemInfoInstantFn(itemID))
+    return quality == 0 and classID ~= IC_QUEST
+end
+
+function CategoryManager:ClassifyItem(itemLink, itemID, bag, slot, quality, separateReagentBag)
+    if not itemLink then return nil end
+    local cats = self:GetCategories()
+
+    if bag == 5 and (separateReagentBag or true) then
+        for i, cat in ipairs(cats) do
+            if cat.isReagentBag then return i end
+        end
+    end
+    if _classifySpecial and bag and _classifySpecial[bag] then
+        for i, cat in ipairs(cats) do
+            if cat.isSpecialBag then return i end
+        end
+    end
+
+    if itemID then
+        local assignments = DB().itemAssignments
+        local assignedKey = assignments and assignments[itemID]
+        if assignedKey then
+            for i, cat in ipairs(cats) do
+                if cat._defaultName == assignedKey then return i end
+            end
+        end
+    end
+
+    if itemID and self._hasItemIDCats then
+        for i, cat in ipairs(cats) do
+            if cat.itemIDs and cat.itemIDs[itemID] then return i end
+        end
+    end
+
+    if itemID and ITEM_TYPE_OVERRIDES[itemID] then
+        local overrideClass = ITEM_TYPE_OVERRIDES[itemID]
+        for i, cat in ipairs(cats) do
+            if cat.types then
+                for _, t in ipairs(cat.types) do
+                    if t == overrideClass then return i end
+                end
+            end
+        end
+    end
+
+    if bag and slot and C_Container and C_Container.GetContainerItemQuestInfo then
+        local qinfo = C_Container.GetContainerItemQuestInfo(bag, slot)
+        if qinfo and (qinfo.isQuestItem or qinfo.questID) then
+            for i, cat in ipairs(cats) do
+                if cat.types then
+                    for _, t in ipairs(cat.types) do
+                        if t == IC_QUEST then return i end
+                    end
+                end
+            end
+        end
+    end
+
+    if self._junkCatIdx then
+        if quality == nil and C_Item and C_Item.GetItemInfo then
+            quality = select(3, C_Item.GetItemInfo(itemLink))
+        end
+        if quality == 0 then return self._junkCatIdx end
+    end
+
+    local equipSlot, classID
+    if GetItemInfoInstantFn then
+        local _
+        _, _, _, equipSlot, _, classID = GetItemInfoInstantFn(itemLink)
+    end
+    if not classID then
+        for i, cat in ipairs(cats) do
+            if cat.isCatchAll then return i end
+        end
+        return #cats
+    end
+
+    if bag and slot and (classID == IC_ARMOR or classID == IC_WEAPON) then
+        local setID = _setGearLookup[bag * 1000 + slot]
+        if setID then
+            local byID = self._setCatIdxBySetID
+            if byID and byID[setID] then return byID[setID] end
+            for i, cat in ipairs(cats) do
+                if cat.isSetGear and not cat.isEquipSet then return i end
+            end
+        end
+    end
+
+    for i, cat in ipairs(cats) do
+        if cat.types and #cat.types > 0 and not cat.isSetGear then
+            local match = false
+            for _, t in ipairs(cat.types) do
+                if t == classID then match = true; break end
+            end
+            if not match and cat.equipSlots and equipSlot then
+                for _, es in ipairs(cat.equipSlots) do
+                    if es == equipSlot then match = true; break end
+                end
+            end
+            if match and cat.excludeEquipSlots and equipSlot then
+                for _, es in ipairs(cat.excludeEquipSlots) do
+                    if es == equipSlot then match = false; break end
+                end
+            end
+            if match then return i end
+        end
+    end
+
+    for i, cat in ipairs(cats) do
+        if cat.isCatchAll then return i end
+    end
+    return #cats
+end
+
+function CategoryManager:ClassifyAll(items, separateReagentBag)
+    BuildSetGearLookup()
+    _classifySpecial = SpecialBags()
+    local cats = self:GetCategories()
+    local setCatIdx = self._setCatIdxBySetID or {}
+    wipe(setCatIdx)
+    if CharDB().splitSetGear then
+        for i, cat in ipairs(cats) do
+            if cat.equipSetID then setCatIdx[cat.equipSetID] = i end
+        end
+    end
+    self._setCatIdxBySetID = setCatIdx
+
+    local junkIdx
+    wipe(_claCounts)
+    for i = 1, #cats do
+        _claCounts[i] = 0
+        if cats[i].isJunk then junkIdx = i end
+    end
+    self._junkCatIdx = junkIdx
+
+    local disabledCats = DB().disabledCategories
+    local catchAllIdx
+    wipe(_claDisabledIdx)
+    if disabledCats then
+        for i, cat in ipairs(cats) do
+            if cat.isCatchAll then catchAllIdx = i end
+            if cat._defaultName and disabledCats[cat._defaultName] and self:CanDisableCategory(cat) then
+                _claDisabledIdx[i] = true
+            end
+            if cat.isEquipSet and disabledCats["Item Set Gear"] then
+                _claDisabledIdx[i] = true
+            end
+        end
+    end
+
+    local total = 0
+    for _, data in ipairs(items) do
+        if data.info and data.itemLink then
+            local idx = self:ClassifyItem(data.itemLink, data.info.itemID,
+                data.bag, data.slot, data.info.quality, separateReagentBag)
+            if disabledCats and idx and _claDisabledIdx[idx] and catchAllIdx then
+                idx = catchAllIdx
+            end
+            data.categoryIndex = idx
+            if idx then _claCounts[idx] = (_claCounts[idx] or 0) + 1 end
+            total = total + 1
+        end
+    end
+    return _claCounts, total
+end
+
+function CategoryManager:GroupDisplayName(groupName)
+    local key = groupName and DEFAULT_GROUP_LOC[groupName]
+    if key then return L(key) end
+    return groupName
+end
+
+function CategoryManager:IsGroupNameCustom(groupName)
+    local cats = self:GetCategories()
+    for _, cat in ipairs(cats) do
+        if cat.groupName == groupName and (cat.groupNameCustom or cat.defaultGroupName == groupName) then
+            return true
+        end
+    end
+    return false
+end
+
+function CategoryManager:SetGroupNameCustom(groupName, isCustom)
+    local cats = self:GetCategories()
+    for _, cat in ipairs(cats) do
+        if cat.groupName == groupName then
+            cat.groupNameCustom = isCustom or nil
+        end
+    end
+    self:SaveState()
+end
+
+function CategoryManager:RenameGroup(oldName, newName)
+    if not newName or newName == "" then return end
+    local cats = self:GetCategories()
+    for _, cat in ipairs(cats) do
+        if cat.groupName == oldName then cat.groupName = newName end
+    end
+    self:SaveState()
+end
+
+function CategoryManager:RegenerateGroupName(groupName)
+    local cats = self:GetCategories()
+    local names = {}
+    for _, cat in ipairs(cats) do
+        if cat.groupName == groupName then names[#names + 1] = cat.name end
+    end
+    local newName
+    if #names == 2 then
+        newName = names[1] .. " & " .. names[2]
+    elseif #names >= 3 then
+        local last = names[#names]
+        newName = table.concat(names, ", ", 1, #names - 1) .. ", & " .. last
+    else
+        return
+    end
+    if newName ~= groupName then
+        self:RenameGroup(groupName, newName)
+        self:SetGroupNameCustom(newName, false)
+    end
+end
+
+function CategoryManager:RenameCategory(index, newName)
+    local cats = self:GetCategories()
+    if not cats[index] or not newName or newName == "" then return false end
+    local oldGroup = cats[index].groupName
+    local regen = oldGroup and not self:IsGroupNameCustom(oldGroup)
+    cats[index].name = newName
+    if regen then self:RegenerateGroupName(oldGroup) end
+    self:SaveState()
+    return true
+end
+
+function CategoryManager:ReorderCategory(fromIndex, toIndex)
+    local cats = self:GetCategories()
+    if not cats[fromIndex] then return end
+    if cats[fromIndex].isEquipSet or cats[fromIndex].isJunk or cats[fromIndex].noMove then return end
+    local last = #cats
+    if cats[last] and cats[last].isJunk and toIndex > last then toIndex = last end
+    if fromIndex == toIndex or toIndex < 1 or toIndex > last + 1 then return end
+    local entry = table.remove(cats, fromIndex)
+    local insertAt = toIndex
+    if fromIndex < toIndex then insertAt = toIndex - 1 end
+    table.insert(cats, insertAt, entry)
+    self:SaveState()
+end
+
+function CategoryManager:GroupCategories(indices, groupName)
+    local cats = self:GetCategories()
+    if not indices or #indices < 2 then return end
+    if not groupName then
+        local names = {}
+        for _, idx in ipairs(indices) do
+            if cats[idx] then names[#names + 1] = cats[idx].name end
+        end
+        if #names == 2 then
+            groupName = names[1] .. " & " .. names[2]
+        elseif #names >= 3 then
+            local last = names[#names]
+            names[#names] = nil
+            groupName = table.concat(names, ", ") .. ", & " .. last
+        else
+            groupName = "Group"
+        end
+    end
+    for _, idx in ipairs(indices) do
+        if cats[idx] then
+            cats[idx].groupName = groupName
+            cats[idx].groupNameCustom = nil
+        end
+    end
+    self:SaveState()
+    return groupName
+end
+
+function CategoryManager:AddToGroup(catIndex, groupName)
+    local cats = self:GetCategories()
+    if not cats[catIndex] or not groupName then return end
+    local custom = self:IsGroupNameCustom(groupName)
+    cats[catIndex].groupName = groupName
+    cats[catIndex].groupNameCustom = custom or nil
+    if not custom then self:RegenerateGroupName(groupName) end
+    self:SaveState()
+end
+
+function CategoryManager:UngroupCategory(catIndex)
+    local cats = self:GetCategories()
+    if not cats[catIndex] or not cats[catIndex].groupName then return end
+    local oldGroup = cats[catIndex].groupName
+    local wasCustom = self:IsGroupNameCustom(oldGroup)
+    cats[catIndex].groupName = nil
+    cats[catIndex].groupNameCustom = nil
+    local remaining = {}
+    for i, cat in ipairs(cats) do
+        if cat.groupName == oldGroup then remaining[#remaining + 1] = i end
+    end
+    if #remaining == 1 then
+        cats[remaining[1]].groupName = nil
+        cats[remaining[1]].groupNameCustom = nil
+    elseif #remaining >= 2 and not wasCustom then
+        self:RegenerateGroupName(oldGroup)
+    end
+    self:SaveState()
+end
+
+function CategoryManager:DisbandGroup(groupName)
+    local cats = self:GetCategories()
+    for _, cat in ipairs(cats) do
+        if cat.groupName == groupName then
+            cat.groupName = nil
+            cat.groupNameCustom = nil
+        end
+    end
+    self:SaveState()
+end
+
+function CategoryManager:GetGroupNames()
+    local cats = self:GetCategories()
+    local seen, groups = {}, {}
+    for _, cat in ipairs(cats) do
+        if cat.groupName and not seen[cat.groupName] then
+            seen[cat.groupName] = true
+            groups[#groups + 1] = cat.groupName
+        end
+    end
+    return groups
+end
+
+function CategoryManager:GetGroupMembers(groupName)
+    local cats = self:GetCategories()
+    local members = {}
+    for i, cat in ipairs(cats) do
+        if cat.groupName == groupName then members[#members + 1] = i end
+    end
+    return members
+end
+
+function CategoryManager:AddCustomCategory(name, icon)
+    if not name or name == "" or not ns.accountDB then return nil end
+    if not ns.accountDB.userCategories then ns.accountDB.userCategories = {} end
+    local maxN = 0
+    for _, uc in ipairs(ns.accountDB.userCategories) do
+        local n = tonumber(uc.key:match("Custom_(%d+)"))
+        if n and n > maxN then maxN = n end
+    end
+    local key = "Custom_" .. (maxN + 1)
+    icon = icon or 134400
+    ns.accountDB.userCategories[#ns.accountDB.userCategories + 1] = { key = key, name = name, icon = icon }
+
+    local cats = self:GetCategories()
+    local catchIdx = #cats + 1
+    for i, c in ipairs(cats) do
+        if c.isCatchAll then catchIdx = i; break end
+    end
+    table.insert(cats, catchIdx, {
+        _defaultName = key,
+        name = name,
+        types = {},
+        icon = icon,
+        isUserCreated = true,
+    })
+    self:SaveState()
+    return catchIdx
+end
+
+function CategoryManager:RemoveCustomCategory(catIndex)
+    local cats = self:GetCategories()
+    local cat = cats[catIndex]
+    if not cat or not cat.isUserCreated then return false end
+    local key = cat._defaultName
+
+    local acct = DB()
+    if acct.itemAssignments then
+        for itemID, aKey in pairs(acct.itemAssignments) do
+            if aKey == key then acct.itemAssignments[itemID] = nil end
+        end
+    end
+    if acct.junkPrev then
+        for itemID, pKey in pairs(acct.junkPrev) do
+            if pKey == key then acct.junkPrev[itemID] = nil end
+        end
+    end
+    if acct.disabledCategories then acct.disabledCategories[key] = nil end
+    if acct.hiddenInAllItems then acct.hiddenInAllItems[key] = nil end
+    table.remove(cats, catIndex)
+    self:SaveState()
+    return true
+end
+
+function CategoryManager:DisableDefaultCategory(catIndex, disabled)
+    local cats = self:GetCategories()
+    local cat = cats[catIndex]
+    if not cat or cat.isUserCreated or not self:CanDisableCategory(cat) or not ns.accountDB then return false end
+    if not ns.accountDB.disabledCategories then ns.accountDB.disabledCategories = {} end
+    ns.accountDB.disabledCategories[cat._defaultName] = disabled and true or nil
+    return true
+end
+
+function CategoryManager:SetCategoryIcon(index, icon)
+    local cat = self:GetCategories()[index]
+    if not cat or cat.isEquipSet then return false end
+    if type(icon) == "string" and tonumber(icon) then icon = tonumber(icon) end
+    if icon ~= nil and type(icon) ~= "number" and type(icon) ~= "string" then return false end
+    cat.icon = icon or cat.builtinIcon or 134400
+    self:SaveState()
+    return true
+end
+
+-- Item assignment + Junk Marker memory (restores previous category on unmark)
+local function SetJunkPrev(itemID, key)
+    local acct = ns.accountDB
+    if not acct then return end
+    if key then
+        if not acct.junkPrev then acct.junkPrev = {} end
+        acct.junkPrev[itemID] = key
+    elseif acct.junkPrev then
+        acct.junkPrev[itemID] = nil
+    end
+end
+
+function CategoryManager:AssignItem(itemID, categoryKey)
+    if not itemID then return end
+    if categoryKey == nil then return self:UnassignItem(itemID) end
+    if not ns.accountDB then return end
+    if not ns.accountDB.itemAssignments then ns.accountDB.itemAssignments = {} end
+    local assignments = ns.accountDB.itemAssignments
+    local current = assignments[itemID]
+    if categoryKey == JUNK_KEY then
+        if current ~= JUNK_KEY then SetJunkPrev(itemID, current) end
+    elseif current == JUNK_KEY then
+        SetJunkPrev(itemID, nil)
+    end
+    assignments[itemID] = categoryKey
+end
+
+function CategoryManager:UnassignItem(itemID)
+    if not itemID then return end
+    local acct = ns.accountDB
+    local assignments = acct and acct.itemAssignments
+    if not assignments then return end
+    local back
+    if assignments[itemID] == JUNK_KEY and acct.junkPrev then
+        back = acct.junkPrev[itemID]
+        if back then
+            local found = false
+            for _, cat in ipairs(self:GetCategories()) do
+                if cat._defaultName == back then found = true; break end
+            end
+            if not found then back = nil end
+        end
+    end
+    SetJunkPrev(itemID, nil)
+    assignments[itemID] = back
+end
+
+function CategoryManager:ToggleJunk(itemID)
+    if not itemID then return end
+    local assignments = DB().itemAssignments
+    if assignments and assignments[itemID] == JUNK_KEY then
+        self:UnassignItem(itemID)
+    else
+        self:AssignItem(itemID, JUNK_KEY)
+    end
+end
+
+function CategoryManager:CanAssignToCategory(catIndex)
+    local cat = self:GetCategories()[catIndex]
+    if not cat then return false end
+    if cat.isPinned or cat.isRecent or cat.isReagentBag or cat.isSpecialBag or cat.isEquipSet then
+        return false
+    end
+    return true
+end
+
+ns.CategoryManager = CategoryManager

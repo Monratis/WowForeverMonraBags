@@ -1,0 +1,312 @@
+local _, ns = ...
+
+local L = ns.L
+local ACCENTS = ns.ACCENTS
+local Print = ns.Print
+local DEFAULTS = ns.DEFAULTS
+local LANGUAGES = ns.LANGUAGES
+local Theme = ns.Theme
+local Categories = ns.CategoryManager
+local Data = ns.Data
+local Offline = ns.Offline
+
+local Panel = {}
+ns.Panel = Panel
+
+local _category
+local _categoryID
+
+local function RefreshAllUI()
+    Theme.Restyle()
+    if ns.BagWindow and ns.BagWindow.RefreshIfShown then
+        ns.BagWindow.RefreshIfShown()
+    end
+    if ns.BankWindow and ns.BankWindow.RefreshIfShown then
+        ns.BankWindow.RefreshIfShown()
+    end
+    if ns.OfflineView and ns.OfflineView.RefreshIfShown then
+        ns.OfflineView.RefreshIfShown()
+    end
+end
+
+-- Shared color picker: `start` is the initial color, `store` receives a hex string.
+local function OpenColorPicker(r, g, b, store)
+    if not ColorPickerFrame then return end
+    local function ApplyColor(nr, ng, nb)
+        local hex = string.format("%02x%02x%02x",
+            math.floor((nr or r) * 255 + 0.5),
+            math.floor((ng or g) * 255 + 0.5),
+            math.floor((nb or b) * 255 + 0.5))
+        if ns.db then store(hex) end
+        RefreshAllUI()
+    end
+
+    if ColorPickerFrame.SetupColorPickerAndShow then
+        ColorPickerFrame:SetupColorPickerAndShow({
+            r = r, g = g, b = b,
+            hasOpacity = false,
+            swatchFunc = function()
+                local cr, cg, cb = ColorPickerFrame:GetColorRGB()
+                ApplyColor(cr, cg, cb)
+            end,
+            cancelFunc = function(prev)
+                if prev then ApplyColor(prev.r, prev.g, prev.b) end
+            end,
+        })
+    elseif ColorPickerFrame.Show then
+        ColorPickerFrame.hasOpacity = false
+        ColorPickerFrame.func = function()
+            local cr, cg, cb = ColorPickerFrame:GetColorRGB()
+            ApplyColor(cr, cg, cb)
+        end
+        ColorPickerFrame:SetColorRGB(r, g, b)
+        ColorPickerFrame:Show()
+    end
+end
+
+local function OpenCustomAccentPicker()
+    local r, g, b = Theme.Accent()
+    OpenColorPicker(r, g, b, function(hex)
+        ns.db.accent = "custom"
+        ns.db.accentCustom = hex
+    end)
+end
+
+local function OpenBackgroundPicker()
+    local r, g, b = Theme.Role("bg")
+    OpenColorPicker(r, g, b, function(hex)
+        ns.db.bgCustom = hex
+    end)
+end
+
+-------------------------------------------------------------------------------
+--  Blizzard Settings Registration (native Esc > Options > AddOns > MonraBagSystem)
+-------------------------------------------------------------------------------
+
+function Panel.Init()
+    if _category then return _category end
+    if not Settings or not Settings.RegisterVerticalLayoutCategory then return nil end
+
+    local cat, layout = Settings.RegisterVerticalLayoutCategory(L("addon_name"))
+    _category = cat
+
+    local function DB()
+        return ns.db or DEFAULTS
+    end
+
+    local function AddHeader(titleKey)
+        if CreateSettingsListSectionHeaderInitializer and layout and layout.AddInitializer then
+            layout:AddInitializer(CreateSettingsListSectionHeaderInitializer(L(titleKey)))
+        end
+    end
+
+    local function AddCheckbox(key, labelKey, tipKey, onChanged)
+        local var = "MONRABAG_" .. key
+        local defVal = DEFAULTS[key] == true
+        local setting = Settings.RegisterProxySetting(cat, var, Settings.VarType.Boolean, L(labelKey), defVal,
+            function()
+                return DB()[key] == true
+            end,
+            function(val)
+                DB()[key] = val == true
+                if onChanged then onChanged(val) end
+                RefreshAllUI()
+            end)
+        Settings.CreateCheckbox(cat, setting, L(tipKey))
+    end
+
+    local function AddSlider(key, labelKey, tipKey, minV, maxV, step, isPercent)
+        local var = "MONRABAG_" .. key
+        local defVal = DEFAULTS[key]
+        local setting = Settings.RegisterProxySetting(cat, var, Settings.VarType.Number, L(labelKey), defVal,
+            function()
+                local v = DB()[key]
+                if v == nil then v = defVal end
+                if isPercent then return math.floor(v * 100 + 0.5) end
+                return v
+            end,
+            function(val)
+                DB()[key] = isPercent and (val / 100) or val
+                RefreshAllUI()
+            end)
+        local opts = Settings.CreateSliderOptions(isPercent and math.floor(minV * 100 + 0.5) or minV,
+            isPercent and math.floor(maxV * 100 + 0.5) or maxV, step)
+        if MinimalSliderWithSteppersMixin and opts.SetLabelFormatter then
+            opts:SetLabelFormatter(MinimalSliderWithSteppersMixin.Label.Right)
+        end
+        Settings.CreateSlider(cat, setting, opts, L(tipKey))
+    end
+
+    local function AddDropdown(key, labelKey, tipKey, choicesFunc, onChanged)
+        local var = "MONRABAG_" .. key
+        local defVal = DEFAULTS[key]
+        local setting = Settings.RegisterProxySetting(cat, var, Settings.VarType.String, L(labelKey), defVal,
+            function()
+                return DB()[key] or defVal
+            end,
+            function(val)
+                DB()[key] = val
+                if onChanged then onChanged(val) end
+                RefreshAllUI()
+            end)
+        local function Options()
+            local container = Settings.CreateControlTextContainer()
+            for _, item in ipairs(choicesFunc()) do
+                container:Add(item.value, item.label)
+            end
+            return container:GetData()
+        end
+        Settings.CreateDropdown(cat, setting, Options, L(tipKey))
+    end
+
+    local function AddButton(labelKey, tipKey, onClick)
+        if CreateSettingsButtonInitializer and layout and layout.AddInitializer then
+            layout:AddInitializer(CreateSettingsButtonInitializer(L(labelKey), L(labelKey), onClick, L(tipKey), true))
+        end
+    end
+
+    -- 1. General
+    AddHeader("hdr_general")
+    AddDropdown("language", "language", "language_tip", function()
+        local out = { { value = "auto", label = L("lang_auto") } }
+        for _, pair in ipairs(LANGUAGES) do
+            out[#out + 1] = { value = pair[1], label = pair[2] }
+        end
+        return out
+    end, function()
+        Print(L("lang_reload"))
+    end)
+    AddDropdown("defaultBagView", "default_view", "default_view_tip", function()
+        return {
+            { value = "all", label = L("all_items") },
+            { value = "onebag", label = L("onebag") },
+            { value = "multibag", label = L("multibag") },
+        }
+    end)
+    AddCheckbox("holdLayout", "hold_layout", "hold_layout_tip")
+    AddButton("open_bags_btn", "open_bags_tip", function()
+        if ns.BagWindow and ns.BagWindow.Toggle then ns.BagWindow.Toggle() end
+    end)
+    AddButton("open_snapshot_btn", "open_snapshot_tip", function()
+        if ns.OfflineView and ns.OfflineView.Show then ns.OfflineView.Show() end
+    end)
+    AddButton("reset_pos_btn", "reset_pos_tip", function()
+        if ns.Slash and ns.Slash.ResetPositions then ns.Slash.ResetPositions() end
+    end)
+
+    -- 2. Appearance & Grid
+    AddHeader("hdr_appearance")
+    AddDropdown("theme", "theme", "theme_tip", function()
+        local out = {}
+        for _, id in ipairs(ns.THEME_ORDER) do
+            out[#out + 1] = { value = id, label = L("theme_" .. id) }
+        end
+        return out
+    end)
+    AddDropdown("accent", "accent", "accent_tip", function()
+        local out = {}
+        for _, entry in ipairs(ACCENTS) do
+            out[#out + 1] = { value = entry.id, label = L("accent_" .. entry.id) }
+        end
+        return out
+    end)
+    AddButton("accent_pick", "accent_pick_tip", OpenCustomAccentPicker)
+    AddButton("bg_pick", "bg_pick_tip", OpenBackgroundPicker)
+    AddButton("bg_reset", "bg_reset_tip", function()
+        ns.db.bgCustom = nil
+        RefreshAllUI()
+    end)
+    AddSlider("barOpacity", "bar_opacity", "bar_opacity_tip", 0.30, 1.00, 5, true)
+    AddSlider("bagScale", "bag_scale", "bag_scale_tip", 0.70, 1.40, 5, true)
+    AddSlider("slotSize", "slot_size", "slot_size_tip", 28, 48, 1, false)
+    AddSlider("slotSpacing", "slot_spacing", "slot_spacing_tip", 2, 10, 1, false)
+    AddSlider("bagColumns", "bag_columns", "bag_columns_tip", 6, 18, 1, false)
+    AddSlider("bankColumns", "bank_columns", "bank_columns_tip", 6, 20, 1, false)
+    AddSlider("bgOpacity", "bg_opacity", "bg_opacity_tip", 0.50, 1.00, 5, true)
+    AddCheckbox("qualityBorder", "quality_border", "quality_border_tip")
+    AddDropdown("qualityBorderMin", "quality_border_min", "quality_border_min_tip", function()
+        return {
+            { value = "1", label = L("quality_common") },
+            { value = "2", label = L("quality_uncommon") },
+            { value = "3", label = L("quality_rare") },
+            { value = "4", label = L("quality_epic") },
+        }
+    end)
+    AddCheckbox("questBorder", "quest_border", "quest_border_tip")
+    AddCheckbox("unusableBorder", "unusable_border", "unusable_border_tip")
+    AddCheckbox("usableQuestGlow", "usable_quest_glow", "usable_quest_glow_tip")
+    AddCheckbox("showItemLevel", "show_ilvl", "show_ilvl_tip")
+    AddCheckbox("showBindType", "show_bind", "show_bind_tip")
+    AddCheckbox("unusableTint", "unusable_tint", "unusable_tint_tip")
+    AddDropdown("slotCountFormat", "slot_count_format", "slot_count_format_tip", function()
+        return {
+            { value = "free_total", label = L("fmt_free_total") },
+            { value = "used_total", label = L("fmt_used_total") },
+            { value = "free", label = L("fmt_free") },
+        }
+    end)
+    AddCheckbox("separateFifthSlot", "separate_fifth", "separate_fifth_tip")
+
+    -- 3. Categories & Pins
+    AddHeader("hdr_categories")
+    AddCheckbox("showPinnedItems", "show_pinned", "show_pinned_tip")
+    AddCheckbox("pinnedInOneBag", "pinned_onebag", "pinned_onebag_tip")
+    AddCheckbox("hidePinnedInCategories", "hide_pinned_cats", "hide_pinned_cats_tip")
+    AddCheckbox("pinsPerCharacter", "pins_per_char", "pins_per_char_tip")
+    AddCheckbox("showRecentItems", "show_recent", "show_recent_tip")
+    AddCheckbox("hideEmptyCategories", "hide_empty_cats", "hide_empty_cats_tip")
+    AddCheckbox("mergeDuplicates", "merge_duplicates", "merge_duplicates_tip")
+    AddCheckbox("splitSetGear", "split_set_gear", "split_set_gear_tip")
+    AddCheckbox("showBagsIcon", "show_bags_icon", "show_bags_icon_tip")
+    AddCheckbox("showSortIcon", "show_sort_icon", "show_sort_icon_tip")
+    AddCheckbox("sortToBottom", "sort_to_bottom", "sort_to_bottom_tip")
+    AddCheckbox("showKeyringIcon", "show_keyring_icon", "show_keyring_icon_tip")
+    local function ApplyBagBar() ns.BagBar.Apply() end
+    AddCheckbox("hideBagSlots", "hide_bag_slots", "hide_bag_slots_tip", ApplyBagBar)
+    AddCheckbox("hideReagentSlot", "hide_reagent_slot", "hide_reagent_slot_tip", ApplyBagBar)
+    AddCheckbox("hideBagBarToggle", "hide_bag_toggle", "hide_bag_toggle_tip", ApplyBagBar)
+    AddButton("reset_cats_btn", "reset_cats_tip", function()
+        Categories:ResetCategories()
+        Print(L("cats_reset_done"))
+        RefreshAllUI()
+    end)
+
+    -- 4. Bank & Snapshot
+    AddHeader("hdr_bank")
+    AddCheckbox("bankGroupByCategory", "bank_default_cat", "bank_default_cat_tip")
+    AddCheckbox("bankAutoBags", "bank_auto_bags", "bank_auto_bags_tip")
+    AddCheckbox("bankTooltipCount", "bank_tooltip_count", "bank_tooltip_count_tip")
+    AddButton("clear_snapshot_btn", "clear_snapshot_tip", function()
+        Offline.ClearSnapshot()
+    end)
+
+    -- 5. Junk, Vendor & Auto-Repair
+    AddHeader("hdr_vendor")
+    AddCheckbox("showJunkIcon", "show_junk_icon", "show_junk_icon_tip")
+    AddCheckbox("desaturateJunk", "desaturate_junk", "desaturate_junk_tip")
+    AddSlider("junkDesaturation", "junk_desaturation", "junk_desaturation_tip", 0.10, 1.00, 5, true)
+    AddCheckbox("showJunkCoin", "show_junk_coin", "show_junk_coin_tip")
+    AddCheckbox("autoSellJunk", "auto_sell_junk", "auto_sell_junk_tip")
+    AddCheckbox("autoSellReport", "auto_sell_report", "auto_sell_report_tip")
+    AddCheckbox("autoRepair", "auto_repair", "auto_repair_tip")
+    AddCheckbox("autoRepairGuild", "auto_repair_guild", "auto_repair_guild_tip")
+    AddCheckbox("autoRepairReport", "auto_repair_report", "auto_repair_report_tip")
+
+    -- 6. Auto Open & Close Bags
+    AddHeader("hdr_auto_bags")
+    AddCheckbox("autoOpenMerchant", "auto_open_merchant", "auto_open_merchant_tip")
+    AddCheckbox("autoOpenMail", "auto_open_mail", "auto_open_mail_tip")
+    AddCheckbox("autoOpenAH", "auto_open_ah", "auto_open_ah_tip")
+
+    Settings.RegisterAddOnCategory(cat)
+    _categoryID = cat.GetID and cat:GetID() or cat.ID
+    return cat
+end
+
+function Panel.Open()
+    if Settings and Settings.OpenToCategory and _categoryID then
+        Settings.OpenToCategory(_categoryID)
+    else
+        Print(L("no_panel"))
+    end
+end

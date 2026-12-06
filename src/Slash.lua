@@ -1,0 +1,83 @@
+local _, ns = ...
+
+local L = ns.L
+local Print = ns.Print
+
+local Slash = {}
+ns.Slash = Slash
+
+local function Trim(s)
+    return (s or ""):gsub("^%s+", ""):gsub("%s+$", "")
+end
+
+function Slash.ResetPositions()
+    if ns.db then
+        ns.db.bagPos = nil
+        ns.db.bankPos = nil
+        ns.db.bankSnapshotPos = nil
+        ns.db.bagColumns = ns.DEFAULTS.bagColumns
+        ns.db.bankColumns = ns.DEFAULTS.bankColumns
+        ns.db.bankHeight = ns.DEFAULTS.bankHeight
+    end
+    if ns.BagWindow and ns.BagWindow.GetFrame then
+        local bf = ns.BagWindow.GetFrame()
+        if bf then
+            bf:ClearAllPoints()
+            bf:SetPoint("BOTTOMRIGHT", UIParent, "BOTTOMRIGHT", -40, 72)
+        end
+        ns.BagWindow.RefreshIfShown()
+    end
+    if ns.BankWindow and ns.BankWindow.GetFrame then
+        local bkf = ns.BankWindow.GetFrame()
+        if bkf then
+            bkf:ClearAllPoints()
+            bkf:SetPoint("CENTER", UIParent, "CENTER", -160, 0)
+        end
+        ns.BankWindow.RefreshIfShown()
+    end
+    if ns.OfflineView and ns.OfflineView.RefreshIfShown then
+        ns.OfflineView.RefreshIfShown()
+    end
+    Print(L("reset_pos_done"))
+end
+
+function Slash.HandleCommand(msg)
+    local cmd = Trim(msg):lower()
+    if cmd == "" then
+        if ns.BagWindow and ns.BagWindow.Toggle then
+            ns.BagWindow.Toggle()
+        end
+    elseif cmd == "bank" or cmd == "snapshot" then
+        if ns.BankWindow and ns.BankWindow.Toggle then
+            ns.BankWindow.Toggle()
+        elseif ns.OfflineView and ns.OfflineView.Toggle then
+            ns.OfflineView.Toggle()
+        end
+    elseif cmd == "options" or cmd == "opts" or cmd == "config" or cmd == "settings" then
+        if ns.Panel and ns.Panel.Open then
+            ns.Panel.Open()
+        end
+    elseif cmd == "sell" or cmd == "junk" then
+        if ns.Merchant and ns.Merchant.IsMerchantOpen and ns.Merchant.IsMerchantOpen() then
+            ns.Merchant.SellJunk(false)
+        else
+            Print(L("slash_sell_no_merchant"))
+        end
+    elseif cmd == "reset" then
+        Slash.ResetPositions()
+    else
+        Print(L("slash_help_hdr"))
+        Print("  " .. L("slash_help_toggle"))
+        Print("  " .. L("slash_help_bank"))
+        Print("  " .. L("slash_help_options"))
+        Print("  " .. L("slash_help_sell"))
+        Print("  " .. L("slash_help_reset"))
+        Print("  " .. L("slash_help_help"))
+    end
+end
+
+function Slash.Init()
+    SLASH_MONRABAGSYSTEM1 = "/mbs"
+    SLASH_MONRABAGSYSTEM2 = "/monrabagsystem"
+    SlashCmdList.MONRABAGSYSTEM = Slash.HandleCommand
+end

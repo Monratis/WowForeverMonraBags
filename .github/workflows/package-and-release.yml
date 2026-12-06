@@ -1,0 +1,153 @@
+name: Package & Release Addon
+
+on:
+  push:
+    branches:
+      - main
+    tags:
+      - 'v*'
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+    inputs:
+      upload:
+        description: 'Upload package to CurseForge and GitHub Release'
+        required: false
+        default: false
+        type: boolean
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+
+jobs:
+  lint:
+    name: Lua Syntax & Lint Check
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Setup Lua
+        uses: leafo/gh-actions-lua@v13
+        with:
+          luaVersion: "5.4"
+
+      - name: Compile & Check Lua Syntax (.toc + src)
+        run: |
+          for f in src/*.lua src/locales/*.lua; do
+            echo "$f"
+            luac -p "$f" || exit 1
+          done
+
+      - name: Check for Lua the game lacks
+        run: lua tools/checklua.lua
+
+      - name: Run addon load test
+        run: lua tools/loadtest.lua
+
+      - name: Check locale completeness
+        run: lua tools/checklocales.lua
+
+      - name: Check release metadata consistency
+        run: |
+          TOC_VER=$(sed -n 's/^## Version:[[:space:]]*//p' MonraBagSystem.toc | tr -d '\r' | head -n1)
+          if [ -z "$TOC_VER" ]; then
+            echo "::error::Missing ## Version in MonraBagSystem.toc"
+            exit 1
+          fi
+          echo "TOC version: $TOC_VER"
+          if ! grep -qE "^## ${TOC_VER}([[:space:]]|$)" CHANGELOG.md; then
+            echo "::error::CHANGELOG.md is missing a '## $TOC_VER' section matching MonraBagSystem.toc"
+            exit 1
+          fi
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            TAG_VER="${GITHUB_REF#refs/tags/v}"
+            if [ "$TAG_VER" != "$TOC_VER" ]; then
+              echo "::error::Tag version '$TAG_VER' does not match MonraBagSystem.toc '## Version: $TOC_VER'"
+              exit 1
+            fi
+          fi
+
+      - name: Run simulator scenarios
+        run: lua tools/sim/run.lua
+
+      - name: Setup Luarocks
+        uses: leafo/gh-actions-luarocks@v6
+
+      - name: Cache LuaRocks / Luacheck
+        uses: actions/cache@v6
+        id: cache-luarocks
+        with:
+          path: |
+            ~/.luarocks
+            .luarocks
+          key: luarocks-${{ runner.os }}-lua54-luacheck-v1
+
+      - name: Install Luacheck
+        run: command -v luacheck >/dev/null 2>&1 || luarocks install luacheck
+
+      - name: Run Luacheck
+        run: luacheck src
+
+  package:
+    name: Build WoW Addon Zip & Release
+    runs-on: ubuntu-latest
+    needs: lint
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Package & Publish to CurseForge / GitHub
+        if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.upload == true)
+        uses: BigWigsMods/packager@v2
+        env:
+          CF_API_KEY: ${{ secrets.CF_API_KEY }}
+          WOWI_API_TOKEN: ${{ secrets.WOWI_API_TOKEN }}
+          GITHUB_OAUTH: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Check for release tag on this commit
+        id: tagged
+        run: |
+          if [[ "${GITHUB_EVENT_NAME}" == push && "${GITHUB_REF}" != refs/tags/* ]] && git tag --points-at HEAD | grep -q '^v'; then
+            echo "Commit is tagged $(git tag --points-at HEAD | grep '^v' | head -n1); the tag run packages it."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Package Dry-Run (Verify CurseForge Zip)
+        if: ${{ steps.tagged.outputs.skip != 'true' && !(startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.upload == true)) }}
+        uses: BigWigsMods/packager@v2
+        with:
+          args: -d
+
+      - name: Verify Packaged Addon Contents
+        if: ${{ steps.tagged.outputs.skip != 'true' }}
+        run: |
+          ZIP_FILE=$(find .release -maxdepth 1 -name '*.zip' | head -n1)
+          if [ -z "$ZIP_FILE" ]; then
+            echo "::error::No packaged zip found in .release/"
+            exit 1
+          fi
+          echo "Packaged archive: $ZIP_FILE"
+          unzip -l "$ZIP_FILE" | grep -q "MonraBagSystem/MonraBagSystem.toc" || { echo "::error::Missing MonraBagSystem.toc in zip"; exit 1; }
+          while IFS= read -r line; do
+            f=$(echo "$line" | tr -d '\r' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')
+            [ -z "$f" ] && continue
+            [[ "$f" == \#* ]] && continue
+            unzip -l "$ZIP_FILE" | grep -Fq "MonraBagSystem/${f//\\//}" || { echo "::error::Missing $f in zip"; exit 1; }
+          done < MonraBagSystem.toc
+
+      - name: Upload Packaged Zip Artifact
+        if: ${{ steps.tagged.outputs.skip != 'true' && !(startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.upload == true)) }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: MonraBagSystem-package
+          path: .release/*.zip
+          retention-days: 7
+          if-no-files-found: error
+          include-hidden-files: true
