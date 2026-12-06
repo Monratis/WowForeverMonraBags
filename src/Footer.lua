@@ -6,6 +6,8 @@ local ShowWidgetTooltip = ns.ShowWidgetTooltip
 local HideWidgetTooltip = ns.HideWidgetTooltip
 local Theme = ns.Theme
 local Data = ns.Data
+local CreateInsetBorder = ns.CreateInsetBorder
+local SetInsetBorderColor = ns.SetInsetBorderColor
 
 local Footer = {}
 ns.Footer = Footer
@@ -46,6 +48,32 @@ function Footer.Create(parent, opts)
     moneyText:SetJustifyH("RIGHT")
     Theme.PaintText(moneyText, "text", 1)
     ftr._moneyText = moneyText
+
+    -- Bank only: sends all depositable reagents into the bank in one click.
+    if opts.onDepositReagents then
+        local dep = CreateFrame("Button", nil, ftr)
+        dep:SetHeight(20)
+        dep:SetPoint("LEFT", slotsText, "RIGHT", 14, 0)
+        local depBg = dep:CreateTexture(nil, "BACKGROUND")
+        depBg:SetAllPoints(dep)
+        Theme.Paint(depBg, "btn", 0.85)
+        local depBorder = Theme.PaintBorder(CreateInsetBorder(dep, 1), "edge", 0.85)
+        local depLbl = dep:CreateFontString(nil, "OVERLAY")
+        depLbl:SetFont(face, 11, "")
+        depLbl:SetPoint("CENTER")
+        depLbl:SetText(L("bank_deposit_reagents"))
+        Theme.PaintText(depLbl, "text", 1)
+        dep:SetWidth((depLbl:GetStringWidth() or 90) + 16)
+        dep:SetScript("OnClick", function() opts.onDepositReagents() end)
+        dep:SetScript("OnEnter", function(self)
+            SetInsetBorderColor(depBorder, Theme.Accent())
+            ShowWidgetTooltip(self, L("bank_deposit_reagents_tip"))
+        end)
+        dep:SetScript("OnLeave", function()
+            Theme.PaintBorder(depBorder, "edge", 0.85)
+            HideWidgetTooltip()
+        end)
+    end
 
     -- Backpack currencies (up to 3)
     ftr._tokens = {}

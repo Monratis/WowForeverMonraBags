@@ -284,7 +284,7 @@ function Header.Create(parent, opts)
 
         searchWrap:ClearAllPoints()
         searchWrap:SetPoint("LEFT", title, "RIGHT", 10, 0)
-        searchWrap:SetPoint("RIGHT", anchor, "LEFT", -8, 0)
+        searchWrap:SetWidth(110)
     end
 
     function hdr:SetTitle(txt)

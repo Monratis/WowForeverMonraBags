@@ -496,7 +496,6 @@ local function EnsureFrame()
     f:Hide()
 
     Theme.ApplyWindowBackground(f, Data.GetSetting("bgOpacity"))
-    CreateInsetBorder(f, 1, Theme.Accent())
 
     _header = Header.Create(f, {
         isBank = true,
@@ -523,6 +522,11 @@ local function EnsureFrame()
 
     _footer = Footer.Create(f, {
         isBank = true,
+        onDepositReagents = function()
+            if C_Bank and C_Bank.AutoDepositItemsIntoBank and Enum and Enum.BankType then
+                C_Bank.AutoDepositItemsIntoBank(Enum.BankType.Character)
+            end
+        end,
         hideMoney = true,
         hideCurrencies = true,
         onResizeStart = function()

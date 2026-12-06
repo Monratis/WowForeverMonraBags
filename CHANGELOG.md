@@ -12,6 +12,7 @@
 - Fixed an error in Sell Junk at vendors: the refund check called `GetContainerItemPurchaseInfo` without its required third argument and read its result wrongly.
 - Bank tab bar shows each purchased tab with its own icon and name, and "Purchase Bank Bag Slot" now asks for confirmation (showing the cost) before buying, and reports failures in chat.
 - MonraBagSystem logo: new addon list icon and a small logo in the bag and bank window headers (can be turned off in Settings).
+- Bank window: new "Deposit Reagents" button in the footer, and the colored outline around the window is gone. The header search box is shorter in both the bag and bank windows.
 - Fixed the accent color dropdown in Settings, which read the wrong fields of the accent list.
 
 ## 0.1.1
