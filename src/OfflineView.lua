@@ -100,7 +100,6 @@ local function EnsureFrame()
     f:SetMovable(true)
     f:RegisterForDrag("LeftButton")
     f:SetScript("OnDragStart", function(self)
-        if Data.GetSetting("bankWindowLocked") == true then return end
         self:StartMoving()
     end)
     f:SetScript("OnDragStop", function(self)

@@ -18,7 +18,6 @@ local TEX_RESIZE = ADDON_MEDIA .. "resize"
 function Footer.Create(parent, opts)
     opts = opts or {}
     local isBank = opts.isBank == true
-    local lockKey = isBank and "bankWindowLocked" or "windowLocked"
 
     local ftr = CreateFrame("Frame", nil, parent)
     ftr:SetHeight(Data.FOOTER_H)
@@ -115,23 +114,11 @@ function Footer.Create(parent, opts)
 
     grip:SetScript("OnMouseDown", function(_, btn)
         if btn ~= "LeftButton" then return end
-        if Data.GetSetting(lockKey) == true then return end
         if opts.onResizeStart then opts.onResizeStart() end
     end)
     grip:SetScript("OnMouseUp", function()
         if opts.onResizeStop then opts.onResizeStop() end
     end)
-
-    function ftr:UpdateLockVisual()
-        local locked = Data.GetSetting(lockKey) == true
-        grip:SetShown(not locked)
-        moneyText:ClearAllPoints()
-        if locked then
-            moneyText:SetPoint("RIGHT", ftr, "RIGHT", -10, 0)
-        else
-            moneyText:SetPoint("RIGHT", grip, "LEFT", -8, 0)
-        end
-    end
 
     function ftr:UpdateMoney()
         if opts.hideMoney then
@@ -193,7 +180,6 @@ function Footer.Create(parent, opts)
         slotsText:SetText(text)
     end
 
-    ftr:UpdateLockVisual()
     ftr:UpdateMoney()
     return ftr
 end

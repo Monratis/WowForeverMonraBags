@@ -85,7 +85,6 @@ ns.locales.enUS = {
     confirm_onebag_sort = "OneBag sorting physically rearranges items in your bags. Continue?",
     confirm_multibag_sort = "MultiBag uses Blizzard's built-in sort, which rearranges items in your bags. Continue?",
     dont_show_again = "Don't show me again",
-    lock_window_tip = "Lock or unlock window movement and resizing",
 
     -- bank & snapshot
     snapshot_saved_ago = "Saved %s ago",
@@ -97,10 +96,9 @@ ns.locales.enUS = {
     in_bank_count = "In Bank: %d",
     bank_tab_bags = "Bank Bags",
     bank_buy_tab = "Purchase Bank Bag Slot",
+    bank_open_base_tab = "Open Bank Slots",
     bank_deposit_reagents = "Deposit Reagents",
     bank_deposit_reagents_tip = "Moves all reagents from your bags into the bank.",
-    bank_tab_cant_afford = "You cannot afford the next bank tab.",
-    bank_tab_buy_failed = "Could not buy the bank tab: %s",
     bank_snapshot_cleared = "Bank snapshot cleared.",
 
     -- merchant & repair
@@ -182,8 +180,6 @@ ns.locales.enUS = {
     hold_layout_tip = "Keeps freed item spots as empty pads until you close or sort.",
     quality_border = "Quality item borders",
     quality_border_tip = "Colors item slot borders by item rarity.",
-    show_logo = "Show logo in window header",
-    show_logo_tip = "Shows the MonraBagSystem logo next to the window title.",
     quality_border_min = "Quality border from",
     quality_border_min_tip = "Lowest item quality that gets a colored border. Lower qualities keep a plain border.",
     quality_common = "Common (white)",
@@ -225,7 +221,7 @@ ns.locales.enUS = {
     hide_empty_cats = "Hide empty categories",
     hide_empty_cats_tip = "Hides categories with 0 items from the sidebar.",
     merge_duplicates = "Merge duplicate stacks",
-    merge_duplicates_tip = "Combines identical non-gear stacks in All Items (automatically unmerges at mail/trade/vendor/AH).",
+    merge_duplicates_tip = "Combines identical non-gear stacks in All Items and OneBag (automatically unmerges at mail/trade/vendor/AH).",
     split_set_gear = "Split set gear by equipment set",
     split_set_gear_tip = "Creates a separate category entry for each saved equipment set.",
     show_keyring_icon = "Show Keyring icon",
@@ -236,6 +232,8 @@ ns.locales.enUS = {
     show_sort_icon_tip = "Shows the Sort button in the header.",
     sort_to_bottom = "Sort to bottom",
     sort_to_bottom_tip = "Packs sorted items into the bottom slots in OneBag / MultiBag / Bank.",
+    auto_sort_first_open = "Sort bags on first open",
+    auto_sort_first_open_tip = "Once per login, when the bags first open, sorts them so ammo goes into quivers, herbs into herb bags and reagents into the reagent bag.",
     reset_cats_btn = "Reset categories",
     reset_cats_tip = "Restores default category order, renames, and groups.",
     cats_reset_done = "Categories reset to defaults.",

@@ -105,6 +105,8 @@ eventFrame:RegisterEvent("MERCHANT_CLOSED")
 eventFrame:RegisterEvent("BANKFRAME_OPENED")
 eventFrame:RegisterEvent("BANKFRAME_CLOSED")
 eventFrame:RegisterEvent("PLAYERBANKSLOTS_CHANGED")
+eventFrame:RegisterEvent("BANK_TABS_CHANGED")
+eventFrame:RegisterEvent("BANK_TAB_SETTINGS_UPDATED")
 eventFrame:RegisterEvent("MAIL_SHOW")
 eventFrame:RegisterEvent("MAIL_CLOSED")
 eventFrame:RegisterEvent("TRADE_SHOW")
@@ -140,7 +142,8 @@ local function OnEvent(_, event, arg1)
             BankWindow.RefreshIfShown()
             Offline.CaptureBankSnapshot()
         end
-    elseif event == "PLAYERBANKSLOTS_CHANGED" then
+    elseif event == "PLAYERBANKSLOTS_CHANGED" or event == "BANK_TABS_CHANGED"
+        or event == "BANK_TAB_SETTINGS_UPDATED" then
         if BankWindow.IsOpen() then
             BankWindow.RefreshIfShown()
             Offline.CaptureBankSnapshot()

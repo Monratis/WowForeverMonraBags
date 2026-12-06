@@ -1,9 +1,7 @@
 local _, ns = ...
 
 local L = ns.L
-local Print = ns.Print
 local FormatMoney = ns.FormatMoney
-local ShowConfirmPopup = ns.ShowConfirmPopup
 local CreateInsetBorder = ns.CreateInsetBorder
 local SetInsetBorderColor = ns.SetInsetBorderColor
 local SaveWindowPos = ns.SaveWindowPos
@@ -49,7 +47,6 @@ local _sectionHeaders = {}
 local _collapsedSections = {}
 local _searchQuery = ""
 local _bankOpen = false
-local _selectedTabBagID = nil
 
 local function GetOrCreateCarrierParent(bagID)
     local p = _bankParents[bagID]
@@ -107,126 +104,157 @@ local function AcquireSectionHeader(idx)
 end
 
 -------------------------------------------------------------------------------
---  Bank Tabs Bar popup (Forever CharacterBankTab_1..9 + Purchase tab)
+--  Bank bags popup (Forever: bank tabs are bag slots)
+--  A bought tab holds nothing until a bag is placed in its slot. Buying the
+--  next slot buys the next character tab; PurchaseBankTab is protected, so the
+--  click goes to Blizzard's own purchase button laid over the slot.
 -------------------------------------------------------------------------------
+
+local BAG_ROW_Y = -10
+
+local function BankBagsAvailable()
+    return Enum and Enum.BagIndex and Enum.BagIndex.Characterbanktab ~= nil
+        and Enum.BankType ~= nil and C_Bank ~= nil and C_Bank.FetchMaxNumBankTabs ~= nil
+end
+
+local function CreateSecureBuyButton(parent)
+    local ok, btn = pcall(CreateFrame, "Button", nil, parent, "BankPanelPurchaseButtonScriptTemplate")
+    if not ok or not btn then return nil end
+    btn:SetAttribute("overrideBankType", Enum.BankType.Character)
+    return btn
+end
 
 local function EnsureTabsBar()
     if _tabsBar then return _tabsBar end
 
     local bar = CreateFrame("Frame", "MonraBankTabsBar", _frame)
-    bar:SetHeight(54)
+    bar:SetHeight(56)
     bar:SetPoint("BOTTOMRIGHT", _header, "TOPRIGHT", 0, 6)
     bar:SetFrameStrata("DIALOG")
     bar:Hide()
+    -- Keeps the header button lit while the bar is open.
+    bar:SetScript("OnShow", function() if _header then _header:UpdateButtons() end end)
+    bar:SetScript("OnHide", function() if _header then _header:UpdateButtons() end end)
     Theme.ApplyWindowBackground(bar, 0.96)
     CreateInsetBorder(bar, 1, Theme.Accent())
 
-    bar._tabBtns = {}
+    bar._bagBtns = {}
     _tabsBar = bar
     return bar
 end
 
--- Asks for confirmation first (like Blizzard's bank), then buys the next character bank tab.
-local function PurchaseBankTab()
-    if not (C_Bank and C_Bank.PurchaseBankTab and Enum and Enum.BankType) then return end
-    local bankType = Enum.BankType.Character
-    local nextTab = C_Bank.FetchNextPurchasableBankTabData and C_Bank.FetchNextPurchasableBankTabData(bankType)
-    if nextTab and nextTab.canAfford == false then
-        Print(L("bank_tab_cant_afford"))
+local function PickupBankBag(self)
+    if self._bought and PickupItemFn then
+        PickupItemFn(Enum.BagIndex.Characterbanktab, self._bagSlot)
+    end
+end
+
+local function CreateBagButton(bar)
+    local b = CreateFrame("Button", nil, bar)
+    b:SetSize(36, 36)
+    b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    b:RegisterForDrag("LeftButton")
+    local tex = b:CreateTexture(nil, "ARTWORK")
+    tex:SetAllPoints(b)
+    tex:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    b._icon = tex
+    b._border = Theme.PaintBorder(CreateInsetBorder(b, 1), "edge", 0.85)
+    local lbl = b:CreateFontString(nil, "OVERLAY")
+    lbl:SetFont(Theme.FontInfo().path, 10, "OUTLINE")
+    lbl:SetPoint("BOTTOMRIGHT", -2, 2)
+    b._count = lbl
+    b:SetScript("OnClick", PickupBankBag)
+    b:SetScript("OnDragStart", PickupBankBag)
+    b:SetScript("OnReceiveDrag", PickupBankBag)
+    b:SetScript("OnEnter", function(self)
+        if self._hasBag and GameTooltip then
+            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+            GameTooltip:SetBagItem(Enum.BagIndex.Characterbanktab, self._bagSlot)
+            GameTooltip:Show()
+        else
+            ShowWidgetTooltip(self, self._bought and L("bank_tab_bags") or L("bank_buy_tab"))
+        end
+    end)
+    b:SetScript("OnLeave", function()
+        if GameTooltip then GameTooltip:Hide() end
+        HideWidgetTooltip()
+    end)
+    return b
+end
+
+-- Places Blizzard's purchase button over the slot that the next purchase fills.
+local function PlaceBuyButton(bar, slotBtn)
+    local canBuy = slotBtn and C_Bank.CanPurchaseBankTab and C_Bank.CanPurchaseBankTab(Enum.BankType.Character)
+    if not canBuy then
+        if bar._buyBtn then bar._buyBtn:Hide() end
         return
     end
-    local message = (nextTab and nextTab.purchasePromptBody) or L("bank_buy_tab")
-    if nextTab and nextTab.tabCost then
-        message = message .. "\n" .. FormatMoney(nextTab.tabCost)
+    if not bar._buyBtn then
+        bar._buyBtn = CreateSecureBuyButton(bar)
+        if not bar._buyBtn then return end
+        bar._buyBtn:SetScript("OnEnter", function(self)
+            local cost = C_Bank.FetchNextPurchasableBankTabData
+                and C_Bank.FetchNextPurchasableBankTabData(Enum.BankType.Character)
+            local text = L("bank_buy_tab")
+            if cost and cost.tabCost and cost.tabCost > 0 then
+                text = text .. "\n" .. FormatMoney(cost.tabCost)
+            end
+            ShowWidgetTooltip(self, text)
+        end)
+        bar._buyBtn:SetScript("OnLeave", HideWidgetTooltip)
     end
-    ShowConfirmPopup({
-        message = message,
-        confirmText = nextTab and nextTab.purchasePromptConfirmation or nil,
-        onConfirm = function()
-            local ok, err = pcall(C_Bank.PurchaseBankTab, bankType)
-            if not ok then Print(L("bank_tab_buy_failed", tostring(err))) end
-        end,
-    })
+    bar._buyBtn:ClearAllPoints()
+    bar._buyBtn:SetAllPoints(slotBtn)
+    bar._buyBtn:SetFrameLevel(slotBtn:GetFrameLevel() + 5)
+    bar._buyBtn:Show()
+end
+
+local function UpdateBagRow(bar)
+    for _, b in ipairs(bar._bagBtns) do b:Hide() end
+    if bar._buyBtn then bar._buyBtn:Hide() end
+    if not BankBagsAvailable() then return 0 end
+
+    local maxBags = C_Bank.FetchMaxNumBankTabs(Enum.BankType.Character) or 0
+    local bought = C_Bank.FetchPurchasedBankTabData(Enum.BankType.Character) or {}
+    local nextBtn
+    local n = 0
+    -- Slot 1 is the base bank tab; bag slots start at 2.
+    for bagSlot = 2, maxBags do
+        n = n + 1
+        local b = bar._bagBtns[n]
+        if not b then
+            b = CreateBagButton(bar)
+            bar._bagBtns[n] = b
+        end
+        b._bagSlot = bagSlot
+        b._bought = bought[bagSlot] ~= nil
+        -- Tabs are bought in order, so the first slot not bought is the next one.
+        if not b._bought and not nextBtn then nextBtn = b end
+        local info = b._bought and GetContainerItemInfoFn
+            and GetContainerItemInfoFn(Enum.BagIndex.Characterbanktab, bagSlot)
+        b._hasBag = info ~= nil and info ~= false
+        b._icon:SetTexture((info and info.iconFileID) or "Interface\\PaperDoll\\UI-PaperDoll-Slot-Bag")
+        b._icon:SetDesaturated(not b._bought)
+        b._icon:SetAlpha(b._bought and 1 or 0.35)
+        if b._hasBag and GetFreeSlotsFn then
+            b._count:SetText(tostring(GetFreeSlotsFn(Enum.BagIndex.CharacterBankTab_1 + bagSlot - 1) or 0))
+        else
+            b._count:SetText("")
+        end
+        b:ClearAllPoints()
+        b:SetPoint("TOPLEFT", bar, "TOPLEFT", 10 + (n - 1) * 42, BAG_ROW_Y)
+        b:Show()
+    end
+    if nextBtn and nextBtn._bagSlot == #bought + 1 then
+        PlaceBuyButton(bar, nextBtn)
+    end
+    return n
 end
 
 local function UpdateTabsBar()
     if not _tabsBar or not _tabsBar:IsShown() then return end
-    for _, b in ipairs(_tabsBar._tabBtns) do b:Hide() end
-
-    local tabs = Offline.GetActiveBankTabs()
-    local face = Theme.FontInfo().path
-    local x = 10
-    for i, t in ipairs(tabs) do
-        local b = _tabsBar._tabBtns[i]
-        if not b then
-            b = CreateFrame("Button", nil, _tabsBar)
-            b:SetSize(36, 36)
-            local tex = b:CreateTexture(nil, "ARTWORK")
-            tex:SetAllPoints(b)
-            tex:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-            b._icon = tex
-            b._border = Theme.PaintBorder(CreateInsetBorder(b, 1), "edge", 0.85)
-            local lbl = b:CreateFontString(nil, "OVERLAY")
-            lbl:SetFont(face, 10, "OUTLINE")
-            lbl:SetPoint("BOTTOMRIGHT", -2, 2)
-            b._lbl = lbl
-            _tabsBar._tabBtns[i] = b
-        end
-        b._icon:SetTexture(t.icon or 133633)
-        b._lbl:SetText(tostring(t.tabIndex))
-        if _selectedTabBagID == t.bagID then
-            SetInsetBorderColor(b._border, Theme.Accent())
-        else
-            Theme.PaintBorder(b._border, "edge", 0.85)
-        end
-        b:ClearAllPoints()
-        b:SetPoint("LEFT", _tabsBar, "LEFT", x, 0)
-        b:SetScript("OnClick", function()
-            if _selectedTabBagID == t.bagID then
-                _selectedTabBagID = nil
-            else
-                _selectedTabBagID = t.bagID
-            end
-            UpdateTabsBar()
-            BankWindow.Refresh()
-        end)
-        b:SetScript("OnEnter", function(self)
-            local free = GetFreeSlotsFn and GetFreeSlotsFn(t.bagID) or 0
-            ShowWidgetTooltip(self, string.format("%s (%d / %d)", t.name, t.numSlots - free, t.numSlots))
-        end)
-        b:SetScript("OnLeave", HideWidgetTooltip)
-        b:Show()
-        x = x + 42
-    end
-
-    -- Buy Bank Tab button when available
-    if C_Bank and C_Bank.CanPurchaseBankTab and Enum and Enum.BankType
-        and C_Bank.CanPurchaseBankTab(Enum.BankType.Character) then
-        local buyIdx = #tabs + 1
-        local b = _tabsBar._tabBtns[buyIdx]
-        if not b then
-            b = CreateFrame("Button", nil, _tabsBar)
-            b:SetSize(36, 36)
-            b._border = CreateInsetBorder(b, 1, 0.95, 0.78, 0.22, 0.90)
-            local lbl = b:CreateFontString(nil, "OVERLAY")
-            lbl:SetFont(face, 16, "OUTLINE")
-            lbl:SetPoint("CENTER")
-            lbl:SetText("+")
-            lbl:SetTextColor(0.95, 0.78, 0.22, 1)
-            _tabsBar._tabBtns[buyIdx] = b
-        end
-        b:ClearAllPoints()
-        b:SetPoint("LEFT", _tabsBar, "LEFT", x, 0)
-        b:SetScript("OnClick", PurchaseBankTab)
-        b:SetScript("OnEnter", function(self)
-            ShowWidgetTooltip(self, L("bank_buy_tab"))
-        end)
-        b:SetScript("OnLeave", HideWidgetTooltip)
-        b:Show()
-        x = x + 42
-    end
-
-    _tabsBar:SetWidth(math.max(80, x + 4))
+    local bagCount = UpdateBagRow(_tabsBar)
+    _tabsBar:SetWidth(math.max(80, bagCount * 42 + 18))
 end
 
 local function ToggleTabsBar()
@@ -237,6 +265,39 @@ local function ToggleTabsBar()
         bar:Show()
         UpdateTabsBar()
     end
+end
+
+-- A fresh bank has no tab to show; its first tab is free but still has to be
+-- "bought" once, through Blizzard's purchase button.
+local function UpdateBaseTabPrompt(scan)
+    local free = false
+    if scan.totalSlots == 0 and #scan.tabs == 0 and BankBagsAvailable() and C_Bank.CanPurchaseBankTab
+        and C_Bank.FetchNextPurchasableBankTabData
+        and C_Bank.CanPurchaseBankTab(Enum.BankType.Character) then
+        local data = C_Bank.FetchNextPurchasableBankTabData(Enum.BankType.Character)
+        free = data ~= nil and data.tabCost == 0
+    end
+    if not free then
+        if _frame._basePrompt then _frame._basePrompt:Hide() end
+        return
+    end
+    if not _frame._basePrompt then
+        local buy = CreateSecureBuyButton(_frame)
+        if not buy then return end
+        buy:SetSize(220, 30)
+        buy:SetPoint("CENTER", _scroll, "CENTER", 0, 0)
+        buy:SetFrameLevel(_scroll:GetFrameLevel() + 10)
+        local bg = buy:CreateTexture(nil, "BACKGROUND")
+        bg:SetAllPoints(buy)
+        bg:SetColorTexture(0.10, 0.30, 0.24, 0.90)
+        CreateInsetBorder(buy, 1, Theme.Accent())
+        local lbl = buy:CreateFontString(nil, "OVERLAY")
+        lbl:SetFont(Theme.FontInfo().path, 12, "")
+        lbl:SetPoint("CENTER")
+        lbl:SetText(L("bank_open_base_tab"))
+        _frame._basePrompt = buy
+    end
+    _frame._basePrompt:Show()
 end
 
 -------------------------------------------------------------------------------
@@ -292,31 +353,26 @@ local function ScanBank()
     local totalFree = 0
 
     for _, t in ipairs(tabs) do
-        local include = (_selectedTabBagID == nil) or (_selectedTabBagID == t.bagID)
         local free = 0
         for slot = 1, t.numSlots do
             local info = GetContainerItemInfoFn and GetContainerItemInfoFn(t.bagID, slot)
             if info and info.itemID then
-                if include then
-                    local link = info.hyperlink or (GetLinkFn and GetLinkFn(t.bagID, slot))
-                    local entry = Data.AcquireSlotTable()
-                    entry.bag = t.bagID
-                    entry.slot = slot
-                    entry.info = info
-                    entry.itemLink = link
-                    entry.pinned = Data.IsItemPinned(link, info.itemID)
-                    items[#items + 1] = entry
-                    slotByKey[t.bagID * 1000 + slot] = entry
-                end
+                local link = info.hyperlink or (GetLinkFn and GetLinkFn(t.bagID, slot))
+                local entry = Data.AcquireSlotTable()
+                entry.bag = t.bagID
+                entry.slot = slot
+                entry.info = info
+                entry.itemLink = link
+                entry.pinned = Data.IsItemPinned(link, info.itemID)
+                items[#items + 1] = entry
+                slotByKey[t.bagID * 1000 + slot] = entry
             else
                 free = free + 1
             end
         end
         t.freeSlots = free
-        if include then
-            totalSlots = totalSlots + t.numSlots
-            totalFree = totalFree + free
-        end
+        totalSlots = totalSlots + t.numSlots
+        totalFree = totalFree + free
     end
 
     Data.PreCacheSortFields(items)
@@ -402,19 +458,17 @@ end
 local function RenderOneBankView(scan, cols, slotSize, spacing)
     local cursor = 0
     for _, t in ipairs(scan.tabs) do
-        if _selectedTabBagID == nil or _selectedTabBagID == t.bagID then
-            for slot = 1, t.numSlots do
-                cursor = cursor + 1
-                local col = (cursor - 1) % cols
-                local row = math.floor((cursor - 1) / cols)
-                local x = col * (slotSize + spacing)
-                local yy = -(row * (slotSize + spacing))
-                local data = scan.slotByKey[t.bagID * 1000 + slot]
-                if data then
-                    PlaceItemTile(data, x, yy, slotSize, nil)
-                else
-                    PlaceEmptyTile(t.bagID, slot, x, yy, slotSize)
-                end
+        for slot = 1, t.numSlots do
+            cursor = cursor + 1
+            local col = (cursor - 1) % cols
+            local row = math.floor((cursor - 1) / cols)
+            local x = col * (slotSize + spacing)
+            local yy = -(row * (slotSize + spacing))
+            local data = scan.slotByKey[t.bagID * 1000 + slot]
+            if data then
+                PlaceItemTile(data, x, yy, slotSize, nil)
+            else
+                PlaceEmptyTile(t.bagID, slot, x, yy, slotSize)
             end
         end
     end
@@ -426,38 +480,36 @@ local function RenderTabsView(scan, cols, slotSize, spacing)
     local y = 0
     local hdrIdx = 0
     for _, t in ipairs(scan.tabs) do
-        if _selectedTabBagID == nil or _selectedTabBagID == t.bagID then
-            hdrIdx = hdrIdx + 1
-            local hdr = AcquireSectionHeader(hdrIdx)
-            local isCol = _collapsedSections["tab_" .. t.bagID] == true
-            hdr._chevron:SetText(isCol and "+" or "-")
-            hdr._label:SetText(string.format("%s (%d / %d)", t.name, t.freeSlots or 0, t.numSlots))
-            hdr:ClearAllPoints()
-            hdr:SetPoint("TOPLEFT", _content, "TOPLEFT", 0, y)
-            hdr:SetPoint("TOPRIGHT", _content, "TOPRIGHT", 0, y)
-            hdr:SetScript("OnClick", function()
-                _collapsedSections["tab_" .. t.bagID] = not isCol
-                BankWindow.Refresh()
-            end)
-            hdr:Show()
-            y = y - 24
+        hdrIdx = hdrIdx + 1
+        local hdr = AcquireSectionHeader(hdrIdx)
+        local isCol = _collapsedSections["tab_" .. t.bagID] == true
+        hdr._chevron:SetText(isCol and "+" or "-")
+        hdr._label:SetText(string.format("%s (%d / %d)", t.name, t.freeSlots or 0, t.numSlots))
+        hdr:ClearAllPoints()
+        hdr:SetPoint("TOPLEFT", _content, "TOPLEFT", 0, y)
+        hdr:SetPoint("TOPRIGHT", _content, "TOPRIGHT", 0, y)
+        hdr:SetScript("OnClick", function()
+            _collapsedSections["tab_" .. t.bagID] = not isCol
+            BankWindow.Refresh()
+        end)
+        hdr:Show()
+        y = y - 24
 
-            if not isCol then
-                for slot = 1, t.numSlots do
-                    local col = (slot - 1) % cols
-                    local row = math.floor((slot - 1) / cols)
-                    local x = col * (slotSize + spacing)
-                    local yy = y - row * (slotSize + spacing)
-                    local data = scan.slotByKey[t.bagID * 1000 + slot]
-                    if data then
-                        PlaceItemTile(data, x, yy, slotSize, nil)
-                    else
-                        PlaceEmptyTile(t.bagID, slot, x, yy, slotSize)
-                    end
+        if not isCol then
+            for slot = 1, t.numSlots do
+                local col = (slot - 1) % cols
+                local row = math.floor((slot - 1) / cols)
+                local x = col * (slotSize + spacing)
+                local yy = y - row * (slotSize + spacing)
+                local data = scan.slotByKey[t.bagID * 1000 + slot]
+                if data then
+                    PlaceItemTile(data, x, yy, slotSize, nil)
+                else
+                    PlaceEmptyTile(t.bagID, slot, x, yy, slotSize)
                 end
-                local rows = math.ceil(t.numSlots / cols)
-                y = y - rows * (slotSize + spacing) - 8
             end
+            local rows = math.ceil(t.numSlots / cols)
+            y = y - rows * (slotSize + spacing) - 8
         end
     end
     return math.abs(y)
@@ -486,7 +538,6 @@ local function EnsureFrame()
     f:SetResizable(true)
     f:RegisterForDrag("LeftButton")
     f:SetScript("OnDragStart", function(self)
-        if Data.GetSetting("bankWindowLocked") == true then return end
         self:StartMoving()
     end)
     f:SetScript("OnDragStop", function(self)
@@ -514,10 +565,8 @@ local function EnsureFrame()
             _searchQuery = (txt or ""):lower()
             BankWindow.Refresh()
         end,
-        onLockToggled = function()
-            if _footer then _footer:UpdateLockVisual() end
-        end,
         onToggleBagsBar = ToggleTabsBar,
+        isBagsBarOpen = function() return _tabsBar ~= nil and _tabsBar:IsShown() end,
     })
 
     _footer = Footer.Create(f, {
@@ -639,9 +688,9 @@ function BankWindow.Refresh()
     end
 
     _header:UpdateButtons()
-    _footer:UpdateLockVisual()
     _footer:UpdateSlotCounts(scan.totalFree, scan.totalSlots)
     UpdateTabsBar()
+    UpdateBaseTabPrompt(scan)
 end
 
 function BankWindow.RefreshIfShown()

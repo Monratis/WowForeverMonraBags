@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.2.0.2
+
+- OneBag always shows quivers, ammo pouches and profession bags as their own sections (with the bag name), instead of mixing them into the grid.
+- Auto sort: the first time the bags open after login (not in combat, not at a vendor, bank, mail or trade) the addon runs Blizzard's bag sort once, which puts ammo into quivers, herbs into herb bags and reagents into the reagent bag. Can be turned off with "Sort bags on first open".
+- Removed the lock/unlock window button (and the lock state) from the bag and bank headers; windows can always be moved and resized.
+- The header's bags button now stays highlighted while its bag bar is open.
+- Removed the addon logo from the bag and bank window headers, and its "Show logo" option.
+- Bank: the bags button now opens a row of bank bag slots: each slot shows the icon of the bag placed in it (with its free-slot count and the bag tooltip), click or drag to pick up or swap a bag, and the next slot can be bought through Blizzard's own secure purchase button. A fresh bank offers its free first tab with an "Open Bank Slots" button.
+- Fixed the sort confirmation (OneBag / MultiBag) and the delete-category confirmation, which showed an empty popup and did nothing. The "don't show again" checkbox of the sort prompt is gone with this.
+- OneBag now merges identical non-gear stacks (materials, potions, ...) into one tile with the total count, like All Items. The absorbed slots disappear from the grid; the "Merge duplicate stacks" option controls both views.
+
 ## 0.2.0.1
 
 - Release tooling: the simulator test runner now also works on Linux, so the GitHub release workflow can run it. Two luacheck warnings are fixed so the lint step passes.

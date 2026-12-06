@@ -18,9 +18,6 @@ local TEX_CLOSE       = ADDON_MEDIA .. "close"
 local TEX_SORT        = ADDON_MEDIA .. "sort"
 local TEX_BAG         = ADDON_MEDIA .. "bag-btn"
 local TEX_COIN        = ADDON_MEDIA .. "coin"
-local TEX_LOGO        = ADDON_MEDIA .. "logo"
-local TEX_LOCK_CLOSED = ADDON_MEDIA .. "lock-closed"
-local TEX_LOCK_OPEN   = ADDON_MEDIA .. "lock-open"
 
 local function MakeIconButton(parent, texPath, size, onClick, tipText)
     local btn = CreateFrame("Button", nil, parent)
@@ -65,7 +62,6 @@ end
 function Header.Create(parent, opts)
     opts = opts or {}
     local isBank = opts.isBank == true
-    local lockKey = isBank and "bankWindowLocked" or "windowLocked"
 
     local hdr = CreateFrame("Frame", nil, parent)
     hdr:SetHeight(Data.HEADER_H)
@@ -87,10 +83,6 @@ function Header.Create(parent, opts)
     local title = hdr:CreateFontString(nil, "OVERLAY")
     title:SetFont(face, 13, "")
     title:SetPoint("LEFT", hdr, "LEFT", 12, 0)
-    local logo = hdr:CreateTexture(nil, "ARTWORK")
-    logo:SetSize(22, 22)
-    logo:SetPoint("LEFT", hdr, "LEFT", 8, 0)
-    logo:SetTexture(TEX_LOGO)
     title:SetText(opts.title or (isBank and L("bank") or L("inventory")))
     Theme.PaintText(title, "text", 1)
     hdr._title = title
@@ -160,14 +152,6 @@ function Header.Create(parent, opts)
     end, CLOSE or "Close")
     closeBtn:SetPoint("RIGHT", hdr, "RIGHT", -8, 0)
 
-    local lockBtn = MakeIconButton(hdr, TEX_LOCK_OPEN, 22, function(self)
-        if ns.db then
-            ns.db[lockKey] = ns.db[lockKey] ~= true
-        end
-        hdr:UpdateButtons()
-        if opts.onLockToggled then opts.onLockToggled(Data.GetSetting(lockKey) == true) end
-    end, L("lock_window_tip"))
-
     local sortBtn = MakeIconButton(hdr, TEX_SORT, 22, function()
         if opts.onSort then opts.onSort() end
     end, L("sort_items"))
@@ -231,7 +215,6 @@ function Header.Create(parent, opts)
 
     hdr._buttons = {
         closeBtn = closeBtn,
-        lockBtn = lockBtn,
         sortBtn = sortBtn,
         junkBtn = junkBtn,
         sellBtn = sellBtn,
@@ -240,18 +223,12 @@ function Header.Create(parent, opts)
     }
 
     function hdr:UpdateButtons()
-        local showLogo = Data.GetSetting("showLogo") ~= false
-        logo:SetShown(showLogo)
-        title:ClearAllPoints()
-        title:SetPoint("LEFT", hdr, "LEFT", showLogo and 36 or 12, 0)
-
-        local locked = Data.GetSetting(lockKey) == true
-        lockBtn._icon:SetTexture(locked and TEX_LOCK_CLOSED or TEX_LOCK_OPEN)
-        lockBtn._active = locked
-        if locked then
-            SetInsetBorderColor(lockBtn._border, Theme.Accent())
+        local bagsOpen = opts.isBagsBarOpen ~= nil and opts.isBagsBarOpen() == true
+        bagsBtn._active = bagsOpen
+        if bagsOpen then
+            SetInsetBorderColor(bagsBtn._border, Theme.Accent())
         else
-            Theme.PaintBorder(lockBtn._border, "edge", 0.85)
+            Theme.PaintBorder(bagsBtn._border, "edge", 0.85)
         end
 
         local junkActive = Select.GetMode() == "junk"
@@ -273,7 +250,6 @@ function Header.Create(parent, opts)
             end
         end
 
-        Place(lockBtn, true)
         Place(sortBtn, Data.GetSetting("showSortIcon") ~= false)
         Place(junkBtn, Data.GetSetting("showJunkIcon") ~= false and Categories:IsJunkMarkerEnabled())
         Place(sellBtn, (not isBank) and ns.Merchant and ns.Merchant.IsMerchantOpen and ns.Merchant.IsMerchantOpen() == true)

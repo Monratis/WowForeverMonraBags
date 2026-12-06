@@ -534,11 +534,16 @@ function Sidebar.Create(parent, opts)
                 text = L("delete"),
                 danger = true,
                 onClick = function()
-                    ShowConfirmPopup(L("delete"), L("delete_custom_confirm", cat.name), L("delete"), L("cancel"), function()
-                        Categories:RemoveCustomCategory(catIndex)
-                        if sb._selectedCat == catIndex then sb._selectedCat = nil end
-                        if onRefresh then onRefresh() end
-                    end)
+                    ShowConfirmPopup({
+                        message = L("delete_custom_confirm", cat.name),
+                        confirmText = L("delete"),
+                        cancelText = L("cancel"),
+                        onConfirm = function()
+                            Categories:RemoveCustomCategory(catIndex)
+                            if sb._selectedCat == catIndex then sb._selectedCat = nil end
+                            if onRefresh then onRefresh() end
+                        end,
+                    })
                 end,
             }
         end

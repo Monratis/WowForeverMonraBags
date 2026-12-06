@@ -46,7 +46,6 @@ local _dirty = true
 local _hooksInstalled = false
 -- Window height of the last non-OneBag view, so OneBag does not resize the window.
 local _stableWindowH = nil
-local _suppressSortConfirm = false
 
 -------------------------------------------------------------------------------
 --  Cleanup pooled widgets before re-layout
@@ -135,6 +134,9 @@ local function EnsureBagsBar()
     bar:SetPoint("BOTTOMRIGHT", _header, "TOPRIGHT", 0, 6)
     bar:SetFrameStrata("DIALOG")
     bar:Hide()
+    -- Keeps the header button lit while the bar is open.
+    bar:SetScript("OnShow", function() if _header then _header:UpdateButtons() end end)
+    bar:SetScript("OnHide", function() if _header then _header:UpdateButtons() end end)
     Theme.ApplyWindowBackground(bar, 0.96)
     CreateInsetBorder(bar, 1, Theme.Accent())
 
@@ -239,6 +241,26 @@ local function ExecutePhysicalSort()
     BagWindow.Refresh()
 end
 
+-- Runs Blizzard's own sort once, the first time the bags open after login. It
+-- is the one routine that moves ammo into quivers, herbs into herb bags and
+-- reagents into the reagent bag, and it costs a single call.
+local _autoSortDone = false
+
+local function MaybeAutoSort()
+    if _autoSortDone or Data.GetSetting("autoSortFirstOpen") == false then return end
+    -- Not now: the sort needs free hands, and bags the player is dealing with.
+    if (InCombatLockdown and InCombatLockdown()) or Data.IsAnyItemPanelOpen()
+        or (CursorHasItem and CursorHasItem()) then
+        return
+    end
+    _autoSortDone = true
+    if C_Timer and C_Timer.After then
+        C_Timer.After(0, ExecutePhysicalSort)
+    else
+        ExecutePhysicalSort()
+    end
+end
+
 local function RunSort()
     local view = _sidebar and _sidebar:GetActiveView() or Data.VIEW_ALL
     if view == Data.VIEW_ALL then
@@ -250,20 +272,12 @@ local function RunSort()
         return
     end
 
-    if _suppressSortConfirm or (ns.accountDB and ns.accountDB.skipSortConfirm) then
-        ExecutePhysicalSort()
-        return
-    end
-
     local msg = view == Data.VIEW_MULTIBAG and L("confirm_multibag_sort") or L("confirm_onebag_sort")
-    ShowConfirmPopup(L("confirm_sort_title"), msg, L("confirm"), L("cancel"), function()
-        ExecutePhysicalSort()
-    end, {
-        dontShowText = L("dont_show_again"),
-        onDontShowChanged = function(checked)
-            _suppressSortConfirm = checked
-            if ns.accountDB then ns.accountDB.skipSortConfirm = checked end
-        end,
+    ShowConfirmPopup({
+        message = msg,
+        confirmText = L("confirm"),
+        cancelText = L("cancel"),
+        onConfirm = ExecutePhysicalSort,
     })
 end
 
@@ -425,21 +439,43 @@ local function RenderOneBagView(scan, cols, slotSize, spacing)
         slotByKey[d.bag * 1000 + d.slot] = d
     end
 
+    -- Merges identical stacks inside one range. The merged tile stays at the
+    -- position of its first stack; the absorbed slots are left out of the grid.
+    local function MergedByKey(bags)
+        local ordered = {}
+        for _, bag in ipairs(bags) do
+            for slot = 1, scan.capPerBag[bag] or 0 do
+                local data = slotByKey[bag * 1000 + slot]
+                if data then ordered[#ordered + 1] = data end
+            end
+        end
+        local byKey = {}
+        for _, data in ipairs(Data.MergeDuplicates(ordered)) do
+            byKey[data.bag * 1000 + data.slot] = data
+        end
+        return byKey
+    end
+
     local function DrawBagRange(bags, startY)
         local cursor = 0
+        local shown = MergedByKey(bags)
         for _, bag in ipairs(bags) do
             local num = scan.capPerBag[bag] or 0
             for slot = 1, num do
-                cursor = cursor + 1
-                local col = (cursor - 1) % cols
-                local row = math.floor((cursor - 1) / cols)
-                local x = col * (slotSize + spacing)
-                local yy = startY - row * (slotSize + spacing)
-                local data = slotByKey[bag * 1000 + slot]
-                if data then
-                    PlaceItemTile(data, x, yy, slotSize, nil)
-                else
-                    PlaceEmptyTile(bag, slot, x, yy, slotSize)
+                local key = bag * 1000 + slot
+                local isItem = slotByKey[key] ~= nil
+                local data = shown[key]
+                if data or not isItem then
+                    cursor = cursor + 1
+                    local col = (cursor - 1) % cols
+                    local row = math.floor((cursor - 1) / cols)
+                    local x = col * (slotSize + spacing)
+                    local yy = startY - row * (slotSize + spacing)
+                    if data then
+                        PlaceItemTile(data, x, yy, slotSize, nil)
+                    else
+                        PlaceEmptyTile(bag, slot, x, yy, slotSize)
+                    end
                 end
             end
         end
@@ -447,23 +483,45 @@ local function RenderOneBagView(scan, cols, slotSize, spacing)
         return startY - rows * (slotSize + spacing) - 8
     end
 
+    local hdrIdx = 0
     local y = 0
-    if sepFifth then
-        y = DrawBagRange({ 0, 1, 2, 3, 4 }, y)
-        if (scan.capPerBag[5] or 0) > 0 then
-            local hdr = AcquireSectionHeader(1)
+
+    local function DrawSection(bags, title)
+        if title then
+            hdrIdx = hdrIdx + 1
+            local hdr = AcquireSectionHeader(hdrIdx)
             hdr._chevron:SetText("-")
-            hdr._label:SetText(Data.BagDisplayName(5))
+            hdr._label:SetText(title)
             hdr._plusBtn:Hide()
+            -- Headers are pooled; drop the collapse handlers of other views.
+            hdr:SetScript("OnClick", nil)
+            hdr:SetScript("OnReceiveDrag", nil)
             hdr:ClearAllPoints()
             hdr:SetPoint("TOPLEFT", _content, "TOPLEFT", 0, y)
             hdr:SetPoint("TOPRIGHT", _content, "TOPRIGHT", 0, y)
             hdr:Show()
             y = y - 24
-            y = DrawBagRange({ 5 }, y)
         end
-    else
-        y = DrawBagRange({ 0, 1, 2, 3, 4, 5 }, y)
+        y = DrawBagRange(bags, y)
+    end
+
+    -- Quivers, ammo pouches and profession bags always get a section of their
+    -- own, so what belongs in them is never mixed into the general grid.
+    local special = scan.specialBags or {}
+    local main = { 0 }
+    for bag = 1, 4 do
+        if not special[bag] then main[#main + 1] = bag end
+    end
+    if not sepFifth then main[#main + 1] = 5 end
+    DrawSection(main, nil)
+
+    for bag = 1, 4 do
+        if special[bag] and (scan.capPerBag[bag] or 0) > 0 then
+            DrawSection({ bag }, Data.BagDisplayName(bag))
+        end
+    end
+    if sepFifth and (scan.capPerBag[5] or 0) > 0 then
+        DrawSection({ 5 }, Data.BagDisplayName(5))
     end
     return math.abs(y)
 end
@@ -534,7 +592,6 @@ local function EnsureFrame()
     f:SetResizable(true)
     f:RegisterForDrag("LeftButton")
     f:SetScript("OnDragStart", function(self)
-        if Data.GetSetting("windowLocked") == true then return end
         self:StartMoving()
     end)
     f:SetScript("OnDragStop", function(self)
@@ -564,10 +621,8 @@ local function EnsureFrame()
             _searchQuery = (txt or ""):lower()
             BagWindow.Refresh()
         end,
-        onLockToggled = function()
-            if _footer then _footer:UpdateLockVisual() end
-        end,
         onToggleBagsBar = ToggleBagsBar,
+        isBagsBarOpen = function() return _bagsBar ~= nil and _bagsBar:IsShown() end,
     })
 
     _footer = Footer.Create(f, {
@@ -636,6 +691,7 @@ local function EnsureFrame()
 
     f:SetScript("OnShow", function(self)
         SettleWindowPos(self, "bagPos")
+        MaybeAutoSort()
         if Data.HasPanelStateChangedSincePaint() or _dirty then
             BagWindow.Refresh()
         else
@@ -725,7 +781,6 @@ function BagWindow.Refresh()
     end
 
     _header:UpdateButtons()
-    _footer:UpdateLockVisual()
     _footer:UpdateMoney()
     _footer:UpdateCurrencies()
     _footer:UpdateSlotCounts(scan.mainFree, scan.mainTotal, scan.reagFree, scan.reagTotal)
