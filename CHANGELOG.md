@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.0.1
+
+- Release tooling: the simulator test runner now also works on Linux, so the GitHub release workflow can run it.
+
 ## 0.2.0
 
 - Theme engine: six color themes (Dark, Midnight, Graphite, Forest, Crimson, Violet) selectable in Settings. Header, footer, sidebar, slots, search box, buttons and borders are recolored live; the accent can follow the theme.

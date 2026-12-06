@@ -6,7 +6,11 @@ assert(lfsOk)
 
 local function ListScenarios(filter)
     local list = {}
-    local p = io.popen('cmd /c dir /b /on "tools\\scenarios\\*.lua" 2>nul')
+    -- CI runs on Linux, local checks on Windows: pick the matching directory listing.
+    local isWindows = package.config:sub(1, 1) == "\\"
+    local p = io.popen(isWindows
+        and 'cmd /c dir /b /on "tools\\scenarios\\*.lua" 2>nul'
+        or 'ls -1 tools/scenarios 2>/dev/null | grep "[.]lua$" | sort')
     if p then
         for line in p:lines() do
             if not filter or line:find(filter, 1, true) then
