@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.2.0.10
+
+- **Pinned items always in view**: pinned items now live in a fixed strip above the scrolling grid (All Items, OneBag and MultiBag), never scroll away or collapse, and the window grows so the whole strip fits. Strip tiles are 4 px larger than grid tiles.
+- **Larger item tiles**: the default slot size grows from 34 to 38 px in the bag, bank and keyring windows (profiles still on the old default switch over once; a custom size is kept).
+- **Trade offers on top**: while a dungeon/raid trade is open, highlighted conjured water/food (Mage) or Healthstones (Warlock) move into a **For Trade** section at the very top of the fixed strip, above pinned items.
+- **Faster trade open/close**: the trade event, the TradeFrame hook and the interaction-manager event now cause a single bag redraw on the next frame instead of up to three; trade-offer checks are skipped entirely when no trade is open.
+- **Items go to the bag made for them**: after looting (and when combat ends) herbs, ore, ammo, soul shards and other family items move from the general bags into a matching profession, ammo or soul bag, and crafting reagents into the reagent bag when one is equipped (class spell reagents stay in the general bags: the game does not allow them in the reagent bag). One item at a time, never in combat, during a sort, while trading/mailing/at a vendor or while the mouse is over the bags; a drop the game refuses goes back to its slot and is not retried. Toggle: **Move items into matching bags** in `/mbs`. The **Sort** button runs this first (even with the mouse over the bags) and then sorts.
+- **Class Reagents category**: spell reagents and class-only materials of your class (e.g. Arcane Powder and Runes for Mages, candles for Priests, Symbols for Paladins, seeds and herbs for Druids, Ankhs for Shamans, Soul Shards for Warlocks, powders and poison materials for Rogues) get their own category.
+- **Very long pinned lists** are clipped so at least one grid row always stays visible instead of the strip running over the footer.
+
+- **WoW Forever trade highlight reliability**: added `PLAYER_INTERACTION_MANAGER_FRAME_SHOW`/`HIDE` (`TradePartner`), `TradeFrame` hook/visibility fallback, `GetInstanceInfo` dungeon/raid fallback, custom conjured consumable tooltip fallback (`subClassID` 0 or 5), and raised overlay/glow frame levels so the pulse stays visible over slot layers.
+- **Shaman Totems category & runic border**: added a dedicated **Totems** category covering the four classic Shaman bag totems (Earth, Fire, Water, Air) and equippable Relic Totems, with a custom carved runic border tinted by element on bag totems and Shamanic blue on Relic Totems (`totemRuneBorder` toggle in `/mbs`).
+- **Consumables split**: separated **Food & Drink**, **Potions**, and **Elixirs & Flasks** into their own categories inside *Adventure Prep* alongside remaining **Consumables**, including one-time migration for existing saved category orders.
+
+## 0.2.0.9
+
+- **Dungeon & raid trade highlight**: while trading inside a dungeon or raid, Mages get a pulsing blue frame on conjured water and food in their bags, and Warlocks get a pulsing green frame on tradeable Healthstones (can be toggled under Appearance & Grid in `/mbs`).
+
 ## 0.2.0.8
 
 - **Smoother auto-sort on first open**: opening the bags or bank now draws the window once instead of twice, first-open auto-sort waits briefly after the window appears and skips Blizzard's full sort in All Items when nothing needs moving into special/reagent bags or consolidating, and intermediate bag updates during a sort merge into one final redraw.

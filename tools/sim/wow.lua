@@ -40,6 +40,9 @@ function Wow.new(opts)
         timers        = {},
         now           = opts.now or 1000,
         inCombat      = false,
+        inInstance    = opts.inInstance or false,
+        instanceType  = opts.instanceType or "none",
+        instanceInfoType = opts.instanceInfoType,
         knownEvents   = {
             ADDON_LOADED = true, PLAYER_LOGIN = true, PLAYER_LOGOUT = true,
             BAG_UPDATE_DELAYED = true, BAG_UPDATE = true, PLAYER_MONEY = true,
@@ -49,6 +52,8 @@ function Wow.new(opts)
             BANKFRAME_OPENED = true, BANKFRAME_CLOSED = true, PLAYERBANKSLOTS_CHANGED = true,
             MAIL_SHOW = true, MAIL_CLOSED = true,
             TRADE_SHOW = true, TRADE_CLOSED = true,
+            PLAYER_INTERACTION_MANAGER_FRAME_SHOW = true,
+            PLAYER_INTERACTION_MANAGER_FRAME_HIDE = true,
             AUCTION_HOUSE_SHOW = true, AUCTION_HOUSE_CLOSED = true,
         },
         settingsCats  = {},
@@ -134,6 +139,7 @@ function Wow.new(opts)
         function f:SetPoint(...) self._points[#self._points + 1] = { ... } end
         function f:ClearAllPoints() self._points = {} end
         function f:SetAllPoints(rel) self._allpoints = rel or true end
+        function f:SetClipsChildren(on) self._clips = on == true end
         function f:GetPoint(i) local p = self._points[i or 1]; if p then return table.unpack(p) end end
         function f:GetNumPoints() return #self._points end
         function f:GetLeft() return self._left or 100 end
@@ -237,6 +243,7 @@ function Wow.new(opts)
             f.NormalTexture = f:CreateTexture(nil, "BORDER")
             f.Cooldown = CreateWidget("Cooldown", nil, f)
             f.UpgradeIcon = f:CreateTexture(nil, "OVERLAY")
+            function f:IsProtected() return true end
         elseif kind == "GameTooltip" then
             f._lines = {}
             function f:ClearLines() self._lines = {} end
@@ -305,6 +312,7 @@ function Wow.new(opts)
     env.ITEM_BIND_ON_EQUIP = "Binds when equipped"
     env.ITEM_MIN_LEVEL = "Requires Level %d"
     env.ITEM_BIND_ON_PICKUP = "Binds when picked up"
+    env.ITEM_CONJURED = "Conjured Item"
     env.ITEM_BIND_ON_USE = "Binds when used"
     env.ITEM_ACCOUNTBOUND = "Warbound"
     env.ITEM_ACCOUNTBOUND_UNTIL_EQUIP = "Warbound until equipped"
@@ -340,6 +348,8 @@ function Wow.new(opts)
         },
         BankType = { Character = 1, Account = 2 },
         TooltipDataType = { Item = 1 },
+        ItemArmorSubclass = { Totem = 9 },
+        PlayerInteractionType = { TradePartner = 1 },
     }
 
     env.CreateFrame = function(kind, name, parent, template)
@@ -365,6 +375,17 @@ function Wow.new(opts)
     env.UnitName = function() return client.name, client.realm end
     env.GetRealmName = function() return client.realm end
     env.InCombatLockdown = function() return client.inCombat end
+    env.IsInInstance = function() return client.inInstance == true, client.instanceType or "none" end
+    env.GetInstanceInfo = function()
+        local iType = client.instanceInfoType
+        if iType == nil then iType = client.instanceType or "none" end
+        return client.instanceName or "Instance", iType, 1
+    end
+    env.C_PlayerInteractionManager = {
+        IsInteractingWithNpcOfType = function(t)
+            return client.interactionType ~= nil and client.interactionType == t
+        end,
+    }
     env.IsInGuild = function() return client.inGuild end
     env.GetMoney = function() return client.money end
     env.GetCursorPosition = function() return 500, 500 end
@@ -468,12 +489,40 @@ function Wow.new(opts)
                 client.containers[bag][slot] = nil
             end
         end,
+        -- Moves stacks like the game: a bag with a family takes only matching items
+        -- (the reagent bag also takes crafting reagents); a refused drop keeps the cursor.
         PickupContainerItem = function(bag, slot)
             local it = client.containers[bag] and client.containers[bag][slot]
-            if it and not client.cursor then
-                client.cursor = { infoType = "item", itemID = it.itemID, itemLink = it.itemLink }
-            elseif client.cursor and not it then
+            local cur = client.cursor
+            if it and not cur then
+                client.cursor = { infoType = "item", itemID = it.itemID, itemLink = it.itemLink, fromBag = bag, fromSlot = slot }
+                return
+            end
+            if not cur then return end
+            local src = cur.fromBag and client.containers[cur.fromBag] and client.containers[cur.fromBag][cur.fromSlot]
+            if not src then
                 client.cursor = nil
+                return
+            end
+            local fam = client.bagFamily[bag] or 0
+            if fam ~= 0 and not (cur.fromBag == bag) then
+                local cat = CatalogOf(src.itemID, nil) or {}
+                local itemFam = cat.family or 0
+                local ok = (itemFam % (fam * 2)) >= fam or (bag == 5 and (cat.isReagent == true or cat.reagentBagOK == true))
+                if not ok then return end
+            end
+            if not it then
+                client.containers[bag] = client.containers[bag] or {}
+                client.containers[bag][slot] = src
+                client.containers[cur.fromBag][cur.fromSlot] = nil
+                client.cursor = nil
+            elseif it.itemID == src.itemID then
+                local room = 20 - (it.stackCount or 1)
+                local moved = math.min(room, src.stackCount or 1)
+                it.stackCount = (it.stackCount or 1) + moved
+                src.stackCount = (src.stackCount or 1) - moved
+                if src.stackCount <= 0 then client.containers[cur.fromBag][cur.fromSlot] = nil end
+                client.cursor = src.stackCount > 0 and cur or nil
             end
         end,
         SortBags = function() end,
@@ -496,7 +545,12 @@ function Wow.new(opts)
             return cat.name or "Item", link, cat.quality or 1, cat.ilvl or 1, 1,
                 cat.typeName or "", cat.subTypeName or "", 20, cat.equipLoc or "",
                 cat.icon or 134400, cat.sellPrice or 10, cat.classID or 15, cat.subClassID or 0,
-                cat.bindType or 0, cat.expacID or 10
+                cat.bindType or 0, cat.expacID or 10, nil, cat.isReagent == true
+        end,
+        GetItemFamily = function(itemOrLink)
+            local cat = CatalogOf(type(itemOrLink) == "number" and itemOrLink or nil,
+                                  type(itemOrLink) == "string" and itemOrLink or nil)
+            return cat and cat.family or 0
         end,
         GetItemInfoInstant = function(itemOrLink)
             local cat = CatalogOf(type(itemOrLink) == "number" and itemOrLink or nil,
@@ -545,6 +599,9 @@ function Wow.new(opts)
             local lines = { { leftText = cat and cat.name or "Item", leftColor = { r = 1, g = 1, b = 1 } } }
             if cat and cat.bindText and not it.isBound then
                 lines[#lines + 1] = { leftText = cat.bindText, leftColor = { r = 0.2, g = 1, b = 0.2 } }
+            end
+            if cat and cat.conjured then
+                lines[#lines + 1] = { leftText = env.ITEM_CONJURED, leftColor = { r = 1, g = 1, b = 1 } }
             end
             if cat and cat.unusable then
                 lines[#lines + 1] = { leftText = "Requires Level 90", leftColor = { r = 1, g = 0.1, b = 0.1 } }

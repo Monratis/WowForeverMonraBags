@@ -39,7 +39,12 @@ local _scroll
 local _content
 local _bagsBar
 local _bagParents = {}
+-- Fixed strip above the scrolling grid: trade offers and pinned items stay in view.
+local _sticky
+local _stickyParents = {}
+local _stickyHeaders = {}
 local _buttons = {}
+local _previewButtons = {}
 local _emptySlots = {}
 local _plusButtons = {}
 local _sectionHeaders = {}
@@ -48,16 +53,29 @@ local _searchQuery = ""
 local _lastScan = nil
 local _dirty = true
 local _hooksInstalled = false
--- Window height of the last non-OneBag view, so OneBag does not resize the window.
-local _stableWindowH = nil
+local _lastGridW = nil
+local _lastWinH = nil
+
+local function MaxWindowHeight(scale)
+    return math.max(360, ((UIParent and UIParent:GetHeight()) or 768) * 0.78 / (scale or 1))
+end
 
 -------------------------------------------------------------------------------
 --  Cleanup pooled widgets before re-layout
 -------------------------------------------------------------------------------
 
+local function HasLockedButtons()
+    return InCombatLockdown and InCombatLockdown() and #_buttons > 0
+        and _buttons[1].IsProtected and _buttons[1]:IsProtected()
+end
+
 local function ReleaseGridWidgets(stashParent)
     Select.ClearRegisteredSlots("bags")
     Slots.ReleaseItemButtons(_buttons, stashParent)
+    for i = #_previewButtons, 1, -1 do
+        Slots.ReleaseDisplayButton(_previewButtons[i])
+        _previewButtons[i] = nil
+    end
     for i = #_emptySlots, 1, -1 do
         Slots.ReleaseEmptySlot(_emptySlots[i])
         _emptySlots[i] = nil
@@ -70,13 +88,17 @@ local function ReleaseGridWidgets(stashParent)
         hdr:SetCleanupShown(false)
         hdr:Hide()
     end
+    for _, hdr in ipairs(_stickyHeaders) do
+        hdr:SetCleanupShown(false)
+        hdr:Hide()
+    end
 end
 
-local function AcquireSectionHeader(idx)
-    local h = _sectionHeaders[idx]
+local function AcquireHeaderFrom(pool, parent, idx)
+    local h = pool[idx]
     if h then return h end
 
-    h = CreateFrame("Button", nil, _content)
+    h = CreateFrame("Button", nil, parent)
     h:SetHeight(22)
     h:RegisterForClicks("LeftButtonUp", "RightButtonUp")
 
@@ -155,8 +177,16 @@ local function AcquireSectionHeader(idx)
     end
     h:SetCleanupShown(false)
 
-    _sectionHeaders[idx] = h
+    pool[idx] = h
     return h
+end
+
+local function AcquireSectionHeader(idx)
+    return AcquireHeaderFrom(_sectionHeaders, _content, idx)
+end
+
+local function AcquireStickyHeader(idx)
+    return AcquireHeaderFrom(_stickyHeaders, _sticky, idx)
 end
 
 -------------------------------------------------------------------------------
@@ -466,7 +496,11 @@ local function RunSort()
             for k in pairs(ns.db.visualOrder) do ns.db.visualOrder[k] = nil end
         end
     end
-    ExecutePhysicalSort(hadVisualOrder, hadVisualOrder and 0.12 or 0.25)
+    -- Fill herb, ammo, soul and reagent bags first, so the sort works on the final layout.
+    ns.BagRouter.RunNow(function(moved)
+        local redraw = hadVisualOrder or moved > 0
+        ExecutePhysicalSort(redraw, hadVisualOrder and 0.12 or 0.25)
+    end)
 end
 
 -------------------------------------------------------------------------------
@@ -488,19 +522,33 @@ end
 --  Grid Layout Helpers
 -------------------------------------------------------------------------------
 
-local function PlaceItemTile(data, x, y, slotSize, catName)
-    local parent = _bagParents[data.bag]
+-- inSticky places the tile in the fixed strip above the scrolling grid.
+local function PlaceItemTile(data, x, y, slotSize, catName, inSticky)
+    local host = inSticky and _sticky or _content
+    local parent = (inSticky and _stickyParents or _bagParents)[data.bag]
     if not parent then return end
-    local btn = Slots.AcquireItemButton(parent, data.bag, data.slot, slotSize)
+    local isPreview = (InCombatLockdown and InCombatLockdown()) == true
+    local btn
+    if not isPreview then
+        btn = Slots.AcquireItemButton(parent, data.bag, data.slot, slotSize)
+    end
+    if not btn then
+        btn = Slots.AcquireDisplayButton(host, slotSize)
+        isPreview = true
+    end
     if not btn then return end
     btn:ClearAllPoints()
-    btn:SetPoint("TOPLEFT", _content, "TOPLEFT", x, y)
+    btn:SetPoint("TOPLEFT", host, "TOPLEFT", x, y)
     Slots.UpdateItemSlot(btn, data, {
         isBank = false,
         matchesSearch = MatchesSearch(data, _searchQuery, catName),
     })
     Select.RegisterSlot(btn, data, false)
-    _buttons[#_buttons + 1] = btn
+    if isPreview then
+        _previewButtons[#_previewButtons + 1] = btn
+    else
+        _buttons[#_buttons + 1] = btn
+    end
 end
 
 local function PlaceEmptyTile(bag, slot, x, y, slotSize)
@@ -519,7 +567,7 @@ end
 --  Render views (All Items / OneBag / MultiBag)
 -------------------------------------------------------------------------------
 
-local function RenderAllItemsView(scan, cols, slotSize, spacing)
+local function RenderAllItemsView(scan, cols, slotSize, spacing, tradeKeys)
     local cats = Categories:GetCategories()
     local dc = ns.accountDB and ns.accountDB.disabledCategories
     local selectedCat = _sidebar and _sidebar:GetSelectedCategory()
@@ -534,15 +582,17 @@ local function RenderAllItemsView(scan, cols, slotSize, spacing)
         local isPinnedCat = cat.isPinned == true
         local isRecentCat = cat.isRecent == true
 
-        local skip = not matchesSelected
-        if isPinnedCat and Data.GetSetting("showPinnedItems") == false then skip = true end
+        -- Pinned items live in the fixed strip above the grid.
+        local skip = not matchesSelected or isPinnedCat
         if isRecentCat and Data.GetSetting("showRecentItems") == false then skip = true end
         if isOff and selectedCat ~= ci then skip = true end
         if #list == 0 and hideEmpty and not isPinnedCat and not cat.isUserCreated and selectedCat ~= ci then skip = true end
 
         if not skip then
             local work = {}
-            for i, item in ipairs(list) do work[i] = item end
+            for _, item in ipairs(list) do
+                if not tradeKeys[item.bag * 1000 + item.slot] then work[#work + 1] = item end
+            end
             table.sort(work, Data.VisualSortCompare)
             Data.ApplySavedOrder(ci, work)
             local displayList = Data.MergeDuplicates(work)
@@ -562,9 +612,9 @@ local function RenderAllItemsView(scan, cols, slotSize, spacing)
                 hdrIdx = hdrIdx + 1
                 local hdr = AcquireSectionHeader(hdrIdx)
                 local isCol = _collapsedSections[ci] == true
-                hdr._catIsPin = isPinnedCat
+                hdr._catIsPin = false
                 hdr._chevron:SetText(isCol and "+" or "-")
-                hdr._label:SetText(cat.name .. " (" .. tostring(#list) .. ")")
+                hdr._label:SetText(cat.name .. " (" .. tostring(#work) .. ")")
                 hdr:ClearAllPoints()
                 hdr:SetPoint("TOPLEFT", _content, "TOPLEFT", 0, y)
                 hdr:SetPoint("TOPRIGHT", _content, "TOPRIGHT", 0, y)
@@ -574,7 +624,7 @@ local function RenderAllItemsView(scan, cols, slotSize, spacing)
                     and Data.GetSetting("qtpCleanup") ~= false
                     and ns.Companions ~= nil and ns.Companions.CanOpenCleanup())
 
-                local canPlus = isPinnedCat or cat.isJunk or Categories:CanAssignToCategory(ci)
+                local canPlus = cat.isJunk or Categories:CanAssignToCategory(ci)
                 hdr._plusBtn:SetShown(canPlus and not isCol)
                 if canPlus then
                     hdr._plusBtn:SetScript("OnClick", function()
@@ -603,12 +653,12 @@ local function RenderAllItemsView(scan, cols, slotSize, spacing)
                         PlaceItemTile(data, col * (slotSize + spacing), y - row * (slotSize + spacing), slotSize, cat.name)
                     end
 
-                    -- Append '+' interactive tile for Pinned Items (or custom categories)
-                    if isPinnedCat or cat.isUserCreated then
+                    -- Append '+' interactive tile for custom categories
+                    if cat.isUserCreated then
                         local pIdx = tileCount + 1
                         local col = (pIdx - 1) % cols
                         local row = math.floor((pIdx - 1) / cols)
-                        local plus = Select.AcquirePlusButton(_content, slotSize, isPinnedCat and "pin" or "assign", ci)
+                        local plus = Select.AcquirePlusButton(_content, slotSize, "assign", ci)
                         plus:ClearAllPoints()
                         plus:SetPoint("TOPLEFT", _content, "TOPLEFT", col * (slotSize + spacing), y - row * (slotSize + spacing))
                         _plusButtons[#_plusButtons + 1] = plus
@@ -625,53 +675,101 @@ local function RenderAllItemsView(scan, cols, slotSize, spacing)
     return math.abs(y)
 end
 
-local function RenderPinnedStrip(scan, cols, slotSize, spacing, hdrIdx, startY)
-    if Data.GetSetting("showPinnedItems") == false or Data.GetSetting("pinnedInOneBag") == false then
-        return hdrIdx, startY
-    end
-    local pinned = scan.pinnedItems
-    if not pinned or #pinned == 0 then
-        return hdrIdx, startY
-    end
-    local work = {}
-    for i, item in ipairs(pinned) do work[i] = item end
-    table.sort(work, Data.VisualSortCompare)
-    local displayList = Data.MergeDuplicates(work)
-
-    local pinnedTitle = L("cat_pinned")
-    local cats = Categories:GetCategories()
-    for _, c in ipairs(cats) do
-        if c.isPinned then pinnedTitle = c.name; break end
-    end
-
-    hdrIdx = hdrIdx + 1
-    local hdr = AcquireSectionHeader(hdrIdx)
-    local isCol = _collapsedSections["pinned_strip"] == true
-    hdr._catIsPin = true
-    hdr._chevron:SetText(isCol and "+" or "-")
-    hdr._label:SetText(pinnedTitle .. " (" .. tostring(#pinned) .. ")")
-    hdr._plusBtn:Hide()
-    hdr:SetScript("OnReceiveDrag", nil)
-    hdr:SetScript("OnClick", function()
-        _collapsedSections["pinned_strip"] = not isCol
-        BagWindow.Refresh()
-    end)
-    hdr:ClearAllPoints()
-    hdr:SetPoint("TOPLEFT", _content, "TOPLEFT", 0, startY)
-    hdr:SetPoint("TOPRIGHT", _content, "TOPRIGHT", 0, startY)
-    hdr:Show()
-    startY = startY - 24
-
-    if not isCol then
-        for idx, data in ipairs(displayList) do
-            local col = (idx - 1) % cols
-            local row = math.floor((idx - 1) / cols)
-            PlaceItemTile(data, col * (slotSize + spacing), startY - row * (slotSize + spacing), slotSize, pinnedTitle)
+-- Mage water/food or Warlock healthstones the trade highlight marks, keyed by bag*1000+slot.
+local function CollectTradeOffers(scan)
+    local list, keys = {}, {}
+    if not Data.IsItemPanelOpen("trade") then return list, keys end
+    for _, d in ipairs(scan.allItems) do
+        if Data.GetTradeHighlightColor(d, false, false) then
+            list[#list + 1] = d
+            keys[d.bag * 1000 + d.slot] = true
         end
-        local rows = math.max(1, math.ceil(#displayList / cols))
-        startY = startY - rows * (slotSize + spacing) - 8
     end
-    return hdrIdx, startY
+    return list, keys
+end
+
+local function PinnedCategoryIndex()
+    for ci, c in ipairs(Categories:GetCategories()) do
+        if c.isPinned then return ci, c.name end
+    end
+    return nil, L("cat_pinned")
+end
+
+-- One section of the fixed strip. Never collapses: the strip exists so these stay in view.
+local function DrawStickySection(hdrIdx, y, title, items, tileSize, cols, spacing, pinCi, withPlus)
+    local hdr = AcquireStickyHeader(hdrIdx)
+    hdr._catIsPin = pinCi ~= nil
+    hdr._chevron:SetText("-")
+    hdr._label:SetText(title .. " (" .. tostring(#items) .. ")")
+    hdr._plusBtn:SetShown(withPlus == true)
+    if pinCi then
+        hdr._plusBtn:SetScript("OnClick", function() Select.EnterAssignSelectMode(pinCi) end)
+    end
+    local function DropOnPinned()
+        if pinCi and CursorHasItem and CursorHasItem() then Select.HandleCursorDropOnCategory(pinCi) end
+    end
+    hdr:SetScript("OnClick", DropOnPinned)
+    hdr:SetScript("OnReceiveDrag", DropOnPinned)
+    hdr:ClearAllPoints()
+    hdr:SetPoint("TOPLEFT", _sticky, "TOPLEFT", 0, y)
+    hdr:SetPoint("TOPRIGHT", _sticky, "TOPRIGHT", 0, y)
+    hdr:Show()
+    y = y - 24
+
+    local tileCount = #items
+    for idx, data in ipairs(items) do
+        local col = (idx - 1) % cols
+        local row = math.floor((idx - 1) / cols)
+        PlaceItemTile(data, col * (tileSize + spacing), y - row * (tileSize + spacing), tileSize, title, true)
+    end
+    if withPlus then
+        tileCount = tileCount + 1
+        local col = (tileCount - 1) % cols
+        local row = math.floor((tileCount - 1) / cols)
+        local plus = Select.AcquirePlusButton(_sticky, tileSize, "pin", pinCi)
+        plus:ClearAllPoints()
+        plus:SetPoint("TOPLEFT", _sticky, "TOPLEFT", col * (tileSize + spacing), y - row * (tileSize + spacing))
+        _plusButtons[#_plusButtons + 1] = plus
+    end
+    local rows = math.max(1, math.ceil(tileCount / cols))
+    return y - rows * (tileSize + spacing) - 6
+end
+
+-- Trade offers first, then pinned items, just a little larger than the grid tiles.
+-- Returns the strip height (0 when there is nothing to show).
+local function RenderStickyStrip(scan, view, gridW, slotSize, spacing, tradeList, tradeKeys)
+    local tileSize = math.min(56, slotSize + 4)
+    local cols = math.max(1, math.floor((gridW + spacing) / (tileSize + spacing)))
+    local y, hdrIdx = 0, 0
+
+    if #tradeList > 0 then
+        local work = {}
+        for i, d in ipairs(tradeList) do work[i] = d end
+        table.sort(work, Data.VisualSortCompare)
+        hdrIdx = hdrIdx + 1
+        y = DrawStickySection(hdrIdx, y, L("trade_offers"), Data.MergeDuplicates(work), tileSize, cols, spacing,
+            nil, false)
+    end
+
+    local showPinned = Data.GetSetting("showPinnedItems") ~= false
+        and (view == Data.VIEW_ALL or Data.GetSetting("pinnedInOneBag") ~= false)
+    if showPinned then
+        local work = {}
+        for _, d in ipairs(scan.pinnedItems or {}) do
+            if not tradeKeys[d.bag * 1000 + d.slot] then work[#work + 1] = d end
+        end
+        -- Outside All Items there is no '+' tile, so an empty section would be noise.
+        if #work > 0 or view == Data.VIEW_ALL then
+            table.sort(work, Data.VisualSortCompare)
+            local pinCi, pinTitle = PinnedCategoryIndex()
+            if pinCi then Data.ApplySavedOrder(pinCi, work) end
+            local withPlus = pinCi ~= nil and view == Data.VIEW_ALL
+            hdrIdx = hdrIdx + 1
+            y = DrawStickySection(hdrIdx, y, pinTitle, Data.MergeDuplicates(work), tileSize, cols, spacing,
+                pinCi, withPlus)
+        end
+    end
+    return math.abs(y)
 end
 
 local function RenderOneBagView(scan, cols, slotSize, spacing)
@@ -727,7 +825,6 @@ local function RenderOneBagView(scan, cols, slotSize, spacing)
 
     local hdrIdx = 0
     local y = 0
-    hdrIdx, y = RenderPinnedStrip(scan, cols, slotSize, spacing, hdrIdx, y)
 
     local function DrawSection(bags, title)
         if title then
@@ -777,7 +874,6 @@ local function RenderMultiBagView(scan, cols, slotSize, spacing)
 
     local y = 0
     local hdrIdx = 0
-    hdrIdx, y = RenderPinnedStrip(scan, cols, slotSize, spacing, hdrIdx, y)
     for bag = 0, 5 do
         local num = scan.capPerBag[bag] or 0
         if num > 0 then
@@ -837,6 +933,11 @@ local function EnsureFrame()
     f:EnableMouse(true)
     f:SetMovable(true)
     f:SetResizable(true)
+    if f.SetResizeBounds then
+        f:SetResizeBounds(260, 260)
+    elseif f.SetMinResize then
+        f:SetMinResize(260, 260)
+    end
     f:RegisterForDrag("LeftButton")
     f:SetScript("OnDragStart", function(self)
         self:StartMoving()
@@ -887,7 +988,11 @@ local function EnsureFrame()
             local spacing = Data.GetSetting("slotSpacing") or 4
             local availW = f:GetWidth() - sbW - 24
             local newCols = math.max(6, math.min(20, math.floor((availW + spacing) / (slotSize + spacing) + 0.5)))
-            if ns.db then ns.db.bagColumns = newCols end
+            local maxH = MaxWindowHeight(Data.GetSetting("bagScale") or 1.0)
+            if ns.db then
+                ns.db.bagColumns = newCols
+                ns.db.bagHeight = math.max(280, math.min(maxH, math.floor(f:GetHeight() + 0.5)))
+            end
             BagWindow.Refresh()
         end,
     })
@@ -906,6 +1011,17 @@ local function EnsureFrame()
         end,
         onRefresh = function() BagWindow.Refresh() end,
     })
+
+    _sticky = CreateFrame("Frame", nil, f)
+    _sticky:SetPoint("TOPLEFT", _sidebar, "TOPRIGHT", 10, -8)
+    _sticky:SetSize(380, 1)
+    _sticky:Hide()
+    for bagID = 0, 5 do
+        local carrier = CreateFrame("Frame", nil, _sticky)
+        carrier:SetID(bagID)
+        carrier:SetAllPoints(_sticky)
+        _stickyParents[bagID] = carrier
+    end
 
     _scroll = CreateFrame("ScrollFrame", nil, f)
     _scroll:SetPoint("TOPLEFT", _sidebar, "TOPRIGHT", 10, -8)
@@ -951,6 +1067,10 @@ local function EnsureFrame()
     end)
 
     f:SetScript("OnHide", function()
+        if f._resizing then
+            f._resizing = nil
+            f:StopMovingOrSizing()
+        end
         Data.ClearUnmergedLinks()
         Data.ClearAutoOpened()
         Sidebar.CloseMenus()
@@ -963,7 +1083,11 @@ local function EnsureFrame()
         _sort.pendingRefresh = false
         _sort.token = _sort.token + 1
         _dirty = true
-        ReleaseGridWidgets(_frame)
+        -- Keep headers and empty slots alongside protected buttons if closed in combat,
+        -- so reopening during the same fight does not show orphan item buttons.
+        if not HasLockedButtons() then
+            ReleaseGridWidgets(_frame)
+        end
     end)
 
     RegisterEscapeClose(f)
@@ -984,11 +1108,21 @@ function BagWindow.UpdateButtonStates()
     for _, btn in ipairs(_buttons) do
         Slots.UpdateButtonCooldownAndLock(btn)
     end
+    for _, btn in ipairs(_previewButtons) do
+        Slots.UpdateButtonCooldownAndLock(btn)
+    end
 end
 
 function BagWindow.UpdateButtonLock(bag, slot)
     if _frame and _frame:IsShown() then
         Slots.UpdateButtonLocks(_buttons, bag, slot)
+        Slots.UpdateButtonLocks(_previewButtons, bag, slot)
+    end
+end
+
+function BagWindow.OnCombatEnded()
+    if _frame and not _frame:IsShown() and (#_buttons > 0 or #_previewButtons > 0) then
+        ReleaseGridWidgets(_frame)
     end
 end
 
@@ -997,15 +1131,6 @@ function BagWindow.Refresh()
         _dirty = true
         return
     end
-    if InCombatLockdown and InCombatLockdown() and #_buttons > 0
-        and _buttons[1].IsProtected and _buttons[1]:IsProtected() then
-        _dirty = true
-        BagWindow.UpdateButtonStates()
-        return
-    end
-
-    _dirty = false
-    ReleaseGridWidgets(nil)
 
     local scale = Data.GetSetting("bagScale") or 1.0
     _frame:SetScale(scale)
@@ -1018,39 +1143,82 @@ function BagWindow.Refresh()
     local scan = Data.ScanBags({ onlyReagent = false })
     _lastScan = scan
 
+    if HasLockedButtons() then
+        _dirty = true
+        _sidebar:Rebuild(scan.counts, scan.totalItems)
+        local sbW = _sidebar:GetWidthPx()
+        if not _frame._resizing then
+            _frame:SetSize(sbW + (_lastGridW or gridW) + 24, _lastWinH or _frame:GetHeight())
+        end
+        _header:UpdateButtons()
+        _footer:UpdateMoney()
+        _footer:UpdateCurrencies()
+        _footer:UpdateSlotCounts(scan.mainFree, scan.mainTotal, scan.reagFree, scan.reagTotal)
+        _footer:UpdateValue()
+        UpdateBagsBar()
+        for _, btn in ipairs(_buttons) do
+            Slots.UpdateButtonCombatState(btn)
+        end
+        return
+    end
+
+    local inCombat = InCombatLockdown and InCombatLockdown()
+    -- Stay dirty while showing read-only combat preview tiles so PLAYER_REGEN_ENABLED
+    -- replaces them with secure ContainerFrameItemButtonTemplate slots.
+    _dirty = inCombat == true
+    ReleaseGridWidgets(nil)
+
     _sidebar:Rebuild(scan.counts, scan.totalItems)
     local sbW = _sidebar:GetWidthPx()
 
     _content:SetWidth(gridW)
+    _sticky:SetWidth(gridW)
 
     local view = _sidebar:GetActiveView() or Data.VIEW_ALL
+    local tradeList, tradeKeys = CollectTradeOffers(scan)
+    local stickyH = RenderStickyStrip(scan, view, gridW, slotSize, spacing, tradeList, tradeKeys)
+    -- A huge pinned list may not fit even in the tallest window: clip it so one grid row stays.
+    local maxStickyH = MaxWindowHeight(scale) - Data.HEADER_H - Data.FOOTER_H - 22 - 24 - (slotSize + spacing)
+    _sticky:SetClipsChildren(stickyH > maxStickyH)
+    stickyH = math.max(0, math.min(stickyH, maxStickyH))
+    _sticky:SetHeight(math.max(1, stickyH))
+    _sticky:SetShown(stickyH > 0)
+    _scroll:SetPoint("TOPLEFT", _sidebar, "TOPRIGHT", 10, -8 - stickyH)
+
     local contentH
     if view == Data.VIEW_ONEBAG then
         contentH = RenderOneBagView(scan, cols, slotSize, spacing)
     elseif view == Data.VIEW_MULTIBAG then
         contentH = RenderMultiBagView(scan, cols, slotSize, spacing)
     else
-        contentH = RenderAllItemsView(scan, cols, slotSize, spacing)
+        contentH = RenderAllItemsView(scan, cols, slotSize, spacing, tradeKeys)
     end
 
     _content:SetHeight(math.max(40, contentH))
-    -- Keep the view inside the new content after sections collapse or items leave.
-    local maxScroll = math.max(0, _content:GetHeight() - _scroll:GetHeight())
-    if _scroll:GetVerticalScroll() > maxScroll then
-        _scroll:SetVerticalScroll(maxScroll)
-    end
 
     local winW = sbW + gridW + 24
-    local desiredH = Data.HEADER_H + Data.FOOTER_H + contentH + 22
-    local maxH = math.max(360, ((UIParent and UIParent:GetHeight()) or 768) * 0.78 / scale)
-    local winH = math.max(280, math.min(maxH, desiredH))
-    if view == Data.VIEW_ONEBAG then
-        winH = _stableWindowH or winH
+    local maxH = MaxWindowHeight(scale)
+    local winH
+    if Data.GetSetting("autoSize") == true then
+        local desiredH = Data.HEADER_H + Data.FOOTER_H + stickyH + contentH + 22
+        winH = math.max(280, math.min(maxH, desiredH))
     else
-        _stableWindowH = winH
+        winH = math.max(280, math.min(maxH, Data.GetSetting("bagHeight") or 520))
     end
+    -- Grow the window so the whole fixed strip fits with at least two grid rows below it.
+    local stickyFitH = Data.HEADER_H + Data.FOOTER_H + stickyH + 24 + 2 * (slotSize + spacing) + 22
+    winH = math.max(winH, math.min(maxH, stickyFitH))
+    _lastGridW = gridW
+    _lastWinH = winH
     if not _frame._resizing then
         _frame:SetSize(winW, winH)
+    end
+
+    -- Keep the view inside the new content after sections collapse, items leave, or window grows.
+    local scrollH = math.max(1, winH - Data.HEADER_H - Data.FOOTER_H - 17 - stickyH)
+    local maxScroll = math.max(0, _content:GetHeight() - scrollH)
+    if _scroll:GetVerticalScroll() > maxScroll then
+        _scroll:SetVerticalScroll(maxScroll)
     end
 
     _header:UpdateButtons()
@@ -1074,6 +1242,15 @@ function BagWindow.RefreshIfShown()
     else
         _dirty = true
     end
+end
+
+-- Same as the header Sort button.
+function BagWindow.Sort()
+    RunSort()
+end
+
+function BagWindow.IsSorting()
+    return _sort.active == true
 end
 
 function BagWindow.GetFrame()
@@ -1128,17 +1305,18 @@ end
 local _blizzHidden
 
 local function ParkBlizzardContainers()
+    if InCombatLockdown and InCombatLockdown() then return end
     if not _blizzHidden then
         _blizzHidden = CreateFrame("Frame")
         _blizzHidden:Hide()
         _blizzHidden:SetAllPoints(UIParent)
     end
-    if ContainerFrameCombinedBags then
+    if ContainerFrameCombinedBags and ContainerFrameCombinedBags:GetParent() ~= _blizzHidden then
         ContainerFrameCombinedBags:SetParent(_blizzHidden)
     end
     for i = 1, 13 do
         local cf = _G["ContainerFrame" .. i]
-        if cf then cf:SetParent(_blizzHidden) end
+        if cf and cf:GetParent() ~= _blizzHidden then cf:SetParent(_blizzHidden) end
     end
 end
 
@@ -1222,17 +1400,21 @@ function BagWindow.OnBagsUpdated()
             end
         elseif Data.GetSetting("holdLayout") == true and Data.Hold.active then
             Data.Hold.Set("bags")
-            for _, btn in ipairs(_buttons) do
-                local m = Slots.Meta(btn)
-                if m and m.bag and m.slot and GetContainerItemInfoFn then
-                    local info = GetContainerItemInfoFn(m.bag, m.slot)
-                    if not info or not info.itemID then
-                        if not (InCombatLockdown and InCombatLockdown() and btn.IsProtected and btn:IsProtected()) then
-                            btn:Hide()
+            local function HideEmptyHeldButtons(list)
+                for _, btn in ipairs(list) do
+                    local m = Slots.Meta(btn)
+                    if m and m.bag and m.slot and GetContainerItemInfoFn then
+                        local info = GetContainerItemInfoFn(m.bag, m.slot)
+                        if not info or not info.itemID then
+                            if not (InCombatLockdown and InCombatLockdown() and btn.IsProtected and btn:IsProtected()) then
+                                btn:Hide()
+                            end
                         end
                     end
                 end
             end
+            HideEmptyHeldButtons(_buttons)
+            HideEmptyHeldButtons(_previewButtons)
             BagWindow.UpdateButtonStates()
         else
             BagWindow.Refresh()

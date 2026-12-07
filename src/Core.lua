@@ -17,9 +17,10 @@ local DEFAULTS = {
     -- Layout & appearance
     defaultBagView = "all",     -- "all" | "onebag" | "multibag"
     bagScale = 1.0,
-    slotSize = 34,
+    slotSize = 38,
     slotSpacing = 4,
     bagColumns = 12,
+    bagHeight = 520,
     bankColumns = 14,
     bankHeight = 500,
     autoSize = false,
@@ -33,6 +34,8 @@ local DEFAULTS = {
     questBorder = true,
     unusableBorder = true,
     usableQuestGlow = true,
+    tradeDungeonHighlight = true,
+    totemRuneBorder = true,
     showItemLevel = true,
     showBindType = false,
     unusableTint = true,
@@ -44,6 +47,7 @@ local DEFAULTS = {
     showKeyringIcon = true,
     sortToBottom = false,
     autoSortFirstOpen = true,
+    routeToSpecialBags = true,
 
     -- Categories & pinning
     showPinnedItems = true,

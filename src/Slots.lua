@@ -15,8 +15,9 @@ local Slots = {}
 ns.Slots = Slots
 
 local ADDON_MEDIA = "Interface\\AddOns\\MonraBagSystem\\media\\"
-local TEX_SLOT_BG = ADDON_MEDIA .. "slot-bg"
-local TEX_COIN    = ADDON_MEDIA .. "coin"
+local TEX_SLOT_BG    = ADDON_MEDIA .. "slot-bg"
+local TEX_COIN       = ADDON_MEDIA .. "coin"
+local TEX_TOTEM_RUNE = ADDON_MEDIA .. "totem-rune-border"
 
 -------------------------------------------------------------------------------
 --  Weak metadata table (never attach addon fields onto Blizzard item buttons)
@@ -69,6 +70,7 @@ local function EnsureOverlay(btn)
     local ov = CreateFrame("Frame", nil, btn)
     ov:SetAllPoints(btn)
     ov:EnableMouse(false)
+    ov:SetFrameLevel((btn:GetFrameLevel() or 1) + 2)
 
     local bg = btn:CreateTexture(nil, "BACKGROUND", nil, -6)
     bg:SetAllPoints(btn)
@@ -76,6 +78,13 @@ local function EnsureOverlay(btn)
     bg:SetVertexColor(1, 1, 1, 1)
 
     local border = Theme.PaintBorder(CreateInsetBorder(ov, 1), "edge", 0.85)
+
+    -- Carved Shamanic runic border overlay for Shaman totems (elemental or Shamanic blue).
+    local totemBorder = ov:CreateTexture(nil, "ARTWORK", nil, 6)
+    totemBorder:SetAllPoints(ov)
+    totemBorder:SetTexture(TEX_TOTEM_RUNE)
+    totemBorder:SetTexCoord(0, 1, 0, 1)
+    totemBorder:Hide()
 
     local ilvl = ov:CreateFontString(nil, "OVERLAY")
     ilvl:SetPoint("TOPLEFT", 3, -3)
@@ -161,10 +170,35 @@ local function EnsureOverlay(btn)
     suggestFill:SetColorTexture(1, 0.52, 0.12, 0.18)
     suggest:Hide()
 
+    -- Pulsing border for class-specific items offered during a dungeon/raid trade
+    -- (Mage conjured water/food, Warlock healthstones).
+    local tradeGlow = CreateFrame("Frame", nil, ov)
+    tradeGlow:SetAllPoints(ov)
+    tradeGlow:EnableMouse(false)
+    tradeGlow:SetFrameLevel((ov:GetFrameLevel() or 1) + 2)
+    CreateInsetBorder(tradeGlow, 2, 0.25, 0.78, 1.00, 0.95)
+    local tradeFill = tradeGlow:CreateTexture(nil, "OVERLAY")
+    tradeFill:SetPoint("TOPLEFT", 2, -2)
+    tradeFill:SetPoint("BOTTOMRIGHT", -2, 2)
+    tradeFill:SetColorTexture(0.25, 0.78, 1.00, 0.15)
+    tradeGlow._fill = tradeFill
+    tradeGlow:Hide()
+    if tradeGlow.CreateAnimationGroup then
+        local pulse = tradeGlow:CreateAnimationGroup()
+        pulse:SetLooping("BOUNCE")
+        local fade = pulse:CreateAnimation("Alpha")
+        fade:SetFromAlpha(1)
+        fade:SetToAlpha(0.32)
+        fade:SetDuration(0.8)
+        fade:SetSmoothing("IN_OUT")
+        tradeGlow._pulse = pulse
+    end
+
     m.overlay = {
         frame       = ov,
         bg          = bg,
         border      = border,
+        totemBorder = totemBorder,
         ilvl        = ilvl,
         bind        = bind,
         count       = count,
@@ -175,6 +209,7 @@ local function EnsureOverlay(btn)
         useGlow     = useGlow,
         selectHl    = selectHl,
         suggest     = suggest,
+        tradeGlow   = tradeGlow,
     }
     Slots.ApplyOverlayFonts(m.overlay, 36)
     return m.overlay
@@ -326,6 +361,56 @@ function Slots.FlushPendingPreWarm(defaultParent)
     end
 end
 
+local function ApplySlotSizeAndLevels(btn, m, parent, size)
+    if m._size ~= size then
+        m._size = size
+        btn:SetSize(size, size)
+        local badge = math.max(12, math.floor(size * 0.4 + 0.5))
+        m.overlay.questTag:SetSize(badge, badge)
+    end
+    local targetLevel = (parent and parent.GetFrameLevel and parent:GetFrameLevel() or 1) + 2
+    if btn:GetFrameLevel() ~= targetLevel then
+        PinItemButtonLevel(btn, targetLevel)
+    end
+    m.overlay.frame:SetFrameLevel(targetLevel + 2)
+    if m.overlay.useGlow then m.overlay.useGlow:SetFrameLevel(targetLevel + 3) end
+    if m.overlay.tradeGlow then m.overlay.tradeGlow:SetFrameLevel(targetLevel + 4) end
+    Slots.ApplyOverlayFonts(m.overlay, size)
+end
+
+local function ResetReleasedButton(m, btn)
+    m.inPool = true
+    m.data = nil
+    m.link = nil
+    m.bag = nil
+    m.slot = nil
+    m.isBank = nil
+    m.isReadOnly = nil
+    m.isJunk = nil
+    m.matchesSearch = nil
+    m.onSelectClick = nil
+    if m.overlay then
+        m.overlay.selectHl:Hide()
+        m.overlay.ilvl:Hide()
+        m.overlay.bind:Hide()
+        m.overlay.count:Hide()
+        m.overlay.junkCoin:Hide()
+        m.overlay.pinDot:Hide()
+        m.overlay.questTag:Hide()
+        m.overlay.obsoleteTag:Hide()
+        if m.overlay.totemBorder then m.overlay.totemBorder:Hide() end
+        if m.overlay.useGlow._pulse then m.overlay.useGlow._pulse:Stop() end
+        m.overlay.useGlow:Hide()
+        if m.overlay.tradeGlow._pulse then m.overlay.tradeGlow._pulse:Stop() end
+        m.overlay.tradeGlow:SetAlpha(1)
+        m.overlay.tradeGlow:Hide()
+        m.overlay.suggest:Hide()
+    end
+    btn:SetAlpha(1)
+    btn:Hide()
+    btn:ClearAllPoints()
+end
+
 function Slots.AcquireItemButton(bagParent, bagID, slotID, size)
     -- Prefer a pooled button already under bagParent so refreshes skip SetParent churn.
     local bucket = _itemPoolByParent[bagParent]
@@ -359,20 +444,10 @@ function Slots.AcquireItemButton(bagParent, bagID, slotID, size)
         btn:SetID(slotID)
     end
     local m = Meta(btn)
-    if m._size ~= size then
-        m._size = size
-        btn:SetSize(size, size)
-        local badge = math.max(12, math.floor(size * 0.4 + 0.5))
-        m.overlay.questTag:SetSize(badge, badge)
-    end
     m.bag = bagID
     m.slot = slotID
     m.inPool = false
-    local targetLevel = bagParent:GetFrameLevel() + 2
-    if btn:GetFrameLevel() ~= targetLevel then
-        PinItemButtonLevel(btn, targetLevel)
-    end
-    Slots.ApplyOverlayFonts(m.overlay, size)
+    ApplySlotSizeAndLevels(btn, m, bagParent, size)
     btn:Show()
     return btn
 end
@@ -385,27 +460,7 @@ function Slots.ReleaseItemButton(btn, stashParent)
     if InCombatLockdown and InCombatLockdown() and btn.IsProtected and btn:IsProtected() then
         return false
     end
-    m.inPool = true
-    m.data = nil
-    m.bag = nil
-    m.slot = nil
-    m.isBank = nil
-    m.isJunk = nil
-    m.onSelectClick = nil
-    if m.overlay then
-        m.overlay.selectHl:Hide()
-        m.overlay.ilvl:Hide()
-        m.overlay.bind:Hide()
-        m.overlay.count:Hide()
-        m.overlay.junkCoin:Hide()
-        m.overlay.pinDot:Hide()
-        m.overlay.questTag:Hide()
-        m.overlay.obsoleteTag:Hide()
-        m.overlay.useGlow:Hide()
-        m.overlay.suggest:Hide()
-    end
-    btn:Hide()
-    btn:ClearAllPoints()
+    ResetReleasedButton(m, btn)
     if stashParent and btn:GetParent() ~= stashParent and not (InCombatLockdown and InCombatLockdown()) then
         btn:SetParent(stashParent)
     end
@@ -488,20 +543,39 @@ function Slots.AcquireDisplayButton(parent, size)
         icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
         btn._icon = icon
         EnsureOverlay(btn)
-        btn:RegisterForClicks("LeftButtonUp")
+        btn:RegisterForClicks("LeftButtonUp", "RightButtonUp", "MiddleButtonUp")
         btn:SetScript("OnEnter", function(self)
             local m = _meta[self]
-            if not m or not m.link or not GameTooltip then return end
-            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-            GameTooltip:SetHyperlink(m.link)
-            GameTooltip:Show()
+            if not m or not GameTooltip then return end
+            if not m.isReadOnly and m.bag ~= nil and m.slot ~= nil and GameTooltip.SetBagItem then
+                GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+                GameTooltip:SetBagItem(m.bag, m.slot)
+                GameTooltip:Show()
+            elseif m.link then
+                GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+                GameTooltip:SetHyperlink(m.link)
+                GameTooltip:Show()
+            end
         end)
         btn:SetScript("OnLeave", function()
             if GameTooltip then GameTooltip:Hide() end
         end)
-        btn:SetScript("OnClick", function(self)
+        btn:SetScript("OnClick", function(self, mouseBtn)
             local m = _meta[self]
-            if not m or not m.link then return end
+            if not m then return end
+            if m.onSelectClick and m.onSelectClick(self, m, mouseBtn) then
+                return
+            end
+            if mouseBtn == "MiddleButton" and m.data and m.data.itemLink then
+                local nowPinned = Data.TogglePin(m.data.itemLink, m.data.info and m.data.info.itemID)
+                if ns.BagWindow and ns.BagWindow.RefreshIfShown then ns.BagWindow.RefreshIfShown() end
+                if ns.BankWindow and ns.BankWindow.RefreshIfShown then ns.BankWindow.RefreshIfShown() end
+                if nowPinned then
+                    Slots.FlashPinFeedback(self, true)
+                end
+                return
+            end
+            if not m.link then return end
             if IsModifiedClick and IsModifiedClick("CHATLINK") and ChatEdit_InsertLink then
                 ChatEdit_InsertLink(m.link)
             elseif IsModifiedClick and IsModifiedClick("DRESSUP") and DressUpItemLink then
@@ -510,10 +584,9 @@ function Slots.AcquireDisplayButton(parent, size)
         end)
     end
     if btn:GetParent() ~= parent then btn:SetParent(parent) end
-    btn:SetSize(size, size)
     local m = Meta(btn)
     m.inPool = false
-    Slots.ApplyOverlayFonts(m.overlay, size)
+    ApplySlotSizeAndLevels(btn, m, parent, size)
     btn:Show()
     return btn
 end
@@ -522,10 +595,7 @@ function Slots.ReleaseDisplayButton(btn)
     if not btn then return end
     local m = Meta(btn)
     if m.inPool then return end
-    m.inPool = true
-    m.link = nil
-    btn:Hide()
-    btn:ClearAllPoints()
+    ResetReleasedButton(m, btn)
     _displayPool[#_displayPool + 1] = btn
 end
 
@@ -569,6 +639,29 @@ local function IsSuggestedJunk(data, link, isJunk, isQuest, opts)
     return companions.IsSuggestedJunk(link)
 end
 
+local function ApplyTradeGlow(ov, data, isBank, isReadOnly)
+    local tradeGlow = ov and ov.tradeGlow
+    if not tradeGlow then return end
+    local tr, tg, tb = Data.GetTradeHighlightColor(data, isBank, isReadOnly)
+    if tr then
+        SetInsetBorderColor(tradeGlow, tr, tg, tb, 0.95)
+        if tradeGlow._fill then
+            tradeGlow._fill:SetColorTexture(tr, tg, tb, 0.15)
+        end
+        tradeGlow:SetAlpha(1)
+        tradeGlow:Show()
+        if tradeGlow._pulse and not tradeGlow._pulse:IsPlaying() then
+            tradeGlow._pulse:Play()
+        end
+    else
+        if tradeGlow._pulse and tradeGlow._pulse:IsPlaying() then
+            tradeGlow._pulse:Stop()
+        end
+        tradeGlow:SetAlpha(1)
+        tradeGlow:Hide()
+    end
+end
+
 function Slots.UpdateItemSlot(btn, data, opts)
     opts = opts or {}
     local m = Meta(btn)
@@ -586,6 +679,8 @@ function Slots.UpdateItemSlot(btn, data, opts)
     m.bag = bag
     m.slot = slot
     m.isBank = opts.isBank == true
+    m.isReadOnly = isReadOnly
+    m.matchesSearch = opts.matchesSearch
     m.onSelectClick = opts.onSelectClick
 
     -- Texture
@@ -674,12 +769,27 @@ function Slots.UpdateItemSlot(btn, data, opts)
     else
         qr, qg, qb = 0.72, 0.74, 0.78
     end
+    local totemR, totemG, totemB
+    if not isJunk and Data.GetSetting("totemRuneBorder") ~= false and Categories and Categories.GetTotemBorderColor then
+        totemR, totemG, totemB = Categories:GetTotemBorderColor(data)
+    end
+    if ov.totemBorder then
+        if totemR then
+            ov.totemBorder:SetVertexColor(totemR, totemG, totemB, 0.96)
+            ov.totemBorder:Show()
+        else
+            ov.totemBorder:Hide()
+        end
+    end
+
     if unusable and not isJunk and Data.GetSetting("unusableBorder") ~= false then
         SetInsetBorderColor(ov.border, 0.70, 0.30, 0.30, 0.65)
     elseif isJunk then
         SetInsetBorderColor(ov.border, 0.36, 0.36, 0.38, 0.85)
     elseif isQuest and Data.GetSetting("questBorder") ~= false then
         SetInsetBorderColor(ov.border, 0.85, 0.70, 0.15, 0.75)
+    elseif totemR then
+        SetInsetBorderColor(ov.border, totemR * 0.55, totemG * 0.55, totemB * 0.55, 0.95)
     elseif hasQualityBorder then
         SetInsetBorderColor(ov.border, qr, qg, qb, 0.70)
     elseif data.pinned then
@@ -784,10 +894,11 @@ function Slots.UpdateItemSlot(btn, data, opts)
         btn.Cooldown:Hide()
     end
 
-    -- Search dim, select highlight & suggested junk
+    -- Search dim, select highlight, suggested junk & dungeon/raid trade glow
     btn:SetAlpha(opts.matchesSearch == false and 0.22 or 1)
     ov.selectHl:SetShown(opts.highlight == true)
     ov.suggest:SetShown(IsSuggestedJunk(data, link, isJunk, isQuest, opts))
+    ApplyTradeGlow(ov, data, opts.isBank == true, isReadOnly)
 end
 
 local function ApplyLockDesaturation(btn, m)
@@ -819,6 +930,43 @@ function Slots.UpdateButtonLock(btn)
     local m = _meta[btn]
     if not m or m.inPool or not m.bag or not m.slot then return end
     ApplyLockDesaturation(btn, m)
+    if m.data and m.overlay then
+        ApplyTradeGlow(m.overlay, m.data, m.isBank == true, m.isReadOnly == true)
+    end
+end
+
+function Slots.UpdateButtonCombatState(btn)
+    if not btn or not btn:IsShown() then return end
+    local m = _meta[btn]
+    if not m or m.inPool or not m.bag or not m.slot then return end
+    local info = not m.isReadOnly and C_Container and C_Container.GetContainerItemInfo
+        and C_Container.GetContainerItemInfo(m.bag, m.slot)
+    if m.data and not m.data._mergedCount and not m.isReadOnly then
+        if not info or not info.itemID then
+            -- Protected buttons cannot hide in combat; dim and clear badges until combat ends.
+            btn:SetAlpha(0.18)
+            if m.overlay then
+                m.overlay.count:Hide()
+                if m.overlay.useGlow._pulse then m.overlay.useGlow._pulse:Stop() end
+                m.overlay.useGlow:Hide()
+                if m.overlay.tradeGlow._pulse then m.overlay.tradeGlow._pulse:Stop() end
+                m.overlay.tradeGlow:SetAlpha(1)
+                m.overlay.tradeGlow:Hide()
+            end
+            return
+        end
+        btn:SetAlpha(m.matchesSearch == false and 0.22 or 1)
+        if m.overlay then
+            local countStr = Slots.FormatStackCount(info.stackCount or 1, m.data._recentGained)
+            if countStr ~= "" then
+                m.overlay.count:SetText(countStr)
+                m.overlay.count:Show()
+            else
+                m.overlay.count:Hide()
+            end
+        end
+    end
+    Slots.UpdateButtonCooldownAndLock(btn)
 end
 
 function Slots.UpdateButtonLocks(buttons, bag, slot)
@@ -853,4 +1001,41 @@ function Slots.UpdateButtonCooldownAndLock(btn)
     end
 
     ApplyLockDesaturation(btn, m)
+    if m.data and m.overlay then
+        ApplyTradeGlow(m.overlay, m.data, m.isBank == true, m.isReadOnly == true)
+    end
+end
+
+function Slots.UpdateButtonCombatState(btn)
+    if not btn or not btn:IsShown() then return end
+    local m = _meta[btn]
+    if not m or m.inPool or not m.bag or not m.slot then return end
+    local info = not m.isReadOnly and C_Container and C_Container.GetContainerItemInfo
+        and C_Container.GetContainerItemInfo(m.bag, m.slot)
+    if m.data and not m.data._mergedCount and not m.isReadOnly then
+        if not info or not info.itemID then
+            -- Protected buttons cannot hide in combat; dim and clear badges until combat ends.
+            btn:SetAlpha(0.18)
+            if m.overlay then
+                m.overlay.count:Hide()
+                if m.overlay.useGlow._pulse then m.overlay.useGlow._pulse:Stop() end
+                m.overlay.useGlow:Hide()
+                if m.overlay.tradeGlow._pulse then m.overlay.tradeGlow._pulse:Stop() end
+                m.overlay.tradeGlow:SetAlpha(1)
+                m.overlay.tradeGlow:Hide()
+            end
+            return
+        end
+        btn:SetAlpha(m.matchesSearch == false and 0.22 or 1)
+        if m.overlay then
+            local countStr = Slots.FormatStackCount(info.stackCount or 1, m.data._recentGained)
+            if countStr ~= "" then
+                m.overlay.count:SetText(countStr)
+                m.overlay.count:Show()
+            else
+                m.overlay.count:Hide()
+            end
+        end
+    end
+    Slots.UpdateButtonCooldownAndLock(btn)
 end

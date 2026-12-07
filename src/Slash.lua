@@ -16,6 +16,7 @@ function Slash.ResetPositions()
         ns.db.bankPos = nil
         ns.db.bankSnapshotPos = nil
         ns.db.bagColumns = ns.DEFAULTS.bagColumns
+        ns.db.bagHeight = ns.DEFAULTS.bagHeight
         ns.db.bankColumns = ns.DEFAULTS.bankColumns
         ns.db.bankHeight = ns.DEFAULTS.bankHeight
     end

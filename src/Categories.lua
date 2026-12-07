@@ -33,6 +33,43 @@ local FOREVER_CAMP_IDS = {
     [279967] = true, [279965] = true, [279966] = true,
 }
 
+local ARMOR_SUB_TOTEM = (Enum and Enum.ItemArmorSubclass and Enum.ItemArmorSubclass.Totem) or 9
+
+-- Classic / WoW Forever Shaman bag totems -> elemental runic border tint { r, g, b }.
+-- Non-empty values are truthy so this table doubles as the category's itemIDs set.
+local SHAMAN_TOTEM_COLORS = {
+    [5175] = { 0.90, 0.62, 0.26 }, -- Earth Totem (warm earthen amber)
+    [5176] = { 1.00, 0.36, 0.14 }, -- Fire Totem (ember orange-red)
+    [5177] = { 0.22, 0.68, 1.00 }, -- Water Totem (sapphire water)
+    [5178] = { 0.45, 0.94, 0.98 }, -- Air Totem (storm cyan)
+}
+
+local RELIC_TOTEM_COLOR = { 0.18, 0.58, 1.00 } -- Shamanic blue for equippable Relic Totems
+
+-- Spell reagents and class-only crafting materials, by class file name.
+local CLASS_REAGENT_IDS = {
+    MAGE    = { 17020, 17031, 17032, 17056 },        -- Arcane Powder, Runes of Teleportation/Portals, Light Feather
+    PRIEST  = { 17028, 17029, 17056 },               -- Holy/Sacred Candle, Light Feather
+    PALADIN = { 17033, 21177 },                      -- Symbol of Divinity, Symbol of Kings
+    DRUID   = { 17021, 17026, 22147, 17034, 17035, 17036, 17037, 17038, 22148 }, -- Wild Berries/Thornroot/Quillvine, rebirth seeds
+    SHAMAN  = { 17030, 17057, 17058 },               -- Ankh, Shiny Fish Scales, Fish Oil
+    WARLOCK = { 6265, 5565, 16583 },                 -- Soul Shard, Infernal Stone, Demonic Figurine
+    ROGUE   = { 5140, 5530, 2928, 2930, 5173, 8923, 8924, 8925, 3371, 3372 }, -- powders and poison materials
+}
+
+-- Filled for the player's class in InitCategories; shared as the category's itemIDs set.
+local CLASS_REAGENT_SET = {}
+
+local function FillClassReagentSet()
+    wipe(CLASS_REAGENT_SET)
+    if type(UnitClass) ~= "function" then return end
+    local _, classFile = UnitClass("player")
+    if IsSecret(classFile) then return end
+    for _, id in ipairs(CLASS_REAGENT_IDS[classFile] or {}) do
+        CLASS_REAGENT_SET[id] = true
+    end
+end
+
 local ITEM_TYPE_OVERRIDES = {
     [180653] = IC_MISC,
 }
@@ -43,9 +80,14 @@ local DEFAULT_CATEGORIES = {
     { key = "Reagent Bag",        loc = "cat_reagent_bag",      types = {}, isReagentBag = true, noGroup = true, icon = 133633 },
     { key = "Item Set Gear",      loc = "cat_set_gear",         types = { IC_ARMOR, IC_WEAPON }, isSetGear = true, icon = 132633, defaultGroupName = "The Armory" },
     { key = "Weapons / Trinkets", loc = "cat_weapons_trinkets", types = { IC_WEAPON }, equipSlots = { "INVTYPE_TRINKET" }, icon = 135349, defaultGroupName = "The Armory" },
-    { key = "Armor",              loc = "cat_armor",            types = { IC_ARMOR }, excludeEquipSlots = { "INVTYPE_TRINKET" }, icon = 132631, defaultGroupName = "The Armory" },
-    { key = "Consumables",        loc = "cat_consumables",      types = { IC_CONSUMABLE }, icon = 134830, defaultGroupName = "Adventure Prep" },
+    { key = "Armor",              loc = "cat_armor",            types = { IC_ARMOR }, excludeEquipSlots = { "INVTYPE_TRINKET" }, excludeSubClasses = { [ARMOR_SUB_TOTEM] = true }, icon = 132631, defaultGroupName = "The Armory" },
+    { key = "Totems",             loc = "cat_totems",           types = { IC_ARMOR }, subClasses = { [ARMOR_SUB_TOTEM] = true }, itemIDs = SHAMAN_TOTEM_COLORS, icon = 136058 },
+    { key = "Food & Drink",       loc = "cat_food_drink",       types = { IC_CONSUMABLE }, subClasses = { [5] = true }, icon = 133975, defaultGroupName = "Adventure Prep" },
+    { key = "Potions",            loc = "cat_potions",          types = { IC_CONSUMABLE }, subClasses = { [1] = true }, icon = 134830, defaultGroupName = "Adventure Prep" },
+    { key = "Elixirs & Flasks",   loc = "cat_elixirs_flasks",   types = { IC_CONSUMABLE }, subClasses = { [2] = true, [3] = true }, icon = 134712, defaultGroupName = "Adventure Prep" },
+    { key = "Consumables",        loc = "cat_consumables",      types = { IC_CONSUMABLE }, excludeSubClasses = { [1] = true, [2] = true, [3] = true, [5] = true }, icon = "Interface\\Icons\\INV_Misc_Rune_01", defaultGroupName = "Adventure Prep" },
     { key = "Gear Enhancements",  loc = "cat_enhancements",     types = { IC_GEM, IC_ITEM_ENHANCE }, icon = 134071, defaultGroupName = "Adventure Prep" },
+    { key = "Class Reagents",     loc = "cat_class_reagents",   itemIDs = CLASS_REAGENT_SET, icon = 133849, defaultGroupName = "Adventure Prep" },
     { key = "Trade Goods",        loc = "cat_trade_goods",      types = { IC_TRADESKILL, IC_REAGENT }, icon = 132996 },
     { key = "Professions",        loc = "cat_professions",      types = { IC_PROFESSION, IC_RECIPE }, icon = 134939 },
     { key = "Miscellaneous",      loc = "cat_misc",             types = { IC_MISC, IC_CONTAINER }, isCatchAll = true, icon = 134400 },
@@ -128,9 +170,46 @@ local function MigrateQuestItemsToBottom(acct)
     table.insert(order, insertAt, "Quest Items")
 end
 
+local function InsertCategoryIfMissing(order, key, targetKey, beforeTarget)
+    for _, existing in ipairs(order) do
+        if existing == key then return end
+    end
+    for i, existing in ipairs(order) do
+        if existing == targetKey then
+            table.insert(order, beforeTarget and i or (i + 1), key)
+            return
+        end
+    end
+end
+
+-- One-time insertion of Totems and the split Consumable tabs into existing
+-- saved category orders at their intended positions rather than appending at the bottom.
+local function MigrateTotemAndConsumableCategories(acct)
+    if acct.totemConsumablesMigrated then return end
+    acct.totemConsumablesMigrated = true
+    local order = acct.categoryOrder
+    if type(order) ~= "table" or #order == 0 then return end
+    InsertCategoryIfMissing(order, "Totems", "Armor", false)
+    InsertCategoryIfMissing(order, "Food & Drink", "Consumables", true)
+    InsertCategoryIfMissing(order, "Potions", "Consumables", true)
+    InsertCategoryIfMissing(order, "Elixirs & Flasks", "Consumables", true)
+end
+
+-- One-time placement of Class Reagents in saved orders, right before Trade Goods.
+local function MigrateClassReagentsCategory(acct)
+    if acct.classReagentsMigrated then return end
+    acct.classReagentsMigrated = true
+    local order = acct.categoryOrder
+    if type(order) ~= "table" or #order == 0 then return end
+    InsertCategoryIfMissing(order, "Class Reagents", "Trade Goods", true)
+end
+
 function CategoryManager:InitCategories()
     local acct = DB()
+    FillClassReagentSet()
     MigrateQuestItemsToBottom(acct)
+    MigrateTotemAndConsumableCategories(acct)
+    MigrateClassReagentsCategory(acct)
     local userState = acct.categoryState or {}
     local userOrder = acct.categoryOrder
     local userCats = acct.userCategories
@@ -238,6 +317,8 @@ function CategoryManager:InitCategories()
                 builtinIcon = def.icon,
                 equipSlots = def.equipSlots,
                 excludeEquipSlots = def.excludeEquipSlots,
+                subClasses = def.subClasses,
+                excludeSubClasses = def.excludeSubClasses,
                 isCatchAll = def.isCatchAll,
                 isSetGear = def.isSetGear,
                 isReagentBag = def.isReagentBag,
@@ -534,9 +615,45 @@ local function NeededByQuestLog(itemID)
         and companions.QuestState(itemID) == "needed"
 end
 
+function CategoryManager:GetTotemBorderColor(data)
+    if not data then return nil end
+    local info = data.info
+    local itemID = (info and info.itemID) or (data.itemLink and ns.ItemIDFromString(data.itemLink))
+    if itemID and IsSecret(itemID) then itemID = nil end
+    if itemID and SHAMAN_TOTEM_COLORS[itemID] then
+        local c = SHAMAN_TOTEM_COLORS[itemID]
+        return c[1], c[2], c[3]
+    end
+    local classID = data._sortClassID
+    local subClassID = data._sortSubClassID
+    if (not classID or classID == 99 or subClassID == nil) and GetItemInfoInstantFn then
+        local query = itemID or (not IsSecret(data.itemLink) and data.itemLink) or nil
+        if query then
+            local _, _, _, _, _, cid, scid = GetItemInfoInstantFn(query)
+            classID, subClassID = cid, scid
+        end
+    end
+    if classID == IC_ARMOR and subClassID == ARMOR_SUB_TOTEM then
+        return RELIC_TOTEM_COLOR[1], RELIC_TOTEM_COLOR[2], RELIC_TOTEM_COLOR[3]
+    end
+    return nil
+end
+
+function CategoryManager:IsClassReagent(itemID)
+    return itemID ~= nil and CLASS_REAGENT_SET[itemID] == true
+end
+
 function CategoryManager:ClassifyItem(itemLink, itemID, bag, slot, quality, separateReagentBag, skipQuestContainerQuery)
     if not itemLink then return nil end
     local cats = self:GetCategories()
+
+    -- Class reagents keep their own section even after they move into the reagent bag,
+    -- unless the player assigned the item somewhere else.
+    if itemID and CLASS_REAGENT_SET[itemID] and not (DB().itemAssignments and DB().itemAssignments[itemID]) then
+        for i, cat in ipairs(cats) do
+            if cat._defaultName == "Class Reagents" then return i end
+        end
+    end
 
     if bag == 5 and (separateReagentBag or (FifthSlotFamily() or 0) ~= 0) then
         for i, cat in ipairs(cats) do
@@ -593,12 +710,12 @@ function CategoryManager:ClassifyItem(itemLink, itemID, bag, slot, quality, sepa
         end
     end
 
-    local equipSlot, classID
+    local equipSlot, classID, subClassID
     if GetItemInfoInstantFn then
         local _
-        _, _, _, equipSlot, _, classID = GetItemInfoInstantFn(itemLink)
+        _, _, _, equipSlot, _, classID, subClassID = GetItemInfoInstantFn(itemLink)
         if not classID and itemID then
-            _, _, _, equipSlot, _, classID = GetItemInfoInstantFn(itemID)
+            _, _, _, equipSlot, _, classID, subClassID = GetItemInfoInstantFn(itemID)
         end
     end
 
@@ -642,6 +759,12 @@ function CategoryManager:ClassifyItem(itemLink, itemID, bag, slot, quality, sepa
                 for _, es in ipairs(cat.equipSlots) do
                     if es == equipSlot then match = true; break end
                 end
+            end
+            if match and cat.subClasses then
+                match = (subClassID ~= nil and cat.subClasses[subClassID] == true)
+            end
+            if match and cat.excludeSubClasses and subClassID ~= nil and cat.excludeSubClasses[subClassID] then
+                match = false
             end
             if match and cat.excludeEquipSlots and equipSlot then
                 for _, es in ipairs(cat.excludeEquipSlots) do

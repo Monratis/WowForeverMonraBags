@@ -127,6 +127,28 @@ function Data.IsAnyItemPanelOpen()
     return _anyItemPanelOpen
 end
 
+local function IsLiveTradeOpen()
+    if _openItemPanels["trade"] == true then return true end
+    local tf = _G.TradeFrame
+    if tf and tf.IsShown and tf:IsShown() then return true end
+    local pim = _G.C_PlayerInteractionManager
+    local pit = Enum and Enum.PlayerInteractionType
+    if pim and pim.IsInteractingWithNpcOfType and pit and pit.TradePartner then
+        local ok, interacting = pcall(pim.IsInteractingWithNpcOfType, pit.TradePartner)
+        if ok and not IsSecret(interacting) and interacting then
+            return true
+        end
+    end
+    return false
+end
+
+function Data.IsItemPanelOpen(panelKey)
+    if panelKey == "trade" then
+        return IsLiveTradeOpen()
+    end
+    return panelKey ~= nil and _openItemPanels[panelKey] == true
+end
+
 function Data.MarkAutoOpened(panelKey)
     if panelKey then _autoOpenedPanels[panelKey] = true end
 end
@@ -619,6 +641,178 @@ function Data.GetBindTypeText(bag, slot, itemLink, isBound)
         _bindCache[cacheKey] = result
     end
     return result ~= false and result or nil
+end
+
+-------------------------------------------------------------------------------
+--  Dungeon/raid trade highlight (Mage conjured water & food, Warlock healthstones)
+-------------------------------------------------------------------------------
+
+do
+    local MAGE_CONJURED_IDS = {
+        -- Classic / WoW Forever Conjured Water (Ranks 1-7)
+        [5350]   = true, -- Conjured Water
+        [2288]   = true, -- Conjured Fresh Water
+        [2136]   = true, -- Conjured Purified Water
+        [3772]   = true, -- Conjured Spring Water
+        [8077]   = true, -- Conjured Mineral Water
+        [8078]   = true, -- Conjured Sparkling Water
+        [8079]   = true, -- Conjured Crystal Water
+        -- Classic / WoW Forever Conjured Food (Ranks 1-7)
+        [5349]   = true, -- Conjured Muffin
+        [1113]   = true, -- Conjured Bread
+        [1114]   = true, -- Conjured Rye
+        [1487]   = true, -- Conjured Pumpernickel
+        [8075]   = true, -- Conjured Sourdough
+        [8076]   = true, -- Conjured Sweet Roll
+        [22895]  = true, -- Conjured Cinnamon Roll
+        -- TBC / Wrath+ Conjured Water & Food
+        [22018]  = true, -- Conjured Glacier Water
+        [30703]  = true, -- Conjured Mountain Spring Water
+        [22019]  = true, -- Conjured Croissant
+        [34062]  = true, -- Conjured Mana Biscuit
+        [43518]  = true, -- Conjured Mana Pie
+        [43523]  = true, -- Conjured Manna Strudel
+        [65517]  = true, -- Conjured Mana Cake
+        [113509] = true, -- Conjured Mana Bun
+    }
+
+    local HEALTHSTONE_IDS = {
+        -- Classic / WoW Forever (0/2, 1/2, 2/2 Improved Healthstone)
+        [5512]   = true, [19004] = true, [19005] = true, -- Minor Healthstone
+        [5511]   = true, [19006] = true, [19007] = true, -- Lesser Healthstone
+        [5509]   = true, [19008] = true, [19009] = true, -- Healthstone
+        [5510]   = true, [19010] = true, [19011] = true, -- Greater Healthstone
+        [9421]   = true, [19012] = true, [19013] = true, -- Major Healthstone
+        -- TBC / Wrath / Retail variants
+        [22103]  = true, [22104] = true, [22105] = true, -- Master Healthstone
+        [36889]  = true, [36890] = true, [36891] = true, -- Fel Healthstone
+        [36892]  = true, [36893] = true, [36894] = true, -- Demonic Healthstone
+        [224464] = true,                                 -- Demonic Healthstone (Retail/Midnight)
+    }
+
+    -- Mana Gems are Conjured (Class Consumable) and Soulbound/untradeable; never highlight for trade.
+    local MANA_GEM_IDS = {
+        [5514]  = true, -- Mana Agate
+        [5513]  = true, -- Mana Jade
+        [8007]  = true, -- Mana Citrine
+        [8008]  = true, -- Mana Ruby
+        [22044] = true, -- Mana Emerald
+        [33312] = true, -- Mana Sapphire
+    }
+
+    local MAGE_COLOR    = { 0.25, 0.78, 1.00 }
+    local WARLOCK_COLOR = { 0.25, 0.95, 0.40 }
+
+    local _conjuredFoodCache = {}
+
+    local function IsInDungeonOrRaid()
+        if type(IsInInstance) == "function" then
+            local ok, inInst, instType = pcall(IsInInstance)
+            if ok and not IsSecret(inInst) and not IsSecret(instType)
+                and inInst and (instType == "party" or instType == "raid") then
+                return true
+            end
+        end
+        if type(GetInstanceInfo) == "function" then
+            local ok, _, instType = pcall(GetInstanceInfo)
+            if ok and not IsSecret(instType) and (instType == "party" or instType == "raid") then
+                return true
+            end
+        end
+        return false
+    end
+
+    local function PlayerTradeHighlightClass()
+        if type(UnitClass) ~= "function" then return nil end
+        local ok, _, classFile = pcall(UnitClass, "player")
+        if not ok or IsSecret(classFile) or type(classFile) ~= "string" then return nil end
+        if classFile == "MAGE" or classFile == "WARLOCK" then
+            return classFile
+        end
+        return nil
+    end
+
+    -- Fallback for unlisted/custom conjured mage food or water (class 0, subclass 5 or 0).
+    local function IsConjuredFoodOrDrinkTooltip(bag, slot, link)
+        local conjuredTag = _G.ITEM_CONJURED
+        if type(conjuredTag) ~= "string" or conjuredTag == "" or not link then return false end
+        local cached = _conjuredFoodCache[link]
+        if cached ~= nil then return cached end
+
+        local isConjured, isBOP = false, false
+        local linesSeen = 0
+        local bopTag = _G.ITEM_BIND_ON_PICKUP
+        local soulTag = _G.ITEM_SOULBOUND
+        local function checkLine(i, lText)
+            linesSeen = i
+            if i <= 1 or i > 6 or not lText then return false end
+            if lText == conjuredTag or lText:find(conjuredTag, 1, true) then
+                isConjured = true
+            elseif (bopTag and lText == bopTag) or (soulTag and lText == soulTag) then
+                isBOP = true
+                return true
+            end
+            return false
+        end
+
+        if bag and slot then
+            ScanBagSlotLines(bag, slot, checkLine)
+        else
+            ScanLinkLines(link, checkLine)
+        end
+
+        local match = isConjured and not isBOP
+        if linesSeen > 1 then
+            _conjuredFoodCache[link] = match
+        end
+        return match
+    end
+
+    local function IsMageConjuredFoodOrWater(bag, slot, link, itemID, data)
+        if itemID and MAGE_CONJURED_IDS[itemID] then return true end
+        if itemID and (HEALTHSTONE_IDS[itemID] or MANA_GEM_IDS[itemID]) then return false end
+        local classID = data and data._sortClassID
+        local subClassID = data and data._sortSubClassID
+        if (not classID or classID == 99) and (itemID or link) and GetItemInfoInstantCompat then
+            local _, _, _, _, _, cid, scid = GetItemInfoInstantCompat(itemID or link)
+            classID, subClassID = cid, scid
+        end
+        if classID == 0 and (subClassID == 5 or subClassID == 0) then
+            return IsConjuredFoodOrDrinkTooltip(bag, slot, link)
+        end
+        return false
+    end
+
+    -- Returns r, g, b for the pulsing trade highlight frame when active, or nil.
+    function Data.GetTradeHighlightColor(data, isBank, isReadOnly)
+        if not IsLiveTradeOpen() then return nil end
+        if GetSetting("tradeDungeonHighlight") == false then return nil end
+        if isBank == true or isReadOnly == true then return nil end
+        if not data or type(data.bag) ~= "number" or data.bag < 0 or data.bag > 5 then return nil end
+
+        local classFile = PlayerTradeHighlightClass()
+        if not classFile then return nil end
+        if not IsInDungeonOrRaid() then return nil end
+
+        local info = data.info
+        if info and not IsSecret(info.isBound) and info.isBound == true then return nil end
+
+        local link = data.itemLink or (info and info.hyperlink)
+        local itemID = (info and info.itemID) or (link and ItemIDFromString(link))
+        if itemID and IsSecret(itemID) then itemID = nil end
+        if link and IsSecret(link) then link = nil end
+
+        if classFile == "MAGE" then
+            if IsMageConjuredFoodOrWater(data.bag, data.slot, link, itemID, data) then
+                return MAGE_COLOR[1], MAGE_COLOR[2], MAGE_COLOR[3]
+            end
+        elseif classFile == "WARLOCK" then
+            if itemID and HEALTHSTONE_IDS[itemID] then
+                return WARLOCK_COLOR[1], WARLOCK_COLOR[2], WARLOCK_COLOR[3]
+            end
+        end
+        return nil
+    end
 end
 
 -------------------------------------------------------------------------------

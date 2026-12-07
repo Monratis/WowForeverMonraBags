@@ -19,10 +19,21 @@ local PickupItemFn = C_Container and C_Container.PickupContainerItem or _G.Picku
 local _frame
 local _bagCarrier
 local _buttons = {}
+local _previewButtons = {}
 local _emptySlots = {}
+local _dirty = false
+
+local function HasLockedButtons()
+    return InCombatLockdown and InCombatLockdown() and #_buttons > 0
+        and _buttons[1].IsProtected and _buttons[1]:IsProtected()
+end
 
 local function ReleaseButtons()
     Slots.ReleaseItemButtons(_buttons, _frame)
+    for i = #_previewButtons, 1, -1 do
+        Slots.ReleaseDisplayButton(_previewButtons[i])
+        _previewButtons[i] = nil
+    end
     for i = #_emptySlots, 1, -1 do
         Slots.ReleaseEmptySlot(_emptySlots[i])
         _emptySlots[i] = nil
@@ -68,7 +79,13 @@ local function EnsureFrame()
     _bagCarrier:SetAllPoints(f)
 
     f:SetScript("OnShow", function() Keyring.Refresh() end)
-    f:SetScript("OnHide", ReleaseButtons)
+    f:SetScript("OnHide", function()
+        if not HasLockedButtons() then
+            ReleaseButtons()
+        else
+            _dirty = true
+        end
+    end)
 
     RegisterEscapeClose(f)
     Theme.OnRestyle(function()
@@ -79,12 +96,31 @@ local function EnsureFrame()
     return f
 end
 
+function Keyring.OnCombatEnded()
+    if not _frame then return end
+    if _frame:IsShown() then
+        if _dirty or #_previewButtons > 0 then
+            Keyring.Refresh()
+        end
+    elseif #_buttons > 0 or #_previewButtons > 0 then
+        ReleaseButtons()
+    end
+end
+
 function Keyring.Refresh()
-    if not _frame or not _frame:IsShown() then return end
-    if InCombatLockdown and InCombatLockdown() and #_buttons > 0
-        and _buttons[1].IsProtected and _buttons[1]:IsProtected() then
+    if not _frame or not _frame:IsShown() then
+        _dirty = true
         return
     end
+    if HasLockedButtons() then
+        _dirty = true
+        for _, btn in ipairs(_buttons) do
+            Slots.UpdateButtonCombatState(btn)
+        end
+        return
+    end
+    local inCombat = InCombatLockdown and InCombatLockdown()
+    _dirty = inCombat == true
     ReleaseButtons()
 
     local numSlots = GetSlotsFn and GetSlotsFn(KEYRING_BAG_ID) or 0
@@ -110,7 +146,15 @@ function Keyring.Refresh()
 
         local info = GetContainerItemInfoFn and GetContainerItemInfoFn(KEYRING_BAG_ID, slot)
         if info and info.itemID then
-            local btn = Slots.AcquireItemButton(_bagCarrier, KEYRING_BAG_ID, slot, slotSize)
+            local isPreview = inCombat == true
+            local btn
+            if not isPreview then
+                btn = Slots.AcquireItemButton(_bagCarrier, KEYRING_BAG_ID, slot, slotSize)
+            end
+            if not btn then
+                btn = Slots.AcquireDisplayButton(_frame, slotSize)
+                isPreview = true
+            end
             if btn then
                 btn:ClearAllPoints()
                 btn:SetPoint("TOPLEFT", _frame, "TOPLEFT", x, y)
@@ -121,7 +165,11 @@ function Keyring.Refresh()
                     info = info,
                     itemLink = link,
                 }, { isBank = false })
-                _buttons[#_buttons + 1] = btn
+                if isPreview then
+                    _previewButtons[#_previewButtons + 1] = btn
+                else
+                    _buttons[#_buttons + 1] = btn
+                end
             end
         else
             local empty = Slots.AcquireEmptySlot(_frame, slotSize)

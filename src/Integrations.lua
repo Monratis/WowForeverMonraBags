@@ -443,16 +443,50 @@ function Integrations.OnAuctionHouseClosed()
     end
 end
 
-function Integrations.OnTradeShow()
-    Data.SetItemPanelOpen("trade", true)
-    if ns.BagWindow and ns.BagWindow.RefreshIfShown then
-        ns.BagWindow.RefreshIfShown()
+local _tradeFrameHooked = false
+
+function Integrations.InitTradeHooks()
+    if _tradeFrameHooked then return end
+    local tf = _G.TradeFrame
+    if not tf or not tf.HookScript then return end
+    _tradeFrameHooked = true
+    tf:HookScript("OnShow", function()
+        Integrations.OnTradeShow()
+    end)
+    tf:HookScript("OnHide", function()
+        Integrations.OnTradeClosed()
+    end)
+    if tf.IsShown and tf:IsShown() then
+        Integrations.OnTradeShow()
     end
 end
 
-function Integrations.OnTradeClosed()
-    Data.SetItemPanelOpen("trade", false)
-    if ns.BagWindow and ns.BagWindow.RefreshIfShown then
+local _tradeRefreshPending = false
+
+-- TRADE_SHOW, the TradeFrame hook and the interaction-manager event all arrive for one
+-- trade; redraw the bags once on the next frame, after TradeFrame has settled.
+local function QueueTradeRefresh()
+    if not (ns.BagWindow and ns.BagWindow.RefreshIfShown) then return end
+    if not (C_Timer and C_Timer.After) then
         ns.BagWindow.RefreshIfShown()
+        return
     end
+    if _tradeRefreshPending then return end
+    _tradeRefreshPending = true
+    C_Timer.After(0, function()
+        _tradeRefreshPending = false
+        ns.BagWindow.RefreshIfShown()
+    end)
+end
+
+function Integrations.OnTradeShow()
+    Integrations.InitTradeHooks()
+    Data.SetItemPanelOpen("trade", true)
+    QueueTradeRefresh()
+end
+
+function Integrations.OnTradeClosed()
+    Integrations.InitTradeHooks()
+    Data.SetItemPanelOpen("trade", false)
+    QueueTradeRefresh()
 end

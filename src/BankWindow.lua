@@ -43,11 +43,20 @@ local _blizzStash
 local _origBankParent
 local _bankParents = {}
 local _buttons = {}
+local _previewButtons = {}
 local _emptySlots = {}
 local _sectionHeaders = {}
 local _collapsedSections = {}
 local _searchQuery = ""
 local _bankOpen = false
+local _dirty = false
+local _lastGridW = nil
+local _lastWinH = nil
+
+local function HasLockedButtons()
+    return InCombatLockdown and InCombatLockdown() and #_buttons > 0
+        and _buttons[1].IsProtected and _buttons[1]:IsProtected()
+end
 
 local function GetOrCreateCarrierParent(bagID)
     local p = _bankParents[bagID]
@@ -63,6 +72,10 @@ end
 local function ReleaseGridWidgets(stashParent)
     Select.ClearRegisteredSlots("bank")
     Slots.ReleaseItemButtons(_buttons, stashParent)
+    for i = #_previewButtons, 1, -1 do
+        Slots.ReleaseDisplayButton(_previewButtons[i])
+        _previewButtons[i] = nil
+    end
     for i = #_emptySlots, 1, -1 do
         Slots.ReleaseEmptySlot(_emptySlots[i])
         _emptySlots[i] = nil
@@ -317,7 +330,15 @@ end
 
 local function PlaceItemTile(data, x, y, slotSize, catName)
     local parent = GetOrCreateCarrierParent(data.bag)
-    local btn = Slots.AcquireItemButton(parent, data.bag, data.slot, slotSize)
+    local isPreview = (InCombatLockdown and InCombatLockdown()) == true
+    local btn
+    if not isPreview then
+        btn = Slots.AcquireItemButton(parent, data.bag, data.slot, slotSize)
+    end
+    if not btn then
+        btn = Slots.AcquireDisplayButton(_content, slotSize)
+        isPreview = true
+    end
     if not btn then return end
     btn:ClearAllPoints()
     btn:SetPoint("TOPLEFT", _content, "TOPLEFT", x, y)
@@ -326,7 +347,11 @@ local function PlaceItemTile(data, x, y, slotSize, catName)
         matchesSearch = MatchesSearch(data, _searchQuery, catName),
     })
     Select.RegisterSlot(btn, data, true)
-    _buttons[#_buttons + 1] = btn
+    if isPreview then
+        _previewButtons[#_previewButtons + 1] = btn
+    else
+        _buttons[#_buttons + 1] = btn
+    end
 end
 
 local function PlaceEmptyTile(bag, slot, x, y, slotSize)
@@ -560,6 +585,11 @@ local function EnsureFrame()
     f:EnableMouse(true)
     f:SetMovable(true)
     f:SetResizable(true)
+    if f.SetResizeBounds then
+        f:SetResizeBounds(260, 260)
+    elseif f.SetMinResize then
+        f:SetMinResize(260, 260)
+    end
     f:RegisterForDrag("LeftButton")
     f:SetScript("OnDragStart", function(self)
         self:StartMoving()
@@ -650,11 +680,19 @@ local function EnsureFrame()
     end)
 
     f:SetScript("OnHide", function()
+        if f._resizing then
+            f._resizing = nil
+            f:StopMovingOrSizing()
+        end
         if _tabsBar then _tabsBar:Hide() end
         if not (BagWindow and BagWindow.IsShown and BagWindow.IsShown()) then
             Select.ExitMode()
         end
-        ReleaseGridWidgets(_frame)
+        if not HasLockedButtons() then
+            ReleaseGridWidgets(_frame)
+        else
+            _dirty = true
+        end
         if _bankOpen and CloseBankFrame then
             CloseBankFrame()
         end
@@ -678,22 +716,31 @@ function BankWindow.UpdateButtonStates()
     for _, btn in ipairs(_buttons) do
         Slots.UpdateButtonCooldownAndLock(btn)
     end
+    for _, btn in ipairs(_previewButtons) do
+        Slots.UpdateButtonCooldownAndLock(btn)
+    end
 end
 
 function BankWindow.UpdateButtonLock(bag, slot)
     if _frame and _frame:IsShown() and _bankOpen then
         Slots.UpdateButtonLocks(_buttons, bag, slot)
+        Slots.UpdateButtonLocks(_previewButtons, bag, slot)
+    end
+end
+
+function BankWindow.OnCombatEnded()
+    if not _frame then return end
+    if _frame:IsShown() and _bankOpen then
+        if _dirty or #_previewButtons > 0 then
+            BankWindow.Refresh()
+        end
+    elseif #_buttons > 0 or #_previewButtons > 0 then
+        ReleaseGridWidgets(_frame)
     end
 end
 
 function BankWindow.Refresh()
     if not _frame or not _frame:IsShown() or not _bankOpen then return end
-    if InCombatLockdown and InCombatLockdown() and #_buttons > 0
-        and _buttons[1].IsProtected and _buttons[1]:IsProtected() then
-        BankWindow.UpdateButtonStates()
-        return
-    end
-    ReleaseGridWidgets(nil)
 
     local scale = Data.GetSetting("bagScale") or 1.0
     _frame:SetScale(scale)
@@ -705,6 +752,26 @@ function BankWindow.Refresh()
 
     local scan = ScanBank()
     Offline.CaptureBankSnapshot()
+
+    if HasLockedButtons() then
+        _dirty = true
+        _sidebar:Rebuild(scan.counts, scan.totalItems)
+        local sbW = _sidebar:GetWidthPx()
+        if not _frame._resizing then
+            _frame:SetSize(sbW + (_lastGridW or gridW) + 24, _lastWinH or _frame:GetHeight())
+        end
+        _header:UpdateButtons()
+        _footer:UpdateSlotCounts(scan.totalFree, scan.totalSlots)
+        UpdateTabsBar()
+        UpdateBaseTabPrompt(scan)
+        for _, btn in ipairs(_buttons) do
+            Slots.UpdateButtonCombatState(btn)
+        end
+        return
+    end
+
+    _dirty = (InCombatLockdown and InCombatLockdown()) == true
+    ReleaseGridWidgets(nil)
 
     _sidebar:Rebuild(scan.counts, scan.totalItems)
     local sbW = _sidebar:GetWidthPx()
@@ -721,15 +788,18 @@ function BankWindow.Refresh()
     end
 
     _content:SetHeight(math.max(40, contentH))
-    -- Keep the view inside the new content after sections collapse or items leave.
-    local maxScroll = math.max(0, _content:GetHeight() - _scroll:GetHeight())
-    if _scroll:GetVerticalScroll() > maxScroll then
-        _scroll:SetVerticalScroll(maxScroll)
-    end
     local winW = sbW + gridW + 24
     local winH = math.max(280, math.min(720, Data.GetSetting("bankHeight") or 520))
+    _lastGridW = gridW
+    _lastWinH = winH
     if not _frame._resizing then
         _frame:SetSize(winW, winH)
+    end
+
+    local scrollH = math.max(1, winH - Data.HEADER_H - Data.FOOTER_H - 17)
+    local maxScroll = math.max(0, _content:GetHeight() - scrollH)
+    if _scroll:GetVerticalScroll() > maxScroll then
+        _scroll:SetVerticalScroll(maxScroll)
     end
 
     _header:UpdateButtons()

@@ -67,6 +67,11 @@ local function InitDatabases()
         cdb.desaturateJunk = true
         cdb.settingsRev = 1
     end
+    -- Rev 2: larger default tiles; only profiles still on the old default 34 follow.
+    if (cdb.settingsRev or 0) < 2 then
+        if cdb.slotSize == 34 then cdb.slotSize = DEFAULTS.slotSize end
+        cdb.settingsRev = 2
+    end
 
     if type(adb.categoryOrder) ~= "table" then adb.categoryOrder = {} end
     if type(adb.categoryState) ~= "table" then adb.categoryState = {} end
@@ -120,6 +125,8 @@ eventFrame:RegisterEvent("MAIL_SHOW")
 eventFrame:RegisterEvent("MAIL_CLOSED")
 eventFrame:RegisterEvent("TRADE_SHOW")
 eventFrame:RegisterEvent("TRADE_CLOSED")
+pcall(eventFrame.RegisterEvent, eventFrame, "PLAYER_INTERACTION_MANAGER_FRAME_SHOW")
+pcall(eventFrame.RegisterEvent, eventFrame, "PLAYER_INTERACTION_MANAGER_FRAME_HIDE")
 eventFrame:RegisterEvent("AUCTION_HOUSE_SHOW")
 eventFrame:RegisterEvent("AUCTION_HOUSE_CLOSED")
 
@@ -139,6 +146,7 @@ local function OnEvent(_, event, arg1, arg2)
         Panel.Init()
         Slash.Init()
         Integrations.RegisterPawn()
+        Integrations.InitTradeHooks()
         Conflicts.OnLogin()
         Theme.Restyle()
     elseif event == "PLAYER_LOGOUT" then
@@ -151,6 +159,7 @@ local function OnEvent(_, event, arg1, arg2)
         Companions.OnBagsChanged()
         Integrations.ForgetBagCounts()
         BagWindow.OnBagsUpdated()
+        ns.BagRouter.Queue()
         if BankWindow.IsOpen() then
             BankWindow.RefreshIfShown()
             Offline.CaptureBankSnapshot()
@@ -197,8 +206,12 @@ local function OnEvent(_, event, arg1, arg2)
         BankWindow.RefreshIfShown()
     elseif event == "PLAYER_REGEN_ENABLED" then
         Slots.FlushPendingPreWarm(BagWindow.GetFrame())
+        if BagWindow.OnCombatEnded then BagWindow.OnCombatEnded() end
         BagWindow.RefreshIfShown()
+        if BankWindow.OnCombatEnded then BankWindow.OnCombatEnded() end
         if BankWindow.IsOpen() then BankWindow.RefreshIfShown() end
+        if ns.Keyring and ns.Keyring.OnCombatEnded then ns.Keyring.OnCombatEnded() end
+        ns.BagRouter.Queue()
     elseif event == "MERCHANT_SHOW" then
         Merchant.OnMerchantShow()
     elseif event == "MERCHANT_CLOSED" then
@@ -215,6 +228,16 @@ local function OnEvent(_, event, arg1, arg2)
         Integrations.OnTradeShow()
     elseif event == "TRADE_CLOSED" then
         Integrations.OnTradeClosed()
+    elseif event == "PLAYER_INTERACTION_MANAGER_FRAME_SHOW" then
+        local pit = Enum and Enum.PlayerInteractionType
+        if pit and not IsSecret(arg1) and arg1 == pit.TradePartner then
+            Integrations.OnTradeShow()
+        end
+    elseif event == "PLAYER_INTERACTION_MANAGER_FRAME_HIDE" then
+        local pit = Enum and Enum.PlayerInteractionType
+        if pit and not IsSecret(arg1) and arg1 == pit.TradePartner then
+            Integrations.OnTradeClosed()
+        end
     elseif event == "AUCTION_HOUSE_SHOW" then
         Integrations.OnAuctionHouseShow()
     elseif event == "AUCTION_HOUSE_CLOSED" then
