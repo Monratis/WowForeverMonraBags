@@ -23,6 +23,61 @@ local function IsKnownSource(source)
     return false
 end
 
+-------------------------------------------------------------------------------
+--  Resize grip: snaps to whole grid columns while dragging, so the grid reflows
+--  live and the width seen at release is the width that gets saved.
+--  opts.resize: minCols, maxCols, minH, step() (column pitch), getCols(),
+--  getHeight(), maxHeight(), apply(cols, h) (save and lay out), finish().
+-------------------------------------------------------------------------------
+
+local function StopGripDrag(grip)
+    grip:SetScript("OnUpdate", nil)
+    local d = grip._drag
+    if not d then return end
+    grip._drag = nil
+    d.frame._resizing = nil
+    grip._resize.finish()
+end
+
+local function GripOnUpdate(grip)
+    if not IsMouseButtonDown("LeftButton") then
+        StopGripDrag(grip)
+        return
+    end
+    local d, cfg = grip._drag, grip._resize
+    local cx, cy = GetCursorPosition()
+    local es = d.frame:GetEffectiveScale()
+    local cols = d.cols + math.floor((cx / es - d.x) / d.step + 0.5)
+    cols = math.max(cfg.minCols, math.min(d.maxCols, cols))
+    local h = math.floor(d.h + (d.y - cy / es) + 0.5)
+    h = math.max(cfg.minH, math.min(d.maxH, h))
+    if cols == d.lastCols and h == d.lastH then return end
+    d.lastCols, d.lastH = cols, h
+    cfg.apply(cols, h)
+end
+
+local function StartGripDrag(grip)
+    local cfg, frame = grip._resize, grip._window
+    local left, top, right, bottom = frame:GetLeft(), frame:GetTop(), frame:GetRight(), frame:GetBottom()
+    if not (left and top and right and bottom) then return end
+    -- Pin the top-left corner so only the right and bottom edges follow the cursor;
+    -- the window's own position handling re-anchors it on release.
+    frame:ClearAllPoints()
+    frame:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", left, top)
+    local cx, cy = GetCursorPosition()
+    local es = frame:GetEffectiveScale()
+    local screenW = UIParent:GetRight() * UIParent:GetEffectiveScale() / es
+    local step = cfg.step()
+    local cols, h = math.min(cfg.maxCols, cfg.getCols()), cfg.getHeight()
+    grip._drag = {
+        frame = frame, step = step, x = cx / es, y = cy / es, cols = cols, h = h,
+        maxCols = math.min(cfg.maxCols, math.max(cols, cols + math.floor((screenW - right) / step))),
+        maxH = math.min(cfg.maxHeight(), math.max(h, h + math.floor(bottom))),
+    }
+    frame._resizing = true
+    grip:SetScript("OnUpdate", GripOnUpdate)
+end
+
 -- Breakdown of the bag value: per source, then the most valuable items.
 local function ShowValueTooltip(owner)
     if not (GameTooltip and ns.Companions) then return end
@@ -174,13 +229,16 @@ function Footer.Create(parent, opts)
 
     moneyText:SetPoint("RIGHT", grip, "LEFT", -8, 0)
 
-    grip:SetScript("OnMouseDown", function(_, btn)
-        if btn ~= "LeftButton" then return end
-        if opts.onResizeStart then opts.onResizeStart() end
+    grip._window = parent
+    grip._resize = opts.resize
+    grip:SetScript("OnMouseDown", function(self, btn)
+        if btn == "LeftButton" and self._resize then StartGripDrag(self) end
     end)
-    grip:SetScript("OnMouseUp", function()
-        if opts.onResizeStop then opts.onResizeStop() end
-    end)
+    grip:SetScript("OnMouseUp", StopGripDrag)
+
+    function ftr:StopResize()
+        StopGripDrag(grip)
+    end
 
     function ftr:UpdateMoney()
         if opts.hideMoney then

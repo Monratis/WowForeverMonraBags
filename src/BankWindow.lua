@@ -53,6 +53,9 @@ local _dirty = false
 local _lastGridW = nil
 local _lastWinH = nil
 
+-- The resize grip and the settings slider share these column limits.
+local MIN_COLS, MAX_COLS = 6, 20
+
 local function HasLockedButtons()
     return InCombatLockdown and InCombatLockdown() and #_buttons > 0
         and _buttons[1].IsProtected and _buttons[1]:IsProtected()
@@ -632,24 +635,28 @@ local function EnsureFrame()
         end,
         hideMoney = true,
         hideCurrencies = true,
-        onResizeStart = function()
-            f._resizing = true
-            f:StartSizing("BOTTOMRIGHT")
-        end,
-        onResizeStop = function()
-            f._resizing = nil
-            f:StopMovingOrSizing()
-            local sbW = _sidebar and _sidebar:GetWidthPx() or Data.SIDEBAR_W_EXPANDED
-            local slotSize = Data.GetSetting("slotSize") or 36
-            local spacing = Data.GetSetting("slotSpacing") or 4
-            local availW = f:GetWidth() - sbW - 24
-            local newCols = math.max(6, math.min(20, math.floor((availW + spacing) / (slotSize + spacing) + 0.5)))
-            if ns.db then
-                ns.db.bankColumns = newCols
-                ns.db.bankHeight = math.max(260, math.min(720, math.floor(f:GetHeight() + 0.5)))
-            end
-            BankWindow.Refresh()
-        end,
+        resize = {
+            minCols = MIN_COLS, maxCols = MAX_COLS, minH = 280,
+            step = function() return (Data.GetSetting("slotSize") or 36) + (Data.GetSetting("slotSpacing") or 4) end,
+            getCols = function() return Data.GetSetting("bankColumns") or 14 end,
+            getHeight = function() return math.floor(f:GetHeight() + 0.5) end,
+            maxHeight = function() return 720 end,
+            apply = function(cols, h)
+                if not ns.db then return end
+                local colsChanged = cols ~= ns.db.bankColumns
+                ns.db.bankColumns, ns.db.bankHeight = cols, h
+                -- Only a new column count needs a re-layout; height alone just moves the edge.
+                if colsChanged then
+                    BankWindow.Refresh()
+                else
+                    f:SetHeight(h)
+                end
+            end,
+            finish = function()
+                BankWindow.Refresh()
+                SaveWindowPos(f, "bankPos")
+            end,
+        },
     })
 
     _sidebar = Sidebar.Create(f, {
@@ -680,10 +687,7 @@ local function EnsureFrame()
     end)
 
     f:SetScript("OnHide", function()
-        if f._resizing then
-            f._resizing = nil
-            f:StopMovingOrSizing()
-        end
+        _footer:StopResize()
         if _tabsBar then _tabsBar:Hide() end
         if not (BagWindow and BagWindow.IsShown and BagWindow.IsShown()) then
             Select.ExitMode()
@@ -745,7 +749,7 @@ function BankWindow.Refresh()
     local scale = Data.GetSetting("bagScale") or 1.0
     _frame:SetScale(scale)
 
-    local cols = math.max(6, Data.GetSetting("bankColumns") or 12)
+    local cols = math.max(MIN_COLS, math.min(MAX_COLS, Data.GetSetting("bankColumns") or 14))
     local slotSize = Data.GetSetting("slotSize") or 36
     local spacing = Data.GetSetting("slotSpacing") or 4
     local gridW = cols * slotSize + (cols - 1) * spacing
@@ -757,9 +761,7 @@ function BankWindow.Refresh()
         _dirty = true
         _sidebar:Rebuild(scan.counts, scan.totalItems)
         local sbW = _sidebar:GetWidthPx()
-        if not _frame._resizing then
-            _frame:SetSize(sbW + (_lastGridW or gridW) + 24, _lastWinH or _frame:GetHeight())
-        end
+        _frame:SetSize(sbW + (_lastGridW or gridW) + 24, _lastWinH or _frame:GetHeight())
         _header:UpdateButtons()
         _footer:UpdateSlotCounts(scan.totalFree, scan.totalSlots)
         UpdateTabsBar()
@@ -792,9 +794,7 @@ function BankWindow.Refresh()
     local winH = math.max(280, math.min(720, Data.GetSetting("bankHeight") or 520))
     _lastGridW = gridW
     _lastWinH = winH
-    if not _frame._resizing then
-        _frame:SetSize(winW, winH)
-    end
+    _frame:SetSize(winW, winH)
 
     local scrollH = math.max(1, winH - Data.HEADER_H - Data.FOOTER_H - 17)
     local maxScroll = math.max(0, _content:GetHeight() - scrollH)

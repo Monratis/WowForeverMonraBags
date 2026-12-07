@@ -49,7 +49,8 @@ assert(#sec1 == 0, "Must not acquire protected buttons in combat")
 assert(#prev1 == 3, "Must render 3 combat preview item buttons instead of empty bag, got " .. #prev1)
 assert(#hdr1 >= 3, "Must render section headers in combat preview")
 
-local expectedExpandedW = ns.Data.SIDEBAR_W_EXPANDED + (12 * ns.Data.GetSetting("slotSize") + 11 * 4) + 24
+-- A few small sections: the window narrows to its 8-column floor instead of the full 12-column grid.
+local expectedExpandedW = ns.Data.SIDEBAR_W_EXPANDED + (8 * ns.Data.GetSetting("slotSize") + 7 * 4) + 24
 assert(bf:GetWidth() == expectedExpandedW, "BagWindow width mismatch in combat preview: " .. bf:GetWidth())
 
 -- Looting a new quest item in combat preview updates items while keeping the default/user window height.
@@ -85,7 +86,7 @@ assert(#hdr3 >= 4, "Section headers must remain visible when closed and reopened
 -- Collapsing sidebar in combat must resize BagWindow width cleanly.
 ns.db.sidebarCollapsed = true
 ns.BagWindow.Refresh()
-local expectedCollapsedW = ns.Data.SIDEBAR_W_COLLAPSED + (12 * ns.Data.GetSetting("slotSize") + 11 * 4) + 24
+local expectedCollapsedW = ns.Data.SIDEBAR_W_COLLAPSED + (8 * ns.Data.GetSetting("slotSize") + 7 * 4) + 24
 assert(bf:GetWidth() == expectedCollapsedW,
     "Collapsing sidebar in combat must update BagWindow width to " .. expectedCollapsedW .. ", got " .. bf:GetWidth())
 
@@ -125,7 +126,16 @@ sb:SetActiveView(ns.Data.VIEW_ONEBAG)
 ns.BagWindow.Refresh()
 assert(bf:GetHeight() == 520, "OneBag must keep configured height")
 
--- Simulating user resizing via grip saves both bagColumns and bagHeight.
+-- OneBag fills every column with bag slots; the fitted width is checked in All Items.
+sb:SetActiveView(ns.Data.VIEW_ALL)
+sb._selectedCat = nil
+ns.BagWindow.Refresh()
+assert(bf:GetWidth() > expectedExpandedW, "The fitted width only grows while the window stays open")
+ns.BagWindow.Hide()
+ns.BagWindow.Show()
+assert(bf:GetWidth() == expectedExpandedW, "All Items with few items must fit 8 columns, got " .. bf:GetWidth())
+
+-- The grip snaps to whole columns while dragging and saves both bagColumns and bagHeight.
 local grip
 for _, f in ipairs(c.frames) do
     if f._scripts and f._scripts.OnMouseDown and f._scripts.OnMouseUp and f._w == 16 and f._h == 16 then
@@ -134,20 +144,50 @@ for _, f in ipairs(c.frames) do
     end
 end
 assert(grip, "Footer resize grip must exist")
+local pitch = ns.Data.GetSetting("slotSize") + 4
+c.cursorX, c.cursorY, c.mouseDown = 500, 500, true
 grip._scripts.OnMouseDown(grip, "LeftButton")
-bf:SetSize(expectedExpandedW - 80, 610)
+assert(bf._resizing == true, "Grip drag must mark the window as resizing")
+c.cursorX, c.cursorY = 500 - 2 * pitch - 5, 500 - 60
+grip._scripts.OnUpdate(grip)
+assert(ns.db.bagColumns == 10, "Dragging two columns left must snap to 10 columns, got " .. tostring(ns.db.bagColumns))
+local fullW10 = ns.Data.SIDEBAR_W_EXPANDED + (10 * pitch - 4) + 24
+assert(bf:GetWidth() == fullW10, "While dragging the full grid must show, got " .. bf:GetWidth())
+c.cursorX = 500 + 40 * pitch
+grip._scripts.OnUpdate(grip)
+assert(ns.db.bagColumns == 18, "Columns must stop at 18, got " .. tostring(ns.db.bagColumns))
+c.cursorX = 500
+grip._scripts.OnUpdate(grip)
+c.mouseDown = false
 grip._scripts.OnMouseUp(grip)
-assert(ns.db.bagHeight == 610, "User-resized bagHeight must be saved, got " .. tostring(ns.db.bagHeight))
-assert(bf:GetHeight() == 610, "BagWindow must keep user-chosen height 610, got " .. bf:GetHeight())
+assert(bf._resizing == nil, "Releasing the grip must end the resize")
+assert(ns.db.bagColumns == 12, "Back at the start the grid must be 12 columns again")
+assert(ns.db.bagHeight == 580, "User-resized bagHeight must be saved, got " .. tostring(ns.db.bagHeight))
+assert(bf:GetHeight() == 580, "BagWindow must keep user-chosen height 580, got " .. bf:GetHeight())
+assert(bf:GetWidth() == expectedExpandedW, "After release the window fits its content again, got " .. bf:GetWidth())
+
+-- An oversized saved column count (the old grip allowed 20) is clamped to the slider's 18.
+ns.db.bagColumns = 20
+for slot = 1, 16 do c.setItem(1, slot, 2589, { stackCount = slot }) end
+ns.BagWindow.Hide()
+ns.BagWindow.Show()
+assert(bf:GetWidth() <= ns.Data.SIDEBAR_W_EXPANDED + (18 * pitch - 4) + 24, "Saved 20 columns must clamp to 18")
+for slot = 1, 16 do c.setItem(1, slot, nil) end
+ns.db.bagColumns = 12
+ns.BagWindow.Refresh()
 
 -- /mbs reset restores default columns and height.
 c.slash("reset")
+ns.BagWindow.Hide()
+ns.BagWindow.Show()
 assert(ns.db.bagHeight == 520 and bf:GetHeight() == 520, "Reset must restore default bagHeight 520")
 assert(ns.db.bagColumns == 12 and bf:GetWidth() == expectedExpandedW, "Reset must restore default bagColumns 12")
 
 -- 4. Interrupted resize must clear _resizing on Hide so Refresh resizes normally again.
-bf._resizing = true
+c.mouseDown = true
+grip._scripts.OnMouseDown(grip, "LeftButton")
 ns.BagWindow.Hide()
 assert(bf._resizing == nil, "OnHide must clear _resizing")
+c.mouseDown = false
 ns.BagWindow.Show()
 assert(bf:GetWidth() == expectedExpandedW, "Window must resize normally after interrupted resize")

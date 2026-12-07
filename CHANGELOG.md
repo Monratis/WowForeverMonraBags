@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.0.12
+
+- **Bag window fits its content**: the bag window narrows to the widest row it actually draws (never below 8 columns), so a few small categories no longer leave a wide empty band on the right. While the window is open the width only grows, so it never pulls its edge in under the cursor; it fits again on the next open.
+- **Resize grip snaps to whole columns**: dragging the grip of the bag or bank window now reflows the grid live, one column at a time, so the width you let go at is exactly the width that gets saved. Bag columns stay within the settings slider's 6-18 range (bank 6-20); an older saved value above that is clamped.
+
 ## 0.2.0.11
 
 - **Bank Snapshot and Keyring never cover the bag window**: when one of these windows would overlap the bag window (on opening, after being dragged onto it, or when the bag window is moved, resized or opened over it), it moves beside the bag window: left side first, then right, below or above, whichever has room. The Bank Snapshot remembers its new position.

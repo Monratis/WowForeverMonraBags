@@ -133,7 +133,7 @@ function Wow.new(opts)
         function f:GetSize() return self._w, self._h end
         function f:SetScale(s) self._scale = s end
         function f:GetScale() return self._scale end
-        function f:GetEffectiveScale() return self._scale end
+        function f:GetEffectiveScale() return self._scale or 1 end
         function f:SetAlpha(a) self._alpha = a end
         function f:GetAlpha() return self._alpha end
         function f:SetPoint(...) self._points[#self._points + 1] = { ... } end
@@ -388,7 +388,8 @@ function Wow.new(opts)
     }
     env.IsInGuild = function() return client.inGuild end
     env.GetMoney = function() return client.money end
-    env.GetCursorPosition = function() return 500, 500 end
+    env.GetCursorPosition = function() return client.cursorX or 500, client.cursorY or 500 end
+    env.IsMouseButtonDown = function() return client.mouseDown == true end
     env.MouseIsOver = function() return false end
     env.CursorHasItem = function() return client.cursor ~= nil end
     env.GetCursorInfo = function()

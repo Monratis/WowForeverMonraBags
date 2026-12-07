@@ -56,6 +56,19 @@ local _hooksInstalled = false
 local _lastGridW = nil
 local _lastWinH = nil
 
+-- The resize grip and the settings slider share these column limits.
+local MIN_COLS, MAX_COLS = 6, 18
+-- The window never narrows below this many columns, so header and footer keep their room.
+local FIT_MIN_COLS = 8
+-- Width fitted to what the views really draw: usedCols / stickyW are measured while
+-- rendering; w only grows while the window stays open (reset on close or a new grid
+-- width), so a refresh never pulls the edge in under the cursor.
+local _fit = { usedCols = 0, stickyW = 0, fullW = nil, w = nil }
+
+local function NoteRowTiles(tiles, cols)
+    _fit.usedCols = math.max(_fit.usedCols, math.min(cols, tiles))
+end
+
 local function MaxWindowHeight(scale)
     return math.max(360, ((UIParent and UIParent:GetHeight()) or 768) * 0.78 / (scale or 1))
 end
@@ -665,6 +678,7 @@ local function RenderAllItemsView(scan, cols, slotSize, spacing, tradeKeys)
                         tileCount = pIdx
                     end
 
+                    NoteRowTiles(tileCount, cols)
                     local rows = math.max(1, math.ceil(tileCount / cols))
                     y = y - rows * (slotSize + spacing) - 8
                 end
@@ -731,6 +745,8 @@ local function DrawStickySection(hdrIdx, y, title, items, tileSize, cols, spacin
         plus:SetPoint("TOPLEFT", _sticky, "TOPLEFT", col * (tileSize + spacing), y - row * (tileSize + spacing))
         _plusButtons[#_plusButtons + 1] = plus
     end
+    local shownCols = math.min(cols, tileCount)
+    _fit.stickyW = math.max(_fit.stickyW, shownCols * (tileSize + spacing) - spacing)
     local rows = math.max(1, math.ceil(tileCount / cols))
     return y - rows * (tileSize + spacing) - 6
 end
@@ -819,6 +835,7 @@ local function RenderOneBagView(scan, cols, slotSize, spacing)
                 end
             end
         end
+        NoteRowTiles(cursor, cols)
         local rows = math.max(1, math.ceil(cursor / cols))
         return startY - rows * (slotSize + spacing) - 8
     end
@@ -908,6 +925,7 @@ local function RenderMultiBagView(scan, cols, slotSize, spacing)
                         PlaceEmptyTile(bag, slot, x, yy, slotSize)
                     end
                 end
+                NoteRowTiles(num, cols)
                 local rows = math.ceil(num / cols)
                 y = y - rows * (slotSize + spacing) - 8
             end
@@ -977,26 +995,29 @@ local function EnsureFrame()
     _footer = Footer.Create(f, {
         isBank = false,
         showValue = true,
-        onResizeStart = function()
-            f._resizing = true
-            f:StartSizing("BOTTOMRIGHT")
-        end,
-        onResizeStop = function()
-            f._resizing = nil
-            f:StopMovingOrSizing()
-            local sbW = _sidebar and _sidebar:GetWidthPx() or Data.SIDEBAR_W_EXPANDED
-            local slotSize = Data.GetSetting("slotSize") or 36
-            local spacing = Data.GetSetting("slotSpacing") or 4
-            local availW = f:GetWidth() - sbW - 24
-            local newCols = math.max(6, math.min(20, math.floor((availW + spacing) / (slotSize + spacing) + 0.5)))
-            local maxH = MaxWindowHeight(Data.GetSetting("bagScale") or 1.0)
-            if ns.db then
-                ns.db.bagColumns = newCols
-                ns.db.bagHeight = math.max(280, math.min(maxH, math.floor(f:GetHeight() + 0.5)))
-            end
-            BagWindow.Refresh()
-            ns.KeepCompanionsClearOfBag()
-        end,
+        resize = {
+            minCols = MIN_COLS, maxCols = MAX_COLS, minH = 280,
+            step = function() return (Data.GetSetting("slotSize") or 36) + (Data.GetSetting("slotSpacing") or 4) end,
+            getCols = function() return Data.GetSetting("bagColumns") or 12 end,
+            getHeight = function() return math.floor(f:GetHeight() + 0.5) end,
+            maxHeight = function() return MaxWindowHeight(Data.GetSetting("bagScale") or 1.0) end,
+            apply = function(cols, h)
+                if not ns.db then return end
+                local colsChanged = cols ~= ns.db.bagColumns
+                ns.db.bagColumns, ns.db.bagHeight = cols, h
+                -- Only a new column count needs a re-layout; height alone just moves the edge.
+                if colsChanged then
+                    BagWindow.Refresh()
+                elseif Data.GetSetting("autoSize") ~= true then
+                    f:SetHeight(h)
+                end
+            end,
+            finish = function()
+                BagWindow.Refresh()
+                SaveWindowPos(f, "bagPos")
+                ns.KeepCompanionsClearOfBag()
+            end,
+        },
     })
 
     _sidebar = Sidebar.Create(f, {
@@ -1070,10 +1091,8 @@ local function EnsureFrame()
     end)
 
     f:SetScript("OnHide", function()
-        if f._resizing then
-            f._resizing = nil
-            f:StopMovingOrSizing()
-        end
+        _footer:StopResize()
+        _fit.w = nil
         Data.ClearUnmergedLinks()
         Data.ClearAutoOpened()
         Sidebar.CloseMenus()
@@ -1129,6 +1148,21 @@ function BagWindow.OnCombatEnded()
     end
 end
 
+-- The configured grid narrowed to the widest row the views drew, but never below
+-- FIT_MIN_COLS. While the grip drags, the full grid shows so the picked column
+-- count stays visible.
+local function FittedGridW(gridW, cols, slotSize, spacing)
+    if _frame._resizing then return gridW end
+    local usedCols = math.max(math.min(cols, FIT_MIN_COLS), _fit.usedCols)
+    local w = math.min(gridW, math.max(usedCols * (slotSize + spacing) - spacing, _fit.stickyW))
+    if _fit.fullW ~= gridW or not _fit.w then
+        _fit.fullW, _fit.w = gridW, w
+    elseif w > _fit.w then
+        _fit.w = w
+    end
+    return _fit.w
+end
+
 function BagWindow.Refresh()
     if not _frame or not _frame:IsShown() then
         _dirty = true
@@ -1138,7 +1172,7 @@ function BagWindow.Refresh()
     local scale = Data.GetSetting("bagScale") or 1.0
     _frame:SetScale(scale)
 
-    local cols = math.max(6, Data.GetSetting("bagColumns") or 10)
+    local cols = math.max(MIN_COLS, math.min(MAX_COLS, Data.GetSetting("bagColumns") or 12))
     local slotSize = Data.GetSetting("slotSize") or 36
     local spacing = Data.GetSetting("slotSpacing") or 4
     local gridW = cols * slotSize + (cols - 1) * spacing
@@ -1150,9 +1184,7 @@ function BagWindow.Refresh()
         _dirty = true
         _sidebar:Rebuild(scan.counts, scan.totalItems)
         local sbW = _sidebar:GetWidthPx()
-        if not _frame._resizing then
-            _frame:SetSize(sbW + (_lastGridW or gridW) + 24, _lastWinH or _frame:GetHeight())
-        end
+        _frame:SetSize(sbW + (_lastGridW or gridW) + 24, _lastWinH or _frame:GetHeight())
         _header:UpdateButtons()
         _footer:UpdateMoney()
         _footer:UpdateCurrencies()
@@ -1179,6 +1211,7 @@ function BagWindow.Refresh()
 
     local view = _sidebar:GetActiveView() or Data.VIEW_ALL
     local tradeList, tradeKeys = CollectTradeOffers(scan)
+    _fit.usedCols, _fit.stickyW = 0, 0
     local stickyH = RenderStickyStrip(scan, view, gridW, slotSize, spacing, tradeList, tradeKeys)
     -- A huge pinned list may not fit even in the tallest window: clip it so one grid row stays.
     local maxStickyH = MaxWindowHeight(scale) - Data.HEADER_H - Data.FOOTER_H - 22 - 24 - (slotSize + spacing)
@@ -1198,8 +1231,11 @@ function BagWindow.Refresh()
     end
 
     _content:SetHeight(math.max(40, contentH))
+    local fitW = FittedGridW(gridW, cols, slotSize, spacing)
+    _content:SetWidth(fitW)
+    _sticky:SetWidth(fitW)
 
-    local winW = sbW + gridW + 24
+    local winW = sbW + fitW + 24
     local maxH = MaxWindowHeight(scale)
     local winH
     if Data.GetSetting("autoSize") == true then
@@ -1211,11 +1247,9 @@ function BagWindow.Refresh()
     -- Grow the window so the whole fixed strip fits with at least two grid rows below it.
     local stickyFitH = Data.HEADER_H + Data.FOOTER_H + stickyH + 24 + 2 * (slotSize + spacing) + 22
     winH = math.max(winH, math.min(maxH, stickyFitH))
-    _lastGridW = gridW
+    _lastGridW = fitW
     _lastWinH = winH
-    if not _frame._resizing then
-        _frame:SetSize(winW, winH)
-    end
+    _frame:SetSize(winW, winH)
 
     -- Keep the view inside the new content after sections collapse, items leave, or window grows.
     local scrollH = math.max(1, winH - Data.HEADER_H - Data.FOOTER_H - 17 - stickyH)
