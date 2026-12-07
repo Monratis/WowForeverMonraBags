@@ -340,6 +340,66 @@ local function SettleWindowPos(frame, key)
     end
 end
 
+-- Companion windows (bank snapshot, keyring) must never cover the bag window.
+local COMPANION_GAP = 8
+local _companions = {}
+
+-- Frame bounds in UIParent units, so windows with different scales compare correctly.
+local function ScreenRect(frame)
+    local l, r, t, b = frame:GetLeft(), frame:GetRight(), frame:GetTop(), frame:GetBottom()
+    if not (l and r and t and b) then return nil end
+    local k = frame:GetEffectiveScale() / UIParent:GetEffectiveScale()
+    return l * k, r * k, t * k, b * k
+end
+
+-- Top-left corner for a w x h window beside the anchor rect: left, right, below, above,
+-- else the roomiest side (the window is clamped to the screen there).
+local function PickSpotBeside(w, h, al, ar, at, ab, curL)
+    local screenW, screenH = UIParent:GetWidth(), UIParent:GetHeight()
+    local function clampX(x) return math.max(0, math.min(screenW - w, x)) end
+    local function clampT(t) return math.max(h, math.min(screenH, t)) end
+    local room = {
+        { al - COMPANION_GAP, w, function() return al - COMPANION_GAP - w, clampT(at) end },
+        { screenW - ar - COMPANION_GAP, w, function() return ar + COMPANION_GAP, clampT(at) end },
+        { ab - COMPANION_GAP, h, function() return clampX(curL), ab - COMPANION_GAP end },
+        { screenH - at - COMPANION_GAP, h, function() return clampX(curL), at + COMPANION_GAP + h end },
+    }
+    local best
+    for _, side in ipairs(room) do
+        if side[1] >= side[2] then return side[3]() end
+        if not best or side[1] - side[2] > best[1] - best[2] then best = side end
+    end
+    local x, t = best[3]()
+    return clampX(x), clampT(t)
+end
+
+-- Returns true when the window had to be moved off the bag window.
+local function KeepClearOfBag(frame)
+    local bag = ns.BagWindow and ns.BagWindow.GetFrame and ns.BagWindow.GetFrame()
+    if not (frame and bag and frame:IsShown() and bag:IsShown()) then return false end
+    if InCombatLockdown() and frame:IsProtected() then return false end
+    local fl, fr, ft, fb = ScreenRect(frame)
+    local al, ar, at, ab = ScreenRect(bag)
+    if not (fl and al) then return false end
+    if fr <= al or fl >= ar or ft <= ab or fb >= at then return false end
+    local x, top = PickSpotBeside(fr - fl, ft - fb, al, ar, at, ab, fl)
+    local k = UIParent:GetEffectiveScale() / frame:GetEffectiveScale()
+    frame:ClearAllPoints()
+    frame:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", Snap(x * k), Snap(top * k))
+    return true
+end
+
+-- onMoved lets a companion persist its new position after being pushed aside.
+local function RegisterBagCompanion(frame, onMoved)
+    _companions[#_companions + 1] = { frame = frame, onMoved = onMoved }
+end
+
+local function KeepCompanionsClearOfBag()
+    for _, c in ipairs(_companions) do
+        if KeepClearOfBag(c.frame) and c.onMoved then c.onMoved(c.frame) end
+    end
+end
+
 -- Tooltips for header/sidebar widgets
 local function ShowWidgetTooltip(owner, text, subtext)
     if not (GameTooltip and owner and text) then return end
@@ -486,6 +546,8 @@ ns.SetInsetBorderThickness, ns.GetInsetBorderStyle = SetInsetBorderThickness, Ge
 ns.PinItemButtonLevel = PinItemButtonLevel
 ns.AnchorWindowToCorner, ns.SaveWindowPos, ns.RestoreWindowPos, ns.SettleWindowPos =
     AnchorWindowToCorner, SaveWindowPos, RestoreWindowPos, SettleWindowPos
+ns.KeepClearOfBag, ns.RegisterBagCompanion, ns.KeepCompanionsClearOfBag =
+    KeepClearOfBag, RegisterBagCompanion, KeepCompanionsClearOfBag
 ns.ShowWidgetTooltip, ns.HideWidgetTooltip = ShowWidgetTooltip, HideWidgetTooltip
 ns.RegisterEscapeClose = RegisterEscapeClose
 ns.ShowConfirmPopup, ns.ShowInputPopup = ShowConfirmPopup, ShowInputPopup

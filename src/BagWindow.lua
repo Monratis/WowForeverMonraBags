@@ -945,6 +945,7 @@ local function EnsureFrame()
     f:SetScript("OnDragStop", function(self)
         self:StopMovingOrSizing()
         SaveWindowPos(self, "bagPos")
+        ns.KeepCompanionsClearOfBag()
     end)
     f:Hide()
 
@@ -994,6 +995,7 @@ local function EnsureFrame()
                 ns.db.bagHeight = math.max(280, math.min(maxH, math.floor(f:GetHeight() + 0.5)))
             end
             BagWindow.Refresh()
+            ns.KeepCompanionsClearOfBag()
         end,
     })
 
@@ -1064,6 +1066,7 @@ local function EnsureFrame()
             _footer:UpdateCurrencies()
             _footer:UpdateValue()
         end
+        ns.KeepCompanionsClearOfBag()
     end)
 
     f:SetScript("OnHide", function()

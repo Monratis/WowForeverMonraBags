@@ -7,6 +7,7 @@ local RegisterEscapeClose = ns.RegisterEscapeClose
 local SaveWindowPos = ns.SaveWindowPos
 local RestoreWindowPos = ns.RestoreWindowPos
 local SettleWindowPos = ns.SettleWindowPos
+local KeepClearOfBag = ns.KeepClearOfBag
 local ShowWidgetTooltip = ns.ShowWidgetTooltip
 local HideWidgetTooltip = ns.HideWidgetTooltip
 local Theme = ns.Theme
@@ -106,9 +107,11 @@ local function EnsureFrame()
     end)
     f:SetScript("OnDragStop", function(self)
         self:StopMovingOrSizing()
+        KeepClearOfBag(self)
         SaveWindowPos(self, "bankSnapshotPos")
     end)
     f:Hide()
+    ns.RegisterBagCompanion(f, function(self) SaveWindowPos(self, "bankSnapshotPos") end)
 
     Theme.ApplyWindowBackground(f, Data.GetSetting("bgOpacity"))
     CreateInsetBorder(f, 1, Theme.Accent())
@@ -456,10 +459,15 @@ function OfflineView.RefreshIfShown()
     end
 end
 
-function OfflineView.Show()
-    local f = EnsureFrame()
+-- Runs after Refresh, which sets the final size and scale the overlap check needs.
+local function ShowBesideBag(f)
     f:Show()
     OfflineView.Refresh()
+    if KeepClearOfBag(f) then SaveWindowPos(f, "bankSnapshotPos") end
+end
+
+function OfflineView.Show()
+    ShowBesideBag(EnsureFrame())
 end
 
 function OfflineView.Hide()
@@ -471,7 +479,6 @@ function OfflineView.Toggle()
     if f:IsShown() then
         f:Hide()
     else
-        f:Show()
-        OfflineView.Refresh()
+        ShowBesideBag(f)
     end
 end

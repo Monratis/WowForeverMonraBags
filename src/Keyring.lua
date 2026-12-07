@@ -6,6 +6,7 @@ local RegisterEscapeClose = ns.RegisterEscapeClose
 local Theme = ns.Theme
 local Data = ns.Data
 local Slots = ns.Slots
+local KeepClearOfBag = ns.KeepClearOfBag
 
 local Keyring = {}
 ns.Keyring = Keyring
@@ -52,8 +53,12 @@ local function EnsureFrame()
     f:SetMovable(true)
     f:RegisterForDrag("LeftButton")
     f:SetScript("OnDragStart", function(self) self:StartMoving() end)
-    f:SetScript("OnDragStop", function(self) self:StopMovingOrSizing() end)
+    f:SetScript("OnDragStop", function(self)
+        self:StopMovingOrSizing()
+        KeepClearOfBag(self)
+    end)
     f:Hide()
+    ns.RegisterBagCompanion(f)
 
     Theme.ApplyWindowBackground(f, Data.GetSetting("bgOpacity"))
     CreateInsetBorder(f, 1, Theme.Accent())
@@ -196,5 +201,6 @@ function Keyring.Toggle()
             f:SetPoint("TOPRIGHT", bagFrame, "TOPLEFT", -8, 0)
         end
         f:Show()
+        KeepClearOfBag(f)
     end
 end

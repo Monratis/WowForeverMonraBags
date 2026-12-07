@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.0.11
+
+- **Bank Snapshot and Keyring never cover the bag window**: when one of these windows would overlap the bag window (on opening, after being dragged onto it, or when the bag window is moved, resized or opened over it), it moves beside the bag window: left side first, then right, below or above, whichever has room. The Bank Snapshot remembers its new position.
+
 ## 0.2.0.10
 
 - **Pinned items always in view**: pinned items now live in a fixed strip above the scrolling grid (All Items, OneBag and MultiBag), never scroll away or collapse, and the window grows so the whole strip fits. Strip tiles are 4 px larger than grid tiles.
