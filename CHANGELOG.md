@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.0.14
+
+- **Sort fills the backpack first**: Sort (and the first-open auto-sort) now packs items into the backpack and then the following bags, leaving the free slots at the end of the last bag; new loot goes there too. The "Sort to bottom" option still reverses this.
+
 ## 0.2.0.13
 
 - **Smooth window resizing**: the bag and bank window edge now follows the cursor pixel by pixel while the grid reflows only when a whole column is gained or lost; on release the width snaps to the nearest column.

@@ -455,16 +455,19 @@ local function ScheduleSortSettle(delay)
 end
 
 local function ExecutePhysicalSort(forceVisualRefresh, settleDelay)
-    local sortToBottom = Data.GetSetting("sortToBottom") == true
+    -- The bag bar runs right to left from the backpack, so "right to left" sorting
+    -- fills the backpack first and leaves free slots in the last bags; new loot
+    -- then goes the same way so it lands right after the sorted items.
+    local fillBackpackFirst = Data.GetSetting("sortToBottom") ~= true
     if C_Container and C_Container.SetSortBagsRightToLeft then
-        C_Container.SetSortBagsRightToLeft(sortToBottom)
+        C_Container.SetSortBagsRightToLeft(fillBackpackFirst)
     elseif SetSortBagsRightToLeft then
-        SetSortBagsRightToLeft(sortToBottom)
+        SetSortBagsRightToLeft(fillBackpackFirst)
     end
     if C_Container and C_Container.SetInsertItemsLeftToRight then
-        C_Container.SetInsertItemsLeftToRight(not sortToBottom)
+        C_Container.SetInsertItemsLeftToRight(not fillBackpackFirst)
     elseif SetInsertItemsLeftToRight then
-        SetInsertItemsLeftToRight(not sortToBottom)
+        SetInsertItemsLeftToRight(not fillBackpackFirst)
     end
     _sort.token = _sort.token + 1
     _sort.active = true
