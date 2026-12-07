@@ -220,6 +220,8 @@ function Wow.new(opts)
         function f:SetJustifyH(j) self._justifyH = j end
         function f:SetWordWrap(w) self._wrap = w end
         function f:GetStringWidth() return #self._text * 7 end
+        function f:GetStringHeight() return select(2, self._text:gsub("\n", "")) * 14 + 14 end
+        function f:SetToplevel(v) self._toplevel = v end
         function f:SetAutoFocus(a) self._autofocus = a end
         function f:HasFocus() return self._focus == true end
         function f:ClearFocus() self._focus = false end
@@ -346,6 +348,8 @@ function Wow.new(opts)
         return f
     end
 
+    env.tinsert = table.insert
+    env.ReloadUI = function() client.reloaded = (client.reloaded or 0) + 1 end
     env.wipe = function(t)
         if type(t) ~= "table" then return t end
         for k in pairs(t) do t[k] = nil end

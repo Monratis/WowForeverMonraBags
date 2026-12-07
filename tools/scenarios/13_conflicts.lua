@@ -1,5 +1,6 @@
--- Conflict handling (contract protocol 1): automatic hand-over between our own addons, a one-time choice for
--- external addons, the GetHandledConflicts() API, /mbs conflicts and the once-per-character chat line.
+-- Conflict handling (contract protocol 1): automatic hand-over between our own addons, a choice for external
+-- addons in the shared "Who does what" window (libs/MonraConflictCenter.lua), the GetHandledConflicts() API,
+-- /mbs conflicts and the one login chat line.
 local Wow = require("wow")
 
 local ITEMS = {
@@ -7,27 +8,15 @@ local ITEMS = {
 }
 
 -- A client with stand-ins for the other addons: loaded = folder names, globals = their saved settings or APIs.
+-- Runs past the center's login question (PLAYER_LOGIN + 6 s).
 local function NewClient(opts)
     local c = Wow.new({ money = 10000, items = ITEMS, loadedAddOns = opts.loaded, charDB = opts.charDB,
         accountDB = opts.accountDB })
     for k, v in pairs(opts.globals or {}) do c.env[k] = v end
-    c.popups = {}
-    c.env.StaticPopupDialogs = {}
-    c.env.StaticPopup_Show = function(which, text, _, data)
-        local dialog = { which = which, text = text, data = data }
-        c.popups[#c.popups + 1] = dialog
-        return dialog
-    end
+    c.inCombat = opts.inCombat == true
     c.load(".")
-    c.advance(5)
-    return c, c.ns
-end
-
-local function Answer(c, dialog, who)
-    local def = c.env.StaticPopupDialogs[dialog.which]
-    if who == "us" then def.OnAccept(dialog) else def.OnCancel(dialog, dialog.data, "clicked") end
-    def.OnHide(dialog)
-    c.advance(1)
+    c.advance(7)
+    return c, c.ns, c.env.MonraConflictCenter
 end
 
 local function SellsAtVendor(c)
@@ -46,14 +35,13 @@ local function Find(list, feature, off)
     end
 end
 
-local function ChatHas(c, text, from)
-    for i = from or 1, #c.chatLog do
-        if c.chatLog[i]:find(text, 1, true) then return true end
+local function RowById(rows, id)
+    for _, r in ipairs(rows) do
+        if r.id == id then return r end
     end
-    return false
 end
 
-local function CountChat(c, text)
+local function ChatCount(c, text)
     local n = 0
     for _, line in ipairs(c.chatLog) do
         if line:find(text, 1, true) then n = n + 1 end
@@ -61,23 +49,56 @@ local function CountChat(c, text)
     return n
 end
 
--- Alone: protocol published, nothing handled, nothing asked, our features run.
+local function WindowShown(center)
+    return center.frame ~= nil and center.frame:IsShown()
+end
+
+-- The shown row widget of the window whose feature label and addon column match.
+local function WindowRow(center, label, addon)
+    for key, w in pairs(center.frame.pool) do
+        if key:sub(1, 1) == "r" and w:IsShown() and w.label:GetText() == label
+            and (addon == nil or w.addon:GetText() == addon) then
+            return w
+        end
+    end
+end
+
+local function ShownHeaders(center)
+    local out = {}
+    for key, w in pairs(center.frame.pool) do
+        if key:sub(1, 1) == "h" and w:IsShown() then out[w.text:GetText()] = true end
+    end
+    return out
+end
+
+-- Alone: protocol published, our provider registered, nothing handled, nothing asked, our features run.
 do
-    local c, ns = NewClient({})
+    local c, ns, center = NewClient({})
     local api = c.env.MonraBagSystemAPI
     assert(api.conflictProtocol == 1, "conflictProtocol = 1 is published")
     assert(type(api.GetHandledConflicts) == "function", "GetHandledConflicts is published")
     local a, b = api.GetHandledConflicts(), api.GetHandledConflicts()
     assert(type(a) == "table" and #a == 0 and a ~= b, "a new empty array when there is no conflict")
-    assert(#c.popups == 0, "nothing asked without another addon")
+    assert(type(center) == "table" and center.minor == 1, "the shared window is loaded")
+    assert(#center.providers == 1, "one provider")
+    local p = center.providers[1]
+    assert(p.folder == "MonraBagSystem" and p.title == "Monra Bag System" and p.command == "/mbs conflicts",
+        "provider names")
+    assert(#p.Rows() == 0, "no rows alone")
+    assert(not WindowShown(center), "the window does not open without a question")
+    assert(ChatCount(c, "/mbs conflicts") == 0, "no chat line alone")
     assert(SellsAtVendor(c), "auto-sell runs alone")
     assert(ns.Conflicts.Yields("bags.window") == false)
+    c.slash("conflicts")
+    assert(WindowShown(center), "/mbs conflicts opens the window")
+    assert(center.frame.empty:IsShown() and center.frame.empty:GetText():find("No conflicts", 1, true),
+        "the window says nothing is done twice")
 end
 
 -- Siblings: Quest Tracker Pro and Who Won That step aside by the owner list, with no question and one chat line.
 local siblingCharDB
 do
-    local c, ns = NewClient({ loaded = { QuestTrackerPro = true, WhoWonThat = true } })
+    local c, ns, center = NewClient({ loaded = { QuestTrackerPro = true, WhoWonThat = true } })
     local api = c.env.MonraBagSystemAPI
     local list = api.GetHandledConflicts()
     local sell = Find(list, "vendor.autoSell", "QuestTrackerPro")
@@ -87,8 +108,21 @@ do
     assert(repair and repair.owner == "MonraBagSystem" and repair.auto == true, "auto-repair entry")
     local tip = Find(list, "tooltip.bankCount", "WhoWonThat")
     assert(tip and tip.owner == "MonraBagSystem" and tip.auto == true, "bank count tooltip entry")
-    assert(#c.popups == 0, "siblings are never asked about")
-    assert(CountChat(c, "/mbs conflicts") == 3, "one chat line per new sibling conflict")
+
+    local rows = ns.Conflicts.CenterRows()
+    assert(#rows == 3, "three automatic rows")
+    local row = RowById(rows, "vendor.autoSell>QuestTrackerPro")
+    assert(row and row.auto == true and row.label == "Auto-sell junk" and row.us == nil and row.choice == nil,
+        "automatic row: localized label, no choice")
+    assert(row.note == "Quest Tracker Pro steps aside, Monra Bag System does it.", "automatic row note")
+
+    assert(not WindowShown(center), "siblings are never asked about")
+    assert(ChatCount(c, "/mbs conflicts") == 1, "one chat line for all new sibling conflicts")
+    local line = c.chatLog[#c.chatLog]
+    assert(line:find("Who does what", 1, true) and line:find("Auto-sell junk: Quest Tracker Pro steps aside", 1, true)
+        and line:find("Bank count in item tooltips: Who Won That steps aside", 1, true), "the line holds every new note")
+    assert(#ns.Conflicts.NewNotes() == 0, "notes are told only once")
+    assert(type(ns.db.conflictSignature) == "string" and ns.db.conflictSignature ~= "", "signature stored")
 
     -- yield off: our option off means QTP does it again, so the entry goes away
     ns.db.autoSellJunk = false
@@ -96,42 +130,63 @@ do
     ns.db.bankTooltipCount = false
     assert(Find(api.GetHandledConflicts(), "tooltip.bankCount", "WhoWonThat") == nil, "no tooltip entry when ours is off")
     ns.db.autoSellJunk, ns.db.bankTooltipCount = true, true
-    assert(type(ns.db.conflictSignature) == "string" and ns.db.conflictSignature ~= "", "signature stored")
+
+    -- the window lists them as settled, with no buttons
+    c.slash("conflicts")
+    assert(ShownHeaders(center)["Settled automatically between our addons"], "automatic section")
+    local w = WindowRow(center, "Auto-repair", "Monra Bag System")
+    assert(w and not w.us:IsShown() and not w.them:IsShown(), "automatic rows have no choice buttons")
     siblingCharDB = ns.db
 end
 
--- The chat line does not repeat on the next login; a new conflict gets only its own line.
+-- The chat line does not repeat on the next login; a new conflict gets only its own note.
 do
     local c = NewClient({ loaded = { QuestTrackerPro = true, WhoWonThat = true }, charDB = siblingCharDB })
-    assert(CountChat(c, "/mbs conflicts") == 0, "no repeated chat lines on the next login")
+    assert(ChatCount(c, "/mbs conflicts") == 0, "no repeated chat line on the next login")
 end
 do
     local c = NewClient({ loaded = { QuestTrackerPro = true }, charDB = { autoRepair = false } })
-    assert(CountChat(c, "/mbs conflicts") == 1, "only auto-sell is new")
+    assert(ChatCount(c, "/mbs conflicts") == 1, "one line")
+    assert(ChatCount(c, "Auto-sell junk") == 1 and ChatCount(c, "Auto-repair") == 0, "only auto-sell is new")
 end
 
--- External auto-sell (EllesmereUI): asked once, our default stays until the answer, then the choice is followed.
+-- External auto-sell (EllesmereUI): asked in the window, our default stays until the answer, then the choice is
+-- followed. Answers come from the window's own buttons.
 local answeredCharDB, answeredAccountDB
 do
     local eui = {}
-    local c, ns = NewClient({ loaded = { EllesmereUIQoL = true }, globals = { EllesmereUIDB = eui } })
+    local c, ns, center = NewClient({ loaded = { EllesmereUIQoL = true }, globals = { EllesmereUIDB = eui } })
     local api = c.env.MonraBagSystemAPI
-    assert(#c.popups == 1, "one question at a time")
-    local ask = c.popups[1]
-    assert(ask.data == "vendor.autoSell@EllesmereUIQoL" and ask.text:find("EllesmereUI", 1, true), "the question names them")
-    assert(c.env.StaticPopupDialogs.MONRABAG_CONFLICT.button2 == "EllesmereUI", "the choice offers them")
+    assert(WindowShown(center), "the window opens for a new question")
+    assert(ShownHeaders(center)["Needs your answer"], "question section")
+    local rows = ns.Conflicts.CenterRows()
+    local sell = RowById(rows, "vendor.autoSell@EllesmereUIQoL")
+    assert(sell and sell.us == "Monra Bag System" and sell.them == "EllesmereUI" and sell.choice == nil
+        and not sell.auto, "external row: us, them, no choice yet")
+    assert(sell.asked == true, "shown rows are marked asked")
+    assert(ns.db.conflictAsked["vendor.autoRepair@EllesmereUIQoL"] == true, "asked is kept per character")
     assert(ns.Conflicts.Yields("vendor.autoSell") == false, "ours stays on until the player answers")
     assert(SellsAtVendor(c), "ours sells before the answer")
     assert(#api.GetHandledConflicts() == 0, "nothing handled before the answer")
 
+    local w = WindowRow(center, "Auto-sell junk")
+    assert(w and w.us.label:GetText() == "Monra Bag System" and w.them.label:GetText() == "EllesmereUI",
+        "the row's buttons name both addons")
+    assert(w.note:GetText():find("Monra Bag System or EllesmereUI?", 1, true), "the row asks who does it")
+
     -- them: ours is off, the entry is the player's choice
-    Answer(c, ask, "them")
-    assert(#c.popups == 2 and c.popups[2].data == "vendor.autoRepair@EllesmereUIQoL", "then asked about auto-repair")
+    w.them:GetScript("OnClick")(w.them)
+    assert(ns.db.conflictChoices["vendor.autoSell@EllesmereUIQoL"] == "them", "the window's button answers")
+    assert(ShownHeaders(center)["Your choices"], "the answer moves to Your choices")
+    w = WindowRow(center, "Auto-sell junk")
+    assert(w.them.selected and not w.us.selected and w.again:IsShown(), "their button is selected, ask again shown")
+    assert(not center.needReload, "auto-sell needs no reload")
     assert(ns.Conflicts.Yields("vendor.autoSell") == true, "yield on after choosing them")
     assert(not SellsAtVendor(c), "ours does not sell once they do it")
     assert(api.SellsJunk() == true, "SellsJunk still keeps Quest Tracker Pro out of it")
     local e = Find(api.GetHandledConflicts(), "vendor.autoSell", "MonraBagSystem")
     assert(e and e.owner == "EllesmereUIQoL" and e.auto == false, "entry: theirs runs, player's choice")
+    assert(RowById(ns.Conflicts.CenterRows(), "vendor.autoSell@EllesmereUIQoL").note == "Monra Bag System's copy is off.")
 
     -- their option off: ours comes back by itself
     eui.autoSellJunk = false
@@ -139,48 +194,75 @@ do
     eui.autoSellJunk = nil
 
     -- us: their live switch is turned off and remembered
-    ns.Conflicts.Switch("vendor.autoSell@EllesmereUIQoL")
+    assert(ns.Conflicts.Choose("vendor.autoSell@EllesmereUIQoL", "us") == false, "no reload for auto-sell")
     assert(eui.autoSellJunk == false, "their option turned off for a player who picked us")
     assert(ns.Conflicts.Yields("vendor.autoSell") == false)
     e = Find(api.GetHandledConflicts(), "vendor.autoSell", "EllesmereUIQoL")
     assert(e and e.owner == "MonraBagSystem" and e.auto == false, "entry: ours runs, theirs off")
-    ns.Conflicts.Switch("vendor.autoSell@EllesmereUIQoL")
+    ns.Conflicts.Choose("vendor.autoSell@EllesmereUIQoL", "them")
     assert(eui.autoSellJunk == nil, "their old value comes back")
     assert(ns.Conflicts.Yields("vendor.autoSell") == true)
 
-    Answer(c, c.popups[2], "us")
+    -- ask again: back to the question, ours on
+    center:Refresh()
+    w = WindowRow(center, "Auto-sell junk")
+    w.again:GetScript("OnClick")(w.again)
+    assert(ns.db.conflictChoices["vendor.autoSell@EllesmereUIQoL"] == nil, "ask again forgets the answer")
+    assert(ns.Conflicts.Yields("vendor.autoSell") == false, "ours back after ask again")
+    ns.Conflicts.Choose("vendor.autoSell@EllesmereUIQoL", "them")
+
+    w = WindowRow(center, "Auto-repair")
+    w.us:GetScript("OnClick")(w.us)
     assert(eui.autoRepair == false, "auto-repair answered: theirs off")
     answeredCharDB, answeredAccountDB = ns.db, ns.accountDB
 end
 
 -- Answered questions are not asked again on the next login.
 do
-    local c = NewClient({ loaded = { EllesmereUIQoL = true }, globals = { EllesmereUIDB = { autoRepair = false } },
+    local _, _, center = NewClient({ loaded = { EllesmereUIQoL = true }, globals = { EllesmereUIDB = { autoRepair = false } },
         charDB = answeredCharDB, accountDB = answeredAccountDB })
-    assert(#c.popups == 0, "no question after the answer")
+    assert(not WindowShown(center), "no question after the answer")
 end
 
--- An unanswered question comes back on the next login, and only one dialog shows at a time.
+-- An unanswered question opens the window once; later logins leave it in the window without opening it.
 do
-    local c, ns = NewClient({ loaded = { Vendor = true } })
-    assert(#c.popups == 1, "unreadable option: being loaded counts, asked once")
-    ns.Conflicts.AskPending()
-    assert(#c.popups == 1, "no second dialog while one is open")
-    local again = NewClient({ loaded = { Vendor = true }, charDB = ns.db })
-    assert(#again.popups == 1, "asked again until answered")
+    local _, ns, center = NewClient({ loaded = { Vendor = true } })
+    assert(WindowShown(center), "unreadable option: being loaded counts, asked once")
+    local row = RowById(ns.Conflicts.CenterRows(), "vendor.autoSell@Vendor")
+    assert(row and row.choice == nil and row.asked == true, "still unanswered, but asked")
+    local again, _, center2 = NewClient({ loaded = { Vendor = true }, charDB = ns.db })
+    assert(not WindowShown(center2), "only new questions open the window")
+    assert(ChatCount(again, "/mbs conflicts") == 0, "no chat line without new notes")
+end
+
+-- In combat at login the question waits until combat ends.
+do
+    local c, _, center = NewClient({ loaded = { Vendor = true }, inCombat = true })
+    assert(not WindowShown(center), "nothing opens in combat")
+    c.inCombat = false
+    c.fire("PLAYER_REGEN_ENABLED")
+    assert(WindowShown(center), "the window opens after combat")
 end
 
 -- ElvUI auto-repair: its own option decides whether ours yields.
 do
     local elv = { { db = { general = { autoRepair = "NONE", vendorGrays = false } }, private = { bags = { enable = false } } } }
-    local c, ns = NewClient({ loaded = { ElvUI = true }, globals = { ElvUI = elv } })
-    assert(#c.popups == 0, "nothing asked while ElvUI's options are off")
+    local c, ns, center = NewClient({ loaded = { ElvUI = true }, globals = { ElvUI = elv } })
+    assert(not WindowShown(center), "nothing asked while ElvUI's options are off")
     ns.db.conflictChoices = { ["vendor.autoRepair@ElvUI"] = "them" }
     assert(ns.Conflicts.Yields("vendor.autoRepair") == false, "ElvUI repair off: ours runs")
     elv[1].db.general.autoRepair = "PLAYER"
     assert(ns.Conflicts.Yields("vendor.autoRepair") == true, "ElvUI repair on: ours yields")
     c.env.ElvUI = "broken"
     assert(ns.Conflicts.Yields("vendor.autoRepair") == true, "an unreadable option counts as on while loaded")
+end
+
+-- Kept ours but theirs cannot be turned off from here: both run, and the row says where to turn it off.
+do
+    local _, ns = NewClient({ loaded = { Scrap = true }, globals = { Scrap_Sets = { sell = true } } })
+    ns.Conflicts.Choose("vendor.autoSell@Scrap", "us")
+    local row = RowById(ns.Conflicts.CenterRows(), "vendor.autoSell@Scrap")
+    assert(row and row.choice == "us" and row.hint and row.hint:find("Scrap", 1, true), "both on: a hint")
 end
 
 -- Bank count tooltip: given to EllesmereUI Bags, our line goes off; ShowsBankCountTooltip stays true (theirs is shown).
@@ -204,17 +286,17 @@ end
 
 -- Bag window: a core feature, never off without the player's answer; /mbs still opens it by hand.
 do
-    local c, ns = NewClient({ loaded = { Bagnon = true } })
-    local ask
-    for _, p in ipairs(c.popups) do
-        if p.data == "bags.window@Bagnon" then ask = p end
-    end
-    assert(ask and ask.text:find("Bagnon", 1, true), "asked which bags to use")
+    local c, ns, center = NewClient({ loaded = { Bagnon = true } })
+    local row = RowById(ns.Conflicts.CenterRows(), "bags.window@Bagnon")
+    assert(row and row.them == "Bagnon" and row.note:find("/mbs", 1, true), "asked which bags to use")
+    assert(WindowShown(center), "the window asks")
     c.env.ToggleAllBags()
     assert(ns.BagWindow.IsShown() == true, "our window still opens before the answer")
     c.advance(1)
     c.env.ToggleAllBags()
-    Answer(c, ask, "them")
+    local w = WindowRow(center, "Bag and bank window")
+    w.them:GetScript("OnClick")(w.them)
+    assert(center.needReload == true and center.frame.reload:IsShown(), "giving away the bags asks for a reload")
     c.advance(1)
     c.env.ToggleAllBags()
     assert(ns.BagWindow.IsShown() == false, "the bag key leaves our window to Bagnon")
@@ -226,24 +308,62 @@ do
     local e = Find(c.env.MonraBagSystemAPI.GetHandledConflicts(), "bags.window", "MonraBagSystem")
     assert(e and e.owner == "Bagnon" and e.auto == false, "bags entry is the player's choice")
 
-    -- /mbs conflicts lists it; reset forgets the answers and asks again
-    local from = #c.chatLog + 1
-    c.slash("conflicts")
-    assert(ChatHas(c, "Bagnon", from), "/mbs conflicts lists the conflict")
-    local asked = #c.popups
+    -- /mbs conflicts list prints it; reset forgets the answers and opens the window again
+    center.frame:Hide()
+    local from = #c.chatLog
+    c.slash("conflicts list")
+    assert(#c.chatLog > from and c.chatLog[#c.chatLog - 1]:find("Bagnon", 1, true), "/mbs conflicts list prints it")
+    assert(not WindowShown(center), "the list stays in chat")
     c.slash("conflicts reset")
-    assert(next(ns.db.conflictChoices) == nil, "answers forgotten")
-    assert(#c.popups > asked, "asked again after reset")
+    assert(next(ns.db.conflictChoices) == nil and next(ns.db.conflictAsked) ~= nil, "answers forgotten, shown again")
+    assert(WindowShown(center), "the window asks again after reset")
     c.advance(1)
     c.env.ToggleAllBags()
     assert(ns.BagWindow.IsShown() == true, "ours back until the player answers again")
 end
 
--- Integrations page: the "Handled conflicts" section lists the same rows.
+-- Integrations page: a summary line and a button to the window.
 do
-    local c, ns = NewClient({ loaded = { QuestTrackerPro = true } })
+    local c, ns, center = NewClient({ loaded = { QuestTrackerPro = true, Bagnon = true } })
+    center.frame:Hide()
     local page = ns.Integrations.BuildPage()
     page:GetScript("OnShow")(page)
-    assert(#ns.Conflicts.Rows() == 2, "two rows for Quest Tracker Pro")
-    local _ = c
+    assert(#ns.Conflicts.Rows() == 3, "two automatic rows and one question")
+    local summary, button
+    for _, f in ipairs(c.frames) do
+        if f._parent == page and f._text == "Settled automatically: 2   Your choices: 0   Waiting for you: 1" then summary = f end
+        if f._parent == page and f._text == "Who does what..." then button = f end
+    end
+    assert(summary, "summary counts: auto-settled, choices, waiting")
+    assert(button, "the page has a Who does what... button")
+    button:GetScript("OnClick")(button)
+    assert(WindowShown(center), "the button opens the window")
+end
+
+-- Two copies of the shared file (each addon ships one): the same MINOR again returns early and keeps everything;
+-- a newer MINOR takes over the same table, providers included. Another addon's rows show in the same window.
+do
+    local c, _, center = NewClient({ loaded = { QuestTrackerPro = true } })
+    local fh = assert(io.open("libs/MonraConflictCenter.lua", "rb"))
+    local src = fh:read("a")
+    fh:close()
+    local frame, events, register = center.frame, center.events, center.Register
+    center.Register = nil
+    assert(load(src, "=QuestTrackerPro/libs/MonraConflictCenter.lua", "t", c.env))()
+    assert(c.env.MonraConflictCenter == center and center.Register == nil, "the same MINOR returns early")
+    center.Register = register
+    assert(#center.providers == 1 and center.providers[1].folder == "MonraBagSystem", "providers kept")
+
+    center:Register({ folder = "QuestTrackerPro", title = "Quest Tracker Pro", command = "/qtp conflicts",
+        Rows = function()
+            return { { id = "x", label = "Party quest progress", auto = true, note = "Who Won That leaves it." } }
+        end })
+    local newer = src:gsub("local MINOR = 1", "local MINOR = 2", 1)
+    assert(load(newer, "=WhoWonThat/libs/MonraConflictCenter.lua", "t", c.env))()
+    assert(c.env.MonraConflictCenter == center and center.minor == 2, "a newer copy takes over the same table")
+    assert(#center.providers == 2 and center.providers[1].folder == "MonraBagSystem", "providers kept, sorted")
+    assert(center.frame == frame and center.events == events, "one window and one event frame")
+    center:Open()
+    assert(WindowRow(center, "Party quest progress", "Quest Tracker Pro"), "another addon's row in the same window")
+    assert(WindowRow(center, "Auto-sell junk", "Monra Bag System"), "our row next to it")
 end

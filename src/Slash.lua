@@ -66,6 +66,8 @@ function Slash.HandleCommand(msg)
     elseif cmd == "reset" then
         Slash.ResetPositions()
     elseif cmd == "conflicts" then
+        ns.Conflicts.OpenCenter()
+    elseif cmd == "conflicts list" then
         ns.Conflicts.PrintList()
     elseif cmd == "conflicts reset" then
         ns.Conflicts.Reset()

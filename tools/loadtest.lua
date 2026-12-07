@@ -11,6 +11,8 @@ stub = setmetatable({}, {
 })
 setmetatable(_G, { __index = function(_, k)
   if k == "Enum" then return stub end
+  -- The shared conflict window creates this global when it is missing: a stub here would be taken for a copy.
+  if k == "MonraConflictCenter" then return nil end
   return stub
 end })
 

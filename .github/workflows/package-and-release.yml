@@ -34,9 +34,9 @@ jobs:
         with:
           luaVersion: "5.4"
 
-      - name: Compile & Check Lua Syntax (.toc + src)
+      - name: Compile & Check Lua Syntax (.toc + libs + src)
         run: |
-          for f in src/*.lua src/locales/*.lua; do
+          for f in libs/*.lua src/*.lua src/locales/*.lua; do
             echo "$f"
             luac -p "$f" || exit 1
           done
@@ -89,7 +89,7 @@ jobs:
         run: command -v luacheck >/dev/null 2>&1 || luarocks install luacheck
 
       - name: Run Luacheck
-        run: luacheck src
+        run: luacheck libs src
 
   lua51:
     name: Lua 5.1 Compile Check (WoW Lua)
@@ -106,7 +106,7 @@ jobs:
       - name: Compile every addon file with the real Lua 5.1 compiler
         run: |
           luac -v
-          for f in src/*.lua src/locales/*.lua; do
+          for f in libs/*.lua src/*.lua src/locales/*.lua; do
             echo "$f"
             luac -p "$f" || exit 1
           done

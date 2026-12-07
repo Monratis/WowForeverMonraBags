@@ -32,7 +32,7 @@ Monra Bag System is a standalone replacement for the default bag and bank window
 - /mbs bank - open the saved bank snapshot
 - /mbs options - open the settings
 - /mbs reset - reset window positions
-- /mbs conflicts - features another addon also does, and who does them (/mbs conflicts reset asks again)
+- /mbs conflicts - the "Who does what" window: features another addon also does, and who does them (/mbs conflicts list prints them, /mbs conflicts reset asks again)
 - /mbs help - list commands
 
 All settings are in Esc > Options > AddOns > MonraBagSystem.

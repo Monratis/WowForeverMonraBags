@@ -113,6 +113,7 @@ globals = {
     "PlaySound",
     "RAID_CLASS_COLORS",
     "RepairAllItems",
+    "ReloadUI",
     "SEARCH",
     "SELECTED_CHAT_FRAME",
     "SOUNDKIT",
@@ -151,6 +152,7 @@ globals = {
     "time",
     "unpack",
     "wipe",
+    "tinsert",
 
     -- SavedVariables & Public API
     "MonraBagSystemDB",
@@ -158,6 +160,9 @@ globals = {
     "MonraBagSystemAPI",
     "Addon_GetBankType",
     "Addon_SetBankType",
+
+    -- Shared conflict window (libs/MonraConflictCenter.lua, the same file in all three Monra addons)
+    "MonraConflictCenter",
 
     -- Global table
     "_G",

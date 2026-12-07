@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.0.7
+
+- **One "Who does what" window** for Monra Bag System, Quest Tracker Pro and Who Won That: every feature two addons both do is listed in one place with one look. Questions about other addons (which addon sells junk, repairs, shows the bank count or opens the bags) are answered there with two buttons, and "Ask again" brings a question back.
+- The window opens by itself after login only when there is a new question, and one chat line sums up what our addons settled between themselves. The one-at-a-time popups and MonraBagSystem's own conflict chat lines are gone.
+- `/mbs conflicts` opens the window, `/mbs conflicts list` prints the list in chat, `/mbs conflicts reset` still forgets your answers.
+- The Integrations page shows a short summary (settled automatically, your choices, waiting) and a "Who does what..." button instead of the long list.
+- Giving the bag window to another bag addon asks for a UI reload.
+
 ## 0.2.0.6
 
 - **Bank line never doubled**: when you give the tooltip bank count to another addon, Who Won That's Loot Book still leaves out its own bank line, because that addon already shows one. Quest Tracker Pro now uses the MonraBagSystem bank snapshot instead of saving a second copy of your bank.

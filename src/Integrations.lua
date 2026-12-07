@@ -333,69 +333,25 @@ local function MakeRow(page, entry, group, y, stripe)
     return row
 end
 
--- "Handled conflicts": the same list as /mbs conflicts, rebuilt each time the page opens. External conflicts get
--- a button to change who does the feature (or to answer the question now).
-local CONFLICT_ROWS = 8
-
-local function MakeConflictRow(page, y, stripe)
-    local row = CreateFrame("Frame", nil, page)
-    row:SetHeight(ROW_H)
-    row:SetPoint("TOPLEFT", page, "TOPLEFT", 12, -y)
-    row:SetPoint("TOPRIGHT", page, "TOPRIGHT", -12, -y)
-    if stripe then
-        local bg = row:CreateTexture(nil, "BACKGROUND")
-        bg:SetAllPoints()
-        bg:SetColorTexture(1, 1, 1, 0.04)
-    end
-    local button = CreateFrame("Button", nil, row, "UIPanelButtonTemplate")
-    button:SetSize(96, 20)
-    button:SetPoint("RIGHT", -2, 0)
-    local text = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    text:SetPoint("LEFT", 6, 0)
-    text:SetPoint("RIGHT", button, "LEFT", -8, 0)
-    text:SetJustifyH("LEFT")
-    text:SetWordWrap(false)
-    row.Show_ = function(data, onChange)
-        text:SetText(ns.Conflicts.RowText(data))
-        local ext = data.ext
-        button:SetShown(ext ~= nil)
-        if ext then
-            button:SetText(L(data.state == "ask" and "conf_btn_ask" or "conf_btn_switch"))
-            button:SetScript("OnClick", function()
-                if data.state == "ask" then
-                    ns.Conflicts.AskPending()
-                else
-                    ns.Conflicts.Switch(ext.id)
-                end
-                onChange()
-            end)
-        end
-        row:Show()
-    end
-    row:Hide()
-    return row
-end
-
+-- "Handled conflicts": a one-line summary of all our addons' conflicts and a button to the shared "Who does what"
+-- window, where the player sees the rows and answers. Counted again each time the page opens.
 local function AddConflictSection(page, y)
     local header = page:CreateFontString(nil, "ARTWORK", "GameFontNormal")
     header:SetPoint("TOPLEFT", page, "TOPLEFT", 14, -(y + 6))
     header:SetText(L("conf_title"))
     y = y + HEADER_H
-    local none = page:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
-    none:SetPoint("TOPLEFT", page, "TOPLEFT", 18, -(y + 6))
-    none:SetText(L("conf_none"))
-    local rows = {}
-    for i = 1, CONFLICT_ROWS do
-        rows[i] = MakeConflictRow(page, y + (i - 1) * ROW_H, i % 2 == 1)
+    local button = CreateFrame("Button", nil, page, "UIPanelButtonTemplate")
+    button:SetSize(150, 22)
+    button:SetPoint("TOPRIGHT", page, "TOPRIGHT", -14, -(y + 2))
+    button:SetText(L("conf_btn_open"))
+    button:SetScript("OnClick", function() ns.Conflicts.OpenCenter() end)
+    local summary = page:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+    summary:SetPoint("TOPLEFT", page, "TOPLEFT", 18, -(y + 6))
+    summary:SetPoint("RIGHT", button, "LEFT", -10, 0)
+    summary:SetJustifyH("LEFT")
+    return function()
+        summary:SetText(L("conf_summary", ns.Conflicts.Counts()))
     end
-    local function Refresh()
-        local list = ns.Conflicts.Rows()
-        none:SetShown(#list == 0)
-        for i, row in ipairs(rows) do
-            if list[i] then row.Show_(list[i], Refresh) else row:Hide() end
-        end
-    end
-    return Refresh
 end
 
 local function BuildPage()

@@ -7,12 +7,14 @@ local Data = ns.Data
 -- Conflict handling (protocol 1 of the shared contract with Quest Tracker Pro and Who Won That): no feature runs
 -- twice. Between our own three addons the owner list decides by itself; MonraBagSystem owns auto-sell, auto-repair
 -- and the bank count tooltip line, and the other two step aside. With an external addon nothing is decided
--- alone: the player is asked once per character who does the feature, and until they answer our default stays.
+-- alone: the player is asked once per character who does the feature (in the shared "Who does what" window of
+-- libs/MonraConflictCenter.lua), and until they answer our default stays.
 local Conflicts = {}
 ns.Conflicts = Conflicts
 
 local ME = "MonraBagSystem"
 local CMD = "/mbs conflicts"
+local TITLE = "Monra Bag System"
 
 local function Loaded(folder)
     local isLoaded = (C_AddOns and C_AddOns.IsAddOnLoaded) or _G.IsAddOnLoaded
@@ -292,10 +294,10 @@ function Conflicts.FeatureLabel(feature)
     return f and L(f.label) or feature
 end
 
+local NAMES = { [ME] = TITLE, QuestTrackerPro = "Quest Tracker Pro", WhoWonThat = "Who Won That" }
+
 local function NameOf(folder)
-    if folder == "QuestTrackerPro" then return "Quest Tracker Pro" end
-    if folder == "WhoWonThat" then return "Who Won That" end
-    return folder
+    return NAMES[folder] or folder
 end
 
 function Conflicts.RowText(row)
@@ -306,82 +308,71 @@ function Conflicts.RowText(row)
 end
 
 -------------------------------------------------------------------------------
---  Asking the player (external addons only)
+--  The shared "Who does what" window (libs/MonraConflictCenter.lua) shows these rows; it asks the player, prints
+--  the one login chat line and opens itself when a new question waits. We only give it data and take answers.
 -------------------------------------------------------------------------------
 
-local _queue, _asking = {}, false
-local AskNext
-
-function Conflicts.Choose(id, choice)
-    Choices()[id] = choice
-    Conflicts.ApplyChoices()
-    for _, ext in ipairs(EXTERNAL) do
-        if ext.id == id then
-            Print(L("conf_chose", Conflicts.FeatureLabel(ext.feature), choice == "us" and ME or ext.name, CMD))
-        end
-    end
-    if ns.BagWindow and ns.BagWindow.RefreshIfShown then ns.BagWindow.RefreshIfShown() end
+local function Asked()
+    if not ns.db then return {} end
+    if type(ns.db.conflictAsked) ~= "table" then ns.db.conflictAsked = {} end
+    return ns.db.conflictAsked
 end
 
-local function Ask(ext)
-    StaticPopupDialogs.MONRABAG_CONFLICT = StaticPopupDialogs.MONRABAG_CONFLICT or {
-        text = "%s",
-        timeout = 0, whileDead = 1, hideOnEscape = false,
-        OnAccept = function(self)
-            Conflicts.Choose(self.data, "us")
-        end,
-        OnCancel = function(self, data, reason)
-            if reason == "clicked" then Conflicts.Choose(data or self.data, "them") end
-        end,
-        OnHide = function()
-            _asking = false
-            if C_Timer and C_Timer.After then C_Timer.After(0.2, AskNext) end
-        end,
-    }
-    local def = StaticPopupDialogs.MONRABAG_CONFLICT
-    def.button1, def.button2 = ME, ext.name
-    local text = L(FEATURES[ext.feature].core and "conf_ask_core" or "conf_ask",
-        ext.name, Conflicts.FeatureLabel(ext.feature), CMD)
-    local dialog = StaticPopup_Show("MONRABAG_CONFLICT", text, nil, ext.id)
-    if dialog then
-        dialog.data = ext.id
-        _asking = true
-    end
+-- A sibling settlement as a window row: our id is the same key the chat signature uses.
+local function AutoRow(row)
+    return { id = row.feature .. ">" .. row.off, label = Conflicts.FeatureLabel(row.feature), auto = true,
+        note = L("conf_note_auto", NameOf(row.off), NameOf(row.owner)) }
 end
 
-AskNext = function()
-    if _asking or not (StaticPopupDialogs and StaticPopup_Show) then return end
-    if InCombatLockdown and InCombatLockdown() then
-        if C_Timer and C_Timer.After then C_Timer.After(5, AskNext) end
-        return
+local function ExternalRow(row, asked)
+    local ext = row.ext
+    local out = { id = ext.id, label = Conflicts.FeatureLabel(ext.feature), us = TITLE, them = ext.name,
+        choice = Choices()[ext.id], asked = asked[ext.id] == true }
+    if row.state == "them" then
+        out.note = L("conf_note_off", TITLE)
+    elseif row.state == "us" then
+        out.note = L("conf_note_off", ext.name)
+    elseif row.state == "both" then
+        out.hint = L("conf_hint_both", ext.name)
+    elseif FEATURES[ext.feature].core then
+        out.note = L("conf_note_core", ext.name)
     end
-    local choices = Choices()
-    while #_queue > 0 do
-        local ext = table.remove(_queue, 1)
-        if choices[ext.id] == nil and TheirsOn(ext) and FEATURES[ext.feature].on() then
-            Ask(ext)
-            return
-        end
-    end
+    return out
 end
 
--- Queues every unsettled external conflict. Asked again on a later login until the player answers.
-function Conflicts.AskPending()
+-- Every conflict in effect now, in the window's row format.
+function Conflicts.CenterRows()
+    local rows, asked = {}, Asked()
     for _, row in ipairs(Conflicts.Rows()) do
-        if row.state == "ask" then
-            local queued = false
-            for _, q in ipairs(_queue) do
-                if q == row.ext then queued = true end
-            end
-            if not queued then _queue[#_queue + 1] = row.ext end
-        end
+        rows[#rows + 1] = row.ext and ExternalRow(row, asked) or AutoRow(row)
     end
-    AskNext()
+    return rows
 end
 
--- One chat line per new sibling conflict, once per character: the keys already told are kept as a signature.
-function Conflicts.AnnounceNew()
-    if not ns.db then return end
+-- The player's answer from the window: "us", "them" or nil (ask again). Their settings follow at once and ours is
+-- read live; only the bag window wants a reload, since the stock bags were already moved out of sight at login.
+function Conflicts.Choose(id, choice)
+    local choices = Choices()
+    local changed = choices[id] ~= choice
+    choices[id] = choice
+    if choice == nil then Asked()[id] = nil end
+    Conflicts.ApplyChoices()
+    if ns.BagWindow and ns.BagWindow.RefreshIfShown then ns.BagWindow.RefreshIfShown() end
+    for _, ext in ipairs(EXTERNAL) do
+        if ext.id == id then return changed and FEATURES[ext.feature].core == true end
+    end
+    return false
+end
+
+function Conflicts.MarkAsked(id)
+    if ns.db then Asked()[id] = true end
+end
+
+-- New sibling settlements as short notes for the window's login chat line, once per character: the keys already
+-- told are kept as a signature.
+function Conflicts.NewNotes()
+    local notes = {}
+    if not ns.db then return notes end
     local signature = type(ns.db.conflictSignature) == "string" and ns.db.conflictSignature or ""
     local known, changed = {}, false
     for key in signature:gmatch("[^,]+") do known[key] = true end
@@ -389,7 +380,7 @@ function Conflicts.AnnounceNew()
         local key = e.feature .. ">" .. e.off
         if e.auto and not known[key] then
             known[key], changed = true, true
-            Print(L("conf_announce", Conflicts.FeatureLabel(e.feature), NameOf(e.off), NameOf(e.owner), CMD))
+            notes[#notes + 1] = L("conf_note_new", Conflicts.FeatureLabel(e.feature), NameOf(e.off), NameOf(e.owner))
         end
     end
     if changed then
@@ -398,21 +389,57 @@ function Conflicts.AnnounceNew()
         table.sort(keys)
         ns.db.conflictSignature = table.concat(keys, ",")
     end
+    return notes
 end
 
--- Forgets this character's answers (their settings get their old values back) and asks again.
+local function Center()
+    local center = _G.MonraConflictCenter
+    if type(center) == "table" then return center end
+end
+
+-- Registered at load, long before the window's login question (PLAYER_LOGIN + 6 s).
+do
+    local center = Center()
+    if center and center.Register then
+        center:Register({
+            folder = ME,
+            title = TITLE,
+            command = CMD,
+            Rows = Conflicts.CenterRows,
+            Choose = Conflicts.Choose,
+            MarkAsked = Conflicts.MarkAsked,
+            NewNotes = Conflicts.NewNotes,
+        })
+    end
+end
+
+function Conflicts.OpenCenter()
+    local center = Center()
+    if center and center.Open then center:Open() end
+end
+
+-- How many conflicts of all our addons are settled automatically, chosen by the player and still waiting.
+function Conflicts.Counts()
+    local center = Center()
+    if not (center and center.Collect) then return 0, 0, 0 end
+    local ask, chosen, auto = center:Collect()
+    return #auto, #chosen, #ask
+end
+
+-- Forgets this character's answers (their settings get their old values back); the window asks again.
 function Conflicts.Reset()
-    if ns.db then ns.db.conflictChoices = {} end
+    if ns.db then
+        ns.db.conflictChoices = {}
+        ns.db.conflictAsked = {}
+    end
     Conflicts.ApplyChoices()
     Print(L("conf_reset_done"))
-    Conflicts.AskPending()
-end
-
--- Swaps the owner of one external conflict (Integrations page button); an unanswered one goes to them, since
--- ours is what runs until then.
-function Conflicts.Switch(id)
-    local choice = Choices()[id]
-    Conflicts.Choose(id, choice == "them" and "us" or "them")
+    for _, row in ipairs(Conflicts.Rows()) do
+        if row.state == "ask" then
+            Conflicts.OpenCenter()
+            return
+        end
+    end
 end
 
 function Conflicts.PrintList()
@@ -427,15 +454,9 @@ function Conflicts.PrintList()
     Print("  " .. L("conf_list_reset"))
 end
 
--- Runs a few seconds after login, when the other addons have read their saved settings.
+-- At login, before the window's question: external settings are put in line with this character's choices.
 function Conflicts.OnLogin()
     Conflicts.ApplyChoices()
-    if C_Timer and C_Timer.After then
-        C_Timer.After(4, function()
-            Conflicts.AnnounceNew()
-            Conflicts.AskPending()
-        end)
-    end
 end
 
 Conflicts.EXTERNAL = EXTERNAL
