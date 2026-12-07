@@ -14,6 +14,7 @@ local KEYRING_BAG_ID = (Enum and Enum.BagIndex and Enum.BagIndex.Keyring) or -2
 local GetSlotsFn = C_Container and C_Container.GetContainerNumSlots or _G.GetContainerNumSlots
 local GetContainerItemInfoFn = C_Container and C_Container.GetContainerItemInfo
 local GetLinkFn = C_Container and C_Container.GetContainerItemLink or _G.GetContainerItemLink
+local PickupItemFn = C_Container and C_Container.PickupContainerItem or _G.PickupContainerItem
 
 local _frame
 local _bagCarrier
@@ -21,10 +22,7 @@ local _buttons = {}
 local _emptySlots = {}
 
 local function ReleaseButtons()
-    for i = #_buttons, 1, -1 do
-        Slots.ReleaseItemButton(_buttons[i], _frame)
-        _buttons[i] = nil
-    end
+    Slots.ReleaseItemButtons(_buttons, _frame)
     for i = #_emptySlots, 1, -1 do
         Slots.ReleaseEmptySlot(_emptySlots[i])
         _emptySlots[i] = nil
@@ -49,9 +47,8 @@ local function EnsureFrame()
     Theme.ApplyWindowBackground(f, Data.GetSetting("bgOpacity"))
     CreateInsetBorder(f, 1, Theme.Accent())
 
-    local face = Theme.FontInfo().path
     local title = f:CreateFontString(nil, "OVERLAY")
-    title:SetFont(face, 12, "")
+    Theme.SetFont(title, 12, "")
     title:SetPoint("TOPLEFT", 12, -10)
     title:SetText(L("keyring"))
     Theme.PaintText(title, "text", 1)
@@ -60,7 +57,7 @@ local function EnsureFrame()
     closeBtn:SetSize(20, 20)
     closeBtn:SetPoint("TOPRIGHT", -8, -8)
     local cTxt = closeBtn:CreateFontString(nil, "OVERLAY")
-    cTxt:SetFont(face, 12, "")
+    Theme.SetFont(cTxt, 12, "")
     cTxt:SetPoint("CENTER")
     cTxt:SetText("x")
     Theme.PaintText(cTxt, "muted", 1)
@@ -73,7 +70,7 @@ local function EnsureFrame()
     f:SetScript("OnShow", function() Keyring.Refresh() end)
     f:SetScript("OnHide", ReleaseButtons)
 
-    RegisterEscapeClose("MonraBagKeyringFrame")
+    RegisterEscapeClose(f)
     Theme.OnRestyle(function()
         Theme.ApplyWindowBackground(f, Data.GetSetting("bgOpacity"))
     end)
@@ -84,6 +81,10 @@ end
 
 function Keyring.Refresh()
     if not _frame or not _frame:IsShown() then return end
+    if InCombatLockdown and InCombatLockdown() and #_buttons > 0
+        and _buttons[1].IsProtected and _buttons[1]:IsProtected() then
+        return
+    end
     ReleaseButtons()
 
     local numSlots = GetSlotsFn and GetSlotsFn(KEYRING_BAG_ID) or 0
@@ -126,6 +127,11 @@ function Keyring.Refresh()
             local empty = Slots.AcquireEmptySlot(_frame, slotSize)
             empty:ClearAllPoints()
             empty:SetPoint("TOPLEFT", _frame, "TOPLEFT", x, y)
+            Slots.Meta(empty).onDrop = function()
+                if CursorHasItem and CursorHasItem() and PickupItemFn then
+                    PickupItemFn(KEYRING_BAG_ID, slot)
+                end
+            end
             _emptySlots[#_emptySlots + 1] = empty
         end
     end

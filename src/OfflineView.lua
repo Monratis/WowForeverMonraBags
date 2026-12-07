@@ -5,6 +5,7 @@ local CreateInsetBorder = ns.CreateInsetBorder
 local SetInsetBorderColor = ns.SetInsetBorderColor
 local RegisterEscapeClose = ns.RegisterEscapeClose
 local SaveWindowPos = ns.SaveWindowPos
+local RestoreWindowPos = ns.RestoreWindowPos
 local SettleWindowPos = ns.SettleWindowPos
 local ShowWidgetTooltip = ns.ShowWidgetTooltip
 local HideWidgetTooltip = ns.HideWidgetTooltip
@@ -55,15 +56,14 @@ local function AcquireSectionHeader(idx)
 
     h = CreateFrame("Button", nil, _content)
     h:SetHeight(22)
-    local face = Theme.FontInfo().path
     local chevron = h:CreateFontString(nil, "OVERLAY")
-    chevron:SetFont(face, 10, "")
+    Theme.SetFont(chevron, 10, "")
     chevron:SetPoint("LEFT", 2, 0)
     Theme.PaintText(chevron, "muted", 1)
     h._chevron = chevron
 
     local lbl = h:CreateFontString(nil, "OVERLAY")
-    lbl:SetFont(face, 11, "")
+    Theme.SetFont(lbl, 11, "")
     lbl:SetPoint("LEFT", chevron, "RIGHT", 6, 0)
     Theme.PaintText(lbl, "text", 1)
     h._label = lbl
@@ -93,7 +93,9 @@ local function EnsureFrame()
 
     local f = CreateFrame("Frame", "MonraBankSnapshotFrame", UIParent)
     f:SetSize(460, 520)
-    f:SetPoint("CENTER", UIParent, "CENTER", -180, 0)
+    if not RestoreWindowPos(f, "bankSnapshotPos") then
+        f:SetPoint("CENTER", UIParent, "CENTER", -180, 0)
+    end
     f:SetFrameStrata("HIGH")
     f:SetClampedToScreen(true)
     f:EnableMouse(true)
@@ -111,8 +113,6 @@ local function EnsureFrame()
     Theme.ApplyWindowBackground(f, Data.GetSetting("bgOpacity"))
     CreateInsetBorder(f, 1, Theme.Accent())
 
-    local face = Theme.FontInfo().path
-
     -- Header bar
     local hdr = CreateFrame("Frame", nil, f)
     hdr:SetHeight(Data.HEADER_H + 10)
@@ -128,13 +128,13 @@ local function EnsureFrame()
     Theme.Paint(hSep, "sep", 0.85)
 
     _titleText = hdr:CreateFontString(nil, "OVERLAY")
-    _titleText:SetFont(face, 13, "")
+    Theme.SetFont(_titleText, 13, "")
     _titleText:SetPoint("TOPLEFT", 12, -8)
     _titleText:SetText(L("bank_snapshot"))
     Theme.PaintText(_titleText, "text", 1)
 
     _ageText = hdr:CreateFontString(nil, "OVERLAY")
-    _ageText:SetFont(face, 10, "")
+    Theme.SetFont(_ageText, 10, "")
     _ageText:SetPoint("TOPLEFT", _titleText, "BOTTOMLEFT", 0, -3)
     _ageText:SetTextColor(0.58, 0.62, 0.68, 1)
 
@@ -162,7 +162,7 @@ local function EnsureFrame()
     Theme.Paint(mBg, "btn", 0.85)
     local mBorder = Theme.PaintBorder(CreateInsetBorder(_modeBtn, 1), "edge", 0.85)
     _modeLabel = _modeBtn:CreateFontString(nil, "OVERLAY")
-    _modeLabel:SetFont(face, 10, "")
+    Theme.SetFont(_modeLabel, 10, "")
     _modeLabel:SetPoint("CENTER")
     _modeLabel:SetTextColor(0.86, 0.90, 0.95, 1)
     _modeBtn:SetScript("OnClick", function()
@@ -195,10 +195,10 @@ local function EnsureFrame()
     _searchBox:SetPoint("TOPLEFT", 6, -1)
     _searchBox:SetPoint("BOTTOMRIGHT", -6, 1)
     _searchBox:SetAutoFocus(false)
-    _searchBox:SetFont(face, 11, "")
+    Theme.SetFont(_searchBox, 11, "")
     Theme.PaintText(_searchBox, "text", 1)
     local ph = searchWrap:CreateFontString(nil, "OVERLAY")
-    ph:SetFont(face, 11, "")
+    Theme.SetFont(ph, 11, "")
     ph:SetPoint("LEFT", 6, 0)
     ph:SetText(L("search_placeholder"))
     Theme.PaintText(ph, "dim", 1)
@@ -243,12 +243,12 @@ local function EnsureFrame()
     Theme.Paint(fSep, "sep", 0.85)
 
     _footerText = ftr:CreateFontString(nil, "OVERLAY")
-    _footerText:SetFont(face, 11, "")
+    Theme.SetFont(_footerText, 11, "")
     _footerText:SetPoint("LEFT", 12, 0)
     _footerText:SetTextColor(0.65, 0.70, 0.76, 1)
 
     local emptyNotice = _content:CreateFontString(nil, "OVERLAY")
-    emptyNotice:SetFont(face, 12, "")
+    Theme.SetFont(emptyNotice, 12, "")
     emptyNotice:SetPoint("CENTER", _scroll, "CENTER", 0, 10)
     emptyNotice:SetWidth(340)
     emptyNotice:SetJustifyH("CENTER")
@@ -263,7 +263,7 @@ local function EnsureFrame()
     end)
     f:SetScript("OnHide", ReleaseWidgets)
 
-    RegisterEscapeClose("MonraBankSnapshotFrame")
+    RegisterEscapeClose(f)
     Theme.OnRestyle(function()
         Theme.ApplyWindowBackground(f, Data.GetSetting("bgOpacity"))
     end)
@@ -275,6 +275,10 @@ end
 function OfflineView.Refresh()
     if not _frame or not _frame:IsShown() then return end
     ReleaseWidgets()
+    Data.ReleaseAllSlotTables("offline")
+
+    local scale = Data.GetSetting("bagScale") or 1.0
+    _frame:SetScale(scale)
 
     local snap = Offline.GetSnapshot()
     local slotSize = Data.GetSetting("slotSize") or 36
@@ -320,7 +324,7 @@ function OfflineView.Refresh()
     local y = 0
 
     if groupByCat then
-        local counts = Categories:ClassifyAll(entries, false)
+        local counts = Categories:ClassifyAll(entries, false, true)
         local byCategory = {}
         for _, e in ipairs(entries) do
             local ci = e.categoryIndex
@@ -336,38 +340,53 @@ function OfflineView.Refresh()
             local list = byCategory[ci]
             if list and #list > 0 then
                 table.sort(list, Data.VisualSortCompare)
-                local merged = Data.MergeDuplicates(list)
-                headerIdx = headerIdx + 1
-                local hdr = AcquireSectionHeader(headerIdx)
-                local isCol = _collapsedCats[ci] == true
-                hdr._chevron:SetText(isCol and "+" or "-")
-                hdr._label:SetText(cat.name .. " (" .. tostring(counts[ci] or #list) .. ")")
-                hdr:ClearAllPoints()
-                hdr:SetPoint("TOPLEFT", _content, "TOPLEFT", 0, y)
-                hdr:SetPoint("TOPRIGHT", _content, "TOPRIGHT", 0, y)
-                hdr:SetScript("OnClick", function()
-                    _collapsedCats[ci] = not isCol
-                    OfflineView.Refresh()
-                end)
-                hdr:Show()
-                y = y - 24
-
-                if not isCol then
-                    for idx, data in ipairs(merged) do
-                        local col = (idx - 1) % cols
-                        local row = math.floor((idx - 1) / cols)
-                        local btn = Slots.AcquireDisplayButton(_content, slotSize)
-                        btn:ClearAllPoints()
-                        btn:SetPoint("TOPLEFT", _content, "TOPLEFT", col * (slotSize + spacing), y - row * (slotSize + spacing))
-                        Slots.UpdateItemSlot(btn, data, {
-                            isReadOnly = true,
-                            isBank = true,
-                            matchesSearch = ItemMatchesSearch(data, _searchText),
-                        })
-                        _buttons[#_buttons + 1] = btn
+                local merged = Data.MergeDuplicates(list, "offline")
+                local anyMatch = (_searchText == "")
+                if not anyMatch then
+                    if cat.name and cat.name:lower():find(_searchText, 1, true) then
+                        anyMatch = true
+                    else
+                        for _, d in ipairs(merged) do
+                            if ItemMatchesSearch(d, _searchText) then
+                                anyMatch = true
+                                break
+                            end
+                        end
                     end
-                    local rows = math.ceil(#merged / cols)
-                    y = y - rows * (slotSize + spacing) - 8
+                end
+                if anyMatch then
+                    headerIdx = headerIdx + 1
+                    local hdr = AcquireSectionHeader(headerIdx)
+                    local isCol = _collapsedCats[ci] == true
+                    hdr._chevron:SetText(isCol and "+" or "-")
+                    hdr._label:SetText(cat.name .. " (" .. tostring(counts[ci] or #list) .. ")")
+                    hdr:ClearAllPoints()
+                    hdr:SetPoint("TOPLEFT", _content, "TOPLEFT", 0, y)
+                    hdr:SetPoint("TOPRIGHT", _content, "TOPRIGHT", 0, y)
+                    hdr:SetScript("OnClick", function()
+                        _collapsedCats[ci] = not isCol
+                        OfflineView.Refresh()
+                    end)
+                    hdr:Show()
+                    y = y - 24
+
+                    if not isCol then
+                        for idx, data in ipairs(merged) do
+                            local col = (idx - 1) % cols
+                            local row = math.floor((idx - 1) / cols)
+                            local btn = Slots.AcquireDisplayButton(_content, slotSize)
+                            btn:ClearAllPoints()
+                            btn:SetPoint("TOPLEFT", _content, "TOPLEFT", col * (slotSize + spacing), y - row * (slotSize + spacing))
+                            Slots.UpdateItemSlot(btn, data, {
+                                isReadOnly = true,
+                                isBank = true,
+                                matchesSearch = ItemMatchesSearch(data, _searchText),
+                            })
+                            _buttons[#_buttons + 1] = btn
+                        end
+                        local rows = math.ceil(#merged / cols)
+                        y = y - rows * (slotSize + spacing) - 8
+                    end
                 end
             end
         end

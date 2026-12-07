@@ -100,6 +100,10 @@ end
 
 local IS_FOREVER = IsForeverClient()
 
+local function IsSecret(val)
+    return issecretvalue ~= nil and issecretvalue(val) == true
+end
+
 local function Emit(frame, text, chatType)
     if not (frame and frame.AddMessage) then return end
     local info = ChatTypeInfo and (ChatTypeInfo[chatType] or ChatTypeInfo.SYSTEM)
@@ -301,6 +305,15 @@ local function SaveWindowPos(frame, key)
     end
 end
 
+local function RestoreWindowPos(frame, key)
+    if not (ns.db and frame) then return false end
+    local pos = ns.db[key]
+    if type(pos) ~= "table" or not pos.point then return false end
+    frame:ClearAllPoints()
+    frame:SetPoint(pos.point, UIParent, pos.relativePoint or pos.point, tonumber(pos.x) or 0, tonumber(pos.y) or 0)
+    return true
+end
+
 local function SettleWindowPos(frame, key)
     local pos = ns.db and ns.db[key]
     local wantCorner = not (ns.db and ns.db.anchorCorner == false)
@@ -329,10 +342,10 @@ local function HideWidgetTooltip()
     if GameTooltip then GameTooltip:Hide() end
 end
 
--- Escape stack registration (adds named frames to UISpecialFrames once)
+-- Escape stack registration (accepts a frame or its global name)
 local function RegisterEscapeClose(frame)
-    local name = frame and frame.GetName and frame:GetName()
-    if not (name and type(UISpecialFrames) == "table") then return end
+    local name = type(frame) == "string" and frame or (frame and frame.GetName and frame:GetName())
+    if not (name and name ~= "" and type(UISpecialFrames) == "table") then return end
     for i = 1, #UISpecialFrames do
         if UISpecialFrames[i] == name then return end
     end
@@ -343,6 +356,14 @@ end
 local popupSeq = 0
 local function EditBoxOf(dialog)
     return dialog.editBox or (dialog.GetEditBox and dialog:GetEditBox())
+end
+
+local function PopupOfEditBox(box)
+    local p = box and box.GetParent and box:GetParent()
+    if p and p.GetParent and not p.which and p:GetParent() and p:GetParent().which then
+        return p:GetParent()
+    end
+    return p
 end
 
 local function ShowConfirmPopup(opts)
@@ -370,7 +391,7 @@ local function ShowConfirmPopup(opts)
 end
 
 local function ShowInputPopup(opts)
-    if not (StaticPopupDialogs and StaticPopup_Show and opts) then return end
+    if not (StaticPopupDialogs and StaticPopup_Show and type(opts) == "table") then return end
     popupSeq = popupSeq + 1
     local key = "MBS_INPUT_" .. popupSeq
     StaticPopupDialogs[key] = {
@@ -398,10 +419,12 @@ local function ShowInputPopup(opts)
         end,
         EditBoxOnEnterPressed = function(box)
             if opts.onConfirm then opts.onConfirm(box:GetText()) end
-            box:GetParent():Hide()
+            local dlg = PopupOfEditBox(box)
+            if dlg and dlg.Hide then dlg:Hide() end
         end,
         EditBoxOnEscapePressed = function(box)
-            box:GetParent():Hide()
+            local dlg = PopupOfEditBox(box)
+            if dlg and dlg.Hide then dlg:Hide() end
         end,
     }
     StaticPopup_Show(key)
@@ -442,12 +465,14 @@ end
 ns.ADDON = ADDON
 ns.DEFAULTS = DEFAULTS
 ns.IS_FOREVER = IS_FOREVER
+ns.IsSecret = IsSecret
 ns.Print, ns.FormatMoney, ns.QualityColor = Print, FormatMoney, QualityColor
 ns.SpecialBags, ns.FifthSlotFamily, ns.SplitTargetBags = SpecialBags, FifthSlotFamily, SplitTargetBags
 ns.Snap, ns.CreateInsetBorder, ns.SetInsetBorderColor = Snap, CreateInsetBorder, SetInsetBorderColor
 ns.SetInsetBorderThickness, ns.GetInsetBorderStyle = SetInsetBorderThickness, GetInsetBorderStyle
 ns.PinItemButtonLevel = PinItemButtonLevel
-ns.AnchorWindowToCorner, ns.SaveWindowPos, ns.SettleWindowPos = AnchorWindowToCorner, SaveWindowPos, SettleWindowPos
+ns.AnchorWindowToCorner, ns.SaveWindowPos, ns.RestoreWindowPos, ns.SettleWindowPos =
+    AnchorWindowToCorner, SaveWindowPos, RestoreWindowPos, SettleWindowPos
 ns.ShowWidgetTooltip, ns.HideWidgetTooltip = ShowWidgetTooltip, HideWidgetTooltip
 ns.RegisterEscapeClose = RegisterEscapeClose
 ns.ShowConfirmPopup, ns.ShowInputPopup = ShowConfirmPopup, ShowInputPopup

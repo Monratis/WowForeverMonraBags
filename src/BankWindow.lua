@@ -5,6 +5,7 @@ local FormatMoney = ns.FormatMoney
 local CreateInsetBorder = ns.CreateInsetBorder
 local SetInsetBorderColor = ns.SetInsetBorderColor
 local SaveWindowPos = ns.SaveWindowPos
+local RestoreWindowPos = ns.RestoreWindowPos
 local SettleWindowPos = ns.SettleWindowPos
 local RegisterEscapeClose = ns.RegisterEscapeClose
 local ShowWidgetTooltip = ns.ShowWidgetTooltip
@@ -60,10 +61,8 @@ local function GetOrCreateCarrierParent(bagID)
 end
 
 local function ReleaseGridWidgets()
-    for i = #_buttons, 1, -1 do
-        Slots.ReleaseItemButton(_buttons[i], _frame)
-        _buttons[i] = nil
-    end
+    Select.ClearRegisteredSlots("bank")
+    Slots.ReleaseItemButtons(_buttons, _frame)
     for i = #_emptySlots, 1, -1 do
         Slots.ReleaseEmptySlot(_emptySlots[i])
         _emptySlots[i] = nil
@@ -79,15 +78,14 @@ local function AcquireSectionHeader(idx)
 
     h = CreateFrame("Button", nil, _content)
     h:SetHeight(22)
-    local face = Theme.FontInfo().path
     local chevron = h:CreateFontString(nil, "OVERLAY")
-    chevron:SetFont(face, 10, "")
+    Theme.SetFont(chevron, 10, "")
     chevron:SetPoint("LEFT", 2, 0)
     Theme.PaintText(chevron, "muted", 1)
     h._chevron = chevron
 
     local lbl = h:CreateFontString(nil, "OVERLAY")
-    lbl:SetFont(face, 11, "")
+    Theme.SetFont(lbl, 11, "")
     lbl:SetPoint("LEFT", chevron, "RIGHT", 6, 0)
     Theme.PaintText(lbl, "text", 1)
     h._label = lbl
@@ -160,7 +158,7 @@ local function CreateBagButton(bar)
     b._icon = tex
     b._border = Theme.PaintBorder(CreateInsetBorder(b, 1), "edge", 0.85)
     local lbl = b:CreateFontString(nil, "OVERLAY")
-    lbl:SetFont(Theme.FontInfo().path, 10, "OUTLINE")
+    Theme.SetFont(lbl, 10, "OUTLINE")
     lbl:SetPoint("BOTTOMRIGHT", -2, 2)
     b._count = lbl
     b:SetScript("OnClick", PickupBankBag)
@@ -192,7 +190,7 @@ local function PlaceBuyButton(bar, slotBtn)
     if not bar._buyBtn then
         bar._buyBtn = CreateSecureBuyButton(bar)
         if not bar._buyBtn then return end
-        bar._buyBtn:SetScript("OnEnter", function(self)
+        bar._buyBtn:HookScript("OnEnter", function(self)
             local cost = C_Bank.FetchNextPurchasableBankTabData
                 and C_Bank.FetchNextPurchasableBankTabData(Enum.BankType.Character)
             local text = L("bank_buy_tab")
@@ -201,7 +199,7 @@ local function PlaceBuyButton(bar, slotBtn)
             end
             ShowWidgetTooltip(self, text)
         end)
-        bar._buyBtn:SetScript("OnLeave", HideWidgetTooltip)
+        bar._buyBtn:HookScript("OnLeave", HideWidgetTooltip)
     end
     bar._buyBtn:ClearAllPoints()
     bar._buyBtn:SetAllPoints(slotBtn)
@@ -237,7 +235,9 @@ local function UpdateBagRow(bar)
         b._icon:SetDesaturated(not b._bought)
         b._icon:SetAlpha(b._bought and 1 or 0.35)
         if b._hasBag and GetFreeSlotsFn then
-            b._count:SetText(tostring(GetFreeSlotsFn(Enum.BagIndex.CharacterBankTab_1 + bagSlot - 1) or 0))
+            local tabBagID = Enum.BagIndex["CharacterBankTab_" .. bagSlot]
+                or (Enum.BagIndex.CharacterBankTab_1 + bagSlot - 1)
+            b._count:SetText(tostring(GetFreeSlotsFn(tabBagID) or 0))
         else
             b._count:SetText("")
         end
@@ -292,7 +292,7 @@ local function UpdateBaseTabPrompt(scan)
         bg:SetColorTexture(0.10, 0.30, 0.24, 0.90)
         CreateInsetBorder(buy, 1, Theme.Accent())
         local lbl = buy:CreateFontString(nil, "OVERLAY")
-        lbl:SetFont(Theme.FontInfo().path, 12, "")
+        Theme.SetFont(lbl, 12, "")
         lbl:SetPoint("CENTER")
         lbl:SetText(L("bank_open_base_tab"))
         _frame._basePrompt = buy
@@ -346,6 +346,7 @@ end
 -------------------------------------------------------------------------------
 
 local function ScanBank()
+    Data.ReleaseAllSlotTables("bank")
     local tabs = Offline.GetActiveBankTabs()
     local items = {}
     local slotByKey = {}
@@ -358,7 +359,7 @@ local function ScanBank()
             local info = GetContainerItemInfoFn and GetContainerItemInfoFn(t.bagID, slot)
             if info and info.itemID then
                 local link = info.hyperlink or (GetLinkFn and GetLinkFn(t.bagID, slot))
-                local entry = Data.AcquireSlotTable()
+                local entry = Data.AcquireSlotTable("bank")
                 entry.bag = t.bagID
                 entry.slot = slot
                 entry.info = info
@@ -378,11 +379,25 @@ local function ScanBank()
     Data.PreCacheSortFields(items)
     local counts, totalItems = Categories:ClassifyAll(items, false)
     local byCategory = {}
+    local pinnedItems = {}
+    local showPinned = Data.GetSetting("showPinnedItems") ~= false
+    local hidePinnedInCats = Data.GetSetting("hidePinnedInCategories") == true
     for _, d in ipairs(items) do
+        if showPinned and d.pinned then
+            pinnedItems[#pinnedItems + 1] = d
+        end
+        local skipCat = showPinned and d.pinned and hidePinnedInCats
         local ci = d.categoryIndex
-        if ci then
+        if ci and not skipCat then
             if not byCategory[ci] then byCategory[ci] = {} end
             byCategory[ci][#byCategory[ci] + 1] = d
+        end
+    end
+    local cats = Categories:GetCategories()
+    for ci, cat in ipairs(cats) do
+        if cat.isPinned then
+            byCategory[ci] = showPinned and pinnedItems or {}
+            counts[ci] = showPinned and #pinnedItems or 0
         end
     end
 
@@ -400,6 +415,7 @@ end
 
 local function RenderAllItemsView(scan, cols, slotSize, spacing)
     local cats = Categories:GetCategories()
+    local dc = ns.accountDB and ns.accountDB.disabledCategories
     local selectedCat = _sidebar and _sidebar:GetSelectedCategory()
     local hideEmpty = Data.GetSetting("hideEmptyCategories") ~= false
     local y = 0
@@ -407,12 +423,18 @@ local function RenderAllItemsView(scan, cols, slotSize, spacing)
 
     for ci, cat in ipairs(cats) do
         local list = scan.byCategory[ci] or {}
+        local isOff = Categories:IsCategoryOff(cat, dc)
         local matchSel = (selectedCat == nil) or (selectedCat == ci)
-        if matchSel and (#list > 0 or not hideEmpty or selectedCat == ci) and not cat.isReagentBag and not cat.isSpecialBag then
+        local skip = not matchSel or cat.isReagentBag or cat.isSpecialBag
+        if cat.isPinned and Data.GetSetting("showPinnedItems") == false then skip = true end
+        if cat.isRecent and Data.GetSetting("showRecentItems") == false then skip = true end
+        if isOff and selectedCat ~= ci then skip = true end
+        if #list == 0 and hideEmpty and selectedCat ~= ci then skip = true end
+        if not skip then
             local work = {}
             for i, d in ipairs(list) do work[i] = d end
             table.sort(work, Data.VisualSortCompare)
-            local display = Data.MergeDuplicates(work)
+            local display = Data.MergeDuplicates(work, "bank")
 
             local anyMatch = (_searchQuery == "")
             if not anyMatch then
@@ -530,7 +552,9 @@ local function EnsureFrame()
 
     local f = CreateFrame("Frame", "MonraBankFrame", UIParent)
     f:SetSize(640, 520)
-    f:SetPoint("CENTER", UIParent, "CENTER", -160, 0)
+    if not RestoreWindowPos(f, "bankPos") then
+        f:SetPoint("CENTER", UIParent, "CENTER", -160, 0)
+    end
     f:SetFrameStrata("HIGH")
     f:SetClampedToScreen(true)
     f:EnableMouse(true)
@@ -627,13 +651,16 @@ local function EnsureFrame()
 
     f:SetScript("OnHide", function()
         if _tabsBar then _tabsBar:Hide() end
+        if not (BagWindow and BagWindow.IsShown and BagWindow.IsShown()) then
+            Select.ExitMode()
+        end
         ReleaseGridWidgets()
         if _bankOpen and CloseBankFrame then
             CloseBankFrame()
         end
     end)
 
-    RegisterEscapeClose("MonraBankFrame")
+    RegisterEscapeClose(f)
     Theme.OnRestyle(function()
         Theme.ApplyWindowBackground(f, Data.GetSetting("bgOpacity"))
     end)
@@ -646,8 +673,20 @@ end
 --  Public Refresh & Events
 -------------------------------------------------------------------------------
 
+function BankWindow.UpdateButtonStates()
+    if not (_frame and _frame:IsShown() and _bankOpen) then return end
+    for _, btn in ipairs(_buttons) do
+        Slots.UpdateButtonCooldownAndLock(btn)
+    end
+end
+
 function BankWindow.Refresh()
     if not _frame or not _frame:IsShown() or not _bankOpen then return end
+    if InCombatLockdown and InCombatLockdown() and #_buttons > 0
+        and _buttons[1].IsProtected and _buttons[1]:IsProtected() then
+        BankWindow.UpdateButtonStates()
+        return
+    end
     ReleaseGridWidgets()
 
     local scale = Data.GetSetting("bagScale") or 1.0
@@ -724,10 +763,16 @@ function BankWindow.OnBankOpened()
         BankFrame:SetPoint("TOPLEFT", _blizzStash, "TOPLEFT", 0, 0)
     end
 
+    if _sidebar then
+        _sidebar:SetActiveView((Data.GetSetting("bankGroupByCategory") ~= false) and Data.VIEW_ALL or Data.VIEW_MULTIBAG)
+    end
     f:Show()
     BankWindow.Refresh()
 
     if Data.GetSetting("bankAutoBags") ~= false and BagWindow and BagWindow.Show then
+        if not (BagWindow.IsShown and BagWindow.IsShown()) then
+            Data.MarkAutoOpened("bank")
+        end
         BagWindow.Show()
     end
 end
@@ -738,12 +783,16 @@ function BankWindow.OnBankClosed()
     end
     _bankOpen = false
     Data.SetItemPanelOpen("bank", false)
+    local shouldCloseBags = Data.ConsumeAutoOpened("bank") and Data.GetSetting("bankAutoBags") ~= false
 
     if BankFrame and _origBankParent then
         BankFrame:SetParent(_origBankParent)
     end
     if _frame and _frame:IsShown() then
         _frame:Hide()
+    end
+    if shouldCloseBags and BagWindow and BagWindow.Hide then
+        BagWindow.Hide()
     end
 end
 

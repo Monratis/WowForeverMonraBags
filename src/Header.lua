@@ -79,9 +79,8 @@ function Header.Create(parent, opts)
     bottomSep:SetPoint("BOTTOMRIGHT", hdr, "BOTTOMRIGHT", 0, 0)
     Theme.Paint(bottomSep, "sep", 0.85)
 
-    local face = Theme.FontInfo().path
     local title = hdr:CreateFontString(nil, "OVERLAY")
-    title:SetFont(face, 13, "")
+    Theme.SetFont(title, 13, "")
     title:SetPoint("LEFT", hdr, "LEFT", 12, 0)
     title:SetText(opts.title or (isBank and L("bank") or L("inventory")))
     Theme.PaintText(title, "text", 1)
@@ -101,11 +100,11 @@ function Header.Create(parent, opts)
     searchBox:SetPoint("TOPLEFT", 7, -1)
     searchBox:SetPoint("BOTTOMRIGHT", -20, 1)
     searchBox:SetAutoFocus(false)
-    searchBox:SetFont(face, 11, "")
+    Theme.SetFont(searchBox, 11, "")
     Theme.PaintText(searchBox, "text", 1)
 
     local placeholder = searchWrap:CreateFontString(nil, "OVERLAY")
-    placeholder:SetFont(face, 11, "")
+    Theme.SetFont(placeholder, 11, "")
     placeholder:SetPoint("LEFT", 7, 0)
     placeholder:SetText(L("search_placeholder"))
     Theme.PaintText(placeholder, "dim", 1)
@@ -115,7 +114,7 @@ function Header.Create(parent, opts)
     clearBtn:SetPoint("RIGHT", -3, 0)
     clearBtn:Hide()
     local clearTxt = clearBtn:CreateFontString(nil, "OVERLAY")
-    clearTxt:SetFont(face, 11, "")
+    Theme.SetFont(clearTxt, 11, "")
     clearTxt:SetPoint("CENTER")
     clearTxt:SetText("x")
     Theme.PaintText(clearTxt, "muted", 1)
@@ -186,7 +185,7 @@ function Header.Create(parent, opts)
         sellBtn._bg:SetColorTexture(0.18, 0.14, 0.06, 0.90)
         sellBtn._border = CreateInsetBorder(sellBtn, 1, 0.90, 0.72, 0.22, 0.90)
         local sLbl = sellBtn:CreateFontString(nil, "OVERLAY")
-        sLbl:SetFont(face, 10, "")
+        Theme.SetFont(sLbl, 10, "")
         sLbl:SetPoint("CENTER")
         sLbl:SetText(L("sell_junk"))
         sLbl:SetTextColor(0.98, 0.84, 0.32, 1)
@@ -240,6 +239,7 @@ function Header.Create(parent, opts)
         end
 
         local anchor = closeBtn
+        local rightWidth = 8 + (closeBtn:GetWidth() or 22)
         local function Place(btn, shown)
             if not btn then return end
             btn:SetShown(shown)
@@ -247,6 +247,7 @@ function Header.Create(parent, opts)
                 btn:ClearAllPoints()
                 btn:SetPoint("RIGHT", anchor, "LEFT", -4, 0)
                 anchor = btn
+                rightWidth = rightWidth + 4 + (btn:GetWidth() or 22)
             end
         end
 
@@ -258,9 +259,12 @@ function Header.Create(parent, opts)
             Place(keyringBtn, Data.GetSetting("showKeyringIcon") == true)
         end
 
+        local titleW = title:GetStringWidth() or 60
+        local hdrW = parent:GetWidth() or 500
+        local availW = hdrW - (12 + titleW + 10) - rightWidth - 8
         searchWrap:ClearAllPoints()
         searchWrap:SetPoint("LEFT", title, "RIGHT", 10, 0)
-        searchWrap:SetWidth(110)
+        searchWrap:SetWidth(math.max(48, math.min(120, availW)))
     end
 
     function hdr:SetTitle(txt)

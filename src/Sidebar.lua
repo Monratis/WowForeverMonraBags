@@ -3,6 +3,7 @@ local _, ns = ...
 local L = ns.L
 local CreateInsetBorder = ns.CreateInsetBorder
 local SetInsetBorderColor = ns.SetInsetBorderColor
+local RegisterEscapeClose = ns.RegisterEscapeClose
 local ShowWidgetTooltip = ns.ShowWidgetTooltip
 local HideWidgetTooltip = ns.HideWidgetTooltip
 local ShowConfirmPopup = ns.ShowConfirmPopup
@@ -77,7 +78,6 @@ end
 local function ShowContextMenu(anchorFrame, items)
     CloseMenus()
     local menu = EnsureContextMenu()
-    local face = Theme.FontInfo().path
     local rowH = 22
     local pad = 6
     local width = 168
@@ -97,7 +97,7 @@ local function ShowContextMenu(anchorFrame, items)
             lbl:SetPoint("LEFT", 8, 0)
             lbl:SetPoint("RIGHT", -8, 0)
             lbl:SetJustifyH("LEFT")
-            lbl:SetFont(face, 11, "")
+            Theme.SetFont(lbl, 11, "")
             row._lbl = lbl
             menu._rows[i] = row
         end
@@ -109,7 +109,7 @@ local function ShowContextMenu(anchorFrame, items)
         else
             row:SetHeight(rowH)
             row:EnableMouse(true)
-            row._lbl:SetFont(face, 11, "")
+            Theme.SetFont(row._lbl, 11, "")
             row._lbl:SetText(spec.text)
             if spec.danger then
                 row._lbl:SetTextColor(0.95, 0.36, 0.36, 1)
@@ -149,12 +149,12 @@ local function ShowIconPicker(catIndex, onChosen)
         f:SetFrameStrata("FULLSCREEN_DIALOG")
         f:SetFrameLevel(160)
         f:EnableMouse(true)
+        f:Hide()
         Theme.ApplyWindowBackground(f, 0.97)
         f._border = CreateInsetBorder(f, 1, Theme.Accent())
 
-        local face = Theme.FontInfo().path
         local title = f:CreateFontString(nil, "OVERLAY")
-        title:SetFont(face, 12, "")
+        Theme.SetFont(title, 12, "")
         title:SetPoint("TOPLEFT", 12, -10)
         title:SetText(L("pick_icon"))
         Theme.PaintText(title, "text", 1)
@@ -163,7 +163,7 @@ local function ShowIconPicker(catIndex, onChosen)
         closeBtn:SetSize(20, 20)
         closeBtn:SetPoint("TOPRIGHT", -8, -8)
         local cTxt = closeBtn:CreateFontString(nil, "OVERLAY")
-        cTxt:SetFont(face, 13, "")
+        Theme.SetFont(cTxt, 13, "")
         cTxt:SetPoint("CENTER")
         cTxt:SetText("x")
         Theme.PaintText(cTxt, "muted", 1)
@@ -198,7 +198,7 @@ local function ShowIconPicker(catIndex, onChosen)
         end
 
         local customLbl = f:CreateFontString(nil, "OVERLAY")
-        customLbl:SetFont(face, 10, "")
+        Theme.SetFont(customLbl, 10, "")
         customLbl:SetPoint("BOTTOMLEFT", 16, 42)
         customLbl:SetText(L("custom_icon_id"))
         Theme.PaintText(customLbl, "muted", 1)
@@ -207,6 +207,7 @@ local function ShowIconPicker(catIndex, onChosen)
         eb:SetSize(136, 22)
         eb:SetPoint("BOTTOMLEFT", 18, 14)
         eb:SetAutoFocus(false)
+        Theme.SetFont(eb, 11, "")
         f._edit = eb
 
         local applyBtn = CreateFrame("Button", nil, f)
@@ -216,11 +217,11 @@ local function ShowIconPicker(catIndex, onChosen)
         applyBtn._bg:SetAllPoints(applyBtn)
         applyBtn._bg:SetColorTexture(Theme.Accent())
         local aTxt = applyBtn:CreateFontString(nil, "OVERLAY")
-        aTxt:SetFont(face, 11, "")
+        Theme.SetFont(aTxt, 11, "")
         aTxt:SetPoint("CENTER")
         aTxt:SetText(L("apply"))
         aTxt:SetTextColor(0.05, 0.07, 0.08, 1)
-        applyBtn:SetScript("OnClick", function()
+        local function ApplyCustomIcon()
             local raw = eb:GetText()
             local num = tonumber(raw)
             local val = num or (raw ~= "" and raw or nil)
@@ -229,6 +230,16 @@ local function ShowIconPicker(catIndex, onChosen)
                 f:Hide()
                 if f._onChosen then f._onChosen() end
             end
+        end
+        applyBtn:SetScript("OnClick", ApplyCustomIcon)
+        eb:SetScript("OnEnterPressed", ApplyCustomIcon)
+        eb:SetScript("OnEscapePressed", function() f:Hide() end)
+
+        RegisterEscapeClose(f)
+        Theme.OnRestyle(function()
+            Theme.ApplyWindowBackground(f, 0.97)
+            SetInsetBorderColor(f._border, Theme.Accent())
+            applyBtn._bg:SetColorTexture(Theme.Accent())
         end)
 
         _iconPicker = f
@@ -271,8 +282,6 @@ function Sidebar.Create(parent, opts)
     Theme.Paint(sep, "sep", 0.85)
     sb._sep = sep
 
-    local face = Theme.FontInfo().path
-
     -- Collapse / expand toggle row
     local toggleBtn = CreateFrame("Button", nil, sb)
     toggleBtn:SetHeight(24)
@@ -284,7 +293,7 @@ function Sidebar.Create(parent, opts)
     tIcon:SetTexture(TEX_ARROW_L)
     Theme.PaintVertex(tIcon, "muted", 0.9)
     local tLabel = toggleBtn:CreateFontString(nil, "OVERLAY")
-    tLabel:SetFont(face, 11, "")
+    Theme.SetFont(tLabel, 11, "")
     tLabel:SetPoint("LEFT", 6, 0)
     tLabel:SetText(L("sidebar_title"))
     Theme.PaintText(tLabel, "muted", 1)
@@ -318,7 +327,7 @@ function Sidebar.Create(parent, opts)
         Theme.Paint(aBg, "btn", 0.85)
         local aBorder = Theme.PaintBorder(CreateInsetBorder(addCatBtn, 1), "edge", 0.85)
         local aLbl = addCatBtn:CreateFontString(nil, "OVERLAY")
-        aLbl:SetFont(face, 11, "")
+        Theme.SetFont(aLbl, 11, "")
         aLbl:SetPoint("CENTER")
         aLbl:SetText(L("add_category"))
         Theme.PaintText(aLbl, "text", 1)
@@ -333,17 +342,24 @@ function Sidebar.Create(parent, opts)
             Theme.PaintText(aLbl, "text", 1)
         end)
         addCatBtn:SetScript("OnClick", function()
-            ShowInputPopup(L("new_category"), L("cat_name_hint"), L("create"), L("cancel"), function(name)
-                Categories:AddCustomCategory(name)
-                if onRefresh then onRefresh() end
-            end)
+            ShowInputPopup({
+                message = L("new_category") .. "\n" .. L("cat_name_hint"),
+                confirmText = L("create"),
+                cancelText = L("cancel"),
+                onConfirm = function(name)
+                    Categories:AddCustomCategory(name)
+                    if onRefresh then onRefresh() end
+                end,
+            })
         end)
         sb._addCatBtn = addCatBtn
     end
 
     sb._rows = {}
     sb._collapsedGroups = {}
-    sb._activeView = isBankSidebar and Data.VIEW_ALL or Data.GetSetting("defaultBagView")
+    sb._activeView = isBankSidebar
+        and ((Data.GetSetting("bankGroupByCategory") ~= false) and Data.VIEW_ALL or Data.VIEW_MULTIBAG)
+        or Data.GetSetting("defaultBagView")
     sb._selectedCat = nil
     sb._draggingIdx = nil
 
@@ -417,13 +433,13 @@ function Sidebar.Create(parent, opts)
         row._icon = icon
 
         local text = row:CreateFontString(nil, "OVERLAY")
-        text:SetFont(face, 11, "")
+        Theme.SetFont(text, 11, "")
         text:SetJustifyH("LEFT")
         text:SetWordWrap(false)
         row._text = text
 
         local count = row:CreateFontString(nil, "OVERLAY")
-        count:SetFont(face, 10, "")
+        Theme.SetFont(count, 10, "")
         count:SetJustifyH("RIGHT")
         row._count = count
 
@@ -449,10 +465,16 @@ function Sidebar.Create(parent, opts)
             menu[#menu + 1] = {
                 text = L("rename"),
                 onClick = function()
-                    ShowInputPopup(L("rename"), L("enter_new_name", cat.name), L("confirm"), L("cancel"), function(txt)
-                        Categories:RenameCategory(catIndex, txt)
-                        if onRefresh then onRefresh() end
-                    end, cat.name)
+                    ShowInputPopup({
+                        message = L("enter_new_name"),
+                        placeholder = cat.name,
+                        confirmText = L("confirm"),
+                        cancelText = L("cancel"),
+                        onConfirm = function(txt)
+                            Categories:RenameCategory(catIndex, txt)
+                            if onRefresh then onRefresh() end
+                        end,
+                    })
                 end,
             }
             menu[#menu + 1] = {
@@ -497,7 +519,7 @@ function Sidebar.Create(parent, opts)
         if not cat.noGroup then
             if cat.groupName then
                 menu[#menu + 1] = {
-                    text = L("ungroup"),
+                    text = L("ungroup", Categories:GroupDisplayName(cat.groupName)),
                     onClick = function()
                         Categories:UngroupCategory(catIndex)
                         if onRefresh then onRefresh() end
@@ -518,11 +540,19 @@ function Sidebar.Create(parent, opts)
                     menu[#menu + 1] = {
                         text = L("create_group_with"),
                         onClick = function()
-                            ShowInputPopup(L("create_group_with"), L("cat_name_hint"), L("create"), L("cancel"), function(gn)
-                                Categories:AddToGroup(catIndex, gn)
-                                Categories:SetGroupNameCustom(gn, true)
-                                if onRefresh then onRefresh() end
-                            end)
+                            ShowInputPopup({
+                                message = L("create_group_with") .. "\n" .. L("cat_name_hint"),
+                                confirmText = L("create"),
+                                cancelText = L("cancel"),
+                                onConfirm = function(gn)
+                                    if type(gn) == "string" and not gn:match("^%s*$") then
+                                        gn = gn:match("^%s*(.-)%s*$")
+                                        Categories:AddToGroup(catIndex, gn)
+                                        Categories:SetGroupNameCustom(gn, true)
+                                        if onRefresh then onRefresh() end
+                                    end
+                                end,
+                            })
                         end,
                     }
                 end
@@ -558,10 +588,16 @@ function Sidebar.Create(parent, opts)
             {
                 text = L("rename_group"),
                 onClick = function()
-                    ShowInputPopup(L("rename_group"), L("enter_new_name", Categories:GroupDisplayName(groupName)), L("confirm"), L("cancel"), function(txt)
-                        Categories:RenameGroup(groupName, txt)
-                        if onRefresh then onRefresh() end
-                    end, Categories:GroupDisplayName(groupName))
+                    ShowInputPopup({
+                        message = L("enter_new_name"),
+                        placeholder = Categories:GroupDisplayName(groupName),
+                        confirmText = L("confirm"),
+                        cancelText = L("cancel"),
+                        onConfirm = function(txt)
+                            Categories:RenameGroup(groupName, txt)
+                            if onRefresh then onRefresh() end
+                        end,
+                    })
                 end,
             },
             {
@@ -668,8 +704,49 @@ function Sidebar.Create(parent, opts)
                 row:RegisterForDrag("LeftButton")
                 row:SetScript("OnDragStart", function(self)
                     sb._draggingIdx = self._catIndex
+                    dropLine:SetColorTexture(Theme.Accent())
+                    self:SetScript("OnUpdate", function()
+                        if not sb._draggingIdx then
+                            self:SetScript("OnUpdate", nil)
+                            dropLine:Hide()
+                            return
+                        end
+                        local _, cy = GetCursorPosition()
+                        local scale = self:GetEffectiveScale() or 1
+                        cy = cy / scale
+                        local bestRow, bestDist, lowestRow, lowestBot
+                        for _, r in ipairs(sb._rows) do
+                            if r:IsVisible() and r._catIndex and r._catIndex ~= sb._draggingIdx then
+                                local top, bot = r:GetTop(), r:GetBottom()
+                                if top then
+                                    local dist = math.abs(cy - top)
+                                    if not bestDist or dist < bestDist then
+                                        bestDist = dist
+                                        bestRow = r
+                                    end
+                                end
+                                if bot and (not lowestBot or bot < lowestBot) then
+                                    lowestBot = bot
+                                    lowestRow = r
+                                end
+                            end
+                        end
+                        dropLine:ClearAllPoints()
+                        if lowestBot and cy < lowestBot and lowestRow then
+                            dropLine:SetPoint("TOPLEFT", lowestRow, "BOTTOMLEFT", 0, 0)
+                            dropLine:SetPoint("TOPRIGHT", lowestRow, "BOTTOMRIGHT", 0, 0)
+                            dropLine:Show()
+                        elseif bestRow then
+                            dropLine:SetPoint("BOTTOMLEFT", bestRow, "TOPLEFT", 0, 0)
+                            dropLine:SetPoint("BOTTOMRIGHT", bestRow, "TOPRIGHT", 0, 0)
+                            dropLine:Show()
+                        else
+                            dropLine:Hide()
+                        end
+                    end)
                 end)
-                row:SetScript("OnDragStop", function()
+                row:SetScript("OnDragStop", function(self)
+                    self:SetScript("OnUpdate", nil)
                     local fromIdx = sb._draggingIdx
                     sb._draggingIdx = nil
                     dropLine:Hide()
@@ -708,6 +785,7 @@ function Sidebar.Create(parent, opts)
                 end)
             else
                 row:RegisterForDrag()
+                row:SetScript("OnUpdate", nil)
                 row:SetScript("OnDragStart", nil)
                 row:SetScript("OnDragStop", nil)
             end
@@ -767,19 +845,55 @@ function Sidebar.Create(parent, opts)
         -- Categories & groups
         local cats = Categories:GetCategories()
         local seenGroups = {}
+        local seenCats = {}
 
-        for ci, cat in ipairs(cats) do
+        local function IsCatVisible(cat, ci)
+            local cnt = (sb._lastCounts and sb._lastCounts[ci]) or 0
+            local hideEmpty = Data.GetSetting("hideEmptyCategories") ~= false
+            if cat.isPinned and Data.GetSetting("showPinnedItems") == false then return false end
+            if cat.isRecent and Data.GetSetting("showRecentItems") == false then return false end
+            if hideEmpty and cnt == 0 and not cat.isPinned and not cat.isRecent and not cat.isUserCreated then
+                return false
+            end
+            return true
+        end
+
+        local function AddCategoryRow(cat, ci, gn)
             local cnt = (sb._lastCounts and sb._lastCounts[ci]) or 0
             local isOff = Categories:IsCategoryOff(cat, dc)
-            local hideEmpty = Data.GetSetting("hideEmptyCategories") ~= false
-            local skip = false
-            if cat.isPinned and Data.GetSetting("showPinnedItems") == false then skip = true end
-            if cat.isRecent and Data.GetSetting("showRecentItems") == false then skip = true end
-            if hideEmpty and cnt == 0 and not cat.isPinned and not cat.isRecent and not cat.isUserCreated then
-                skip = true
-            end
+            AddRow({
+                catIndex = ci,
+                label = cat.name,
+                icon = cat.icon or 134400,
+                countText = tostring(cnt),
+                indent = (gn and not collapsed) and Data.SIDEBAR_INDENT or 0,
+                dim = isOff,
+                movable = not cat.noMove,
+                active = (sb._activeView == Data.VIEW_ALL and sb._selectedCat == ci),
+                onClick = function(self, btn)
+                    if CursorHasItem and CursorHasItem() then
+                        if Select.HandleCursorDropOnCategory(ci) then return end
+                    end
+                    if btn == "RightButton" then
+                        OpenCategoryContextMenu(self, ci, cat)
+                        return
+                    end
+                    sb._activeView = Data.VIEW_ALL
+                    if sb._selectedCat == ci then
+                        sb._selectedCat = nil
+                    else
+                        sb._selectedCat = ci
+                    end
+                    if onSelectCategory then onSelectCategory(sb._selectedCat) end
+                end,
+                onReceiveDrag = function()
+                    Select.HandleCursorDropOnCategory(ci)
+                end,
+            })
+        end
 
-            if not skip then
+        for ci, cat in ipairs(cats) do
+            if not seenCats[ci] and IsCatVisible(cat, ci) then
                 local gn = cat.groupName
                 if gn and not collapsed and not seenGroups[gn] then
                     seenGroups[gn] = true
@@ -804,38 +918,19 @@ function Sidebar.Create(parent, opts)
                             end
                         end,
                     })
-                end
-
-                if not gn or collapsed or not sb._collapsedGroups[gn] then
-                    AddRow({
-                        catIndex = ci,
-                        label = cat.name,
-                        icon = cat.icon or 134400,
-                        countText = tostring(cnt),
-                        indent = (gn and not collapsed) and Data.SIDEBAR_INDENT or 0,
-                        dim = isOff,
-                        movable = not cat.noMove,
-                        active = (sb._activeView == Data.VIEW_ALL and sb._selectedCat == ci),
-                        onClick = function(self, btn)
-                            if CursorHasItem and CursorHasItem() then
-                                if Select.HandleCursorDropOnCategory(ci) then return end
+                    for gi, gc in ipairs(cats) do
+                        if gc.groupName == gn and IsCatVisible(gc, gi) then
+                            seenCats[gi] = true
+                            if not isGrpCollapsed then
+                                AddCategoryRow(gc, gi, gn)
                             end
-                            if btn == "RightButton" then
-                                OpenCategoryContextMenu(self, ci, cat)
-                                return
-                            end
-                            sb._activeView = Data.VIEW_ALL
-                            if sb._selectedCat == ci then
-                                sb._selectedCat = nil
-                            else
-                                sb._selectedCat = ci
-                            end
-                            if onSelectCategory then onSelectCategory(sb._selectedCat) end
-                        end,
-                        onReceiveDrag = function()
-                            Select.HandleCursorDropOnCategory(ci)
-                        end,
-                    })
+                        end
+                    end
+                else
+                    seenCats[ci] = true
+                    if not gn or collapsed or not sb._collapsedGroups[gn] then
+                        AddCategoryRow(cat, ci, gn)
+                    end
                 end
             end
         end

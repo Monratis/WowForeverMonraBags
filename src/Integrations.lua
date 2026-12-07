@@ -59,6 +59,9 @@ end
 function Integrations.OnMailShow()
     Data.SetItemPanelOpen("mail", true)
     if Data.GetSetting("autoOpenMail") ~= false and ns.BagWindow and ns.BagWindow.Show then
+        if not (ns.BagWindow.IsShown and ns.BagWindow.IsShown()) then
+            Data.MarkAutoOpened("mail")
+        end
         ns.BagWindow.Show()
     elseif ns.BagWindow and ns.BagWindow.RefreshIfShown then
         ns.BagWindow.RefreshIfShown()
@@ -67,7 +70,8 @@ end
 
 function Integrations.OnMailClosed()
     Data.SetItemPanelOpen("mail", false)
-    if Data.GetSetting("autoOpenMail") ~= false and ns.BagWindow and ns.BagWindow.Hide then
+    local shouldClose = Data.ConsumeAutoOpened("mail") and Data.GetSetting("autoOpenMail") ~= false
+    if shouldClose and ns.BagWindow and ns.BagWindow.Hide then
         ns.BagWindow.Hide()
     elseif ns.BagWindow and ns.BagWindow.RefreshIfShown then
         ns.BagWindow.RefreshIfShown()
@@ -77,6 +81,9 @@ end
 function Integrations.OnAuctionHouseShow()
     Data.SetItemPanelOpen("ah", true)
     if Data.GetSetting("autoOpenAH") ~= false and ns.BagWindow and ns.BagWindow.Show then
+        if not (ns.BagWindow.IsShown and ns.BagWindow.IsShown()) then
+            Data.MarkAutoOpened("ah")
+        end
         ns.BagWindow.Show()
     elseif ns.BagWindow and ns.BagWindow.RefreshIfShown then
         ns.BagWindow.RefreshIfShown()
@@ -85,7 +92,8 @@ end
 
 function Integrations.OnAuctionHouseClosed()
     Data.SetItemPanelOpen("ah", false)
-    if Data.GetSetting("autoOpenAH") ~= false and ns.BagWindow and ns.BagWindow.Hide then
+    local shouldClose = Data.ConsumeAutoOpened("ah") and Data.GetSetting("autoOpenAH") ~= false
+    if shouldClose and ns.BagWindow and ns.BagWindow.Hide then
         ns.BagWindow.Hide()
     elseif ns.BagWindow and ns.BagWindow.RefreshIfShown then
         ns.BagWindow.RefreshIfShown()

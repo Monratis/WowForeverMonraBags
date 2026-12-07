@@ -2,6 +2,7 @@ local _, ns = ...
 
 local L = ns.L
 local COLORS = ns.COLORS
+local IsSecret = ns.IsSecret
 local QualityColor = ns.QualityColor
 local CreateInsetBorder = ns.CreateInsetBorder
 local SetInsetBorderColor = ns.SetInsetBorderColor
@@ -161,13 +162,11 @@ end
 
 function Slots.ApplyOverlayFonts(ov, slotSize)
     if not ov then return end
-    local info = Theme.FontInfo()
-    local face = info and info.path or STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF"
     local small = math.max(9, math.floor((slotSize or 36) * 0.27 + 0.5))
     local tiny  = math.max(8, math.floor((slotSize or 36) * 0.24 + 0.5))
-    ov.ilvl:SetFont(face, small, "OUTLINE")
-    ov.bind:SetFont(face, tiny, "OUTLINE")
-    ov.count:SetFont(face, small, "OUTLINE")
+    Theme.SetFont(ov.ilvl, small, "OUTLINE")
+    Theme.SetFont(ov.bind, tiny, "OUTLINE")
+    Theme.SetFont(ov.count, small, "OUTLINE")
 end
 
 -------------------------------------------------------------------------------
@@ -218,19 +217,11 @@ local function SkinBlizzardItemButton(btn)
             return
         end
         if mouseBtn == "MiddleButton" and meta.data and meta.data.itemLink then
-            if ns.BankWindow and ns.BankWindow.IsOpen and ns.BankWindow.IsOpen() and meta.isBank then
-                local nowPinned = Data.TogglePin(meta.data.itemLink, meta.data.info and meta.data.info.itemID)
-                if ns.BagWindow and ns.BagWindow.RefreshIfShown then ns.BagWindow.RefreshIfShown() end
-                if ns.BankWindow.RefreshIfShown then ns.BankWindow.RefreshIfShown() end
-                if nowPinned then
-                    Slots.FlashPinFeedback(self, true)
-                end
-            else
-                local nowPinned = Data.TogglePin(meta.data.itemLink, meta.data.info and meta.data.info.itemID)
-                if ns.BagWindow and ns.BagWindow.RefreshIfShown then ns.BagWindow.RefreshIfShown() end
-                if nowPinned then
-                    Slots.FlashPinFeedback(self, true)
-                end
+            local nowPinned = Data.TogglePin(meta.data.itemLink, meta.data.info and meta.data.info.itemID)
+            if ns.BagWindow and ns.BagWindow.RefreshIfShown then ns.BagWindow.RefreshIfShown() end
+            if ns.BankWindow and ns.BankWindow.RefreshIfShown then ns.BankWindow.RefreshIfShown() end
+            if nowPinned then
+                Slots.FlashPinFeedback(self, true)
             end
             return
         end
@@ -300,6 +291,10 @@ function Slots.AcquireItemButton(bagParent, bagID, slotID, size)
         end
         btn = CreateSecureItemButton(bagParent)
     end
+    if InCombatLockdown and InCombatLockdown() and btn.IsProtected and btn:IsProtected() then
+        _itemPool[#_itemPool + 1] = btn
+        return nil
+    end
     if btn:GetParent() ~= bagParent then
         btn:SetParent(bagParent)
     end
@@ -318,9 +313,13 @@ function Slots.AcquireItemButton(bagParent, bagID, slotID, size)
 end
 
 function Slots.ReleaseItemButton(btn, stashParent)
-    if not btn then return end
+    if not btn then return true end
     local m = Meta(btn)
-    if m.inPool then return end
+    if m.inPool then return true end
+    -- A protected button cannot be hidden or re-parented in combat: the caller keeps it.
+    if InCombatLockdown and InCombatLockdown() and btn.IsProtected and btn:IsProtected() then
+        return false
+    end
     m.inPool = true
     m.data = nil
     m.bag = nil
@@ -343,6 +342,20 @@ function Slots.ReleaseItemButton(btn, stashParent)
         btn:SetParent(stashParent)
     end
     _itemPool[#_itemPool + 1] = btn
+    return true
+end
+
+-- Releases every button of `list`; buttons that must stay (combat) are kept, in order.
+function Slots.ReleaseItemButtons(list, stashParent)
+    local kept = 0
+    for i = 1, #list do
+        local btn = list[i]
+        list[i] = nil
+        if not Slots.ReleaseItemButton(btn, stashParent) then
+            kept = kept + 1
+            list[kept] = btn
+        end
+    end
 end
 
 function Slots.AcquireEmptySlot(parent, size)
@@ -486,6 +499,12 @@ function Slots.UpdateItemSlot(btn, data, opts)
     end
 
     if btn.SetItemButtonTexture then
+        btn:SetItemButtonTexture(tex or 134400)
+        if btn.SetItemButtonCount then btn:SetItemButtonCount(0)
+        elseif SetItemButtonCount then SetItemButtonCount(btn, 0) end
+        if btn.SetItemButtonQuality then btn:SetItemButtonQuality(nil)
+        elseif SetItemButtonQuality then SetItemButtonQuality(btn, nil) end
+    elseif SetItemButtonTexture and btn.icon then
         SetItemButtonTexture(btn, tex or 134400)
         if SetItemButtonCount then SetItemButtonCount(btn, 0) end
         if SetItemButtonQuality then SetItemButtonQuality(btn, nil) end
@@ -634,10 +653,23 @@ function Slots.UpdateItemSlot(btn, data, opts)
         end
     end
 
-    -- Cooldown (live containers only)
-    if not isReadOnly and btn.Cooldown and C_Container and C_Container.GetContainerItemCooldown and CooldownFrame_Set then
+    -- Cooldown (live containers only; handle secret cooldown values safely)
+    if not isReadOnly and btn.Cooldown and C_Container and C_Container.GetContainerItemCooldown then
         local start, duration, enable = C_Container.GetContainerItemCooldown(bag, slot)
-        CooldownFrame_Set(btn.Cooldown, start, duration, enable)
+        if IsSecret(start) or IsSecret(duration) or IsSecret(enable) then
+            if btn.Cooldown.SetCooldown then
+                btn.Cooldown:SetCooldown(start, duration)
+            end
+        elseif CooldownFrame_Set then
+            CooldownFrame_Set(btn.Cooldown, start, duration, enable)
+        elseif btn.Cooldown.SetCooldown then
+            if start and duration and duration > 0 then
+                btn.Cooldown:SetCooldown(start, duration)
+                btn.Cooldown:Show()
+            else
+                btn.Cooldown:Hide()
+            end
+        end
     elseif btn.Cooldown then
         btn.Cooldown:Hide()
     end
@@ -650,4 +682,41 @@ function Slots.UpdateItemSlot(btn, data, opts)
         btn:SetAlpha(1)
     end
     ov.selectHl:SetShown(opts.highlight == true)
+end
+
+function Slots.UpdateButtonCooldownAndLock(btn)
+    if not btn or not btn:IsShown() then return end
+    local m = _meta[btn]
+    if not m or m.inPool or not m.bag or not m.slot then return end
+
+    if btn.Cooldown and C_Container and C_Container.GetContainerItemCooldown then
+        local start, duration, enable = C_Container.GetContainerItemCooldown(m.bag, m.slot)
+        if IsSecret(start) or IsSecret(duration) or IsSecret(enable) then
+            if btn.Cooldown.SetCooldown then
+                btn.Cooldown:SetCooldown(start, duration)
+            end
+        elseif CooldownFrame_Set then
+            CooldownFrame_Set(btn.Cooldown, start, duration, enable)
+        end
+    end
+
+    local iconTex = btn.icon or btn.Icon or btn._icon
+    if iconTex and C_Container and C_Container.GetContainerItemInfo then
+        local info = C_Container.GetContainerItemInfo(m.bag, m.slot)
+        if info then
+            local quality = info.quality or (m.data and m.data._sortQuality) or 1
+            local isJunk = Categories:IsJunk(info.itemID, quality)
+            local amount = 0
+            if info.isLocked then
+                amount = 1
+            elseif isJunk and Data.GetSetting("desaturateJunk") ~= false then
+                amount = tonumber(Data.GetSetting("junkDesaturation")) or 0.70
+            end
+            if iconTex.SetDesaturation then
+                iconTex:SetDesaturation(amount)
+            else
+                iconTex:SetDesaturated(amount > 0)
+            end
+        end
+    end
 end

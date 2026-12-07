@@ -2,6 +2,8 @@ local _, ns = ...
 
 local L = ns.L
 local FormatAge = ns.FormatAge
+local HexOf = ns.HexOf
+local IsSecret = ns.IsSecret
 local Print = ns.Print
 local Theme = ns.Theme
 local Data = ns.Data
@@ -149,11 +151,10 @@ function Offline.FormatSnapshotAge()
         return L("snapshot_never")
     end
     local now = time and time() or snap.timestamp
-    local delta = math.max(0, now - snap.timestamp)
-    if delta < 45 then
+    if math.max(0, now - snap.timestamp) < 45 then
         return L("snapshot_just_now")
     end
-    return L("snapshot_saved_ago", FormatAge(delta))
+    return FormatAge(snap.timestamp)
 end
 
 function Offline.ClearSnapshot()
@@ -175,17 +176,22 @@ local _tooltipHooked = false
 local function AppendBankCountToTooltip(tooltip, itemLink, itemID)
     if not tooltip or Data.GetSetting("bankTooltipCount") == false then return end
     if Data.GetSetting("bankSnapshotEnabled") == false then return end
+    if tooltip.IsForbidden and tooltip:IsForbidden() then return end
+    if tooltip.GetName and tooltip:GetName() == "MonraBagSystemScanTooltip" then return end
+    if IsSecret(itemID) then itemID = nil end
+    if IsSecret(itemLink) then itemLink = nil end
     if not itemID and itemLink and C_Item and C_Item.GetItemInfoInstant then
         itemID = select(1, C_Item.GetItemInfoInstant(itemLink))
     elseif not itemID and itemLink and GetItemInfoInstant then
         itemID = select(1, GetItemInfoInstant(itemLink))
     end
-    if not itemID then return end
+    if not itemID or IsSecret(itemID) then return end
 
     local count = Offline.GetBankItemCount(itemID)
     if count <= 0 then return end
 
-    local _, hex = Theme.Accent()
+    local r, g, b = Theme.Accent()
+    local hex = HexOf({ r, g, b })
     local label = L("in_bank_count", count)
     tooltip:AddLine(" ")
     tooltip:AddLine("|cff" .. hex .. label .. "|r", 1, 1, 1)

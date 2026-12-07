@@ -34,16 +34,14 @@ function Footer.Create(parent, opts)
     topSep:SetPoint("TOPRIGHT", ftr, "TOPRIGHT", 0, 0)
     Theme.Paint(topSep, "sep", 0.85)
 
-    local face = Theme.FontInfo().path
-
     local slotsText = ftr:CreateFontString(nil, "OVERLAY")
-    slotsText:SetFont(face, 11, "")
+    Theme.SetFont(slotsText, 11, "")
     slotsText:SetPoint("LEFT", ftr, "LEFT", 10, 0)
     Theme.PaintText(slotsText, "muted", 1)
     ftr._slotsText = slotsText
 
     local moneyText = ftr:CreateFontString(nil, "OVERLAY")
-    moneyText:SetFont(face, 11, "")
+    Theme.SetFont(moneyText, 11, "")
     moneyText:SetJustifyH("RIGHT")
     Theme.PaintText(moneyText, "text", 1)
     ftr._moneyText = moneyText
@@ -58,7 +56,7 @@ function Footer.Create(parent, opts)
         Theme.Paint(depBg, "btn", 0.85)
         local depBorder = Theme.PaintBorder(CreateInsetBorder(dep, 1), "edge", 0.85)
         local depLbl = dep:CreateFontString(nil, "OVERLAY")
-        depLbl:SetFont(face, 11, "")
+        Theme.SetFont(depLbl, 11, "")
         depLbl:SetPoint("CENTER")
         depLbl:SetText(L("bank_deposit_reagents"))
         Theme.PaintText(depLbl, "text", 1)
@@ -85,7 +83,7 @@ function Footer.Create(parent, opts)
         icon:SetPoint("LEFT", 0, 0)
         icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
         local cnt = tb:CreateFontString(nil, "OVERLAY")
-        cnt:SetFont(face, 11, "")
+        Theme.SetFont(cnt, 11, "")
         cnt:SetPoint("LEFT", icon, "RIGHT", 3, 0)
         Theme.PaintText(cnt, "text", 1)
         tb._icon = icon

@@ -29,8 +29,9 @@ local function RefreshAllUI()
     end
 end
 
--- Shared color picker: `start` is the initial color, `store` receives a hex string.
-local function OpenColorPicker(r, g, b, store)
+-- Shared color picker: `start` is the initial color, `store` receives a hex string,
+-- and optional `onCancel` restores pre-picker non-color fields (e.g. `accent`, `bgCustom = nil`).
+local function OpenColorPicker(r, g, b, store, onCancel)
     if not ColorPickerFrame then return end
     local function ApplyColor(nr, ng, nb)
         local hex = string.format("%02x%02x%02x",
@@ -50,14 +51,28 @@ local function OpenColorPicker(r, g, b, store)
                 ApplyColor(cr, cg, cb)
             end,
             cancelFunc = function(prev)
-                if prev then ApplyColor(prev.r, prev.g, prev.b) end
+                if onCancel then
+                    onCancel()
+                    RefreshAllUI()
+                elseif prev then
+                    ApplyColor(prev.r, prev.g, prev.b)
+                end
             end,
         })
     elseif ColorPickerFrame.Show then
         ColorPickerFrame.hasOpacity = false
+        ColorPickerFrame.previousValues = { r, g, b }
         ColorPickerFrame.func = function()
             local cr, cg, cb = ColorPickerFrame:GetColorRGB()
             ApplyColor(cr, cg, cb)
+        end
+        ColorPickerFrame.cancelFunc = function(prev)
+            if onCancel then
+                onCancel()
+                RefreshAllUI()
+            elseif prev then
+                ApplyColor(prev[1] or r, prev[2] or g, prev[3] or b)
+            end
         end
         ColorPickerFrame:SetColorRGB(r, g, b)
         ColorPickerFrame:Show()
@@ -65,17 +80,27 @@ local function OpenColorPicker(r, g, b, store)
 end
 
 local function OpenCustomAccentPicker()
+    local prevAccent = ns.db and ns.db.accent
+    local prevCustom = ns.db and ns.db.accentCustom
     local r, g, b = Theme.Accent()
     OpenColorPicker(r, g, b, function(hex)
         ns.db.accent = "custom"
         ns.db.accentCustom = hex
+    end, function()
+        if ns.db then
+            ns.db.accent = prevAccent
+            ns.db.accentCustom = prevCustom
+        end
     end)
 end
 
 local function OpenBackgroundPicker()
+    local prevBg = ns.db and ns.db.bgCustom
     local r, g, b = Theme.Role("bg")
     OpenColorPicker(r, g, b, function(hex)
         ns.db.bgCustom = hex
+    end, function()
+        if ns.db then ns.db.bgCustom = prevBg end
     end)
 end
 
@@ -117,16 +142,27 @@ function Panel.Init()
 
     local function AddSlider(key, labelKey, tipKey, minV, maxV, step, isPercent)
         local var = "MONRABAG_" .. key
-        local defVal = DEFAULTS[key]
+        local rawDef = DEFAULTS[key]
+        local storedAsHundred = (key == "bgOpacity")
+        local function ToSlider(v)
+            if not isPercent then return v end
+            -- bgOpacity is saved as 0-100, but older profiles may still hold a 0-1 fraction.
+            if storedAsHundred and v > 1 then return math.floor(v + 0.5) end
+            return math.floor(v * 100 + 0.5)
+        end
+        local defVal = ToSlider(rawDef)
         local setting = Settings.RegisterProxySetting(cat, var, Settings.VarType.Number, L(labelKey), defVal,
             function()
                 local v = DB()[key]
-                if v == nil then v = defVal end
-                if isPercent then return math.floor(v * 100 + 0.5) end
-                return v
+                if v == nil then v = rawDef end
+                return ToSlider(v)
             end,
             function(val)
-                DB()[key] = isPercent and (val / 100) or val
+                if isPercent and not storedAsHundred then
+                    DB()[key] = val / 100
+                else
+                    DB()[key] = val
+                end
                 RefreshAllUI()
             end)
         local opts = Settings.CreateSliderOptions(isPercent and math.floor(minV * 100 + 0.5) or minV,
@@ -256,7 +292,9 @@ function Panel.Init()
     AddCheckbox("showRecentItems", "show_recent", "show_recent_tip")
     AddCheckbox("hideEmptyCategories", "hide_empty_cats", "hide_empty_cats_tip")
     AddCheckbox("mergeDuplicates", "merge_duplicates", "merge_duplicates_tip")
-    AddCheckbox("splitSetGear", "split_set_gear", "split_set_gear_tip")
+    AddCheckbox("splitSetGear", "split_set_gear", "split_set_gear_tip", function()
+        Categories:InvalidateCategories()
+    end)
     AddCheckbox("showBagsIcon", "show_bags_icon", "show_bags_icon_tip")
     AddCheckbox("showSortIcon", "show_sort_icon", "show_sort_icon_tip")
     AddCheckbox("sortToBottom", "sort_to_bottom", "sort_to_bottom_tip")

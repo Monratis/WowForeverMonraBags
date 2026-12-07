@@ -2,9 +2,11 @@ local _, ns = ...
 
 local L = ns.L
 local DEFAULTS = ns.DEFAULTS
+local IsSecret = ns.IsSecret
 local SpecialBags = ns.SpecialBags
 local FifthSlotFamily = ns.FifthSlotFamily
 local ItemStringFromLink = ns.ItemStringFromLink
+local ItemIDFromString = ns.ItemIDFromString
 local Categories = ns.CategoryManager
 
 local Data = {}
@@ -99,10 +101,18 @@ end
 -------------------------------------------------------------------------------
 
 local _openItemPanels = {}
+local _autoOpenedPanels = {}
 local _anyItemPanelOpen = false
 local _unmergedLinks = {}
 local _paintedPanelOpen = false
 local _paintedUnmerged = false
+
+local PANEL_SETTING = {
+    merchant = "autoOpenMerchant",
+    mail     = "autoOpenMail",
+    ah       = "autoOpenAH",
+    bank     = "bankAutoBags",
+}
 
 function Data.SetItemPanelOpen(panelKey, isOpen)
     if isOpen then
@@ -117,6 +127,34 @@ function Data.IsAnyItemPanelOpen()
     return _anyItemPanelOpen
 end
 
+function Data.MarkAutoOpened(panelKey)
+    if panelKey then _autoOpenedPanels[panelKey] = true end
+end
+
+function Data.ConsumeAutoOpened(panelKey)
+    if not panelKey or not _autoOpenedPanels[panelKey] then return false end
+    _autoOpenedPanels[panelKey] = nil
+    return true
+end
+
+function Data.ClearAutoOpened()
+    for k in pairs(_autoOpenedPanels) do _autoOpenedPanels[k] = nil end
+end
+
+function Data.HasAnyAutoOpened()
+    return next(_autoOpenedPanels) ~= nil
+end
+
+function Data.IsOpenAllBagsAllowed()
+    for panelKey in pairs(_openItemPanels) do
+        local sk = PANEL_SETTING[panelKey]
+        if sk and GetSetting(sk) == false then
+            return false
+        end
+    end
+    return true
+end
+
 function Data.HasPanelStateChangedSincePaint()
     local curUnmerged = next(_unmergedLinks) ~= nil
     return (_paintedPanelOpen ~= _anyItemPanelOpen) or (_paintedUnmerged ~= curUnmerged)
@@ -125,11 +163,6 @@ end
 function Data.GetItemMergeKey(link)
     if not link or not link:find(":Player-", 1, true) then return link end
     return (link:gsub("(|Hitem:[^|]-):Player%-%d+%-%x+([:|])", "%1:%2", 1))
-end
-
-function Data.MarkLinkUnmerged(link)
-    local key = Data.GetItemMergeKey(link)
-    if key then _unmergedLinks[key] = true end
 end
 
 function Data.ClearUnmergedLinks()
@@ -357,7 +390,11 @@ local function ScanBagSlotLines(bag, slot, callback)
         local data = C_TooltipInfo.GetBagItem(bag, slot)
         if data and data.lines then
             for i, line in ipairs(data.lines) do
-                if callback(i, line.leftText, line.leftColor, line.rightText, line.rightColor) then
+                local lt = not IsSecret(line.leftText) and line.leftText or nil
+                local lc = not IsSecret(line.leftColor) and line.leftColor or nil
+                local rt = not IsSecret(line.rightText) and line.rightText or nil
+                local rc = not IsSecret(line.rightColor) and line.rightColor or nil
+                if callback(i, lt, lc, rt, rc) then
                     return true
                 end
             end
@@ -375,14 +412,20 @@ local function ScanBagSlotLines(bag, slot, callback)
         local right = _G[name .. "TextRight" .. i]
         local lText = left and left:GetText()
         local rText = right and right:GetText()
+        if IsSecret(lText) then lText = nil end
+        if IsSecret(rText) then rText = nil end
         local lc, rc
         if left and left.GetTextColor then
             local r, g, b = left:GetTextColor()
-            lc = { r = r, g = g, b = b }
+            if not IsSecret(r) and not IsSecret(g) and not IsSecret(b) then
+                lc = { r = r, g = g, b = b }
+            end
         end
         if right and right.GetTextColor then
             local r, g, b = right:GetTextColor()
-            rc = { r = r, g = g, b = b }
+            if not IsSecret(r) and not IsSecret(g) and not IsSecret(b) then
+                rc = { r = r, g = g, b = b }
+            end
         end
         if callback(i, lText, lc, rText, rc) then
             return true
@@ -397,7 +440,11 @@ local function ScanLinkLines(itemLink, callback)
         local data = C_TooltipInfo.GetHyperlink(itemLink)
         if data and data.lines then
             for i, line in ipairs(data.lines) do
-                if callback(i, line.leftText, line.leftColor, line.rightText, line.rightColor) then
+                local lt = not IsSecret(line.leftText) and line.leftText or nil
+                local lc = not IsSecret(line.leftColor) and line.leftColor or nil
+                local rt = not IsSecret(line.rightText) and line.rightText or nil
+                local rc = not IsSecret(line.rightColor) and line.rightColor or nil
+                if callback(i, lt, lc, rt, rc) then
                     return true
                 end
             end
@@ -415,14 +462,20 @@ local function ScanLinkLines(itemLink, callback)
         local right = _G[name .. "TextRight" .. i]
         local lText = left and left:GetText()
         local rText = right and right:GetText()
+        if IsSecret(lText) then lText = nil end
+        if IsSecret(rText) then rText = nil end
         local lc, rc
         if left and left.GetTextColor then
             local r, g, b = left:GetTextColor()
-            lc = { r = r, g = g, b = b }
+            if not IsSecret(r) and not IsSecret(g) and not IsSecret(b) then
+                lc = { r = r, g = g, b = b }
+            end
         end
         if right and right.GetTextColor then
             local r, g, b = right:GetTextColor()
-            rc = { r = r, g = g, b = b }
+            if not IsSecret(r) and not IsSecret(g) and not IsSecret(b) then
+                rc = { r = r, g = g, b = b }
+            end
         end
         if callback(i, lText, lc, rText, rc) then
             return true
@@ -432,7 +485,7 @@ local function ScanLinkLines(itemLink, callback)
 end
 
 local function IsRedColor(c)
-    return c and c.r and c.r > 0.85 and (c.g or 0) < 0.28 and (c.b or 0) < 0.28
+    return c and c.r and not IsSecret(c.r) and c.r > 0.85 and (c.g or 0) < 0.28 and (c.b or 0) < 0.28
 end
 
 function Data.IsItemUnusable(bag, slot, itemLink)
@@ -490,7 +543,9 @@ function Data.GetBindTypeText(bag, slot, itemLink, isBound)
     if cached ~= nil then return cached ~= false and cached or nil end
 
     local result = false
+    local linesSeen = 0
     local function checkLine(i, lText)
+        linesSeen = i
         if i <= 1 or i > 6 or not lText then return false end
         if BIND_WUE and lText == BIND_WUE then
             result = L("bind_wue")
@@ -522,7 +577,9 @@ function Data.GetBindTypeText(bag, slot, itemLink, isBound)
     else
         ScanLinkLines(itemLink, checkLine)
     end
-    _bindCache[cacheKey] = result
+    if linesSeen > 1 or result ~= false then
+        _bindCache[cacheKey] = result
+    end
     return result ~= false and result or nil
 end
 
@@ -530,33 +587,46 @@ end
 --  Pooled slot tables
 -------------------------------------------------------------------------------
 
-local _slotPool = {}
-local _slotPoolN = 0
-local _activeSlotTables = {}
-local _activeSlotN = 0
+local _slotPools = {}
+local _activeByScope = {}
 
-local function AcquireSlotTable()
+local function AcquireSlotTable(scope)
+    scope = scope or "bags"
+    local pool = _slotPools[scope]
+    if not pool then
+        pool = {}
+        _slotPools[scope] = pool
+    end
     local t
-    if _slotPoolN > 0 then
-        t = _slotPool[_slotPoolN]
-        _slotPool[_slotPoolN] = nil
-        _slotPoolN = _slotPoolN - 1
+    if #pool > 0 then
+        t = pool[#pool]
+        pool[#pool] = nil
         for k in pairs(t) do t[k] = nil end
     else
         t = {}
     end
-    _activeSlotN = _activeSlotN + 1
-    _activeSlotTables[_activeSlotN] = t
+    local active = _activeByScope[scope]
+    if not active then
+        active = {}
+        _activeByScope[scope] = active
+    end
+    active[#active + 1] = t
     return t
 end
 
-local function ReleaseAllSlotTables()
-    for i = 1, _activeSlotN do
-        _slotPoolN = _slotPoolN + 1
-        _slotPool[_slotPoolN] = _activeSlotTables[i]
-        _activeSlotTables[i] = nil
+local function ReleaseAllSlotTables(scope)
+    scope = scope or "bags"
+    local active = _activeByScope[scope]
+    if not active then return end
+    local pool = _slotPools[scope]
+    if not pool then
+        pool = {}
+        _slotPools[scope] = pool
     end
-    _activeSlotN = 0
+    for i = #active, 1, -1 do
+        pool[#pool + 1] = active[i]
+        active[i] = nil
+    end
 end
 
 Data.AcquireSlotTable     = AcquireSlotTable
@@ -570,9 +640,20 @@ function Data.PreCacheSortFields(items)
     for _, d in ipairs(items) do
         local info = d.info
         local link = d.itemLink or (info and info.hyperlink)
-        if not d._sortName and link and GetItemInfoCompat then
-            local name, _, quality, ilvl, _, _, _, _, equipLoc, _, _, classID, subClassID = GetItemInfoCompat(link)
+        local itemID = (info and info.itemID) or (link and ItemIDFromString(link))
+        local query = link
+        if link and link:find("|Hbattlepet:", 1, true) then
+            query = itemID
+        end
+        if not d._sortName and query and GetItemInfoCompat then
+            local name, _, quality, ilvl, _, _, _, _, equipLoc, _, _, classID, subClassID = GetItemInfoCompat(query)
+            if not name and itemID and itemID ~= query then
+                name, _, quality, ilvl, _, _, _, _, equipLoc, _, _, classID, subClassID = GetItemInfoCompat(itemID)
+            end
             local effILvl = link and GetDetailedItemLevelInfoCompat and GetDetailedItemLevelInfoCompat(link)
+            if (not name or name == "") and link then
+                name = link:match("%[(.-)%]")
+            end
             d._sortName = name or ""
             d._sortQuality = (info and info.quality) or quality or 0
             d._sortILvl = effILvl or ilvl or 0
@@ -580,10 +661,10 @@ function Data.PreCacheSortFields(items)
             d._sortSubClassID = subClassID or 99
             d._equipLoc = equipLoc or ""
             d._isGear = (classID == 2 or classID == 4)
-        elseif not d._sortName and info and info.itemID and GetItemInfoInstantCompat then
-            local _, _, _, equipLoc, _, classID, subClassID = GetItemInfoInstantCompat(info.itemID)
-            d._sortName = ""
-            d._sortQuality = info.quality or 0
+        elseif not d._sortName and itemID and GetItemInfoInstantCompat then
+            local _, _, _, equipLoc, _, classID, subClassID = GetItemInfoInstantCompat(itemID)
+            d._sortName = (link and link:match("%[(.-)%]")) or ""
+            d._sortQuality = (info and info.quality) or 0
             d._sortILvl = 0
             d._sortClassID = classID or 99
             d._sortSubClassID = subClassID or 99
@@ -622,7 +703,7 @@ end
 --  Duplicate stack merging & saved manual order
 -------------------------------------------------------------------------------
 
-function Data.MergeDuplicates(items)
+function Data.MergeDuplicates(items, scope)
     _paintedPanelOpen = _anyItemPanelOpen
     local curUnmerged = next(_unmergedLinks) ~= nil
     _paintedUnmerged = curUnmerged
@@ -640,7 +721,7 @@ function Data.MergeDuplicates(items)
             if idx then
                 local prev = out[idx]
                 if not prev._mergedCount then
-                    local proxy = AcquireSlotTable()
+                    local proxy = AcquireSlotTable(scope)
                     for k, v in pairs(prev) do proxy[k] = v end
                     proxy._mergedCount = (prev.info and prev.info.stackCount) or 1
                     out[idx] = proxy
@@ -724,62 +805,6 @@ function Data.ClearGroupOrder(groupName)
 end
 
 -------------------------------------------------------------------------------
---  Swap detection between refreshes (updates saved order on bag swap)
--------------------------------------------------------------------------------
-
-local _bagSnapshot = {}
-
-function Data.TakeBagSnapshot(items)
-    for k in pairs(_bagSnapshot) do _bagSnapshot[k] = nil end
-    for _, d in ipairs(items) do
-        if d.info and d.info.itemID then
-            _bagSnapshot[(d.bag or 0) * 1000 + (d.slot or 0)] = d.info.itemID
-        end
-    end
-end
-
-function Data.DetectAndApplySwaps(items, applySwap)
-    if next(_bagSnapshot) == nil then return false end
-    local cur = {}
-    for _, d in ipairs(items) do
-        if d.info and d.info.itemID then
-            cur[(d.bag or 0) * 1000 + (d.slot or 0)] = d.info.itemID
-        end
-    end
-
-    local changes = {}
-    for key, oldID in pairs(_bagSnapshot) do
-        local curID = cur[key]
-        if curID and curID ~= oldID then
-            changes[#changes + 1] = { curID = curID, oldID = oldID }
-        end
-    end
-
-    if #changes == 2 then
-        local c1, c2 = changes[1], changes[2]
-        if c1.curID == c2.oldID and c2.curID == c1.oldID and c1.curID ~= c2.curID then
-            if applySwap then
-                local id1, id2 = c1.curID, c2.curID
-                for _, store in ipairs({ GetVisualOrder(), _virtualOrder }) do
-                    for _, saved in pairs(store) do
-                        local i1, i2
-                        for i, sid in ipairs(saved) do
-                            if sid == id1 and not i1 then i1 = i
-                            elseif sid == id2 and not i2 then i2 = i end
-                        end
-                        if i1 and i2 then
-                            saved[i1], saved[i2] = saved[i2], saved[i1]
-                        end
-                    end
-                end
-            end
-            return true
-        end
-    end
-    return false
-end
-
--------------------------------------------------------------------------------
 --  Expansion buckets & Bag display naming
 -------------------------------------------------------------------------------
 
@@ -806,7 +831,7 @@ end
 
 function Data.BagDisplayName(bagID)
     if bagID == 0 then return L("backpack") end
-    local fifthFamily = FifthSlotFamily()
+    local fifthFamily = FifthSlotFamily() or 0
     if bagID == 5 and fifthFamily ~= 0 then
         return (GetBagNameFn and GetBagNameFn(bagID)) or L("reagent_bag")
     end
@@ -836,10 +861,11 @@ end
 local function ScanBags(opts)
     opts = opts or {}
     local onlyReagent = opts.onlyReagent
-    local separateFifth = GetSetting("separateFifthSlot") ~= false and (FifthSlotFamily() ~= 0)
+    local hasFifthReagent = (FifthSlotFamily() or 0) ~= 0
+    local separateFifth = GetSetting("separateFifthSlot") == true and hasFifthReagent
     local specialSet = SpecialBags() or {}
 
-    ReleaseAllSlotTables()
+    ReleaseAllSlotTables("bags")
     local allItems = {}
     local byBag = {}
     local freePerBag = {}
@@ -851,7 +877,7 @@ local function ScanBags(opts)
         local numSlots = GetSlotsFn and GetSlotsFn(bag) or 0
         capPerBag[bag] = numSlots
         byBag[bag] = {}
-        local isReag = (bag == 5 and FifthSlotFamily() ~= 0)
+        local isReag = (bag == 5 and hasFifthReagent)
 
         local free = 0
         if numSlots > 0 and GetFreeSlotsFn then
@@ -875,7 +901,7 @@ local function ScanBags(opts)
                 local info = GetContainerItemInfoFn and GetContainerItemInfoFn(bag, slot)
                 if info and info.itemID then
                     local link = info.hyperlink or (GetLinkFn and GetLinkFn(bag, slot))
-                    local entry = AcquireSlotTable()
+                    local entry = AcquireSlotTable("bags")
                     entry.bag = bag
                     entry.slot = slot
                     entry.info = info

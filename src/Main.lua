@@ -2,6 +2,7 @@ local addonName, ns = ...
 
 local CopyTableSafe = ns.CopyTableSafe
 local DEFAULTS = ns.DEFAULTS
+local IsSecret = ns.IsSecret
 local Theme = ns.Theme
 local Categories = ns.CategoryManager
 local Data = ns.Data
@@ -96,9 +97,13 @@ eventFrame:RegisterEvent("ADDON_LOADED")
 eventFrame:RegisterEvent("PLAYER_LOGIN")
 eventFrame:RegisterEvent("PLAYER_LOGOUT")
 eventFrame:RegisterEvent("BAG_UPDATE_DELAYED")
+eventFrame:RegisterEvent("BAG_UPDATE_COOLDOWN")
+eventFrame:RegisterEvent("ITEM_LOCK_CHANGED")
 eventFrame:RegisterEvent("PLAYER_MONEY")
 eventFrame:RegisterEvent("CURRENCY_DISPLAY_UPDATE")
 eventFrame:RegisterEvent("EQUIPMENT_SETS_CHANGED")
+eventFrame:RegisterEvent("SPELLS_CHANGED")
+eventFrame:RegisterEvent("PLAYER_LEVEL_UP")
 eventFrame:RegisterEvent("PLAYER_REGEN_ENABLED")
 eventFrame:RegisterEvent("MERCHANT_SHOW")
 eventFrame:RegisterEvent("MERCHANT_CLOSED")
@@ -116,12 +121,12 @@ eventFrame:RegisterEvent("AUCTION_HOUSE_CLOSED")
 
 local function OnEvent(_, event, arg1)
     if event == "ADDON_LOADED" then
-        if arg1 == addonName then
+        if not IsSecret(arg1) and arg1 == addonName then
             InitDatabases()
             Categories:InitCategories()
             Theme.Restyle()
             Offline.InitTooltipHook()
-        elseif arg1 == "Pawn" then
+        elseif not IsSecret(arg1) and arg1 == "Pawn" then
             Integrations.RegisterPawn()
         end
     elseif event == "PLAYER_LOGIN" then
@@ -142,6 +147,13 @@ local function OnEvent(_, event, arg1)
             BankWindow.RefreshIfShown()
             Offline.CaptureBankSnapshot()
         end
+    elseif event == "BAG_UPDATE_COOLDOWN" or event == "ITEM_LOCK_CHANGED" then
+        if BagWindow.UpdateButtonStates then
+            BagWindow.UpdateButtonStates()
+        end
+        if BankWindow.IsOpen() and BankWindow.UpdateButtonStates then
+            BankWindow.UpdateButtonStates()
+        end
     elseif event == "PLAYERBANKSLOTS_CHANGED" or event == "BANK_TABS_CHANGED"
         or event == "BANK_TAB_SETTINGS_UPDATED" then
         if BankWindow.IsOpen() then
@@ -156,9 +168,14 @@ local function OnEvent(_, event, arg1)
         Categories:OnEquipmentSetsChanged()
         BagWindow.RefreshIfShown()
         BankWindow.RefreshIfShown()
+    elseif event == "SPELLS_CHANGED" or event == "PLAYER_LEVEL_UP" then
+        Data.ClearUnusableCache()
+        BagWindow.RefreshIfShown()
+        BankWindow.RefreshIfShown()
     elseif event == "PLAYER_REGEN_ENABLED" then
         Slots.FlushPendingPreWarm(BagWindow.GetFrame())
         BagWindow.RefreshIfShown()
+        if BankWindow.IsOpen() then BankWindow.RefreshIfShown() end
     elseif event == "MERCHANT_SHOW" then
         Merchant.OnMerchantShow()
     elseif event == "MERCHANT_CLOSED" then

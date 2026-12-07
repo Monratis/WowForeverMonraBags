@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.2.0.3
+
+- Fixed category/group input popups, Escape key closing for all windows, saved window position restoration, Bank Snapshot age and tooltip count colors, Settings percentage sliders (`bgOpacity` / scale / opacity), and guild-bank repair / selection-mode / combat-lockdown edge cases.
+- Bags opened automatically by a vendor, mailbox, auction house or the bank now close again with that panel, and stay open if you had opened them yourself.
+- OneBag and MultiBag show pinned items in their own strip at the top; the bank window now has the Pinned category and respects disabled categories.
+- Item cooldowns and locked (picked-up) items update live without a full redraw; tooltip scans, cooldowns and events are safe against secret values.
+- Fixed the Settings window scale slider showing the wrong value for scales above 100%.
+- Closing the bags or bank during combat no longer loses item buttons, which could leave stale tiles over the window afterwards.
+
 ## 0.2.0.2
 
 - OneBag always shows quivers, ammo pouches and profession bags as their own sections (with the bag name), instead of mixing them into the grid.

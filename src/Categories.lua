@@ -1,7 +1,8 @@
 -- MonraBagSystem: locale-safe item categorization (Enum.ItemClass), groups, custom categories, and Junk Marker logic.
 local _, ns = ...
 
-local L, IS_FOREVER, SpecialBags = ns.L, ns.IS_FOREVER, ns.SpecialBags
+local L, IS_FOREVER, SpecialBags, FifthSlotFamily = ns.L, ns.IS_FOREVER, ns.SpecialBags, ns.FifthSlotFamily
+local IsSecret = ns.IsSecret
 local GetItemInfoInstantFn = C_Item and C_Item.GetItemInfoInstant or _G.GetItemInfoInstant
 
 local IC = Enum and Enum.ItemClass or {}
@@ -450,6 +451,13 @@ function CategoryManager:GetSetGearLookup()
 end
 
 function CategoryManager:OnEquipmentSetsChanged()
+    self:InvalidateCategories()
+end
+
+function CategoryManager:InvalidateCategories()
+    if self._categories and ns.accountDB then
+        self:SaveState()
+    end
     self._categories = nil
 end
 
@@ -491,11 +499,11 @@ function CategoryManager:IsJunk(itemID, quality)
     return quality == 0 and classID ~= IC_QUEST
 end
 
-function CategoryManager:ClassifyItem(itemLink, itemID, bag, slot, quality, separateReagentBag)
+function CategoryManager:ClassifyItem(itemLink, itemID, bag, slot, quality, separateReagentBag, skipQuestContainerQuery)
     if not itemLink then return nil end
     local cats = self:GetCategories()
 
-    if bag == 5 and (separateReagentBag or true) then
+    if bag == 5 and (separateReagentBag or (FifthSlotFamily() or 0) ~= 0) then
         for i, cat in ipairs(cats) do
             if cat.isReagentBag then return i end
         end
@@ -533,14 +541,33 @@ function CategoryManager:ClassifyItem(itemLink, itemID, bag, slot, quality, sepa
         end
     end
 
-    if bag and slot and C_Container and C_Container.GetContainerItemQuestInfo then
+    if not skipQuestContainerQuery and bag and slot and C_Container and C_Container.GetContainerItemQuestInfo then
         local qinfo = C_Container.GetContainerItemQuestInfo(bag, slot)
-        if qinfo and (qinfo.isQuestItem or qinfo.questID) then
+        if qinfo and not IsSecret(qinfo.isQuestItem) and (qinfo.isQuestItem or (qinfo.questID and not IsSecret(qinfo.questID))) then
             for i, cat in ipairs(cats) do
                 if cat.types then
                     for _, t in ipairs(cat.types) do
                         if t == IC_QUEST then return i end
                     end
+                end
+            end
+        end
+    end
+
+    local equipSlot, classID
+    if GetItemInfoInstantFn then
+        local _
+        _, _, _, equipSlot, _, classID = GetItemInfoInstantFn(itemLink)
+        if not classID and itemID then
+            _, _, _, equipSlot, _, classID = GetItemInfoInstantFn(itemID)
+        end
+    end
+
+    if classID == IC_QUEST then
+        for i, cat in ipairs(cats) do
+            if cat.types then
+                for _, t in ipairs(cat.types) do
+                    if t == IC_QUEST then return i end
                 end
             end
         end
@@ -553,11 +580,6 @@ function CategoryManager:ClassifyItem(itemLink, itemID, bag, slot, quality, sepa
         if quality == 0 then return self._junkCatIdx end
     end
 
-    local equipSlot, classID
-    if GetItemInfoInstantFn then
-        local _
-        _, _, _, equipSlot, _, classID = GetItemInfoInstantFn(itemLink)
-    end
     if not classID then
         for i, cat in ipairs(cats) do
             if cat.isCatchAll then return i end
@@ -602,7 +624,7 @@ function CategoryManager:ClassifyItem(itemLink, itemID, bag, slot, quality, sepa
     return #cats
 end
 
-function CategoryManager:ClassifyAll(items, separateReagentBag)
+function CategoryManager:ClassifyAll(items, separateReagentBag, skipQuestContainerQuery)
     BuildSetGearLookup()
     _classifySpecial = SpecialBags()
     local cats = self:GetCategories()
@@ -642,7 +664,7 @@ function CategoryManager:ClassifyAll(items, separateReagentBag)
     for _, data in ipairs(items) do
         if data.info and data.itemLink then
             local idx = self:ClassifyItem(data.itemLink, data.info.itemID,
-                data.bag, data.slot, data.info.quality, separateReagentBag)
+                data.bag, data.slot, data.info.quality, separateReagentBag, skipQuestContainerQuery)
             if disabledCats and idx and _claDisabledIdx[idx] and catchAllIdx then
                 idx = catchAllIdx
             end
@@ -681,10 +703,15 @@ function CategoryManager:SetGroupNameCustom(groupName, isCustom)
 end
 
 function CategoryManager:RenameGroup(oldName, newName)
-    if not newName or newName == "" then return end
+    if type(newName) ~= "string" then return end
+    newName = newName:match("^%s*(.-)%s*$")
+    if newName == "" then return end
     local cats = self:GetCategories()
     for _, cat in ipairs(cats) do
-        if cat.groupName == oldName then cat.groupName = newName end
+        if cat.groupName == oldName then
+            cat.groupName = newName
+            cat.groupNameCustom = true
+        end
     end
     self:SaveState()
 end
@@ -705,8 +732,14 @@ function CategoryManager:RegenerateGroupName(groupName)
         return
     end
     if newName ~= groupName then
-        self:RenameGroup(groupName, newName)
-        self:SetGroupNameCustom(newName, false)
+        local cats2 = self:GetCategories()
+        for _, cat in ipairs(cats2) do
+            if cat.groupName == groupName then
+                cat.groupName = newName
+                cat.groupNameCustom = nil
+            end
+        end
+        self:SaveState()
     end
 end
 
@@ -765,7 +798,8 @@ end
 
 function CategoryManager:AddToGroup(catIndex, groupName)
     local cats = self:GetCategories()
-    if not cats[catIndex] or not groupName then return end
+    if type(groupName) == "string" then groupName = groupName:match("^%s*(.-)%s*$") end
+    if not cats[catIndex] or type(groupName) ~= "string" or groupName == "" then return end
     local custom = self:IsGroupNameCustom(groupName)
     cats[catIndex].groupName = groupName
     cats[catIndex].groupNameCustom = custom or nil
@@ -826,6 +860,7 @@ function CategoryManager:GetGroupMembers(groupName)
 end
 
 function CategoryManager:AddCustomCategory(name, icon)
+    if type(name) == "string" then name = name:match("^%s*(.-)%s*$") end
     if not name or name == "" or not ns.accountDB then return nil end
     if not ns.accountDB.userCategories then ns.accountDB.userCategories = {} end
     local maxN = 0

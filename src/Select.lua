@@ -15,7 +15,7 @@ ns.Select = Selector
 
 local _mode = "none" -- "none" | "pin" | "junk" | "assign"
 local _targetCatIdx = nil
-local _registeredSlots = {} -- list of { btn = frame, data = slotData, isBank = bool }
+local _registeredSlots = { bags = {}, bank = {} } -- scoped lists of { btn, data, isBank }
 local _overlay
 local _banner
 local _bannerText
@@ -31,15 +31,23 @@ local function NotifyRefresh()
     end
 end
 
-function Selector.ClearRegisteredSlots()
-    for i = #_registeredSlots, 1, -1 do
-        _registeredSlots[i] = nil
+function Selector.ClearRegisteredSlots(scope)
+    if scope then
+        local list = _registeredSlots[scope]
+        if list then
+            for i = #list, 1, -1 do list[i] = nil end
+        end
+        return
+    end
+    for _, list in pairs(_registeredSlots) do
+        for i = #list, 1, -1 do list[i] = nil end
     end
 end
 
 function Selector.RegisterSlot(btn, data, isBank)
     if not btn or not data or not data.info then return end
-    _registeredSlots[#_registeredSlots + 1] = {
+    local list = _registeredSlots[isBank and "bank" or "bags"]
+    list[#list + 1] = {
         btn = btn,
         data = data,
         isBank = isBank == true,
@@ -78,9 +86,11 @@ end
 
 local function FindSlotUnderCursor()
     local ux, uy = GetScaledCursorPos()
-    for _, entry in ipairs(_registeredSlots) do
-        if IsPointInFrame(entry.btn, ux, uy) then
-            return entry.btn, entry.data, entry.isBank
+    for _, scope in ipairs({ "bags", "bank" }) do
+        for _, entry in ipairs(_registeredSlots[scope]) do
+            if IsPointInFrame(entry.btn, ux, uy) then
+                return entry.btn, entry.data, entry.isBank
+            end
         end
     end
     return nil, nil, false
@@ -148,9 +158,8 @@ local function EnsureOverlay()
     Theme.ApplyWindowBackground(banner, 0.94)
     local bBorder = CreateInsetBorder(banner, 1, Theme.Accent())
 
-    local face = Theme.FontInfo().path
     local text = banner:CreateFontString(nil, "OVERLAY")
-    text:SetFont(face, 12, "")
+    Theme.SetFont(text, 12, "")
     text:SetPoint("CENTER", banner, "CENTER", 0, 0)
     Theme.PaintText(text, "text", 1)
 
@@ -181,12 +190,13 @@ local function EnsureOverlay()
     end)
 
     ov:SetScript("OnKeyDown", function(self, key)
+        local inCombat = InCombatLockdown and InCombatLockdown()
         if key == "ESCAPE" then
-            if self.SetPropagateKeyboardInput then
+            if self.SetPropagateKeyboardInput and not inCombat then
                 self:SetPropagateKeyboardInput(false)
             end
             Selector.ExitMode()
-        elseif self.SetPropagateKeyboardInput then
+        elseif self.SetPropagateKeyboardInput and not inCombat then
             self:SetPropagateKeyboardInput(true)
         end
     end)
@@ -388,8 +398,7 @@ function Selector.AcquirePlusButton(parent, size, kind, categoryIndex)
     btn:SetSize(size, size)
     btn._kind = kind
     btn._catIdx = categoryIndex
-    local face = Theme.FontInfo().path
-    btn._label:SetFont(face, math.max(14, math.floor(size * 0.48)), "OUTLINE")
+    Theme.SetFont(btn._label, math.max(14, math.floor(size * 0.48)), "OUTLINE")
     btn._label:SetText("+")
     Theme.PaintText(btn._label, "muted", 0.95)
     Theme.PaintBorder(btn._border, "edge2", 0.80)

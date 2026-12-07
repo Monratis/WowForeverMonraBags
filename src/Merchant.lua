@@ -58,9 +58,14 @@ function Merchant.SellJunk(silent)
                         end
 
                         local sellPrice = 0
-                        if not skip and link and GetItemInfoFn then
-                            sellPrice = select(11, GetItemInfoFn(link)) or 0
-                            if sellPrice <= 0 then skip = true end
+                        local query = link or itemID
+                        if not skip then
+                            if not query or not GetItemInfoFn then
+                                skip = true
+                            else
+                                sellPrice = select(11, GetItemInfoFn(query)) or 0
+                                if sellPrice <= 0 then skip = true end
+                            end
                         end
 
                         if skip then
@@ -115,16 +120,34 @@ local function PerformRepairStep(isTopUp)
 
     if useGuild and RepairAllItems then
         local guildCap = GetGuildBankWithdrawMoney and GetGuildBankWithdrawMoney() or 0
-        if guildCap == -1 or guildCap > 0 then
-            RepairAllItems(true)
-            local remCost, remCan = GetRepairAllCost()
-            if remCan and remCost and remCost > 0 and myMoney >= remCost then
-                RepairAllItems(false)
+        local guildBankTotal = GetGuildBankMoney and GetGuildBankMoney() or nil
+        local hasGuildFunds = (guildBankTotal == nil or guildBankTotal > 0)
+            and (guildCap == -1 or guildCap > 0)
+        if hasGuildFunds then
+            local covered = (guildCap == -1 or guildCap >= cost)
+                and (guildBankTotal == nil or guildBankTotal >= cost)
+            if covered then
+                RepairAllItems(true)
+                if Data.GetSetting("autoRepairReport") ~= false and not isTopUp then
+                    Print(L("repaired_for", FormatMoney(cost)) .. " " .. L("repaired_guild_suffix"))
+                end
+                return true
+            elseif myMoney >= cost or (guildCap > 0 and myMoney + guildCap >= cost) then
+                RepairAllItems(true)
+                if C_Timer and C_Timer.After then
+                    C_Timer.After(0.2, function()
+                        if not _merchantOpen then return end
+                        local remCost, remCan = GetRepairAllCost()
+                        if remCan and remCost and remCost > 0 and (GetMoney and GetMoney() or 0) >= remCost then
+                            RepairAllItems(false)
+                        end
+                    end)
+                end
+                if Data.GetSetting("autoRepairReport") ~= false and not isTopUp then
+                    Print(L("repaired_for", FormatMoney(cost)) .. " " .. L("repaired_guild_suffix"))
+                end
+                return true
             end
-            if Data.GetSetting("autoRepairReport") ~= false and not isTopUp then
-                Print(L("repaired_for", FormatMoney(cost)) .. " " .. L("repaired_guild_suffix"))
-            end
-            return true
         end
     end
 
@@ -151,6 +174,9 @@ function Merchant.OnMerchantShow()
     Data.SetItemPanelOpen("merchant", true)
 
     if Data.GetSetting("autoOpenMerchant") ~= false and ns.BagWindow and ns.BagWindow.Show then
+        if not (ns.BagWindow.IsShown and ns.BagWindow.IsShown()) then
+            Data.MarkAutoOpened("merchant")
+        end
         ns.BagWindow.Show()
     elseif ns.BagWindow and ns.BagWindow.RefreshIfShown then
         ns.BagWindow.RefreshIfShown()
@@ -180,8 +206,11 @@ function Merchant.OnMerchantClosed()
     _merchantOpen = false
     _pendingTopUpRepair = false
     Data.SetItemPanelOpen("merchant", false)
+    local shouldClose = Data.ConsumeAutoOpened("merchant") and Data.GetSetting("autoOpenMerchant") ~= false
 
-    if ns.BagWindow and ns.BagWindow.RefreshIfShown then
+    if shouldClose and ns.BagWindow and ns.BagWindow.Hide then
+        ns.BagWindow.Hide()
+    elseif ns.BagWindow and ns.BagWindow.RefreshIfShown then
         ns.BagWindow.RefreshIfShown()
     end
 end

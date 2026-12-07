@@ -28,8 +28,9 @@ local euiSkin
 local restyleHooks = {}
 local restyling = false
 
--- Everything painted through Paint*/ is remembered here so a theme switch can recolor it.
+-- Everything painted through Paint*/ or SetFont is remembered here so a theme/font switch re-applies it.
 local painted = setmetatable({}, { __mode = "k" })
+local styledFonts = setmetatable({}, { __mode = "k" })
 local Repaint
 
 local function RunRestyleHooks()
@@ -181,7 +182,7 @@ local function FontPathLoads(path)
         if holder and holder.Hide then holder:Hide() end
         fontProbe = holder and holder:CreateFontString()
     end
-    if not (fontProbe and fontProbe.SetFont) then
+    if not (fontProbe and fontProbe.SetFont and fontProbe.GetFont) then
         loadedPaths[path] = true
         return true
     end
@@ -189,6 +190,22 @@ local function FontPathLoads(path)
     local valid = ok and loaded ~= false and fontProbe:GetFont() ~= nil
     if valid then loadedPaths[path] = true end
     return valid
+end
+
+local function BuildFamilyMembers(path, size, flags, fileKey)
+    local members = {}
+    for _, alpha in ipairs(ALPHABETS) do
+        local face = path
+        if alpha == "russian" then
+            face = FALLBACK_GLYPHS.russian
+        elseif alpha ~= "roman" then
+            face = (alpha == CLIENT_CJK and FallbackFont()) or FALLBACK_GLYPHS[alpha] or path
+        end
+        local entry = { alphabet = alpha, height = size, flags = flags }
+        entry[fileKey] = face
+        members[#members + 1] = entry
+    end
+    return members
 end
 
 local function GetFontFamily(path, size, flags)
@@ -203,27 +220,20 @@ local function GetFontFamily(path, size, flags)
     if not byFlags then byFlags = {}; byPath[flags] = byFlags end
     local font = byFlags[size]
     if font then return font end
-    local members = {}
-    for _, alpha in ipairs(ALPHABETS) do
-        local face = path
-        if alpha == "russian" then
-            face = FALLBACK_GLYPHS.russian
-        elseif alpha ~= "roman" then
-            face = (alpha == CLIENT_CJK and FallbackFont()) or FALLBACK_GLYPHS[alpha] or path
+    -- Blizzard FontDocumentation uses `file`, while some client builds use `font`.
+    for _, key in ipairs({ "file", "font" }) do
+        familySeq = familySeq + 1
+        local ok, fam = pcall(create, "MonraBagFont_" .. familySeq, BuildFamilyMembers(path, size, flags, key))
+        if ok and fam then
+            byFlags[size] = fam
+            familySet[fam] = true
+            return fam
         end
-        members[#members + 1] = { alphabet = alpha, font = face, height = size, flags = flags }
-    end
-    familySeq = familySeq + 1
-    local ok, fam = pcall(create, "MonraBagFont_" .. familySeq, members)
-    if ok and fam then
-        byFlags[size] = fam
-        familySet[fam] = true
-        return fam
     end
     return nil
 end
 
-local function SetFont(obj, size, flagsOverride)
+local function ApplyFont(obj, size, flagsOverride)
     if not obj then return obj end
     local path, flags = FontInfo()
     flags = flagsOverride or flags or ""
@@ -239,6 +249,12 @@ local function SetFont(obj, size, flagsOverride)
         if obj.SetShadowColor then pcall(obj.SetShadowColor, obj, 0, 0, 0, 0.8) end
     end
     return obj
+end
+
+local function SetFont(obj, size, flagsOverride)
+    if not obj then return obj end
+    styledFonts[obj] = { size = size, flags = flagsOverride }
+    return ApplyFont(obj, size, flagsOverride)
 end
 
 -- Callers pass either a 0-1 fraction or a 0-100 percentage; nil uses the saved setting.
@@ -293,6 +309,9 @@ end
 function Repaint()
     for obj, p in pairs(painted) do
         Apply(obj, p.kind, p.role, p.alpha)
+    end
+    for obj, f in pairs(styledFonts) do
+        ApplyFont(obj, f.size, f.flags)
     end
 end
 
