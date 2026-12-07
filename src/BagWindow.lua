@@ -914,7 +914,16 @@ function BagWindow.IsShown()
     return _frame ~= nil and _frame:IsShown()
 end
 
+-- True while the player gave the bag window to another bag addon (see Conflicts.lua): the bag key and vendors,
+-- mailboxes and the bank then leave our window closed. /mbs still opens it by hand.
+local function YieldsWindow()
+    local conflicts = ns.Conflicts
+    return conflicts ~= nil and conflicts.Yields("bags.window")
+end
+BagWindow.YieldsWindow = YieldsWindow
+
 function BagWindow.Show()
+    if YieldsWindow() then return end
     local f = EnsureFrame()
     f:Show()
     BagWindow.Refresh()
@@ -968,13 +977,13 @@ local _lastToggleTime = 0
 
 local function DebouncedToggle()
     local now = GetTime()
-    if now == _lastToggleTime then return end
+    if now == _lastToggleTime or YieldsWindow() then return end
     _lastToggleTime = now
     BagWindow.Toggle()
 end
 
 local function InstallBagHooks()
-    ParkBlizzardContainers()
+    if not YieldsWindow() then ParkBlizzardContainers() end
 
     if ToggleAllBags then hooksecurefunc("ToggleAllBags", DebouncedToggle) end
     if ToggleBackpack then hooksecurefunc("ToggleBackpack", DebouncedToggle) end
@@ -989,7 +998,7 @@ local function InstallBagHooks()
             if not BagWindow.IsShown() and _lastToggleTime ~= GetTime() and Data.IsOpenAllBagsAllowed() then
                 BagWindow.Show()
             end
-            ParkBlizzardContainers()
+            if not YieldsWindow() then ParkBlizzardContainers() end
         end)
     end
     if CloseAllBags then

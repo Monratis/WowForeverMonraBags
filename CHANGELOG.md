@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.2.0.6
+
+- **Bank line never doubled**: when you give the tooltip bank count to another addon, Who Won That's Loot Book still leaves out its own bank line, because that addon already shows one. Quest Tracker Pro now uses the MonraBagSystem bank snapshot instead of saving a second copy of your bank.
+- The Integrations page links to Quest Tracker Pro's real CurseForge page (the old link was broken).
+- **No feature runs twice.** When another addon also sells junk, repairs, adds a bank count to item tooltips or replaces the bags (EllesmereUI, ElvUI, Leatrix Plus, Scrap, Vendor, Dejunk, Peddler, Syndicator, BagSync, Altoholic, Baganator, Bagnon, Combuctor, AdiBags, ArkInventory, BetterBags, Tukui, NDui), MonraBagSystem asks you once per character which addon should do it. Until you answer, nothing changes. If you pick the other addon, ours steps aside (and comes back by itself when that addon or its option is gone); if you pick MonraBagSystem, EllesmereUI's matching option is turned off for you and given back if you change your mind.
+- The bag window is never turned off without your answer; given to another bag addon, `/mbs` still opens it by hand.
+- With Quest Tracker Pro and Who Won That nothing is asked: they leave auto-sell, auto-repair and the bank count line to MonraBagSystem by themselves. You get one chat line per character when that happens.
+- New `/mbs conflicts` lists every handled conflict (`/mbs conflicts reset` forgets your answers and asks again), and the Integrations page has a "Handled conflicts" section with buttons to change who does what.
+- For other addons and conflict-checking tools: `MonraBagSystemAPI.GetHandledConflicts()` and `conflictProtocol = 1`, plus `X-Conflict-Handling` and `X-Handles-Conflicts-With` in the .toc file.
+
 ## 0.2.0.5
 
 - Fixed: the red "unusable" tint and border no longer show up on items you can use (bags, trinkets, ammo). Only real requirements count now: level, class, race, profession skill, reputation, specialization, an already known recipe, or armor and weapon types you cannot wear; any other red tooltip line is ignored.

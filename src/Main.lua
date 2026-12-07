@@ -14,6 +14,7 @@ local Merchant = ns.Merchant
 local Slash = ns.Slash
 local Integrations = ns.Integrations
 local Companions = ns.Companions
+local Conflicts = ns.Conflicts
 local Panel = ns.Panel
 
 local CHAR_ONLY_KEYS = {
@@ -23,6 +24,8 @@ local CHAR_ONLY_KEYS = {
     bagPos          = true,
     bankPos         = true,
     bankSnapshotPos = true,
+    conflictChoices = true,   -- the player's answers about other addons are per character
+    conflictSignature = true, -- which conflict chat lines this character has already seen
 }
 
 local function ApplyMissingDefaults(dst, src)
@@ -136,6 +139,7 @@ local function OnEvent(_, event, arg1)
         Panel.Init()
         Slash.Init()
         Integrations.RegisterPawn()
+        Conflicts.OnLogin()
         Theme.Restyle()
     elseif event == "PLAYER_LOGOUT" then
         if BankWindow.IsOpen() then

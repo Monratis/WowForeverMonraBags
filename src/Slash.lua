@@ -65,6 +65,10 @@ function Slash.HandleCommand(msg)
         end
     elseif cmd == "reset" then
         Slash.ResetPositions()
+    elseif cmd == "conflicts" then
+        ns.Conflicts.PrintList()
+    elseif cmd == "conflicts reset" then
+        ns.Conflicts.Reset()
     else
         Print(L("slash_help_hdr"))
         Print("  " .. L("slash_help_toggle"))
@@ -72,6 +76,7 @@ function Slash.HandleCommand(msg)
         Print("  " .. L("slash_help_options"))
         Print("  " .. L("slash_help_sell"))
         Print("  " .. L("slash_help_reset"))
+        Print("  " .. L("slash_help_conflicts"))
         Print("  " .. L("slash_help_help"))
     end
 end

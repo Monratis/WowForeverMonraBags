@@ -22,3 +22,7 @@ ignore:
   - "check.ps1"
   - "tools"
   - "*.zip"
+
+optional-dependencies:
+  - qtp
+  - who-won-that

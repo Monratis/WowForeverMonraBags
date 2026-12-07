@@ -21,6 +21,7 @@ A clean, standalone bag and bank replacement addon for **WoW Forever** (Midnight
 - `/mbs bank` - open the saved Bank Snapshot view
 - `/mbs options` - open WoW Settings > AddOns > MonraBagSystem
 - `/mbs reset` - reset window positions
+- `/mbs conflicts` - features another addon also does, and who does them (`/mbs conflicts reset` asks again)
 - `/mbs help` - show available commands
 
 ## Development

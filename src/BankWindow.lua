@@ -753,6 +753,8 @@ end
 function BankWindow.OnBankOpened()
     _bankOpen = true
     Data.SetItemPanelOpen("bank", true)
+    -- the bank snapshot is still taken on every visit; only the window is left to the chosen bag addon
+    if BagWindow and BagWindow.YieldsWindow and BagWindow.YieldsWindow() then return end
     OfflineView.Hide()
 
     local f = EnsureFrame()

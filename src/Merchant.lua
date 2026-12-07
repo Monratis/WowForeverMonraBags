@@ -37,6 +37,14 @@ local function QuestNeedsItem(itemID)
     return type(starts) == "table" and starts.fits == true and starts.status ~= "done"
 end
 
+-- Our auto-sell / auto-repair run when switched on here, unless the player gave that chore to another addon
+-- (see Conflicts.lua); /mbs sell still works by hand either way.
+local function Runs(setting, feature)
+    if Data.GetSetting(setting) ~= true then return false end
+    local conflicts = ns.Conflicts
+    return not (conflicts and conflicts.Yields(feature))
+end
+
 -------------------------------------------------------------------------------
 --  Safe SellJunk sweep (respects pins, sets, special bags, refundable items)
 -------------------------------------------------------------------------------
@@ -117,7 +125,7 @@ end
 
 local function PerformRepairStep(isTopUp)
     if not _merchantOpen then return false end
-    if Data.GetSetting("autoRepair") ~= true then return false end
+    if not Runs("autoRepair", "vendor.autoRepair") then return false end
     if not (CanMerchantRepair and CanMerchantRepair()) then return false end
     if not GetRepairAllCost then return false end
 
@@ -173,7 +181,7 @@ local function PerformRepairStep(isTopUp)
         return true
     end
 
-    if not isTopUp and Data.GetSetting("autoSellJunk") == true then
+    if not isTopUp and Runs("autoSellJunk", "vendor.autoSell") then
         -- Wait for junk proceeds to fund repair
         _pendingTopUpRepair = true
     elseif Data.GetSetting("autoRepairReport") ~= false then
@@ -200,7 +208,7 @@ function Merchant.OnMerchantShow()
 
     local function RunSellAndTopUp()
         if not _merchantOpen then return end
-        if Data.GetSetting("autoSellJunk") == true then
+        if Runs("autoSellJunk", "vendor.autoSell") then
             Merchant.SellJunk(false)
         end
         if _pendingTopUpRepair then

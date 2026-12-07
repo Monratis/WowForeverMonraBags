@@ -493,7 +493,7 @@ do
     for _, name in ipairs({ "Quest Tracker Pro", "Who Won That", "Pawn", "EllesmereUI", "TradeSkillMaster", "Auctionator" }) do
         assert(byName[name], name .. " is listed")
     end
-    assert(byName["Quest Tracker Pro"].url:find("quest-tracker-pro", 1, true), "CurseForge slug for QTP")
+    assert(byName["Quest Tracker Pro"].url:find("addons/qtp", 1, true), "CurseForge slug for QTP")
     assert(byName["Who Won That"].url:find("who-won-that", 1, true), "CurseForge slug for WWT")
     assert(Integrations.Status(byName["Quest Tracker Pro"]) == "active", "QTP active")
     assert(Integrations.Status(byName["Who Won That"]) == "missing", "WWT missing")

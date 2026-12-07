@@ -173,9 +173,15 @@ end
 
 local _tooltipHooked = false
 
+-- Left to another addon's bank count line when the player picked it (see Conflicts.lua).
+local function YieldsTooltip()
+    local conflicts = ns.Conflicts
+    return conflicts ~= nil and conflicts.Yields("tooltip.bankCount")
+end
+
 local function AppendBankCountToTooltip(tooltip, itemLink, itemID)
     if not tooltip or Data.GetSetting("bankTooltipCount") == false then return end
-    if Data.GetSetting("bankSnapshotEnabled") == false then return end
+    if Data.GetSetting("bankSnapshotEnabled") == false or YieldsTooltip() then return end
     if tooltip.IsForbidden and tooltip:IsForbidden() then return end
     if tooltip.GetName and tooltip:GetName() == "MonraBagSystemScanTooltip" then return end
     if IsSecret(itemID) then itemID = nil end
@@ -197,9 +203,9 @@ local function AppendBankCountToTooltip(tooltip, itemLink, itemID)
     tooltip:AddLine("|cff" .. hex .. label .. "|r", 1, 1, 1)
 end
 
--- True when our "In Bank: X" line is added to item tooltips (hook installed, both options on), so a companion
--- addon can leave out its own bank count line.
+-- True while item tooltips already carry a bank count line: ours, or the addon the player gave it to.
 function Offline.ShowsBankCountTooltip()
+    if YieldsTooltip() then return true end
     return _tooltipHooked and Data.GetSetting("bankTooltipCount") ~= false
         and Data.GetSetting("bankSnapshotEnabled") ~= false
 end
