@@ -488,6 +488,38 @@ local function IsRedColor(c)
     return c and c.r and not IsSecret(c.r) and c.r > 0.85 and (c.g or 0) < 0.28 and (c.b or 0) < 0.28
 end
 
+-- Turns a Blizzard format string ("Requires Level %d", "%1$s") into an anchored Lua pattern.
+local function FormatToPattern(fmt)
+    if type(fmt) ~= "string" or fmt == "" then return nil end
+    local p = fmt:gsub("%%%d*%$?[sd]", "\001")
+    p = p:gsub("[%%%(%)%.%+%-%*%?%[%]%^%$]", "%%%0")
+    p = p:gsub("\001", ".+")
+    return "^" .. p .. "$"
+end
+
+-- Only these red left-side lines mean "you cannot use this". Other red text
+-- (server notes, other addons, flavor lines) must not mark an item unusable.
+local REQUIREMENT_GLOBALS = {
+    "ITEM_MIN_LEVEL", "ITEM_LEVEL_RANGE", "ITEM_CLASSES_ALLOWED", "ITEM_RACES_ALLOWED",
+    "ITEM_MIN_SKILL", "ITEM_REQ_SKILL", "ITEM_REQ_REPUTATION", "ITEM_REQ_SPECIALIZATION",
+    "ITEM_REQ_ALLIANCE", "ITEM_REQ_HORDE", "ITEM_SPELL_KNOWN",
+}
+local _requirementPatterns
+
+local function IsRequirementLine(text)
+    if not _requirementPatterns then
+        _requirementPatterns = {}
+        for _, key in ipairs(REQUIREMENT_GLOBALS) do
+            local pattern = FormatToPattern(_G[key])
+            if pattern then _requirementPatterns[#_requirementPatterns + 1] = pattern end
+        end
+    end
+    for _, pattern in ipairs(_requirementPatterns) do
+        if text:find(pattern) then return true end
+    end
+    return false
+end
+
 function Data.IsItemUnusable(bag, slot, itemLink)
     if not itemLink then return false end
     local lvl = UnitLevel and UnitLevel("player") or 0
@@ -503,10 +535,11 @@ function Data.IsItemUnusable(bag, slot, itemLink)
     local function checkLine(i, lText, lc, rText, rc)
         linesSeen = i
         if i <= 1 then return false end
-        if lText and lText ~= "" and IsRedColor(lc) then
+        if lText and lText ~= "" and IsRedColor(lc) and IsRequirementLine(lText) then
             unusable = true
             return true
         end
+        -- A red right-hand text is the armor/weapon type the character cannot wear.
         if rText and rText ~= "" and IsRedColor(rc) then
             unusable = true
             return true

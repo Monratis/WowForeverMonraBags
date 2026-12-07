@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.0.5
+
+- Fixed: the red "unusable" tint and border no longer show up on items you can use (bags, trinkets, ammo). Only real requirements count now: level, class, race, profession skill, reputation, specialization, an already known recipe, or armor and weapon types you cannot wear; any other red tooltip line is ignored.
+
 ## 0.2.0.4
 
 - Companion addons can now tell whether the "In Bank: X" tooltip line is on, so Who Won That no longer adds a second bank line to its Loot Book tooltips.

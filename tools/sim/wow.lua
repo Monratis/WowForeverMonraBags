@@ -29,7 +29,7 @@ function Wow.new(opts)
         bagFamily     = opts.bagFamily or { [0] = 0, [1] = 0, [2] = 0, [3] = 0, [4] = 0, [5] = 2048 },
         bagNames      = opts.bagNames or { [0] = "Backpack", [1] = "Bag 1", [2] = "Herb Pouch", [5] = "Reagent Bag" },
         containers    = {},  -- [bagID][slot] = { itemID, itemLink, stackCount, quality, iconFileID, isLocked, hasNoValue, isBound, isRefundable, isQuestItem }
-        itemCatalog   = opts.items or {}, -- [itemID] = { name, quality, ilvl, equipLoc, classID, subClassID, sellPrice, icon, expacID, unusable, bindText }
+        itemCatalog   = opts.items or {}, -- [itemID] = { name, quality, ilvl, equipLoc, classID, subClassID, sellPrice, icon, expacID, unusable, redNote, bindText }
         equipSets     = opts.equipSets or {}, -- [setID] = { name = "...", icon = ..., items = { itemID1, ... } }
         currencies    = opts.currencies or {},
         cursor        = nil, -- { infoType, itemID, itemLink }
@@ -254,6 +254,9 @@ function Wow.new(opts)
                     if cat and cat.unusable then
                         self:AddLine("Requires Level 90", 1, 0.1, 0.1)
                     end
+                    if cat and cat.redNote then
+                        self:AddLine(cat.redNote, 1, 0.1, 0.1)
+                    end
                 end
             end
             function f:SetHyperlink(link)
@@ -298,6 +301,7 @@ function Wow.new(opts)
     env.STANDARD_TEXT_FONT = "Fonts\\FRIZQT__.TTF"
     env.LE_EXPANSION_WAR_WITHIN = 10
     env.ITEM_BIND_ON_EQUIP = "Binds when equipped"
+    env.ITEM_MIN_LEVEL = "Requires Level %d"
     env.ITEM_BIND_ON_PICKUP = "Binds when picked up"
     env.ITEM_BIND_ON_USE = "Binds when used"
     env.ITEM_ACCOUNTBOUND = "Warbound"
@@ -539,7 +543,10 @@ function Wow.new(opts)
                 lines[#lines + 1] = { leftText = cat.bindText, leftColor = { r = 0.2, g = 1, b = 0.2 } }
             end
             if cat and cat.unusable then
-                lines[#lines + 1] = { leftText = "Cannot use", leftColor = { r = 1, g = 0.1, b = 0.1 } }
+                lines[#lines + 1] = { leftText = "Requires Level 90", leftColor = { r = 1, g = 0.1, b = 0.1 } }
+            end
+            if cat and cat.redNote then
+                lines[#lines + 1] = { leftText = cat.redNote, leftColor = { r = 1, g = 0.1, b = 0.1 } }
             end
             return { lines = lines }
         end,
@@ -547,7 +554,7 @@ function Wow.new(opts)
             local cat = CatalogOf(nil, link)
             local lines = { { leftText = cat and cat.name or "Item", leftColor = { r = 1, g = 1, b = 1 } } }
             if cat and cat.unusable then
-                lines[#lines + 1] = { leftText = "Cannot use", leftColor = { r = 1, g = 0.1, b = 0.1 } }
+                lines[#lines + 1] = { leftText = "Requires Level 90", leftColor = { r = 1, g = 0.1, b = 0.1 } }
             end
             return { lines = lines }
         end,
@@ -659,6 +666,7 @@ function Wow.new(opts)
                 icon = extra.icon or 134400,
                 bindText = extra.bindText,
                 unusable = extra.unusable,
+                redNote = extra.redNote,
             }
             cat = client.itemCatalog[itemID]
         end
