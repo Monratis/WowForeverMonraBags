@@ -24,10 +24,12 @@ local function IsKnownSource(source)
 end
 
 -------------------------------------------------------------------------------
---  Resize grip: snaps to whole grid columns while dragging, so the grid reflows
---  live and the width seen at release is the width that gets saved.
---  opts.resize: minCols, maxCols, minH, step() (column pitch), getCols(),
---  getHeight(), maxHeight(), apply(cols, h) (save and lay out), finish().
+--  Resize grip: the window edge follows the cursor smoothly while the grid
+--  reflows only when a whole column is gained or lost; on release the width
+--  snaps to the nearest column.
+--  opts.resize: minCols, maxCols, minH, step() (column pitch), getCols() (the
+--  columns on screen now), getHeight(), maxHeight(), apply(cols, h) (save and
+--  lay out), finish().
 -------------------------------------------------------------------------------
 
 local function StopGripDrag(grip)
@@ -47,13 +49,19 @@ local function GripOnUpdate(grip)
     local d, cfg = grip._drag, grip._resize
     local cx, cy = GetCursorPosition()
     local es = d.frame:GetEffectiveScale()
-    local cols = d.cols + math.floor((cx / es - d.x) / d.step + 0.5)
-    cols = math.max(cfg.minCols, math.min(d.maxCols, cols))
+    local dx = cx / es - d.x
+    dx = math.max((cfg.minCols - d.cols) * d.step, math.min((d.maxCols - d.cols) * d.step, dx))
+    local cols = d.cols + math.floor(dx / d.step + 0.5)
     local h = math.floor(d.h + (d.y - cy / es) + 0.5)
     h = math.max(cfg.minH, math.min(d.maxH, h))
-    if cols == d.lastCols and h == d.lastH then return end
-    d.lastCols, d.lastH = cols, h
-    cfg.apply(cols, h)
+    if dx == d.lastDX and h == d.lastH then return end
+    d.lastDX, d.lastH = dx, h
+    if cols ~= d.lastCols then
+        d.lastCols = cols
+        cfg.apply(cols, h)
+    end
+    -- After any re-layout, which sets the snapped size.
+    d.frame:SetSize(d.frameW + dx, h)
 end
 
 local function StartGripDrag(grip)
@@ -68,9 +76,11 @@ local function StartGripDrag(grip)
     local es = frame:GetEffectiveScale()
     local screenW = UIParent:GetRight() * UIParent:GetEffectiveScale() / es
     local step = cfg.step()
-    local cols, h = math.min(cfg.maxCols, cfg.getCols()), cfg.getHeight()
+    local cols = math.max(cfg.minCols, math.min(cfg.maxCols, cfg.getCols()))
+    local h = cfg.getHeight()
     grip._drag = {
         frame = frame, step = step, x = cx / es, y = cy / es, cols = cols, h = h,
+        frameW = frame:GetWidth(), lastCols = cols, lastDX = 0, lastH = h,
         maxCols = math.min(cfg.maxCols, math.max(cols, cols + math.floor((screenW - right) / step))),
         maxH = math.min(cfg.maxHeight(), math.max(h, h + math.floor(bottom))),
     }

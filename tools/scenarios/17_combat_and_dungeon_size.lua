@@ -148,11 +148,11 @@ local pitch = ns.Data.GetSetting("slotSize") + 4
 c.cursorX, c.cursorY, c.mouseDown = 500, 500, true
 grip._scripts.OnMouseDown(grip, "LeftButton")
 assert(bf._resizing == true, "Grip drag must mark the window as resizing")
-c.cursorX, c.cursorY = 500 - 2 * pitch - 5, 500 - 60
+c.cursorX, c.cursorY = 500 - pitch - 5, 500 - 60
 grip._scripts.OnUpdate(grip)
-assert(ns.db.bagColumns == 10, "Dragging two columns left must snap to 10 columns, got " .. tostring(ns.db.bagColumns))
-local fullW10 = ns.Data.SIDEBAR_W_EXPANDED + (10 * pitch - 4) + 24
-assert(bf:GetWidth() == fullW10, "While dragging the full grid must show, got " .. bf:GetWidth())
+-- The drag starts from the 8 columns on screen, not the 12 saved ones.
+assert(ns.db.bagColumns == 7, "Dragging one column left must give 7 columns, got " .. tostring(ns.db.bagColumns))
+assert(bf:GetWidth() == expectedExpandedW - pitch - 5, "The edge must follow the cursor smoothly, got " .. bf:GetWidth())
 c.cursorX = 500 + 40 * pitch
 grip._scripts.OnUpdate(grip)
 assert(ns.db.bagColumns == 18, "Columns must stop at 18, got " .. tostring(ns.db.bagColumns))
@@ -161,10 +161,10 @@ grip._scripts.OnUpdate(grip)
 c.mouseDown = false
 grip._scripts.OnMouseUp(grip)
 assert(bf._resizing == nil, "Releasing the grip must end the resize")
-assert(ns.db.bagColumns == 12, "Back at the start the grid must be 12 columns again")
+assert(ns.db.bagColumns == 8, "Back at the start the grid must be the 8 visible columns, got " .. tostring(ns.db.bagColumns))
 assert(ns.db.bagHeight == 580, "User-resized bagHeight must be saved, got " .. tostring(ns.db.bagHeight))
 assert(bf:GetHeight() == 580, "BagWindow must keep user-chosen height 580, got " .. bf:GetHeight())
-assert(bf:GetWidth() == expectedExpandedW, "After release the window fits its content again, got " .. bf:GetWidth())
+assert(bf:GetWidth() == expectedExpandedW, "After release the window snaps to whole columns, got " .. bf:GetWidth())
 
 -- An oversized saved column count (the old grip allowed 20) is clamped to the slider's 18.
 ns.db.bagColumns = 20

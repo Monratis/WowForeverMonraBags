@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.0.13
+
+- **Smooth window resizing**: the bag and bank window edge now follows the cursor pixel by pixel while the grid reflows only when a whole column is gained or lost; on release the width snaps to the nearest column.
+- **No jump when grabbing the grip**: a drag starts from the columns shown on screen (the fitted bag window can show fewer than saved), and the width you leave stays until the window closes.
+- **No stutter while dragging**: during a drag the bags and bank are only laid out again, not rescanned; one full refresh runs on release.
+
 ## 0.2.0.12
 
 - **Bag window fits its content**: the bag window narrows to the widest row it actually draws (never below 8 columns), so a few small categories no longer leave a wide empty band on the right. While the window is open the width only grows, so it never pulls its edge in under the cursor; it fits again on the next open.

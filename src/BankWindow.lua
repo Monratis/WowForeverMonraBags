@@ -52,6 +52,7 @@ local _bankOpen = false
 local _dirty = false
 local _lastGridW = nil
 local _lastWinH = nil
+local _lastScan = nil
 
 -- The resize grip and the settings slider share these column limits.
 local MIN_COLS, MAX_COLS = 6, 20
@@ -643,16 +644,11 @@ local function EnsureFrame()
             maxHeight = function() return 720 end,
             apply = function(cols, h)
                 if not ns.db then return end
-                local colsChanged = cols ~= ns.db.bankColumns
                 ns.db.bankColumns, ns.db.bankHeight = cols, h
-                -- Only a new column count needs a re-layout; height alone just moves the edge.
-                if colsChanged then
-                    BankWindow.Refresh()
-                else
-                    f:SetHeight(h)
-                end
+                BankWindow.Refresh()
             end,
             finish = function()
+                if ns.db then ns.db.bankHeight = math.floor(f:GetHeight() + 0.5) end
                 BankWindow.Refresh()
                 SaveWindowPos(f, "bankPos")
             end,
@@ -754,8 +750,13 @@ function BankWindow.Refresh()
     local spacing = Data.GetSetting("slotSpacing") or 4
     local gridW = cols * slotSize + (cols - 1) * spacing
 
-    local scan = ScanBank()
-    Offline.CaptureBankSnapshot()
+    -- A grip drag only re-lays out the same items: skip the bank scan so it stays smooth.
+    local scan = _frame._resizing and _lastScan
+    if not scan then
+        scan = ScanBank()
+        _lastScan = scan
+        Offline.CaptureBankSnapshot()
+    end
 
     if HasLockedButtons() then
         _dirty = true

@@ -998,21 +998,21 @@ local function EnsureFrame()
         resize = {
             minCols = MIN_COLS, maxCols = MAX_COLS, minH = 280,
             step = function() return (Data.GetSetting("slotSize") or 36) + (Data.GetSetting("slotSpacing") or 4) end,
-            getCols = function() return Data.GetSetting("bagColumns") or 12 end,
+            -- The fitted window can show fewer columns than saved: start from what is on screen.
+            getCols = function()
+                local spacing = Data.GetSetting("slotSpacing") or 4
+                local pitch = (Data.GetSetting("slotSize") or 36) + spacing
+                return math.floor(((_lastGridW or 0) + spacing) / pitch + 0.5)
+            end,
             getHeight = function() return math.floor(f:GetHeight() + 0.5) end,
             maxHeight = function() return MaxWindowHeight(Data.GetSetting("bagScale") or 1.0) end,
             apply = function(cols, h)
                 if not ns.db then return end
-                local colsChanged = cols ~= ns.db.bagColumns
                 ns.db.bagColumns, ns.db.bagHeight = cols, h
-                -- Only a new column count needs a re-layout; height alone just moves the edge.
-                if colsChanged then
-                    BagWindow.Refresh()
-                elseif Data.GetSetting("autoSize") ~= true then
-                    f:SetHeight(h)
-                end
+                BagWindow.Refresh()
             end,
             finish = function()
+                if ns.db then ns.db.bagHeight = math.floor(f:GetHeight() + 0.5) end
                 BagWindow.Refresh()
                 SaveWindowPos(f, "bagPos")
                 ns.KeepCompanionsClearOfBag()
@@ -1149,10 +1149,13 @@ function BagWindow.OnCombatEnded()
 end
 
 -- The configured grid narrowed to the widest row the views drew, but never below
--- FIT_MIN_COLS. While the grip drags, the full grid shows so the picked column
--- count stays visible.
+-- FIT_MIN_COLS. A grip drag shows the full grid and keeps that width until the
+-- window closes, so letting go never pulls the edge back in.
 local function FittedGridW(gridW, cols, slotSize, spacing)
-    if _frame._resizing then return gridW end
+    if _frame._resizing then
+        _fit.fullW, _fit.w = gridW, gridW
+        return gridW
+    end
     local usedCols = math.max(math.min(cols, FIT_MIN_COLS), _fit.usedCols)
     local w = math.min(gridW, math.max(usedCols * (slotSize + spacing) - spacing, _fit.stickyW))
     if _fit.fullW ~= gridW or not _fit.w then
@@ -1177,7 +1180,8 @@ function BagWindow.Refresh()
     local spacing = Data.GetSetting("slotSpacing") or 4
     local gridW = cols * slotSize + (cols - 1) * spacing
 
-    local scan = Data.ScanBags({ onlyReagent = false })
+    -- A grip drag only re-lays out the same items: skip the bag scan so it stays smooth.
+    local scan = (_frame._resizing and _lastScan) or Data.ScanBags({ onlyReagent = false })
     _lastScan = scan
 
     if HasLockedButtons() then
