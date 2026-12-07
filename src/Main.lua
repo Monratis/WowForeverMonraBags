@@ -123,7 +123,7 @@ eventFrame:RegisterEvent("TRADE_CLOSED")
 eventFrame:RegisterEvent("AUCTION_HOUSE_SHOW")
 eventFrame:RegisterEvent("AUCTION_HOUSE_CLOSED")
 
-local function OnEvent(_, event, arg1)
+local function OnEvent(_, event, arg1, arg2)
     if event == "ADDON_LOADED" then
         if not IsSecret(arg1) and arg1 == addonName then
             InitDatabases()
@@ -155,12 +155,27 @@ local function OnEvent(_, event, arg1)
             BankWindow.RefreshIfShown()
             Offline.CaptureBankSnapshot()
         end
-    elseif event == "BAG_UPDATE_COOLDOWN" or event == "ITEM_LOCK_CHANGED" then
+    elseif event == "BAG_UPDATE_COOLDOWN" then
         if BagWindow.UpdateButtonStates then
             BagWindow.UpdateButtonStates()
         end
         if BankWindow.IsOpen() and BankWindow.UpdateButtonStates then
             BankWindow.UpdateButtonStates()
+        end
+    elseif event == "ITEM_LOCK_CHANGED" then
+        local bagArg = not IsSecret(arg1) and type(arg1) == "number" and arg1 or nil
+        local slotArg = not IsSecret(arg2) and type(arg2) == "number" and arg2 or nil
+        if BagWindow.UpdateButtonLock then
+            BagWindow.UpdateButtonLock(bagArg, slotArg)
+        elseif BagWindow.UpdateButtonStates then
+            BagWindow.UpdateButtonStates()
+        end
+        if BankWindow.IsOpen() then
+            if BankWindow.UpdateButtonLock then
+                BankWindow.UpdateButtonLock(bagArg, slotArg)
+            elseif BankWindow.UpdateButtonStates then
+                BankWindow.UpdateButtonStates()
+            end
         end
     elseif event == "PLAYERBANKSLOTS_CHANGED" or event == "BANK_TABS_CHANGED"
         or event == "BANK_TAB_SETTINGS_UPDATED" then

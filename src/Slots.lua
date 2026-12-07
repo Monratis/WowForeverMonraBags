@@ -180,10 +180,19 @@ local function EnsureOverlay(btn)
     return m.overlay
 end
 
+local _fontEpoch = 1
+Theme.OnRestyle(function()
+    _fontEpoch = _fontEpoch + 1
+end)
+
 function Slots.ApplyOverlayFonts(ov, slotSize)
     if not ov then return end
-    local small = math.max(9, math.floor((slotSize or 36) * 0.27 + 0.5))
-    local tiny  = math.max(8, math.floor((slotSize or 36) * 0.24 + 0.5))
+    slotSize = slotSize or 36
+    if ov._fontSize == slotSize and ov._fontEpoch == _fontEpoch then return end
+    ov._fontSize = slotSize
+    ov._fontEpoch = _fontEpoch
+    local small = math.max(9, math.floor(slotSize * 0.27 + 0.5))
+    local tiny  = math.max(8, math.floor(slotSize * 0.24 + 0.5))
     Theme.SetFont(ov.ilvl, small, "OUTLINE")
     Theme.SetFont(ov.bind, tiny, "OUTLINE")
     Theme.SetFont(ov.count, small, "OUTLINE")
@@ -272,11 +281,21 @@ end
 --  Pools for secure ContainerFrameItemButtonTemplate & non-secure visual slots
 -------------------------------------------------------------------------------
 
-local _itemPool = {}
+local _itemPoolByParent = setmetatable({}, { __mode = "k" })
+local _pooledCount = 0
 local _emptyPool = {}
 local _displayPool = {}
 local _pendingPreWarm = 0
 local _uniqueSeq = 0
+
+local function PoolBucket(parent)
+    local bucket = _itemPoolByParent[parent]
+    if not bucket then
+        bucket = {}
+        _itemPoolByParent[parent] = bucket
+    end
+    return bucket
+end
 
 local function CreateSecureItemButton(parent)
     _uniqueSeq = _uniqueSeq + 1
@@ -293,8 +312,10 @@ function Slots.PreWarmItemButtons(targetCount, defaultParent)
         return
     end
     local parent = defaultParent or UIParent
-    while #_itemPool < targetCount do
-        _itemPool[#_itemPool + 1] = CreateSecureItemButton(parent)
+    local bucket = PoolBucket(parent)
+    while _pooledCount < targetCount do
+        bucket[#bucket + 1] = CreateSecureItemButton(parent)
+        _pooledCount = _pooledCount + 1
     end
     _pendingPreWarm = 0
 end
@@ -306,30 +327,52 @@ function Slots.FlushPendingPreWarm(defaultParent)
 end
 
 function Slots.AcquireItemButton(bagParent, bagID, slotID, size)
-    local btn = table.remove(_itemPool)
+    -- Prefer a pooled button already under bagParent so refreshes skip SetParent churn.
+    local bucket = _itemPoolByParent[bagParent]
+    local btn = bucket and table.remove(bucket)
     if not btn then
+        for _, other in pairs(_itemPoolByParent) do
+            if #other > 0 then
+                btn = table.remove(other)
+                break
+            end
+        end
+    end
+    if btn then
+        _pooledCount = math.max(0, _pooledCount - 1)
+    else
         if InCombatLockdown and InCombatLockdown() then
             return nil
         end
         btn = CreateSecureItemButton(bagParent)
     end
     if InCombatLockdown and InCombatLockdown() and btn.IsProtected and btn:IsProtected() then
-        _itemPool[#_itemPool + 1] = btn
+        local curBucket = PoolBucket((btn.GetParent and btn:GetParent()) or bagParent)
+        curBucket[#curBucket + 1] = btn
+        _pooledCount = _pooledCount + 1
         return nil
     end
     if btn:GetParent() ~= bagParent then
         btn:SetParent(bagParent)
     end
-    btn:SetID(slotID)
-    btn:SetSize(size, size)
+    if btn:GetID() ~= slotID then
+        btn:SetID(slotID)
+    end
     local m = Meta(btn)
+    if m._size ~= size then
+        m._size = size
+        btn:SetSize(size, size)
+        local badge = math.max(12, math.floor(size * 0.4 + 0.5))
+        m.overlay.questTag:SetSize(badge, badge)
+    end
     m.bag = bagID
     m.slot = slotID
     m.inPool = false
-    PinItemButtonLevel(btn, bagParent:GetFrameLevel() + 2)
+    local targetLevel = bagParent:GetFrameLevel() + 2
+    if btn:GetFrameLevel() ~= targetLevel then
+        PinItemButtonLevel(btn, targetLevel)
+    end
     Slots.ApplyOverlayFonts(m.overlay, size)
-    local badge = math.max(12, math.floor(size * 0.4 + 0.5))
-    m.overlay.questTag:SetSize(badge, badge)
     btn:Show()
     return btn
 end
@@ -347,6 +390,7 @@ function Slots.ReleaseItemButton(btn, stashParent)
     m.bag = nil
     m.slot = nil
     m.isBank = nil
+    m.isJunk = nil
     m.onSelectClick = nil
     if m.overlay then
         m.overlay.selectHl:Hide()
@@ -362,10 +406,12 @@ function Slots.ReleaseItemButton(btn, stashParent)
     end
     btn:Hide()
     btn:ClearAllPoints()
-    if stashParent and not (InCombatLockdown and InCombatLockdown()) then
+    if stashParent and btn:GetParent() ~= stashParent and not (InCombatLockdown and InCombatLockdown()) then
         btn:SetParent(stashParent)
     end
-    _itemPool[#_itemPool + 1] = btn
+    local bucket = PoolBucket((btn.GetParent and btn:GetParent()) or stashParent or UIParent)
+    bucket[#bucket + 1] = btn
+    _pooledCount = _pooledCount + 1
     return true
 end
 
@@ -567,6 +613,7 @@ function Slots.UpdateItemSlot(btn, data, opts)
     local iconTex = btn.icon or btn.Icon or btn._icon
     local liveBag = (not isReadOnly) and bag or nil
     local isJunk = Categories:IsJunk(itemID, quality, liveBag, slot)
+    m.isJunk = isJunk
     local isObsolete = isJunk and Categories:IsObsoleteQuestItem(itemID, liveBag, slot)
     local showJunkIcon = isJunk and not isObsolete and Data.GetSetting("showJunkCoin") ~= false
     local desatJunk = isJunk and Data.GetSetting("desaturateJunk") ~= false
@@ -743,6 +790,52 @@ function Slots.UpdateItemSlot(btn, data, opts)
     ov.suggest:SetShown(IsSuggestedJunk(data, link, isJunk, isQuest, opts))
 end
 
+local function ApplyLockDesaturation(btn, m)
+    local iconTex = btn.icon or btn.Icon or btn._icon
+    if not (iconTex and C_Container and C_Container.GetContainerItemInfo) then return end
+    local info = C_Container.GetContainerItemInfo(m.bag, m.slot)
+    if not info then return end
+    local isJunk = m.isJunk
+    if isJunk == nil then
+        local quality = info.quality or (m.data and m.data._sortQuality) or 1
+        isJunk = Categories:IsJunk(info.itemID, quality, m.bag, m.slot)
+        m.isJunk = isJunk
+    end
+    local amount = 0
+    if info.isLocked then
+        amount = 1
+    elseif isJunk and Data.GetSetting("desaturateJunk") ~= false then
+        amount = tonumber(Data.GetSetting("junkDesaturation")) or 0.70
+    end
+    if iconTex.SetDesaturation then
+        iconTex:SetDesaturation(amount)
+    else
+        iconTex:SetDesaturated(amount > 0)
+    end
+end
+
+function Slots.UpdateButtonLock(btn)
+    if not btn or not btn:IsShown() then return end
+    local m = _meta[btn]
+    if not m or m.inPool or not m.bag or not m.slot then return end
+    ApplyLockDesaturation(btn, m)
+end
+
+function Slots.UpdateButtonLocks(buttons, bag, slot)
+    if bag ~= nil and slot ~= nil then
+        for _, btn in ipairs(buttons) do
+            local m = _meta[btn]
+            if m and m.bag == bag and m.slot == slot then
+                Slots.UpdateButtonLock(btn)
+            end
+        end
+        return
+    end
+    for _, btn in ipairs(buttons) do
+        Slots.UpdateButtonLock(btn)
+    end
+end
+
 function Slots.UpdateButtonCooldownAndLock(btn)
     if not btn or not btn:IsShown() then return end
     local m = _meta[btn]
@@ -759,23 +852,5 @@ function Slots.UpdateButtonCooldownAndLock(btn)
         end
     end
 
-    local iconTex = btn.icon or btn.Icon or btn._icon
-    if iconTex and C_Container and C_Container.GetContainerItemInfo then
-        local info = C_Container.GetContainerItemInfo(m.bag, m.slot)
-        if info then
-            local quality = info.quality or (m.data and m.data._sortQuality) or 1
-            local isJunk = Categories:IsJunk(info.itemID, quality, m.bag, m.slot)
-            local amount = 0
-            if info.isLocked then
-                amount = 1
-            elseif isJunk and Data.GetSetting("desaturateJunk") ~= false then
-                amount = tonumber(Data.GetSetting("junkDesaturation")) or 0.70
-            end
-            if iconTex.SetDesaturation then
-                iconTex:SetDesaturation(amount)
-            else
-                iconTex:SetDesaturated(amount > 0)
-            end
-        end
-    end
+    ApplyLockDesaturation(btn, m)
 end

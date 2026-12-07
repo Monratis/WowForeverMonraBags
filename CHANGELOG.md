@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.0.8
+
+- **Smoother auto-sort on first open**: opening the bags or bank now draws the window once instead of twice, first-open auto-sort waits briefly after the window appears and skips Blizzard's full sort in All Items when nothing needs moving into special/reagent bags or consolidating, and intermediate bag updates during a sort merge into one final redraw.
+- **Faster bag and bank refreshes**: slot lock events update only the affected slot using cached junk state, pooled item buttons keep their bag parent and overlay fonts across refreshes instead of re-parenting and re-styling every tile, item sort fields are cached across scans, and closed bank tabs are no longer scanned for equipment sets on bag refreshes.
+
 ## 0.2.0.7
 
 - **One "Who does what" window** for Monra Bag System, Quest Tracker Pro and Who Won That: every feature two addons both do is listed in one place with one look. Questions about other addons (which addon sells junk, repairs, shows the bank count or opens the bags) are answered there with two buttons, and "Ask again" brings a question back.

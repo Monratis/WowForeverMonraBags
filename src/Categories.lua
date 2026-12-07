@@ -392,7 +392,7 @@ end
 local _setGearLookup = {}
 local _foreverSetItems = {}
 
-local function BuildSetGearLookup()
+local function BuildSetGearLookup(includeBank)
     wipe(_setGearLookup)
     if not (C_EquipmentSet and C_EquipmentSet.GetEquipmentSetIDs) then return end
     local setIDs = C_EquipmentSet.GetEquipmentSetIDs()
@@ -430,7 +430,7 @@ local function BuildSetGearLookup()
                 end
             end
         end
-        if Enum and Enum.BagIndex then
+        if includeBank and Enum and Enum.BagIndex then
             for _, bag in pairs(Enum.BagIndex) do
                 if type(bag) == "number" and bag > 5 then
                     for slot = 1, C_Container.GetContainerNumSlots(bag) or 0 do
@@ -446,7 +446,7 @@ local function BuildSetGearLookup()
 end
 
 function CategoryManager:GetSetGearLookup()
-    BuildSetGearLookup()
+    BuildSetGearLookup(false)
     return _setGearLookup
 end
 
@@ -659,7 +659,9 @@ function CategoryManager:ClassifyItem(itemLink, itemID, bag, slot, quality, sepa
 end
 
 function CategoryManager:ClassifyAll(items, separateReagentBag, skipQuestContainerQuery)
-    BuildSetGearLookup()
+    local includeBank = skipQuestContainerQuery == true
+        or (ns.BankWindow ~= nil and ns.BankWindow.IsOpen ~= nil and ns.BankWindow.IsOpen() == true)
+    BuildSetGearLookup(includeBank)
     _classifySpecial = SpecialBags()
     local cats = self:GetCategories()
     local setCatIdx = self._setCatIdxBySetID or {}

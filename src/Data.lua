@@ -559,8 +559,13 @@ function Data.IsItemUnusable(bag, slot, itemLink)
     return unusable
 end
 
+local _sortCache = { entries = {}, count = 0 }
+local ITEM_SORT_CACHE_MAX = 2000
+
 function Data.ClearUnusableCache()
     _unusableCache = {}
+    wipe(_sortCache.entries)
+    _sortCache.count = 0
 end
 
 local BIND_BOE  = _G.ITEM_BIND_ON_EQUIP
@@ -670,39 +675,75 @@ Data.ReleaseAllSlotTables = ReleaseAllSlotTables
 -------------------------------------------------------------------------------
 
 function Data.PreCacheSortFields(items)
+    local cache = _sortCache.entries
     for _, d in ipairs(items) do
         local info = d.info
         local link = d.itemLink or (info and info.hyperlink)
         local itemID = (info and info.itemID) or (link and ItemIDFromString(link))
-        local query = link
-        if link and link:find("|Hbattlepet:", 1, true) then
-            query = itemID
-        end
-        if not d._sortName and query and GetItemInfoCompat then
-            local name, _, quality, ilvl, _, _, _, _, equipLoc, _, _, classID, subClassID = GetItemInfoCompat(query)
-            if not name and itemID and itemID ~= query then
-                name, _, quality, ilvl, _, _, _, _, equipLoc, _, _, classID, subClassID = GetItemInfoCompat(itemID)
+        local cacheKey = link or itemID
+        local cached = not d._sortName and cacheKey and cache[cacheKey]
+        if cached then
+            d._sortName = cached.name
+            d._sortQuality = (info and info.quality) or cached.quality or 0
+            d._sortILvl = cached.ilvl
+            d._sortClassID = cached.classID
+            d._sortSubClassID = cached.subClassID
+            d._equipLoc = cached.equipLoc
+            d._isGear = cached.isGear
+            d._maxStack = cached.maxStack
+            d._isReagent = cached.isReagent
+        elseif not d._sortName then
+            local query = link
+            if link and link:find("|Hbattlepet:", 1, true) then
+                query = itemID
             end
-            local effILvl = link and GetDetailedItemLevelInfoCompat and GetDetailedItemLevelInfoCompat(link)
-            if (not name or name == "") and link then
-                name = link:match("%[(.-)%]")
+            if query and GetItemInfoCompat then
+                local name, _, quality, ilvl, _, _, _, maxStack, equipLoc, _, _, classID, subClassID, _, _, _, isReagent = GetItemInfoCompat(query)
+                if not name and itemID and itemID ~= query then
+                    name, _, quality, ilvl, _, _, _, maxStack, equipLoc, _, _, classID, subClassID, _, _, _, isReagent = GetItemInfoCompat(itemID)
+                end
+                local effILvl = link and GetDetailedItemLevelInfoCompat and GetDetailedItemLevelInfoCompat(link)
+                local hadName = (name ~= nil and name ~= "")
+                if not hadName and link then
+                    name = link:match("%[(.-)%]")
+                end
+                d._sortName = name or ""
+                d._sortQuality = (info and info.quality) or quality or 0
+                d._sortILvl = effILvl or ilvl or 0
+                d._sortClassID = classID or 99
+                d._sortSubClassID = subClassID or 99
+                d._equipLoc = equipLoc or ""
+                d._isGear = (classID == 2 or classID == 4)
+                d._maxStack = maxStack or 1
+                d._isReagent = (isReagent == true)
+                if hadName and cacheKey then
+                    if _sortCache.count >= ITEM_SORT_CACHE_MAX then
+                        wipe(cache)
+                        _sortCache.count = 0
+                    end
+                    cache[cacheKey] = {
+                        name = d._sortName,
+                        quality = quality or 0,
+                        ilvl = d._sortILvl,
+                        classID = d._sortClassID,
+                        subClassID = d._sortSubClassID,
+                        equipLoc = d._equipLoc,
+                        isGear = d._isGear,
+                        maxStack = d._maxStack,
+                        isReagent = d._isReagent,
+                    }
+                    _sortCache.count = _sortCache.count + 1
+                end
+            elseif itemID and GetItemInfoInstantCompat then
+                local _, _, _, equipLoc, _, classID, subClassID = GetItemInfoInstantCompat(itemID)
+                d._sortName = (link and link:match("%[(.-)%]")) or ""
+                d._sortQuality = (info and info.quality) or 0
+                d._sortILvl = 0
+                d._sortClassID = classID or 99
+                d._sortSubClassID = subClassID or 99
+                d._equipLoc = equipLoc or ""
+                d._isGear = (classID == 2 or classID == 4)
             end
-            d._sortName = name or ""
-            d._sortQuality = (info and info.quality) or quality or 0
-            d._sortILvl = effILvl or ilvl or 0
-            d._sortClassID = classID or 99
-            d._sortSubClassID = subClassID or 99
-            d._equipLoc = equipLoc or ""
-            d._isGear = (classID == 2 or classID == 4)
-        elseif not d._sortName and itemID and GetItemInfoInstantCompat then
-            local _, _, _, equipLoc, _, classID, subClassID = GetItemInfoInstantCompat(itemID)
-            d._sortName = (link and link:match("%[(.-)%]")) or ""
-            d._sortQuality = (info and info.quality) or 0
-            d._sortILvl = 0
-            d._sortClassID = classID or 99
-            d._sortSubClassID = subClassID or 99
-            d._equipLoc = equipLoc or ""
-            d._isGear = (classID == 2 or classID == 4)
         end
     end
 end

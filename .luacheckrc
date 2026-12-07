@@ -72,6 +72,7 @@ globals = {
     "GetGuildBankMoney",
     "GetGuildBankWithdrawMoney",
     "GetInventoryItemLink",
+    "GetItemFamily",
     "GetItemInfo",
     "GetItemInfoInstant",
     "GetItemQualityColor",

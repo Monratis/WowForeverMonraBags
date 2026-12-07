@@ -60,9 +60,9 @@ local function GetOrCreateCarrierParent(bagID)
     return p
 end
 
-local function ReleaseGridWidgets()
+local function ReleaseGridWidgets(stashParent)
     Select.ClearRegisteredSlots("bank")
-    Slots.ReleaseItemButtons(_buttons, _frame)
+    Slots.ReleaseItemButtons(_buttons, stashParent)
     for i = #_emptySlots, 1, -1 do
         Slots.ReleaseEmptySlot(_emptySlots[i])
         _emptySlots[i] = nil
@@ -654,7 +654,7 @@ local function EnsureFrame()
         if not (BagWindow and BagWindow.IsShown and BagWindow.IsShown()) then
             Select.ExitMode()
         end
-        ReleaseGridWidgets()
+        ReleaseGridWidgets(_frame)
         if _bankOpen and CloseBankFrame then
             CloseBankFrame()
         end
@@ -680,6 +680,12 @@ function BankWindow.UpdateButtonStates()
     end
 end
 
+function BankWindow.UpdateButtonLock(bag, slot)
+    if _frame and _frame:IsShown() and _bankOpen then
+        Slots.UpdateButtonLocks(_buttons, bag, slot)
+    end
+end
+
 function BankWindow.Refresh()
     if not _frame or not _frame:IsShown() or not _bankOpen then return end
     if InCombatLockdown and InCombatLockdown() and #_buttons > 0
@@ -687,7 +693,7 @@ function BankWindow.Refresh()
         BankWindow.UpdateButtonStates()
         return
     end
-    ReleaseGridWidgets()
+    ReleaseGridWidgets(nil)
 
     local scale = Data.GetSetting("bagScale") or 1.0
     _frame:SetScale(scale)
@@ -768,8 +774,11 @@ function BankWindow.OnBankOpened()
     if _sidebar then
         _sidebar:SetActiveView((Data.GetSetting("bankGroupByCategory") ~= false) and Data.VIEW_ALL or Data.VIEW_MULTIBAG)
     end
-    f:Show()
-    BankWindow.Refresh()
+    if f:IsShown() then
+        BankWindow.Refresh()
+    else
+        f:Show()
+    end
 
     if Data.GetSetting("bankAutoBags") ~= false and BagWindow and BagWindow.Show then
         if not (BagWindow.IsShown and BagWindow.IsShown()) then

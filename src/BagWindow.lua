@@ -24,9 +24,12 @@ local BagWindow = {}
 ns.BagWindow = BagWindow
 
 local GetSlotsFn = C_Container and C_Container.GetContainerNumSlots or _G.GetContainerNumSlots
+local GetFreeSlotsFn = C_Container and C_Container.GetContainerNumFreeSlots or _G.GetContainerNumFreeSlots
 local GetContainerItemInfoFn = C_Container and C_Container.GetContainerItemInfo
+local GetLinkFn = C_Container and C_Container.GetContainerItemLink or _G.GetContainerItemLink
 local PickupItemFn = C_Container and C_Container.PickupContainerItem or _G.PickupContainerItem
 local SortBagsFn = C_Container and C_Container.SortBags or _G.SortBags
+local SpecialBags = ns.SpecialBags
 
 local _frame
 local _header
@@ -52,9 +55,9 @@ local _stableWindowH = nil
 --  Cleanup pooled widgets before re-layout
 -------------------------------------------------------------------------------
 
-local function ReleaseGridWidgets()
+local function ReleaseGridWidgets(stashParent)
     Select.ClearRegisteredSlots("bags")
-    Slots.ReleaseItemButtons(_buttons, _frame)
+    Slots.ReleaseItemButtons(_buttons, stashParent)
     for i = #_emptySlots, 1, -1 do
         Slots.ReleaseEmptySlot(_emptySlots[i])
         _emptySlots[i] = nil
@@ -259,7 +262,156 @@ end
 --  Sort runner (supports All Items, OneBag, MultiBag + confirm prompt)
 -------------------------------------------------------------------------------
 
-local function ExecutePhysicalSort()
+local _sort = {
+    active = false,
+    pendingRefresh = false,
+    token = 0,
+    startedAt = 0,
+    autoDone = false,
+}
+
+local function HasBitOverlap(a, b)
+    if type(a) ~= "number" or type(b) ~= "number" or a <= 0 or b <= 0 then return false end
+    local bitlib = _G.bit or _G.bit32
+    if bitlib and bitlib.band then
+        return bitlib.band(a, b) ~= 0
+    end
+    while a > 0 and b > 0 do
+        if (a % 2) >= 1 and (b % 2) >= 1 then return true end
+        a = math.floor(a / 2)
+        b = math.floor(b / 2)
+    end
+    return false
+end
+
+local function CanAutoSortNow()
+    local conflicts = ns.Conflicts
+    if conflicts and conflicts.Yields("bags.window") then return false end
+    if (InCombatLockdown and InCombatLockdown()) or Data.IsAnyItemPanelOpen()
+        or (CursorHasItem and CursorHasItem()) then
+        return false
+    end
+    return true
+end
+
+-- In All Items view, skip Blizzard's full sort when no special/reagent bag can take
+-- items from general bags and no partial stacks can consolidate.
+local function NeedsAutoSort()
+    local view = _sidebar and _sidebar:GetActiveView() or Data.VIEW_ALL
+    if view ~= Data.VIEW_ALL then return true end
+
+    local special = SpecialBags() or {}
+    local specialFree, specialFamily = {}, {}
+    local fifthFam = FifthSlotFamily() or 0
+    local fifthFree = 0
+    local partialTarget = {}
+
+    local getItemInfo = (C_Item and C_Item.GetItemInfo) or _G.GetItemInfo
+    local getItemFamily = (C_Item and C_Item.GetItemFamily) or _G.GetItemFamily
+
+    for bag = 1, 5 do
+        local isSpecial = (bag <= 4 and special[bag] == true)
+        local isFifth = (bag == 5 and fifthFam ~= 0)
+        if isSpecial or isFifth then
+            local free, fam = 0, (isFifth and fifthFam or 0)
+            if GetFreeSlotsFn then
+                free, fam = GetFreeSlotsFn(bag)
+            end
+            free = free or 0
+            fam = fam or (isFifth and fifthFam or 0)
+            if isSpecial then
+                specialFree[bag] = free
+                specialFamily[bag] = fam
+            else
+                fifthFree = free
+            end
+            if free == 0 and GetSlotsFn and GetContainerItemInfoFn and getItemInfo then
+                local num = GetSlotsFn(bag) or 0
+                for slot = 1, num do
+                    local info = GetContainerItemInfoFn(bag, slot)
+                    if info and info.itemID and (info.stackCount or 1) > 0 then
+                        local link = info.hyperlink or (GetLinkFn and GetLinkFn(bag, slot))
+                        local maxStack = select(8, getItemInfo(link or info.itemID))
+                        if maxStack and (info.stackCount or 1) < maxStack then
+                            partialTarget[info.itemID] = bag
+                        end
+                    end
+                end
+            end
+        end
+    end
+
+    local hasSpecialFam = next(specialFamily) ~= nil
+    local seenPartial = {}
+    for bag = 0, 4 do
+        if not special[bag] then
+            local num = GetSlotsFn and GetSlotsFn(bag) or 0
+            for slot = 1, num do
+                local info = GetContainerItemInfoFn and GetContainerItemInfoFn(bag, slot)
+                if info and info.itemID then
+                    local id = info.itemID
+                    if partialTarget[id] then return true end
+                    local link = info.hyperlink or (GetLinkFn and GetLinkFn(bag, slot))
+
+                    if hasSpecialFam then
+                        local itemFam = getItemFamily and getItemFamily(link or id)
+                        if itemFam == nil then return true end
+                        for sBag, sFam in pairs(specialFamily) do
+                            if (specialFree[sBag] or 0) > 0 and HasBitOverlap(itemFam, sFam) then
+                                return true
+                            end
+                        end
+                    end
+
+                    local name, maxStack, isReagent
+                    if getItemInfo then
+                        local n, _, _, _, _, _, _, ms, _, _, _, _, _, _, _, _, ir = getItemInfo(link or id)
+                        name, maxStack, isReagent = n, ms, ir
+                    end
+                    if fifthFam ~= 0 and fifthFree > 0 then
+                        if not name then return true end
+                        if isReagent == true then return true end
+                        local itemFam = getItemFamily and getItemFamily(link or id)
+                        if itemFam and HasBitOverlap(itemFam, fifthFam) then return true end
+                    end
+                    if maxStack and (info.stackCount or 1) < maxStack then
+                        local mKey = (Data.GetItemMergeKey(link) or tostring(id)) .. ":" .. (info.isBound and "1" or "0")
+                        if seenPartial[mKey] then return true end
+                        seenPartial[mKey] = true
+                    end
+                end
+            end
+        end
+    end
+    return false
+end
+
+local function FinishSort(token)
+    if token ~= _sort.token then return end
+    _sort.active = false
+    local needRefresh = _sort.pendingRefresh
+    _sort.pendingRefresh = false
+    if not (needRefresh and _frame and _frame:IsShown()) then return end
+    if Data.GetSetting("holdLayout") == true and Data.Hold.active then
+        Data.Hold.Set("bags")
+        BagWindow.UpdateButtonStates()
+    else
+        BagWindow.Refresh()
+    end
+end
+
+local function ScheduleSortSettle(delay)
+    if not (C_Timer and C_Timer.After) then
+        FinishSort(_sort.token)
+        return
+    end
+    local token = _sort.token
+    C_Timer.After(delay, function()
+        FinishSort(token)
+    end)
+end
+
+local function ExecutePhysicalSort(forceVisualRefresh, settleDelay)
     local sortToBottom = Data.GetSetting("sortToBottom") == true
     if C_Container and C_Container.SetSortBagsRightToLeft then
         C_Container.SetSortBagsRightToLeft(sortToBottom)
@@ -271,42 +423,50 @@ local function ExecutePhysicalSort()
     elseif SetInsertItemsLeftToRight then
         SetInsertItemsLeftToRight(not sortToBottom)
     end
+    _sort.token = _sort.token + 1
+    _sort.active = true
+    _sort.pendingRefresh = forceVisualRefresh == true
+    _sort.startedAt = GetTime and GetTime() or 0
     if SortBagsFn then
         SortBagsFn()
     end
-    _dirty = true
-    BagWindow.Refresh()
+    -- SortBags moves slots across ticks and emits BAG_UPDATE_DELAYED; coalesce into one redraw.
+    ScheduleSortSettle(settleDelay or 0.25)
 end
 
 -- Runs Blizzard's own sort once, the first time the bags open after login. It
 -- is the one routine that moves ammo into quivers, herbs into herb bags and
 -- reagents into the reagent bag, and it costs a single call.
-local _autoSortDone = false
-
 local function MaybeAutoSort()
-    if _autoSortDone or Data.GetSetting("autoSortFirstOpen") == false then return end
-    -- Not now: the sort needs free hands, and bags the player is dealing with.
-    if (InCombatLockdown and InCombatLockdown()) or Data.IsAnyItemPanelOpen()
-        or (CursorHasItem and CursorHasItem()) then
-        return
+    if _sort.autoDone or Data.GetSetting("autoSortFirstOpen") == false then return end
+    if not CanAutoSortNow() then return end
+    _sort.autoDone = true
+    local function RunDeferredAutoSort()
+        if not (_frame and _frame:IsShown()) or not CanAutoSortNow() then
+            _sort.autoDone = false
+            return
+        end
+        if not NeedsAutoSort() then return end
+        ExecutePhysicalSort(false, 0.25)
     end
-    _autoSortDone = true
     if C_Timer and C_Timer.After then
-        C_Timer.After(0, ExecutePhysicalSort)
+        C_Timer.After(0.08, RunDeferredAutoSort)
     else
-        ExecutePhysicalSort()
+        RunDeferredAutoSort()
     end
 end
 
 local function RunSort()
+    local hadVisualOrder = false
     local view = _sidebar and _sidebar:GetActiveView() or Data.VIEW_ALL
     if view == Data.VIEW_ALL then
         -- Reset manual category order for visual re-sort + consolidate stacks
-        if ns.db and ns.db.visualOrder then
+        if ns.db and ns.db.visualOrder and next(ns.db.visualOrder) ~= nil then
+            hadVisualOrder = true
             for k in pairs(ns.db.visualOrder) do ns.db.visualOrder[k] = nil end
         end
     end
-    ExecutePhysicalSort()
+    ExecutePhysicalSort(hadVisualOrder, hadVisualOrder and 0.12 or 0.25)
 end
 
 -------------------------------------------------------------------------------
@@ -799,7 +959,11 @@ local function EnsureFrame()
         end
         if _bagsBar then _bagsBar:Hide() end
         Data.Hold.Release()
-        ReleaseGridWidgets()
+        _sort.active = false
+        _sort.pendingRefresh = false
+        _sort.token = _sort.token + 1
+        _dirty = true
+        ReleaseGridWidgets(_frame)
     end)
 
     RegisterEscapeClose(f)
@@ -822,6 +986,12 @@ function BagWindow.UpdateButtonStates()
     end
 end
 
+function BagWindow.UpdateButtonLock(bag, slot)
+    if _frame and _frame:IsShown() then
+        Slots.UpdateButtonLocks(_buttons, bag, slot)
+    end
+end
+
 function BagWindow.Refresh()
     if not _frame or not _frame:IsShown() then
         _dirty = true
@@ -835,7 +1005,7 @@ function BagWindow.Refresh()
     end
 
     _dirty = false
-    ReleaseGridWidgets()
+    ReleaseGridWidgets(nil)
 
     local scale = Data.GetSetting("bagScale") or 1.0
     _frame:SetScale(scale)
@@ -925,8 +1095,14 @@ BagWindow.YieldsWindow = YieldsWindow
 function BagWindow.Show()
     if YieldsWindow() then return end
     local f = EnsureFrame()
-    f:Show()
-    BagWindow.Refresh()
+    if f:IsShown() then
+        if _dirty or Data.HasPanelStateChangedSincePaint() then
+            BagWindow.Refresh()
+        end
+    else
+        _dirty = true
+        f:Show()
+    end
 end
 
 function BagWindow.Hide()
@@ -938,8 +1114,8 @@ function BagWindow.Toggle()
     if f:IsShown() then
         f:Hide()
     else
+        _dirty = true
         f:Show()
-        BagWindow.Refresh()
     end
 end
 
@@ -1035,7 +1211,16 @@ function BagWindow.OnBagsUpdated()
     Data.UpdateRecentFromCurrentBags()
     _dirty = true
     if _frame and _frame:IsShown() then
-        if Data.GetSetting("holdLayout") == true and Data.Hold.active then
+        if _sort.active and C_Timer and C_Timer.After then
+            _sort.pendingRefresh = true
+            local elapsed = (GetTime and GetTime() or 0) - (_sort.startedAt or 0)
+            _sort.token = _sort.token + 1
+            if elapsed < 0.60 then
+                ScheduleSortSettle(0.12)
+            else
+                FinishSort(_sort.token)
+            end
+        elseif Data.GetSetting("holdLayout") == true and Data.Hold.active then
             Data.Hold.Set("bags")
             for _, btn in ipairs(_buttons) do
                 local m = Slots.Meta(btn)
