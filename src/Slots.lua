@@ -115,6 +115,13 @@ local function EnsureOverlay(btn)
     end
     questTag:Hide()
 
+    -- "RP" badge on quest items no quest needs any more: they count as junk and can be deleted.
+    local obsoleteTag = ov:CreateFontString(nil, "OVERLAY")
+    obsoleteTag:SetPoint("TOPRIGHT", -2, -3)
+    obsoleteTag:SetJustifyH("RIGHT")
+    obsoleteTag:SetTextColor(1, 0.35, 0.30)
+    obsoleteTag:Hide()
+
     -- Thin gold frame that pulses on quest items with an on-use effect; it stays
     -- inside the slot so it never covers neighbours or the corner badges.
     local useGlow = CreateFrame("Frame", nil, ov)
@@ -164,6 +171,7 @@ local function EnsureOverlay(btn)
         junkCoin    = junkCoin,
         pinDot      = pinDot,
         questTag    = questTag,
+        obsoleteTag = obsoleteTag,
         useGlow     = useGlow,
         selectHl    = selectHl,
         suggest     = suggest,
@@ -179,6 +187,8 @@ function Slots.ApplyOverlayFonts(ov, slotSize)
     Theme.SetFont(ov.ilvl, small, "OUTLINE")
     Theme.SetFont(ov.bind, tiny, "OUTLINE")
     Theme.SetFont(ov.count, small, "OUTLINE")
+    Theme.SetFont(ov.obsoleteTag, small, "OUTLINE")
+    ov.obsoleteTag:SetText("RP")
 end
 
 -------------------------------------------------------------------------------
@@ -346,6 +356,7 @@ function Slots.ReleaseItemButton(btn, stashParent)
         m.overlay.junkCoin:Hide()
         m.overlay.pinDot:Hide()
         m.overlay.questTag:Hide()
+        m.overlay.obsoleteTag:Hide()
         m.overlay.useGlow:Hide()
         m.overlay.suggest:Hide()
     end
@@ -512,11 +523,6 @@ local function IsSuggestedJunk(data, link, isJunk, isQuest, opts)
     return companions.IsSuggestedJunk(link)
 end
 
-local function IsObsoleteQuestItem(itemID)
-    local companions = ns.Companions
-    return companions ~= nil and Data.GetSetting("qtpCleanup") ~= false and companions.IsObsolete(itemID)
-end
-
 function Slots.UpdateItemSlot(btn, data, opts)
     opts = opts or {}
     local m = Meta(btn)
@@ -559,8 +565,10 @@ function Slots.UpdateItemSlot(btn, data, opts)
     end
 
     local iconTex = btn.icon or btn.Icon or btn._icon
-    local isJunk = Categories:IsJunk(itemID, quality)
-    local showJunkIcon = isJunk and Data.GetSetting("showJunkCoin") ~= false
+    local liveBag = (not isReadOnly) and bag or nil
+    local isJunk = Categories:IsJunk(itemID, quality, liveBag, slot)
+    local isObsolete = isJunk and Categories:IsObsoleteQuestItem(itemID, liveBag, slot)
+    local showJunkIcon = isJunk and not isObsolete and Data.GetSetting("showJunkCoin") ~= false
     local desatJunk = isJunk and Data.GetSetting("desaturateJunk") ~= false
 
     -- Desaturate / locked state
@@ -605,6 +613,7 @@ function Slots.UpdateItemSlot(btn, data, opts)
     end
     local questKind = CompanionQuestKind(itemID)
     if questKind then isQuest = true end
+    if isObsolete then isQuest = false end
 
     -- Border color: every item gets a frame tinted by its quality, and the slot
     -- background picks up a faint wash of the same color.
@@ -690,6 +699,7 @@ function Slots.UpdateItemSlot(btn, data, opts)
     -- Quest indicator
     SetQuestLook(ov.questTag, questKind)
     ov.questTag:SetShown(isQuest == true)
+    ov.obsoleteTag:SetShown(isObsolete)
 
     -- The same pulse marks, in the bank, the items a quest in your log needs.
     local showUseGlow = isQuest == true and Data.GetSetting("usableQuestGlow") ~= false
@@ -727,15 +737,8 @@ function Slots.UpdateItemSlot(btn, data, opts)
         btn.Cooldown:Hide()
     end
 
-    -- Search dim, quest items Quest Tracker Pro calls obsolete, select highlight & suggested junk
-    local matched = opts.matchesSearch
-    if matched == false then
-        btn:SetAlpha(0.22)
-    elseif IsObsoleteQuestItem(itemID) then
-        btn:SetAlpha(0.45)
-    else
-        btn:SetAlpha(1)
-    end
+    -- Search dim, select highlight & suggested junk
+    btn:SetAlpha(opts.matchesSearch == false and 0.22 or 1)
     ov.selectHl:SetShown(opts.highlight == true)
     ov.suggest:SetShown(IsSuggestedJunk(data, link, isJunk, isQuest, opts))
 end
@@ -761,7 +764,7 @@ function Slots.UpdateButtonCooldownAndLock(btn)
         local info = C_Container.GetContainerItemInfo(m.bag, m.slot)
         if info then
             local quality = info.quality or (m.data and m.data._sortQuality) or 1
-            local isJunk = Categories:IsJunk(info.itemID, quality)
+            local isJunk = Categories:IsJunk(info.itemID, quality, m.bag, m.slot)
             local amount = 0
             if info.isLocked then
                 amount = 1

@@ -409,7 +409,9 @@ local function RenderAllItemsView(scan, cols, slotSize, spacing)
                 hdr:SetPoint("TOPLEFT", _content, "TOPLEFT", 0, y)
                 hdr:SetPoint("TOPRIGHT", _content, "TOPRIGHT", 0, y)
 
-                hdr:SetCleanupShown(cat._defaultName == "Quest Items" and Data.GetSetting("qtpCleanup") ~= false
+                -- Junk too: quest items no quest needs any more are sorted there.
+                hdr:SetCleanupShown((cat._defaultName == "Quest Items" or cat.isJunk)
+                    and Data.GetSetting("qtpCleanup") ~= false
                     and ns.Companions ~= nil and ns.Companions.CanOpenCleanup())
 
                 local canPlus = isPinnedCat or cat.isJunk or Categories:CanAssignToCategory(ci)

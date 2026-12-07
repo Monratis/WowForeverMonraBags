@@ -8,13 +8,13 @@
 - **Quest badges** (with Quest Tracker Pro): a gold ! on items that start a quest you can take, a blue ! on items a quest in your log needs, in the bags, the bank and the Bank Snapshot.
 - **Quest Items category** (with Quest Tracker Pro): items a quest in your log needs move to Quest Items, whatever their item type, and go back to their own category once the quest is done. Can be turned off.
 - **Bank glow** (with Quest Tracker Pro): in the bank and the Bank Snapshot, items a quest in your log needs pulse with a gold frame.
-- **Quest item clean-up** (with Quest Tracker Pro): a Clean up button in the Quest Items header opens Quest Tracker Pro's clean-up window, and quest items you no longer need are dimmed.
+- **Quest item clean-up** (with Quest Tracker Pro): a Clean up button in the Quest Items and Junk headers opens Quest Tracker Pro's clean-up window. Quest items no quest needs any more (leftovers after a quest) get an **RP** badge and move to Junk; an item a quest in your log needs, or one that starts a quest, never does.
 - **Bag value** (with Who Won That): the footer shows what your bags are worth; hover it for the breakdown by source and the most valuable items.
 - **Suggested junk** (with Who Won That): in Junk Mark Mode, cheap items that are not junk yet get an orange frame (the limit in silver is a setting).
 - **Shared accent**: new accent choices "Match Quest Tracker Pro" and "Match Who Won That", listed when that addon is installed and updated live when its colors change.
 - **Integrations page** under Esc > Options > AddOns > MonraBagSystem: every supported addon with its status (active, turned off, not installed), what it adds and a link to copy.
 - The options of each companion addon appear in a new Integrations section only when that addon is installed.
-- Faster with Quest Tracker Pro: only quest items are checked for the clean-up dimming (that check scans the bags and the quest log), and the open windows are redrawn after quest log updates only when a quest badge, category, glow or dimming actually changed.
+- Faster with Quest Tracker Pro: only quest items are checked for the clean-up junk check (that check scans the bags and the quest log), and the open windows are redrawn after quest log updates only when a quest badge, category, glow or RP badge actually changed.
 - Faster with a shared accent: a theme notice from Quest Tracker Pro or Who Won That redraws the windows only when its accent color really changed.
 - Faster with Who Won That: the "In bags" counts its Loot Book asks for come from one bag scan, kept until the bags change.
 - Less memory churn on every bag redraw: item slots reuse their theme and font records instead of creating new ones.

@@ -159,7 +159,7 @@ local function TextOf(c, parent)
 end
 
 -------------------------------------------------------------------------------
--- 1. Quest badges, two looks; 3. bank glow; 4. dimmed obsolete items; caching
+-- 1. Quest badges, two looks; 3. bank glow; 4. obsolete quest items as junk with the RP badge; caching
 -------------------------------------------------------------------------------
 do
     local c, ns, qtp, _, calls = NewClient({ qtp = true })
@@ -185,16 +185,30 @@ do
     _, ov = SlotFor(c, 5002, { isBank = true })
     assert(not ov.useGlow:IsShown(), "a quest starter does not glow in the bank")
 
-    -- obsolete quest items are dimmed
-    local btn = SlotFor(c, 5005)
-    assert(btn:GetAlpha() < 1, "obsolete quest item is dimmed")
-    btn = SlotFor(c, 5004)
-    assert(btn:GetAlpha() == 1, "other items are not dimmed")
+    -- obsolete quest items count as junk and carry the RP badge instead of the quest badge
+    _, ov = SlotFor(c, 5005)
+    assert(ov.obsoleteTag:IsShown() and ov.obsoleteTag:GetText() == "RP", "obsolete quest item gets the RP badge")
+    assert(not ov.questTag:IsShown() and not ov.junkCoin:IsShown(), "RP badge replaces the quest badge and coin")
+    assert(ns.CategoryManager:IsJunk(5005, 1), "obsolete quest item counts as junk")
+    assert(ns.CategoryManager:GetCategories()[CategoryOf(ns, 5005)].isJunk, "obsolete quest item sits in Junk")
+    _, ov = SlotFor(c, 5004)
+    assert(not ov.obsoleteTag:IsShown(), "other items get no RP badge")
+    assert(not ns.CategoryManager:IsJunk(5004, 1), "other items are not junk")
 
     -- the answers are cached: a second pass does not ask Quest Tracker Pro again
     local before, obsBefore = calls.info, calls.obsolete
     SlotFor(c, 5001); SlotFor(c, 5005)
     assert(calls.info == before and calls.obsolete == obsBefore, "quest lookups are cached")
+
+    -- an item a quest in the log needs is never trash, even when the clean-up answer calls it obsolete
+    qtp.needs[5005] = true
+    ns.Companions.ForgetQuests()
+    _, ov = SlotFor(c, 5005)
+    assert(not ov.obsoleteTag:IsShown(), "needed quest item gets no RP badge")
+    assert(not ns.CategoryManager:IsJunk(5005, 1), "needed quest item is not junk")
+    assert(not ns.CategoryManager:GetCategories()[CategoryOf(ns, 5005)].isJunk, "needed quest item stays out of Junk")
+    qtp.needs[5005] = nil
+    ns.Companions.ForgetQuests()
 
     -- settings switch each look off
     ns.db.qtpQuestBadges = false
@@ -206,8 +220,9 @@ do
     assert(not ov.useGlow:IsShown(), "bank glow follows its setting")
     ns.db.qtpBankGlow = true
     ns.db.qtpCleanup = false
-    btn = SlotFor(c, 5005)
-    assert(btn:GetAlpha() == 1, "dimming follows the clean-up setting")
+    _, ov = SlotFor(c, 5005)
+    assert(not ov.obsoleteTag:IsShown(), "RP badge follows the clean-up setting")
+    assert(not ns.CategoryManager:IsJunk(5005, 1), "junk status follows the clean-up setting")
     ns.db.qtpCleanup = true
 
     -- 2. Quest Items category for needed items, and back when the quest no longer needs them
@@ -228,7 +243,7 @@ do
 
     -- 4. clean-up button in the Quest Items header
     ns.BagWindow.Show()
-    assert(CleanupButtonsShown(c) == 1, "one clean-up button, on Quest Items")
+    assert(CleanupButtonsShown(c) == 1, "one clean-up button, on Junk where the obsolete quest item sits")
     for _, f in ipairs(c.frames) do
         if f._cleanBtn and f._cleanBtn:IsShown() then f._cleanBtn:GetScript("OnClick")(f._cleanBtn) end
     end
@@ -251,7 +266,8 @@ do
     _, ov = SlotFor(c, 5001, { isBank = true })
     assert(not ov.useGlow:IsShown(), "no bank glow without QTP")
     assert(CategoryOf(ns, 5001) ~= QuestCatIndex(ns), "categories unchanged without QTP")
-    assert(SlotFor(c, 5005):GetAlpha() == 1, "no dimming without QTP")
+    assert(not select(2, SlotFor(c, 5005)).obsoleteTag:IsShown(), "no RP badge without QTP")
+    assert(not ns.CategoryManager:IsJunk(5005, 1), "no junk quest items without QTP")
     ns.BagWindow.Show()
     assert(CleanupButtonsShown(c) == 0, "no clean-up button without QTP")
     assert(c.settingsList.MONRABAG_qtpQuestBadges == nil, "no QTP options without QTP")
@@ -265,7 +281,7 @@ do
     ns.Companions.ForgetQuests()
     ns.BagWindow.Show()
     assert(CleanupButtonsShown(c) == 0, "no clean-up button with an older QTP")
-    assert(SlotFor(c, 5005):GetAlpha() == 1, "no dimming with an older QTP")
+    assert(not select(2, SlotFor(c, 5005)).obsoleteTag:IsShown(), "no RP badge with an older QTP")
     local _, ov = SlotFor(c, 5001)
     assert(ov.questTag:IsShown(), "badges still work with an older QTP")
 end
@@ -280,7 +296,7 @@ do
     local _, ov = SlotFor(c, 5001, { isBank = true })
     assert(not ov.questTag:IsShown() and not ov.useGlow:IsShown(), "erroring QTP: no badge, no glow")
     assert(CategoryOf(ns, 5001) ~= QuestCatIndex(ns), "erroring QTP: normal category")
-    assert(SlotFor(c, 5005):GetAlpha() == 1, "erroring QTP: no dimming")
+    assert(not select(2, SlotFor(c, 5005)).obsoleteTag:IsShown(), "erroring QTP: no RP badge")
     ns.BagWindow.Show()
     assert(ns.Companions.OpenCleanup() == false, "erroring OpenCleanup is caught")
     ns.db.accent = "qtp"

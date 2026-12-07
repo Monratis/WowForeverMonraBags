@@ -486,12 +486,29 @@ function CategoryManager:FirstOnMember(groupName, dc)
     end
 end
 
-function CategoryManager:IsJunk(itemID, quality)
+-- True when the game says the item in a bag slot starts a quest (a quest-starting item is never trash).
+local function SlotStartsQuest(bag, slot)
+    if not (bag and slot and C_Container and C_Container.GetContainerItemQuestInfo) then return false end
+    local q = C_Container.GetContainerItemQuestInfo(bag, slot)
+    if not q or IsSecret(q.questID) or IsSecret(q.isActive) then return q ~= nil end
+    return q.questID ~= nil
+end
+
+-- With Quest Tracker Pro: a quest item no quest needs any more (its clean-up window would offer it, e.g. a leftover
+-- after a quest) counts as trash. `bag` and `slot`, when known, add the game's own "starts a quest" check.
+function CategoryManager:IsObsoleteQuestItem(itemID, bag, slot)
+    local companions = ns.Companions
+    return itemID ~= nil and CharDB().qtpCleanup ~= false and companions ~= nil
+        and companions.IsObsolete(itemID) == true and not SlotStartsQuest(bag, slot)
+end
+
+function CategoryManager:IsJunk(itemID, quality, bag, slot)
     if not self:IsJunkMarkerEnabled() or not itemID then return false end
     local assignments = DB().itemAssignments
     local assigned = assignments and assignments[itemID]
     if assigned == JUNK_KEY then return true end
     if assigned then return false end
+    if self:IsObsoleteQuestItem(itemID, bag, slot) then return true end
     if quality == nil and C_Item and C_Item.GetItemInfo then
         quality = select(3, C_Item.GetItemInfo(itemID))
     end
@@ -546,6 +563,10 @@ function CategoryManager:ClassifyItem(itemLink, itemID, bag, slot, quality, sepa
         for i, cat in ipairs(cats) do
             if cat.itemIDs and cat.itemIDs[itemID] then return i end
         end
+    end
+
+    if itemID and self._junkCatIdx and self:IsObsoleteQuestItem(itemID, bag, slot) then
+        return self._junkCatIdx
     end
 
     if itemID and NeededByQuestLog(itemID) then

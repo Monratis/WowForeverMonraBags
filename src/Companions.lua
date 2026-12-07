@@ -108,7 +108,8 @@ end
 
 -- True when Quest Tracker Pro's clean-up window would offer the item as safe to delete.
 -- Quest Tracker Pro offers only items of the quest class, and its answer scans the bags and the quest log, so other
--- items are never asked about.
+-- items are never asked about. An item a quest in the log needs, or one that starts a quest, is never obsolete,
+-- whatever the clean-up answer says: a wrong "obsolete" would send a real quest item to the junk.
 function Companions.IsObsolete(itemID)
     if type(itemID) ~= "number" or IsSecret(itemID) or not Api(QTP, "IsObsoleteQuestItem") then return false end
     local obsolete = _obsolete[itemID]
@@ -117,7 +118,7 @@ function Companions.IsObsolete(itemID)
             obsolete = false
         else
             local ok, answer = Call(QTP, "IsObsoleteQuestItem", itemID)
-            obsolete = ok and answer == true
+            obsolete = ok and answer == true and Companions.QuestState(itemID) == nil
         end
         _obsolete[itemID] = obsolete
     end

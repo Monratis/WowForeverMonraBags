@@ -58,7 +58,7 @@ function Merchant.SellJunk(silent)
                 if info and info.itemID and not info.isLocked then
                     local itemID = info.itemID
                     local link = info.hyperlink or (GetLinkFn and GetLinkFn(bag, slot))
-                    local isJunk = Categories:IsJunk(itemID, info.quality)
+                    local isJunk = Categories:IsJunk(itemID, info.quality, bag, slot)
 
                     if isJunk then
                         local skip = false
