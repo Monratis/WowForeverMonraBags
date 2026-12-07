@@ -143,6 +143,17 @@ local function EnsureOverlay(btn)
     selectHl:SetColorTexture(0.05, 0.82, 0.62, 0.26)
     selectHl:Hide()
 
+    -- Junk Mark Mode with Who Won That: an orange frame on cheap items that are not junk yet.
+    local suggest = CreateFrame("Frame", nil, ov)
+    suggest:SetAllPoints(ov)
+    suggest:EnableMouse(false)
+    CreateInsetBorder(suggest, 2, 1, 0.52, 0.12, 0.95)
+    local suggestFill = suggest:CreateTexture(nil, "OVERLAY")
+    suggestFill:SetPoint("TOPLEFT", 2, -2)
+    suggestFill:SetPoint("BOTTOMRIGHT", -2, 2)
+    suggestFill:SetColorTexture(1, 0.52, 0.12, 0.18)
+    suggest:Hide()
+
     m.overlay = {
         frame       = ov,
         bg          = bg,
@@ -155,6 +166,7 @@ local function EnsureOverlay(btn)
         questTag    = questTag,
         useGlow     = useGlow,
         selectHl    = selectHl,
+        suggest     = suggest,
     }
     Slots.ApplyOverlayFonts(m.overlay, 36)
     return m.overlay
@@ -335,6 +347,7 @@ function Slots.ReleaseItemButton(btn, stashParent)
         m.overlay.pinDot:Hide()
         m.overlay.questTag:Hide()
         m.overlay.useGlow:Hide()
+        m.overlay.suggest:Hide()
     end
     btn:Hide()
     btn:ClearAllPoints()
@@ -471,6 +484,39 @@ function Slots.HasUseEffect(itemID, link)
     return spellName ~= nil
 end
 
+-- Quest Tracker Pro's two looks: the gold "!" for an item that starts a quest you can take (the native look too),
+-- and a blue "!" for an item a quest in your log needs.
+local function SetQuestLook(tag, kind)
+    local needed = kind == "needed"
+    if tag.SetDesaturated then tag:SetDesaturated(needed) end
+    if needed then
+        tag:SetVertexColor(0.45, 0.82, 1, 1)
+    else
+        tag:SetVertexColor(1, 1, 1, 1)
+    end
+end
+
+-- "needed" / "starts" from Quest Tracker Pro (nil without it or when badges are off).
+local function CompanionQuestKind(itemID)
+    local companions = ns.Companions
+    if not companions or Data.GetSetting("qtpQuestBadges") == false then return nil end
+    return companions.QuestState(itemID)
+end
+
+local function IsSuggestedJunk(data, link, isJunk, isQuest, opts)
+    if isJunk or isQuest or opts.isReadOnly or data.pinned or not link then return false end
+    local selector, companions = ns.Select, ns.Companions
+    if not (selector and companions and selector.GetMode() == "junk") then return false end
+    local info = data.info
+    if info and info.hasNoValue then return false end
+    return companions.IsSuggestedJunk(link)
+end
+
+local function IsObsoleteQuestItem(itemID)
+    local companions = ns.Companions
+    return companions ~= nil and Data.GetSetting("qtpCleanup") ~= false and companions.IsObsolete(itemID)
+end
+
 function Slots.UpdateItemSlot(btn, data, opts)
     opts = opts or {}
     local m = Meta(btn)
@@ -551,12 +597,14 @@ function Slots.UpdateItemSlot(btn, data, opts)
         end
     end
 
-    -- Quest items
+    -- Quest items: the game's own flag, and with Quest Tracker Pro what a quest makes of the item.
     local isQuest = false
     if not isReadOnly and bag and slot and C_Container and C_Container.GetContainerItemQuestInfo then
         local qInfo = C_Container.GetContainerItemQuestInfo(bag, slot)
         isQuest = qInfo and (qInfo.isQuestItem or (qInfo.questID ~= nil and not qInfo.isActive))
     end
+    local questKind = CompanionQuestKind(itemID)
+    if questKind then isQuest = true end
 
     -- Border color: every item gets a frame tinted by its quality, and the slot
     -- background picks up a faint wash of the same color.
@@ -640,10 +688,15 @@ function Slots.UpdateItemSlot(btn, data, opts)
     ov.pinDot:SetShown(data.pinned == true and not showILvl)
 
     -- Quest indicator
+    SetQuestLook(ov.questTag, questKind)
     ov.questTag:SetShown(isQuest == true)
 
+    -- The same pulse marks, in the bank, the items a quest in your log needs.
     local showUseGlow = isQuest == true and Data.GetSetting("usableQuestGlow") ~= false
         and Slots.HasUseEffect(itemID, link)
+    if not showUseGlow and opts.isBank and Data.GetSetting("qtpBankGlow") ~= false and ns.Companions then
+        showUseGlow = ns.Companions.QuestState(itemID) == "needed"
+    end
     ov.useGlow:SetShown(showUseGlow)
     if ov.useGlow._pulse then
         if showUseGlow then
@@ -674,14 +727,17 @@ function Slots.UpdateItemSlot(btn, data, opts)
         btn.Cooldown:Hide()
     end
 
-    -- Search dim & select highlight
+    -- Search dim, quest items Quest Tracker Pro calls obsolete, select highlight & suggested junk
     local matched = opts.matchesSearch
     if matched == false then
         btn:SetAlpha(0.22)
+    elseif IsObsoleteQuestItem(itemID) then
+        btn:SetAlpha(0.45)
     else
         btn:SetAlpha(1)
     end
     ov.selectHl:SetShown(opts.highlight == true)
+    ov.suggest:SetShown(IsSuggestedJunk(data, link, isJunk, isQuest, opts))
 end
 
 function Slots.UpdateButtonCooldownAndLock(btn)

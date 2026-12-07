@@ -172,10 +172,11 @@ function Wow.new(opts)
             t._layer = layer
             return t
         end
-        function f:CreateFontString(fname, layer)
+        function f:CreateFontString(fname, layer, inherits)
             local t = CreateWidget("FontString", fname, self)
             t._layer = layer
             t._isFontString = true
+            t._fontObject = inherits -- a font template (GameFontNormal...) sets the font, as in the game
             return t
         end
         function f:SetBlendMode(mode) self._blend = mode end

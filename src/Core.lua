@@ -77,6 +77,15 @@ local DEFAULTS = {
     bankAutoBags = true,
     bankTooltipCount = true,
     bankSnapshotEnabled = true,
+
+    -- Companion addons (each one only does something while that addon is loaded)
+    qtpQuestBadges = true,      -- Quest Tracker Pro: quest badges on items
+    qtpQuestCategory = true,    -- Quest Tracker Pro: items a quest in the log needs go to Quest Items
+    qtpBankGlow = true,         -- Quest Tracker Pro: those items glow in the bank
+    qtpCleanup = true,          -- Quest Tracker Pro: clean-up button, obsolete quest items dimmed
+    wwtBagValue = true,         -- Who Won That: bag value in the footer
+    wwtSuggestJunk = true,      -- Who Won That: cheap items suggested in Junk Mark Mode
+    wwtJunkThreshold = 50,      -- ... below this many silver per piece
 }
 
 local function IsForeverClient()

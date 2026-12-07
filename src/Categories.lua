@@ -499,6 +499,24 @@ function CategoryManager:IsJunk(itemID, quality)
     return quality == 0 and classID ~= IC_QUEST
 end
 
+local function QuestCategoryIndex(cats)
+    for i, cat in ipairs(cats) do
+        if cat.types then
+            for _, t in ipairs(cat.types) do
+                if t == IC_QUEST then return i end
+            end
+        end
+    end
+    return nil
+end
+
+-- With Quest Tracker Pro: an item a quest in the log needs belongs with the quest items, whatever its item class.
+local function NeededByQuestLog(itemID)
+    local companions = ns.Companions
+    return CharDB().qtpQuestCategory ~= false and companions ~= nil
+        and companions.QuestState(itemID) == "needed"
+end
+
 function CategoryManager:ClassifyItem(itemLink, itemID, bag, slot, quality, separateReagentBag, skipQuestContainerQuery)
     if not itemLink then return nil end
     local cats = self:GetCategories()
@@ -530,6 +548,11 @@ function CategoryManager:ClassifyItem(itemLink, itemID, bag, slot, quality, sepa
         end
     end
 
+    if itemID and NeededByQuestLog(itemID) then
+        local qi = QuestCategoryIndex(cats)
+        if qi then return qi end
+    end
+
     if itemID and ITEM_TYPE_OVERRIDES[itemID] then
         local overrideClass = ITEM_TYPE_OVERRIDES[itemID]
         for i, cat in ipairs(cats) do
@@ -544,13 +567,8 @@ function CategoryManager:ClassifyItem(itemLink, itemID, bag, slot, quality, sepa
     if not skipQuestContainerQuery and bag and slot and C_Container and C_Container.GetContainerItemQuestInfo then
         local qinfo = C_Container.GetContainerItemQuestInfo(bag, slot)
         if qinfo and not IsSecret(qinfo.isQuestItem) and (qinfo.isQuestItem or (qinfo.questID and not IsSecret(qinfo.questID))) then
-            for i, cat in ipairs(cats) do
-                if cat.types then
-                    for _, t in ipairs(cat.types) do
-                        if t == IC_QUEST then return i end
-                    end
-                end
-            end
+            local qi = QuestCategoryIndex(cats)
+            if qi then return qi end
         end
     end
 
@@ -564,13 +582,8 @@ function CategoryManager:ClassifyItem(itemLink, itemID, bag, slot, quality, sepa
     end
 
     if classID == IC_QUEST then
-        for i, cat in ipairs(cats) do
-            if cat.types then
-                for _, t in ipairs(cat.types) do
-                    if t == IC_QUEST then return i end
-                end
-            end
-        end
+        local qi = QuestCategoryIndex(cats)
+        if qi then return qi end
     end
 
     if self._junkCatIdx then

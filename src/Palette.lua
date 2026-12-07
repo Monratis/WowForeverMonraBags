@@ -90,6 +90,9 @@ local ACCENTS = {
     { id = "purple", rgb = { 0.72, 0.52, 1.0 } },
     { id = "red", rgb = { 1.0, 0.42, 0.36 } },
     { id = "silver", rgb = { 0.84, 0.86, 0.90 } },
+    -- Follow a companion addon's accent; listed only while that addon is loaded (`requires` = its API global).
+    { id = "qtp", requires = "QuestTrackerProAPI" },
+    { id = "wwt", requires = "WhoWonThatAPI" },
     { id = "custom" },
 }
 

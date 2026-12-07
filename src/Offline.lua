@@ -197,6 +197,13 @@ local function AppendBankCountToTooltip(tooltip, itemLink, itemID)
     tooltip:AddLine("|cff" .. hex .. label .. "|r", 1, 1, 1)
 end
 
+-- True when our "In Bank: X" line is added to item tooltips (hook installed, both options on), so a companion
+-- addon can leave out its own bank count line.
+function Offline.ShowsBankCountTooltip()
+    return _tooltipHooked and Data.GetSetting("bankTooltipCount") ~= false
+        and Data.GetSetting("bankSnapshotEnabled") ~= false
+end
+
 function Offline.InitTooltipHook()
     if _tooltipHooked then return end
     _tooltipHooked = true

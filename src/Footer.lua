@@ -14,6 +14,54 @@ ns.Footer = Footer
 
 local ADDON_MEDIA = "Interface\\AddOns\\MonraBagSystem\\media\\"
 local TEX_RESIZE = ADDON_MEDIA .. "resize"
+local VALUE_SOURCES = { "auction", "vendor", "disenchant" }
+
+local function IsKnownSource(source)
+    for _, known in ipairs(VALUE_SOURCES) do
+        if known == source then return true end
+    end
+    return false
+end
+
+-- Breakdown of the bag value: per source, then the most valuable items.
+local function ShowValueTooltip(owner)
+    if not (GameTooltip and ns.Companions) then return end
+    local total, details = ns.Companions.BagValue()
+    if not total then return end
+    GameTooltip:SetOwner(owner, "ANCHOR_TOP")
+    GameTooltip:AddLine(L("bag_value_title"), 1, 1, 1)
+    local function Pair(left, right, r, g, b)
+        if GameTooltip.AddDoubleLine then
+            GameTooltip:AddDoubleLine(left, right, r, g, b, 1, 1, 1)
+        else
+            GameTooltip:AddLine(left .. "  " .. right, r, g, b)
+        end
+    end
+    Pair(L("bag_value_total"), FormatMoney(total), 1, 0.82, 0)
+    local other = 0
+    for source, amount in pairs(details.bySource) do
+        if not IsKnownSource(source) then other = other + amount end
+    end
+    for _, source in ipairs(VALUE_SOURCES) do
+        local amount = details.bySource[source]
+        if amount and amount > 0 then
+            Pair(L("value_src_" .. source), FormatMoney(amount), 0.76, 0.76, 0.78)
+        end
+    end
+    if other > 0 then
+        Pair(L("value_src_other"), FormatMoney(other), 0.76, 0.76, 0.78)
+    end
+    if #details.top > 0 then
+        GameTooltip:AddLine(" ")
+        GameTooltip:AddLine(L("bag_value_top"), 1, 0.82, 0)
+        for _, row in ipairs(details.top) do
+            Pair(row.link, FormatMoney(row.amount), 1, 1, 1)
+        end
+    end
+    GameTooltip:AddLine(" ")
+    GameTooltip:AddLine(L("bag_value_hint"), 0.6, 0.6, 0.62, true)
+    GameTooltip:Show()
+end
 
 function Footer.Create(parent, opts)
     opts = opts or {}
@@ -72,6 +120,22 @@ function Footer.Create(parent, opts)
         end)
     end
 
+    -- Bags only, with Who Won That: what the bags are worth (hover for the breakdown).
+    local valueBtn, valueText
+    if opts.showValue then
+        valueBtn = CreateFrame("Button", nil, ftr)
+        valueBtn:SetHeight(20)
+        valueBtn:SetPoint("LEFT", slotsText, "RIGHT", 14, 0)
+        valueText = valueBtn:CreateFontString(nil, "OVERLAY")
+        Theme.SetFont(valueText, 11, "")
+        valueText:SetPoint("LEFT")
+        Theme.PaintText(valueText, "muted", 1)
+        valueBtn:SetScript("OnEnter", ShowValueTooltip)
+        valueBtn:SetScript("OnLeave", HideWidgetTooltip)
+        valueBtn:Hide()
+    end
+    ftr._valueBtn = valueBtn
+
     -- Backpack currencies (up to 3)
     ftr._tokens = {}
     for i = 1, 3 do
@@ -125,6 +189,19 @@ function Footer.Create(parent, opts)
         end
         local money = GetMoney and GetMoney() or 0
         moneyText:SetText(FormatMoney(money))
+    end
+
+    function ftr:UpdateValue()
+        if not valueBtn then return end
+        local companions = ns.Companions
+        local total = Data.GetSetting("wwtBagValue") ~= false and companions and companions.BagValue()
+        if not total then
+            valueBtn:Hide()
+            return
+        end
+        valueText:SetText(L("bag_value", FormatMoney(total)))
+        valueBtn:SetWidth((valueText:GetStringWidth() or 80) + 4)
+        valueBtn:Show()
     end
 
     function ftr:UpdateCurrencies()

@@ -27,6 +27,11 @@ local fontProbe
 local euiSkin
 local restyleHooks = {}
 local restyling = false
+-- Accents borrowed from a companion addon ("qtp", "wwt"): asked once per restyle, not on every hover or frame.
+-- `resolving` stops a loop when that addon in turn follows our accent: the inner call falls back to the default.
+local COMPANION_THEME_API = { qtp = "QuestTrackerProAPI", wwt = "WhoWonThatAPI" }
+local companionAccent = {}
+local resolving = {}
 
 -- Everything painted through Paint*/ or SetFont is remembered here so a theme/font switch re-applies it.
 local painted = setmetatable({}, { __mode = "k" })
@@ -34,6 +39,7 @@ local styledFonts = setmetatable({}, { __mode = "k" })
 local Repaint
 
 local function RunRestyleHooks()
+    wipe(companionAccent)
     if restyling then return end
     restyling = true
     Repaint()
@@ -107,6 +113,38 @@ local function UIAccent()
     return nil
 end
 
+-- r, g, b of the companion addon's accent, or nil when it is missing, broken or already being resolved.
+local function CompanionAccent(id)
+    local known = companionAccent[id]
+    if known then
+        if known.r then return known.r, known.g, known.b end
+        return nil
+    end
+    if resolving[id] then return nil end
+    local api = _G[COMPANION_THEME_API[id]]
+    local found = {}
+    if type(api) == "table" and type(api.GetTheme) == "function" then
+        resolving[id] = true
+        local ok, theme = pcall(api.GetTheme)
+        resolving[id] = nil
+        local a = ok and type(theme) == "table" and theme.accent
+        if type(a) == "table" and type(a[1]) == "number" and type(a[2]) == "number" and type(a[3]) == "number" then
+            found.r, found.g, found.b = a[1], a[2], a[3]
+        end
+    end
+    companionAccent[id] = found
+    return found.r, found.g, found.b
+end
+
+-- Forgets the cached accent of a companion; true when its accent now differs from the cached one (or none was cached).
+local function CompanionAccentChanged(id)
+    local known = companionAccent[id]
+    companionAccent[id] = nil
+    if not known then return true end
+    local r, g, b = CompanionAccent(id)
+    return r ~= known.r or g ~= known.g or b ~= known.b
+end
+
 local function CurrentTheme()
     return THEMES[ns.db and ns.db.theme] or THEMES.dark
 end
@@ -129,6 +167,9 @@ local function Accent()
         if r then return r, g, b end
     elseif choice == "custom" then
         local r, g, b = ParseHex(ns.db and ns.db.accentCustom)
+        if r then return r, g, b end
+    elseif COMPANION_THEME_API[choice] then
+        local r, g, b = CompanionAccent(choice)
         if r then return r, g, b end
     else
         for _, a in ipairs(ACCENTS) do
@@ -251,9 +292,15 @@ local function ApplyFont(obj, size, flagsOverride)
     return obj
 end
 
+-- Slot buttons are styled on every refresh, so their remembered entries are reused rather than rebuilt.
 local function SetFont(obj, size, flagsOverride)
     if not obj then return obj end
-    styledFonts[obj] = { size = size, flags = flagsOverride }
+    local f = styledFonts[obj]
+    if f then
+        f.size, f.flags = size, flagsOverride
+    else
+        styledFonts[obj] = { size = size, flags = flagsOverride }
+    end
     return ApplyFont(obj, size, flagsOverride)
 end
 
@@ -301,7 +348,12 @@ end
 local function Paint(obj, kind, role, alpha)
     if not obj then return obj end
     alpha = alpha or 1
-    painted[obj] = { kind = kind, role = role, alpha = alpha }
+    local p = painted[obj]
+    if p then
+        p.kind, p.role, p.alpha = kind, role, alpha
+    else
+        painted[obj] = { kind = kind, role = role, alpha = alpha }
+    end
     Apply(obj, kind, role, alpha)
     return obj
 end
@@ -357,6 +409,7 @@ ns.Theme = {
     SetTheme = SetTheme,
     Kind = Kind,
     Accent = Accent,
+    CompanionAccentChanged = CompanionAccentChanged,
     FontInfo = FontInfoTable,
     SetFont = SetFont,
     ApplyWindowBackground = ApplyWindowBackground,

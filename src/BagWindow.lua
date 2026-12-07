@@ -8,7 +8,6 @@ local SaveWindowPos = ns.SaveWindowPos
 local RestoreWindowPos = ns.RestoreWindowPos
 local SettleWindowPos = ns.SettleWindowPos
 local RegisterEscapeClose = ns.RegisterEscapeClose
-local ShowConfirmPopup = ns.ShowConfirmPopup
 local ShowWidgetTooltip = ns.ShowWidgetTooltip
 local HideWidgetTooltip = ns.HideWidgetTooltip
 local Theme = ns.Theme
@@ -65,6 +64,7 @@ local function ReleaseGridWidgets()
         _plusButtons[i] = nil
     end
     for _, hdr in ipairs(_sectionHeaders) do
+        hdr:SetCleanupShown(false)
         hdr:Hide()
     end
 end
@@ -109,12 +109,48 @@ local function AcquireSectionHeader(idx)
     plusBtn:Hide()
     h._plusBtn = plusBtn
 
+    -- "Quest Items" only, with Quest Tracker Pro: opens its quest item clean-up window.
+    local cleanBtn = CreateFrame("Button", nil, h)
+    cleanBtn:SetHeight(16)
+    cleanBtn:SetPoint("RIGHT", h, "RIGHT", -2, 0)
+    local cTxt = cleanBtn:CreateFontString(nil, "OVERLAY")
+    Theme.SetFont(cTxt, 10, "")
+    cTxt:SetPoint("CENTER")
+    cTxt:SetText(L("qtp_cleanup_btn"))
+    Theme.PaintText(cTxt, "muted", 1)
+    cleanBtn:SetWidth((cTxt:GetStringWidth() or 50) + 8)
+    cleanBtn:SetScript("OnEnter", function(self)
+        local ar, ag, ab = Theme.Accent()
+        cTxt:SetTextColor(ar, ag, ab, 1)
+        ShowWidgetTooltip(self, L("qtp_cleanup_btn"), L("qtp_cleanup_btn_tip"))
+    end)
+    cleanBtn:SetScript("OnLeave", function()
+        Theme.PaintText(cTxt, "muted", 1)
+        HideWidgetTooltip()
+    end)
+    cleanBtn:SetScript("OnClick", function()
+        if ns.Companions then ns.Companions.OpenCleanup() end
+    end)
+    cleanBtn:Hide()
+    h._cleanBtn = cleanBtn
+
     local line = h:CreateTexture(nil, "BORDER")
     line:SetHeight(1)
-    line:SetPoint("LEFT", lbl, "RIGHT", 26, 0)
-    line:SetPoint("RIGHT", h, "RIGHT", -2, 0)
     Theme.Paint(line, "edge", 0.75)
     h._line = line
+
+    -- The divider line stops short of the clean-up button when it is shown.
+    function h:SetCleanupShown(shown)
+        cleanBtn:SetShown(shown)
+        line:ClearAllPoints()
+        line:SetPoint("LEFT", lbl, "RIGHT", 26, 0)
+        if shown then
+            line:SetPoint("RIGHT", cleanBtn, "LEFT", -6, 0)
+        else
+            line:SetPoint("RIGHT", h, "RIGHT", -2, 0)
+        end
+    end
+    h:SetCleanupShown(false)
 
     _sectionHeaders[idx] = h
     return h
@@ -269,17 +305,8 @@ local function RunSort()
         if ns.db and ns.db.visualOrder then
             for k in pairs(ns.db.visualOrder) do ns.db.visualOrder[k] = nil end
         end
-        ExecutePhysicalSort()
-        return
     end
-
-    local msg = view == Data.VIEW_MULTIBAG and L("confirm_multibag_sort") or L("confirm_onebag_sort")
-    ShowConfirmPopup({
-        message = msg,
-        confirmText = L("confirm"),
-        cancelText = L("cancel"),
-        onConfirm = ExecutePhysicalSort,
-    })
+    ExecutePhysicalSort()
 end
 
 -------------------------------------------------------------------------------
@@ -381,6 +408,9 @@ local function RenderAllItemsView(scan, cols, slotSize, spacing)
                 hdr:ClearAllPoints()
                 hdr:SetPoint("TOPLEFT", _content, "TOPLEFT", 0, y)
                 hdr:SetPoint("TOPRIGHT", _content, "TOPRIGHT", 0, y)
+
+                hdr:SetCleanupShown(cat._defaultName == "Quest Items" and Data.GetSetting("qtpCleanup") ~= false
+                    and ns.Companions ~= nil and ns.Companions.CanOpenCleanup())
 
                 local canPlus = isPinnedCat or cat.isJunk or Categories:CanAssignToCategory(ci)
                 hdr._plusBtn:SetShown(canPlus and not isCol)
@@ -682,6 +712,7 @@ local function EnsureFrame()
 
     _footer = Footer.Create(f, {
         isBank = false,
+        showValue = true,
         onResizeStart = function()
             f._resizing = true
             f:StartSizing("BOTTOMRIGHT")
@@ -753,6 +784,7 @@ local function EnsureFrame()
             _header:UpdateButtons()
             _footer:UpdateMoney()
             _footer:UpdateCurrencies()
+            _footer:UpdateValue()
         end
     end)
 
@@ -853,7 +885,15 @@ function BagWindow.Refresh()
     _footer:UpdateMoney()
     _footer:UpdateCurrencies()
     _footer:UpdateSlotCounts(scan.mainFree, scan.mainTotal, scan.reagFree, scan.reagTotal)
+    _footer:UpdateValue()
     UpdateBagsBar()
+end
+
+-- A bag value summed later than the last refresh (the sum is throttled) lands here.
+function BagWindow.UpdateValue()
+    if _footer and _frame and _frame:IsShown() then
+        _footer:UpdateValue()
+    end
 end
 
 function BagWindow.RefreshIfShown()

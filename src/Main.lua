@@ -13,6 +13,7 @@ local BankWindow = ns.BankWindow
 local Merchant = ns.Merchant
 local Slash = ns.Slash
 local Integrations = ns.Integrations
+local Companions = ns.Companions
 local Panel = ns.Panel
 
 local CHAR_ONLY_KEYS = {
@@ -130,6 +131,7 @@ local function OnEvent(_, event, arg1)
             Integrations.RegisterPawn()
         end
     elseif event == "PLAYER_LOGIN" then
+        Companions.Init()
         BagWindow.Init()
         Panel.Init()
         Slash.Init()
@@ -142,6 +144,8 @@ local function OnEvent(_, event, arg1)
         Categories:SaveState()
         SaveCharTemplate()
     elseif event == "BAG_UPDATE_DELAYED" then
+        Companions.OnBagsChanged()
+        Integrations.ForgetBagCounts()
         BagWindow.OnBagsUpdated()
         if BankWindow.IsOpen() then
             BankWindow.RefreshIfShown()

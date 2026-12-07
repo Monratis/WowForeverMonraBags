@@ -24,6 +24,19 @@ function Merchant.IsMerchantOpen()
     return _merchantOpen
 end
 
+-- With Quest Tracker Pro installed, an item marked as junk is still kept when a quest in the log needs it
+-- or it starts a quest the character can still take (the same rule Who Won That uses for its auto rolls).
+local function QuestNeedsItem(itemID)
+    local qtp = _G.QuestTrackerProAPI
+    if type(qtp) ~= "table" or type(qtp.GetItemQuestInfo) ~= "function" then return false end
+    if type(qtp.IsReady) == "function" and qtp.IsReady() ~= true then return false end
+    local ok, info = pcall(qtp.GetItemQuestInfo, itemID)
+    if not ok or type(info) ~= "table" then return false end
+    if type(info.neededBySelf) == "table" and #info.neededBySelf > 0 then return true end
+    local starts = info.startsQuest
+    return type(starts) == "table" and starts.fits == true and starts.status ~= "done"
+end
+
 -------------------------------------------------------------------------------
 --  Safe SellJunk sweep (respects pins, sets, special bags, refundable items)
 -------------------------------------------------------------------------------
@@ -52,6 +65,7 @@ function Merchant.SellJunk(silent)
                         if Data.IsItemPinned(link, itemID) then skip = true end
                         if not skip and setGear[bag * 1000 + slot] then skip = true end
                         if not skip and info.hasNoValue then skip = true end
+                        if not skip and QuestNeedsItem(itemID) then skip = true end
                         if not skip and GetPurchaseInfoFn then
                             local purchase = GetPurchaseInfoFn(bag, slot, false)
                             if purchase and purchase.refundSeconds and purchase.refundSeconds > 0 then skip = true end

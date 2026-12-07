@@ -242,7 +242,10 @@ function Panel.Init()
     AddDropdown("accent", "accent", "accent_tip", function()
         local out = {}
         for _, entry in ipairs(ACCENTS) do
-            out[#out + 1] = { value = entry.id, label = L("accent_" .. entry.id) }
+            -- "Match <companion>" only while that addon is loaded (or still chosen, so the list can show it).
+            if not entry.requires or type(_G[entry.requires]) == "table" or (ns.db and ns.db.accent == entry.id) then
+                out[#out + 1] = { value = entry.id, label = L("accent_" .. entry.id) }
+            end
         end
         return out
     end)
@@ -337,6 +340,25 @@ function Panel.Init()
     AddCheckbox("autoOpenMail", "auto_open_mail", "auto_open_mail_tip")
     AddCheckbox("autoOpenAH", "auto_open_ah", "auto_open_ah_tip")
 
+    -- 7. Companion addons: only the options of the ones that are loaded.
+    local hasQTP = ns.Companions.HasQTP()
+    local hasWWT = ns.Companions.HasWWT()
+    if hasQTP or hasWWT then
+        AddHeader("hdr_integrations")
+    end
+    if hasQTP then
+        AddCheckbox("qtpQuestBadges", "qtp_badges", "qtp_badges_tip")
+        AddCheckbox("qtpQuestCategory", "qtp_category", "qtp_category_tip")
+        AddCheckbox("qtpBankGlow", "qtp_bank_glow", "qtp_bank_glow_tip")
+        AddCheckbox("qtpCleanup", "qtp_cleanup", "qtp_cleanup_tip")
+    end
+    if hasWWT then
+        AddCheckbox("wwtBagValue", "wwt_bag_value", "wwt_bag_value_tip")
+        AddCheckbox("wwtSuggestJunk", "wwt_suggest_junk", "wwt_suggest_junk_tip")
+        AddSlider("wwtJunkThreshold", "wwt_junk_threshold", "wwt_junk_threshold_tip", 1, 500, 1, false)
+    end
+
+    ns.Integrations.RegisterPage(cat)
     Settings.RegisterAddOnCategory(cat)
     _categoryID = cat.GetID and cat:GetID() or cat.ID
     return cat

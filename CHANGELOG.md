@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.2.0.4
+
+- Companion addons can now tell whether the "In Bank: X" tooltip line is on, so Who Won That no longer adds a second bank line to its Loot Book tooltips.
+- **Works with Quest Tracker Pro**: with Quest Tracker Pro installed, auto sell keeps an item marked as junk while a quest in your log still needs it (or it starts a quest you can still take). Quest Tracker Pro leaves vendor selling and repairs to the bags while those options are on here, never sells items you pinned, and reads the bank snapshot for its bank reminders. Every addon still works fully on its own.
+- The sort button in OneBag and MultiBag sorts right away, without the "uses Blizzard's sort" confirmation popup.
+- **Quest badges** (with Quest Tracker Pro): a gold ! on items that start a quest you can take, a blue ! on items a quest in your log needs, in the bags, the bank and the Bank Snapshot.
+- **Quest Items category** (with Quest Tracker Pro): items a quest in your log needs move to Quest Items, whatever their item type, and go back to their own category once the quest is done. Can be turned off.
+- **Bank glow** (with Quest Tracker Pro): in the bank and the Bank Snapshot, items a quest in your log needs pulse with a gold frame.
+- **Quest item clean-up** (with Quest Tracker Pro): a Clean up button in the Quest Items header opens Quest Tracker Pro's clean-up window, and quest items you no longer need are dimmed.
+- **Bag value** (with Who Won That): the footer shows what your bags are worth; hover it for the breakdown by source and the most valuable items.
+- **Suggested junk** (with Who Won That): in Junk Mark Mode, cheap items that are not junk yet get an orange frame (the limit in silver is a setting).
+- **Shared accent**: new accent choices "Match Quest Tracker Pro" and "Match Who Won That", listed when that addon is installed and updated live when its colors change.
+- **Integrations page** under Esc > Options > AddOns > MonraBagSystem: every supported addon with its status (active, turned off, not installed), what it adds and a link to copy.
+- The options of each companion addon appear in a new Integrations section only when that addon is installed.
+- Faster with Quest Tracker Pro: only quest items are checked for the clean-up dimming (that check scans the bags and the quest log), and the open windows are redrawn after quest log updates only when a quest badge, category, glow or dimming actually changed.
+- Faster with a shared accent: a theme notice from Quest Tracker Pro or Who Won That redraws the windows only when its accent color really changed.
+- Faster with Who Won That: the "In bags" counts its Loot Book asks for come from one bag scan, kept until the bags change.
+- Less memory churn on every bag redraw: item slots reuse their theme and font records instead of creating new ones.
+
 ## 0.2.0.3
 
 - Fixed category/group input popups, Escape key closing for all windows, saved window position restoration, Bank Snapshot age and tooltip count colors, Settings percentage sliders (`bgOpacity` / scale / opacity), and guild-bank repair / selection-mode / combat-lockdown edge cases.
