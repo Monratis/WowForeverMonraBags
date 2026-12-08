@@ -130,7 +130,8 @@ end
 
 local function FormatMoney(copper)
     copper = math.floor(tonumber(copper) or 0)
-    return GetCoinTextureString(copper)
+    -- Forever has no global GetCoinTextureString; only the C_CurrencyInfo one exists.
+    return C_CurrencyInfo.GetCoinTextureString(copper)
 end
 
 local QUALITY_FALLBACK = {

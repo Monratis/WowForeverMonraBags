@@ -573,7 +573,6 @@ function Wow.new(opts)
         IsDressableItemByID = function() return false end,
     }
 
-    env.GetCoinTextureString = function(copper) return tostring(copper) .. "c" end
 
     env.C_EquipmentSet = {
         GetEquipmentSetIDs = function()
@@ -595,6 +594,7 @@ function Wow.new(opts)
 
     env.C_CurrencyInfo = {
         GetBackpackCurrencyInfo = function(idx) return client.currencies[idx] end,
+        GetCoinTextureString = function(copper) return tostring(copper) .. "c" end,
     }
 
     env.C_TooltipInfo = {
