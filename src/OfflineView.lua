@@ -17,15 +17,20 @@ local Search = ns.Search
 local Slots = ns.Slots
 local Header = ns.Header
 local Offline = ns.Offline
+local ScrollSnap = ns.ScrollSnap
 
 local OfflineView = {}
 ns.OfflineView = OfflineView
 
 local ADDON_MEDIA = "Interface\\AddOns\\MonraBagSystem\\media\\"
 local TEX_CLOSE = ADDON_MEDIA .. "close"
+local HEADER_BAR_H = 48
+-- Grid top below the window's top edge: the header bar (1 px inset) plus an 8 px gap.
+local GRID_TOP = 1 + HEADER_BAR_H + 8
 
 local _frame
-local _scroll
+-- Row-snapping scroll area of the grid (see ScrollSnap); _content is its scroll child.
+local _snap
 local _content
 local _searchBox
 local _searchText = ""
@@ -58,25 +63,8 @@ local function AcquireSectionHeader(idx)
     if h then return h end
 
     h = CreateFrame("Button", nil, _content)
-    h:SetHeight(22)
-    local chevron = h:CreateFontString(nil, "OVERLAY")
-    Theme.SetFont(chevron, 10, "")
-    chevron:SetPoint("LEFT", 2, 0)
-    Theme.PaintText(chevron, "muted", 1)
-    h._chevron = chevron
-
-    local lbl = h:CreateFontString(nil, "OVERLAY")
-    Theme.SetFont(lbl, 11, "")
-    lbl:SetPoint("LEFT", chevron, "RIGHT", 6, 0)
-    Theme.PaintText(lbl, "text", 1)
-    h._label = lbl
-
-    local line = h:CreateTexture(nil, "BORDER")
-    line:SetHeight(1)
-    line:SetPoint("LEFT", lbl, "RIGHT", 8, 0)
-    line:SetPoint("RIGHT", h, "RIGHT", -2, 0)
-    Theme.Paint(line, "edge", 0.75)
-    h._line = line
+    h:SetHeight(Data.SECTION_HDR_H)
+    Theme.CreateSectionCaption(h)
 
     _sectionHeaders[idx] = h
     return h
@@ -112,11 +100,12 @@ local function EnsureFrame()
     ns.RegisterBagCompanion(f, function(self) SaveWindowPos(self, "bankSnapshotPos") end)
 
     Theme.ApplyWindowBackground(f, Data.GetSetting("bgOpacity"))
-    CreateInsetBorder(f, 1, Theme.Accent())
+    Theme.CreateWindowSeam(f)
 
     -- Header bar
     local hdr = CreateFrame("Frame", nil, f)
-    hdr:SetHeight(Data.HEADER_H + 10)
+    -- Own two-line header (title + snapshot age), not the shared two-row Header layout.
+    hdr:SetHeight(HEADER_BAR_H)
     hdr:SetPoint("TOPLEFT", f, "TOPLEFT", 1, -1)
     hdr:SetPoint("TOPRIGHT", f, "TOPRIGHT", -1, -1)
     local hBg = hdr:CreateTexture(nil, "BACKGROUND")
@@ -129,7 +118,7 @@ local function EnsureFrame()
     Theme.Paint(hSep, "sep", 0.85)
 
     _titleText = hdr:CreateFontString(nil, "OVERLAY")
-    Theme.SetFont(_titleText, 13, "")
+    Theme.SetTitleFont(_titleText, 17)
     _titleText:SetPoint("TOPLEFT", 12, -8)
     _titleText:SetText(L("bank_snapshot"))
     Theme.PaintText(_titleText, "text", 1)
@@ -219,19 +208,10 @@ local function EnsureFrame()
     Header.RegisterSearchFocusGuard(_searchBox, searchWrap, f)
 
     -- Scroll grid area
-    _scroll = CreateFrame("ScrollFrame", nil, f)
-    _scroll:SetPoint("TOPLEFT", hdr, "BOTTOMLEFT", 10, -8)
-    _scroll:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -10, Data.FOOTER_H + 8)
-    _scroll:EnableMouseWheel(true)
-
-    _content = CreateFrame("Frame", nil, _scroll)
-    _content:SetSize(420, 1)
-    _scroll:SetScrollChild(_content)
-    _scroll:SetScript("OnMouseWheel", function(self, delta)
-        local maxScroll = math.max(0, _content:GetHeight() - self:GetHeight())
-        local nextVal = math.max(0, math.min(maxScroll, self:GetVerticalScroll() - delta * 28))
-        self:SetVerticalScroll(nextVal)
-    end)
+    _snap = ScrollSnap.Create(f, 420)
+    _snap.viewport:SetPoint("TOPLEFT", hdr, "BOTTOMLEFT", 10, -8)
+    _snap.viewport:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -10, Data.FOOTER_H + 8)
+    _content = _snap.content
 
     -- Footer bar
     local ftr = CreateFrame("Frame", nil, f)
@@ -252,9 +232,10 @@ local function EnsureFrame()
     _footerText:SetPoint("LEFT", 12, 0)
     _footerText:SetTextColor(0.65, 0.70, 0.76, 1)
 
-    local emptyNotice = _content:CreateFontString(nil, "OVERLAY")
+    -- On the window, not in the scroll child: the clipped scroll area is only as tall as its rows.
+    local emptyNotice = f:CreateFontString(nil, "OVERLAY")
     Theme.SetFont(emptyNotice, 12, "")
-    emptyNotice:SetPoint("CENTER", _scroll, "CENTER", 0, 10)
+    emptyNotice:SetPoint("CENTER", _snap.viewport, "CENTER", 0, 10)
     emptyNotice:SetWidth(340)
     emptyNotice:SetJustifyH("CENTER")
     emptyNotice:SetText(L("snapshot_never"))
@@ -300,10 +281,12 @@ function OfflineView.Refresh()
     _modeLabel:SetText(groupByCat and L("snapshot_view_cats") or L("snapshot_view_one"))
     _ageText:SetText(Offline.FormatSnapshotAge())
 
+    local viewH = winH - GRID_TOP - Data.FOOTER_H - 8
+    _snap:Begin()
     if not snap or not snap.tabs or #snap.tabs == 0 then
         _frame._emptyNotice:Show()
         _footerText:SetText(L("snapshot_readonly"))
-        _content:SetHeight(120)
+        _snap:Finish(0, viewH)
         return
     end
     _frame._emptyNotice:Hide()
@@ -359,7 +342,7 @@ function OfflineView.Refresh()
                     headerIdx = headerIdx + 1
                     local hdr = AcquireSectionHeader(headerIdx)
                     local isCol = _collapsedCats[ci] == true
-                    hdr._chevron:SetText(isCol and "+" or "-")
+                    hdr._chevron:SetCollapsed(isCol)
                     hdr._label:SetText(cat.name .. " (" .. tostring(counts[ci] or #list) .. ")")
                     hdr:ClearAllPoints()
                     hdr:SetPoint("TOPLEFT", _content, "TOPLEFT", 0, y)
@@ -369,7 +352,8 @@ function OfflineView.Refresh()
                         OfflineView.Refresh()
                     end)
                     hdr:Show()
-                    y = y - 24
+                    _snap:Mark(y)
+                    y = y - Data.SECTION_STEP
 
                     if not isCol then
                         for idx, data in ipairs(merged) do
@@ -386,7 +370,8 @@ function OfflineView.Refresh()
                             _buttons[#_buttons + 1] = btn
                         end
                         local rows = math.ceil(#merged / cols)
-                        y = y - rows * (slotSize + spacing) - 8
+                        _snap:MarkRows(y, rows, slotSize + spacing)
+                        y = y - rows * (slotSize + spacing) - Data.SECTION_GAP
                     end
                 end
             end
@@ -397,14 +382,15 @@ function OfflineView.Refresh()
         for _, tab in ipairs(snap.tabs) do
             headerIdx = headerIdx + 1
             local hdr = AcquireSectionHeader(headerIdx)
-            hdr._chevron:SetText("-")
+            hdr._chevron:SetCollapsed(false)
             hdr._label:SetText(string.format("%s (%d / %d)", tab.name, (tab.numSlots or 0) - (tab.freeSlots or 0), tab.numSlots or 0))
             hdr:ClearAllPoints()
             hdr:SetPoint("TOPLEFT", _content, "TOPLEFT", 0, y)
             hdr:SetPoint("TOPRIGHT", _content, "TOPRIGHT", 0, y)
             hdr:SetScript("OnClick", nil)
             hdr:Show()
-            y = y - 24
+            _snap:Mark(y)
+            y = y - Data.SECTION_STEP
 
             for slot = 1, (tab.numSlots or 0) do
                 local col = (slot - 1) % cols
@@ -439,11 +425,12 @@ function OfflineView.Refresh()
                 end
             end
             local rows = math.ceil((tab.numSlots or 0) / cols)
-            y = y - rows * (slotSize + spacing) - 8
+            _snap:MarkRows(y, rows, slotSize + spacing)
+            y = y - rows * (slotSize + spacing) - Data.SECTION_GAP
         end
     end
 
-    _content:SetHeight(math.max(1, math.abs(y) + 8))
+    _snap:Finish(math.abs(y) + 8, viewH)
     _footerText:SetText(string.format("%s  (%d / %d)", L("snapshot_readonly"), snap.usedSlots or 0, snap.totalSlots or 0))
 end
 

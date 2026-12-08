@@ -127,7 +127,7 @@ c.env.issecretvalue = nil
 
 -- 5. Panel percent sliders & bgOpacity default/get/set consistency
 for _, pair in ipairs({
-    { var = "MONRABAG_bgOpacity", expected = 95, key = "bgOpacity", stored = 95 },
+    { var = "MONRABAG_bgOpacity", expected = 60, key = "bgOpacity", stored = 60 },
     { var = "MONRABAG_bagScale", expected = 100, key = "bagScale", stored = 1.0 },
     { var = "MONRABAG_barOpacity", expected = 100, key = "barOpacity", stored = 1.0 },
     { var = "MONRABAG_junkDesaturation", expected = 70, key = "junkDesaturation", stored = 0.70 },

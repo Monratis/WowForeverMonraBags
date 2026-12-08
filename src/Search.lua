@@ -256,8 +256,7 @@ end
 
 local function ItemIsNew(data, isReadOnly)
     if isReadOnly or data.bag == nil or data.slot == nil then return false end
-    return C_NewItems ~= nil and C_NewItems.IsNewItem ~= nil
-        and C_NewItems.IsNewItem(data.bag, data.slot) == true
+    return data.info ~= nil and Data.IsNewItem(data.info.itemID)
 end
 
 local function ItemIsReagent(data)

@@ -108,6 +108,29 @@ end
 --  Blizzard Settings Registration (native Esc > Options > AddOns > MonraBagSystem)
 -------------------------------------------------------------------------------
 
+-- Subpage with one checkbox per built-in category that can be turned off; turned-off
+-- categories are not in the sidebar, so this is where they come back.
+function Panel.RegisterCategoriesPage(parent)
+    if not Settings.RegisterVerticalLayoutSubcategory then return end
+    local sub, subLayout = Settings.RegisterVerticalLayoutSubcategory(parent, L("cats_page_title"))
+    if CreateSettingsListSectionHeaderInitializer and subLayout and subLayout.AddInitializer then
+        subLayout:AddInitializer(CreateSettingsListSectionHeaderInitializer(L("cats_page_header"), L("cats_page_tip")))
+    end
+    for _, entry in ipairs(Categories:GetToggleableCategories()) do
+        local key = entry.key
+        local var = "MONRABAG_cat_" .. key:gsub("%W", "")
+        local setting = Settings.RegisterProxySetting(sub, var, Settings.VarType.Boolean, entry.label, entry.defaultOn,
+            function()
+                return Categories:IsCategoryEnabled(key)
+            end,
+            function(val)
+                Categories:SetCategoryEnabled(key, val == true)
+                RefreshAllUI()
+            end)
+        Settings.CreateCheckbox(sub, setting, L("cat_toggle_tip"))
+    end
+end
+
 function Panel.Init()
     if _category then return _category end
     if not Settings or not Settings.RegisterVerticalLayoutCategory then return nil end
@@ -239,6 +262,17 @@ function Panel.Init()
         end
         return out
     end)
+    AddDropdown("windowTexture", "window_texture", "window_texture_tip", function()
+        local out = {}
+        for _, id in ipairs(ns.BACKDROP_ORDER) do
+            out[#out + 1] = { value = id, label = L("backdrop_" .. id) }
+        end
+        return out
+    end)
+    AddSlider("textureStrength", "texture_strength", "texture_strength_tip", 0, 100, 5, false)
+    AddCheckbox("windowVignette", "window_vignette", "window_vignette_tip")
+    AddCheckbox("ornateTitles", "ornate_titles", "ornate_titles_tip")
+    AddCheckbox("showEmblems", "show_emblems", "show_emblems_tip")
     AddDropdown("accent", "accent", "accent_tip", function()
         local out = {}
         for _, entry in ipairs(ACCENTS) do
@@ -376,6 +410,7 @@ function Panel.Init()
         AddSlider("wwtJunkThreshold", "wwt_junk_threshold", "wwt_junk_threshold_tip", 1, 500, 1, false)
     end
 
+    Panel.RegisterCategoriesPage(cat)
     ns.Integrations.RegisterPage(cat)
     Settings.RegisterAddOnCategory(cat)
     _categoryID = cat.GetID and cat:GetID() or cat.ID

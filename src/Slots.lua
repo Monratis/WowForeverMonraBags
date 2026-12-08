@@ -63,6 +63,29 @@ end
 --  Safe visual overlay layer attached via weak reference (outside taint path)
 -------------------------------------------------------------------------------
 
+-- A soft inner shadow along the slot edges, so icons (and empty slots) look sunk into the
+-- window instead of pasted on top of it.
+local ICON_INSET, ICON_SHADE_PX, ICON_SHADE_ALPHA = 2, 5, 0.42
+local ICON_SHADE_SIDES = {
+    { "TOPLEFT", "TOPRIGHT", "VERTICAL", 0, 1 },
+    { "BOTTOMLEFT", "BOTTOMRIGHT", "VERTICAL", 1, 0 },
+    { "TOPLEFT", "BOTTOMLEFT", "HORIZONTAL", 1, 0 },
+    { "TOPRIGHT", "BOTTOMRIGHT", "HORIZONTAL", 0, 1 },
+}
+
+local function AddInnerShade(frame, inset, alpha)
+    for _, side in ipairs(ICON_SHADE_SIDES) do
+        local tex = frame:CreateTexture(nil, "ARTWORK", nil, -1)
+        for i = 1, 2 do
+            local point = side[i]
+            tex:SetPoint(point, frame, point, point:find("LEFT") and inset or -inset,
+                point:find("TOP") and -inset or inset)
+        end
+        if side[3] == "VERTICAL" then tex:SetHeight(ICON_SHADE_PX) else tex:SetWidth(ICON_SHADE_PX) end
+        Theme.Shade(tex, side[3], side[4] * alpha, side[5] * alpha)
+    end
+end
+
 local function EnsureOverlay(btn)
     local m = Meta(btn)
     if m.overlay then return m.overlay end
@@ -78,6 +101,7 @@ local function EnsureOverlay(btn)
     bg:SetVertexColor(1, 1, 1, 1)
 
     local border = Theme.PaintBorder(CreateInsetBorder(ov, 1), "edge", 0.85)
+    AddInnerShade(ov, ICON_INSET, ICON_SHADE_ALPHA)
 
     -- Carved Shamanic runic border overlay for Shaman totems (elemental or Shamanic blue).
     local totemBorder = ov:CreateTexture(nil, "ARTWORK", nil, 6)
@@ -86,9 +110,11 @@ local function EnsureOverlay(btn)
     totemBorder:SetTexCoord(0, 1, 0, 1)
     totemBorder:Hide()
 
+    -- Corners: stack count top-right, status badges top-left, item level bottom-right,
+    -- bind text and the sort lock bottom-left.
     local ilvl = ov:CreateFontString(nil, "OVERLAY")
-    ilvl:SetPoint("TOPLEFT", 3, -3)
-    ilvl:SetJustifyH("LEFT")
+    ilvl:SetPoint("BOTTOMRIGHT", -2, 2)
+    ilvl:SetJustifyH("RIGHT")
     ilvl:Hide()
 
     local bind = ov:CreateFontString(nil, "OVERLAY")
@@ -97,13 +123,13 @@ local function EnsureOverlay(btn)
     bind:Hide()
 
     local count = ov:CreateFontString(nil, "OVERLAY")
-    count:SetPoint("BOTTOMRIGHT", -2, 2)
+    count:SetPoint("TOPRIGHT", -2, -2)
     count:SetJustifyH("RIGHT")
     count:Hide()
 
     local junkCoin = ov:CreateTexture(nil, "OVERLAY", nil, 4)
     junkCoin:SetSize(13, 13)
-    junkCoin:SetPoint("TOPRIGHT", -2, -2)
+    junkCoin:SetPoint("TOPLEFT", 2, -2)
     junkCoin:SetTexture(TEX_COIN)
     junkCoin:Hide()
 
@@ -113,9 +139,9 @@ local function EnsureOverlay(btn)
     pinDot:SetColorTexture(0.95, 0.78, 0.18, 0.95)
     pinDot:Hide()
 
-    -- Small quest badge in the top-right corner, clear of the item level text.
+    -- Small quest badge in the top-left corner, clear of the stack count.
     local questTag = ov:CreateTexture(nil, "OVERLAY", nil, 5)
-    questTag:SetPoint("TOPRIGHT", -1, -1)
+    questTag:SetPoint("TOPLEFT", 1, -1)
     questTag:SetSize(14, 14)
     if questTag.SetAtlas and C_Texture and C_Texture.GetAtlasInfo and C_Texture.GetAtlasInfo("QuestNormal") then
         questTag:SetAtlas("QuestNormal")
@@ -126,8 +152,8 @@ local function EnsureOverlay(btn)
 
     -- "RP" badge on quest items no quest needs any more: they count as junk and can be deleted.
     local obsoleteTag = ov:CreateFontString(nil, "OVERLAY")
-    obsoleteTag:SetPoint("TOPRIGHT", -2, -3)
-    obsoleteTag:SetJustifyH("RIGHT")
+    obsoleteTag:SetPoint("TOPLEFT", 2, -3)
+    obsoleteTag:SetJustifyH("LEFT")
     obsoleteTag:SetTextColor(1, 0.35, 0.30)
     obsoleteTag:Hide()
 
@@ -194,17 +220,17 @@ local function EnsureOverlay(btn)
         tradeGlow._pulse = pulse
     end
 
-    -- Equipment set dot (bottom-right, visible on gear outside Set Gear category too)
+    -- Equipment set dot (bottom-right when no item level sits there; gear outside Set Gear too)
     local setDot = ov:CreateTexture(nil, "OVERLAY", nil, 5)
     setDot:SetSize(6, 6)
     setDot:SetPoint("BOTTOMRIGHT", -3, 3)
     setDot:SetColorTexture(0.20, 0.92, 0.80, 0.95)
     setDot:Hide()
 
-    -- Uncollected transmog badge (top-right)
+    -- Uncollected transmog badge (top-left)
     local tmogTag = ov:CreateTexture(nil, "OVERLAY", nil, 5)
     tmogTag:SetSize(12, 12)
-    tmogTag:SetPoint("TOPRIGHT", -2, -2)
+    tmogTag:SetPoint("TOPLEFT", 2, -2)
     if tmogTag.SetAtlas and C_Texture and C_Texture.GetAtlasInfo and C_Texture.GetAtlasInfo("CosmeticIconFrame") then
         tmogTag:SetAtlas("CosmeticIconFrame")
     else
@@ -221,20 +247,44 @@ local function EnsureOverlay(btn)
     lockTag:SetTexture(255353)
     lockTag:Hide()
 
-    -- Subtle pulse on newly looted items until hovered
+    -- New since the bags were last closed: a warm inner glow with a small star badge (top-left),
+    -- pulsing twice when the window opens and staying lit until hovered or the bags close.
     local newGlow = CreateFrame("Frame", nil, ov)
     newGlow:SetAllPoints(ov)
     newGlow:EnableMouse(false)
-    CreateInsetBorder(newGlow, 1, 0.45, 0.95, 0.65, 0.90)
+    local glowTex = newGlow:CreateTexture(nil, "OVERLAY", nil, 2)
+    glowTex:SetPoint("TOPLEFT", 1, -1)
+    glowTex:SetPoint("BOTTOMRIGHT", -1, 1)
+    if glowTex.SetAtlas and C_Texture and C_Texture.GetAtlasInfo and C_Texture.GetAtlasInfo("bags-glow-white") then
+        glowTex:SetAtlas("bags-glow-white")
+        glowTex:SetBlendMode("ADD")
+        glowTex:SetVertexColor(1.00, 0.78, 0.30, 0.6)
+    else
+        glowTex:SetColorTexture(1.00, 0.78, 0.30, 0.18)
+    end
+    CreateInsetBorder(newGlow, 1, 1.00, 0.82, 0.35, 0.95)
+    local newStar = newGlow:CreateTexture(nil, "OVERLAY", nil, 7)
+    newStar:SetSize(13, 13)
+    newStar:SetPoint("TOPLEFT", 1, -1)
+    if newStar.SetAtlas and C_Texture and C_Texture.GetAtlasInfo and C_Texture.GetAtlasInfo("Bonus-Objective-Star") then
+        newStar:SetAtlas("Bonus-Objective-Star")
+    else
+        newStar:SetSize(6, 6)
+        newStar:SetPoint("TOPLEFT", 3, -3)
+        newStar:SetColorTexture(1.00, 0.82, 0.35, 0.95)
+    end
+    newGlow._star = newStar
     newGlow:Hide()
     if newGlow.CreateAnimationGroup then
         local pulse = newGlow:CreateAnimationGroup()
-        pulse:SetLooping("BOUNCE")
-        local fade = pulse:CreateAnimation("Alpha")
-        fade:SetFromAlpha(0.95)
-        fade:SetToAlpha(0.25)
-        fade:SetDuration(0.85)
-        fade:SetSmoothing("IN_OUT")
+        for i, step in ipairs({ { 1, 0.35 }, { 0.35, 1 }, { 1, 0.35 }, { 0.35, 1 } }) do
+            local fade = pulse:CreateAnimation("Alpha")
+            fade:SetFromAlpha(step[1])
+            fade:SetToAlpha(step[2])
+            fade:SetDuration(0.45)
+            fade:SetOrder(i)
+            fade:SetSmoothing("IN_OUT")
+        end
         newGlow._pulse = pulse
     end
 
@@ -347,7 +397,7 @@ local function SkinBlizzardItemButton(btn)
         icon:ClearAllPoints()
         icon:SetPoint("TOPLEFT", btn, "TOPLEFT", 2, -2)
         icon:SetPoint("BOTTOMRIGHT", btn, "BOTTOMRIGHT", -2, 2)
-        icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+        icon:SetTexCoord(0, 1, 0, 1)
     end
 
     if btn.Cooldown then
@@ -397,10 +447,12 @@ local function SkinBlizzardItemButton(btn)
         if not meta or meta.isReadOnly or meta.bag == nil or meta.slot == nil then return end
         if C_NewItems and C_NewItems.IsNewItem and C_NewItems.RemoveNewItem and C_NewItems.IsNewItem(meta.bag, meta.slot) then
             C_NewItems.RemoveNewItem(meta.bag, meta.slot)
-            if meta.overlay and meta.overlay.newGlow then
-                if meta.overlay.newGlow._pulse then meta.overlay.newGlow._pulse:Stop() end
-                meta.overlay.newGlow:Hide()
-            end
+        end
+        local itemID = meta.data and meta.data.info and meta.data.info.itemID
+        if itemID and Data.IsNewItem(itemID) then Data.MarkItemSeen(itemID) end
+        if meta.overlay and meta.overlay.newGlow and meta.overlay.newGlow:IsShown() then
+            if meta.overlay.newGlow._pulse then meta.overlay.newGlow._pulse:Stop() end
+            meta.overlay.newGlow:Hide()
         end
     end)
 
@@ -605,6 +657,15 @@ function Slots.ReleaseItemButtons(list, stashParent)
     end
 end
 
+-- Free slots are translucent plates with a faint light outline: the window shows through them
+-- and they still read as a grid.
+local EMPTY_FILL_ALPHA, EMPTY_BORDER_ALPHA, EMPTY_SHADE_ALPHA = 0.45, 0.40, 0.25
+
+local function ResetEmptyLook(m)
+    if m.emptyBg then m.emptyBg:SetVertexColor(1, 1, 1, EMPTY_FILL_ALPHA) end
+    if m.emptyBorder then Theme.PaintBorder(m.emptyBorder, "edge2", EMPTY_BORDER_ALPHA) end
+end
+
 function Slots.AcquireEmptySlot(parent, size)
     local f = table.remove(_emptyPool)
     if not f then
@@ -613,14 +674,15 @@ function Slots.AcquireEmptySlot(parent, size)
         local bg = f:CreateTexture(nil, "BACKGROUND")
         bg:SetAllPoints(f)
         bg:SetTexture(TEX_SLOT_BG)
-        bg:SetVertexColor(1, 1, 1, 0.55)
-        local border = Theme.PaintBorder(CreateInsetBorder(f, 1), "sep", 0.55)
+        local border = CreateInsetBorder(f, 1)
+        AddInnerShade(f, 1, EMPTY_SHADE_ALPHA)
         local hl = f:CreateTexture(nil, "HIGHLIGHT")
         hl:SetPoint("TOPLEFT", 1, -1)
         hl:SetPoint("BOTTOMRIGHT", -1, 1)
         hl:SetColorTexture(1, 1, 1, 0.08)
         m.emptyBg = bg
         m.emptyBorder = border
+        ResetEmptyLook(m)
         f:SetScript("OnReceiveDrag", function(self)
             local meta = _meta[self]
             if meta and meta.onDrop then meta.onDrop(self, meta) end
@@ -651,11 +713,10 @@ function Slots.StyleEmptySlot(f, family)
         r, g, b = Data.GetSlotFamilyColor(family)
     end
     if r and m.emptyBg and m.emptyBorder then
-        m.emptyBg:SetVertexColor(0.55 + r * 0.45, 0.55 + g * 0.45, 0.55 + b * 0.45, 0.68)
-        SetInsetBorderColor(m.emptyBorder, r * 0.70, g * 0.70, b * 0.70, 0.72)
+        m.emptyBg:SetVertexColor(0.55 + r * 0.45, 0.55 + g * 0.45, 0.55 + b * 0.45, EMPTY_FILL_ALPHA)
+        SetInsetBorderColor(m.emptyBorder, r * 0.70, g * 0.70, b * 0.70, 0.60)
     else
-        if m.emptyBg then m.emptyBg:SetVertexColor(1, 1, 1, 0.55) end
-        if m.emptyBorder then Theme.PaintBorder(m.emptyBorder, "sep", 0.55) end
+        ResetEmptyLook(m)
     end
 end
 
@@ -665,8 +726,7 @@ function Slots.ReleaseEmptySlot(f)
     if m.inPool then return end
     m.inPool = true
     m.onDrop = nil
-    if m.emptyBg then m.emptyBg:SetVertexColor(1, 1, 1, 0.55) end
-    if m.emptyBorder then Theme.PaintBorder(m.emptyBorder, "sep", 0.55) end
+    ResetEmptyLook(m)
     f:Hide()
     f:ClearAllPoints()
     _emptyPool[#_emptyPool + 1] = f
@@ -683,7 +743,7 @@ function Slots.AcquireDisplayButton(parent, size)
         local icon = btn:CreateTexture(nil, "ARTWORK")
         icon:SetPoint("TOPLEFT", 2, -2)
         icon:SetPoint("BOTTOMRIGHT", -2, 2)
-        icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+        icon:SetTexCoord(0, 1, 0, 1)
         btn._icon = icon
         EnsureOverlay(btn)
         btn:RegisterForClicks("LeftButtonUp", "RightButtonUp", "MiddleButtonUp")
@@ -875,6 +935,9 @@ function Slots.UpdateItemSlot(btn, data, opts)
     end
 
     local iconTex = btn.icon or btn.Icon or btn._icon
+    -- Every tile (secure, combat preview, snapshot) shows the whole icon, frame included, so
+    -- icons never change size when combat swaps secure buttons for preview tiles.
+    if iconTex and iconTex.SetTexCoord then iconTex:SetTexCoord(0, 1, 0, 1) end
     local liveBag = (not isReadOnly) and bag or nil
     local isJunk = Categories:IsJunk(itemID, quality, liveBag, slot)
     m.isJunk = isJunk
@@ -964,17 +1027,21 @@ function Slots.UpdateItemSlot(btn, data, opts)
     elseif setID then
         SetInsetBorderColor(ov.border, 0.20, 0.90, 0.78, 0.85)
     elseif hasQualityBorder then
-        SetInsetBorderColor(ov.border, qr, qg, qb, 0.70)
+        SetInsetBorderColor(ov.border, qr, qg, qb, 1)
     elseif data.pinned then
         local ar, ag, ab = Theme.Accent()
         SetInsetBorderColor(ov.border, ar, ag, ab, 0.85)
     else
         Theme.PaintBorder(ov.border, "edge", 0.85)
     end
+    -- The slot plate takes a dark shade of the theme, so the gap between the frame and the icon
+    -- reads as a clean dark outline rather than a second grey frame.
+    local sr, sg, sb = Theme.Role("bg")
+    sr, sg, sb = math.min(1, sr * 4), math.min(1, sg * 4), math.min(1, sb * 4)
     if hasQualityBorder and not isJunk then
-        ov.bg:SetVertexColor(0.70 + qr * 0.30, 0.70 + qg * 0.30, 0.70 + qb * 0.30, 1)
+        ov.bg:SetVertexColor(sr + qr * 0.25, sg + qg * 0.25, sb + qb * 0.25, 1)
     else
-        ov.bg:SetVertexColor(1, 1, 1, 1)
+        ov.bg:SetVertexColor(sr, sg, sb, 1)
     end
 
     -- Stack count
@@ -1023,10 +1090,14 @@ function Slots.UpdateItemSlot(btn, data, opts)
     end
 
     -- Junk coin, Quest indicator, Uncollected transmog, Set dot, Lock & New item glow
+    local isNew = (not isReadOnly) and not opts.isBank and itemID ~= nil
+        and Data.GetSetting("showNewItemGlow") ~= false and Data.IsNewItem(itemID)
+    -- Top-left badge priority: junk / quest, then the new-item star, then transmog, then the pin dot.
+    local showNewStar = isNew and not showJunkIcon and not isQuest and not isObsolete
     ov.junkCoin:SetShown(showJunkIcon)
-    ov.pinDot:SetShown(data.pinned == true and not showILvl)
+    ov.pinDot:SetShown(data.pinned == true and not showJunkIcon and not isQuest and not isObsolete and not showNewStar)
     if ov.setDot then
-        ov.setDot:SetShown(setID ~= nil and countStr == "")
+        ov.setDot:SetShown(setID ~= nil and not ov.ilvl:IsShown())
     end
 
     -- Quest indicator
@@ -1036,7 +1107,7 @@ function Slots.UpdateItemSlot(btn, data, opts)
 
     if ov.tmogTag then
         local showTmog = Data.GetSetting("showUncollected") ~= false and not isJunk and not isQuest and not isObsolete
-            and not showJunkIcon and link and itemID
+            and not showJunkIcon and not showNewStar and link and itemID
             and Data.IsItemUncollected(not isReadOnly and bag or nil, not isReadOnly and slot or nil, link, itemID)
         ov.tmogTag:SetShown(showTmog == true)
     end
@@ -1047,16 +1118,17 @@ function Slots.UpdateItemSlot(btn, data, opts)
     end
 
     if ov.newGlow then
-        local isNew = (not isReadOnly) and Data.GetSetting("showNewItemGlow") ~= false
-            and bag ~= nil and slot ~= nil and C_NewItems and C_NewItems.IsNewItem
-            and C_NewItems.IsNewItem(bag, slot) == true
-        ov.newGlow:SetShown(isNew)
-        if ov.newGlow._pulse then
-            if isNew then
-                if not ov.newGlow._pulse:IsPlaying() then ov.newGlow._pulse:Play() end
-            else
+        if isNew then
+            ov.newGlow._star:SetShown(showNewStar)
+            ov.newGlow:Show()
+            -- Pulse once per opening of the bag window, not on every refresh.
+            if ov.newGlow._pulse and Data.ClaimNewItemPulse(itemID) then
                 ov.newGlow._pulse:Stop()
+                ov.newGlow._pulse:Play()
             end
+        else
+            if ov.newGlow._pulse then ov.newGlow._pulse:Stop() end
+            ov.newGlow:Hide()
         end
     end
 

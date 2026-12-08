@@ -19,6 +19,9 @@ ns.Sidebar = Sidebar
 local ADDON_MEDIA = "Interface\\AddOns\\MonraBagSystem\\media\\"
 local TEX_BAG_BTN = ADDON_MEDIA .. "bag-btn"
 local TEX_ARROW_L = ADDON_MEDIA .. "arrow-left"
+local TEX_SETTINGS = "Interface\\Buttons\\UI-OptionsButton"
+-- Height of the strip at the bottom of the rail that holds the settings button.
+local DOCK_H = 32
 
 local CURATED_ICONS = {
     134414, 134376, 133633, 132633, 133470, 135349, 132631, 134830,
@@ -273,20 +276,37 @@ function Sidebar.Create(parent, opts)
     local onRefresh = opts.onRefresh
     local isBankSidebar = opts.isBank == true
 
+    -- A dark rail down the whole left edge, from under the title row to the window's bottom.
     local sb = CreateFrame("Frame", nil, parent)
-    sb:SetPoint("TOPLEFT", parent, "TOPLEFT", 1, -(Data.HEADER_H + 1))
-    sb:SetPoint("BOTTOMLEFT", parent, "BOTTOMLEFT", 1, Data.FOOTER_H + 1)
+    sb:SetPoint("TOPLEFT", parent, "TOPLEFT", 1, -Data.TITLE_ROW_H)
+    sb:SetPoint("BOTTOMLEFT", parent, "BOTTOMLEFT", 1, 1)
+    sb:SetFrameLevel(parent:GetFrameLevel() + 4)
 
     local bg = sb:CreateTexture(nil, "BACKGROUND")
     bg:SetAllPoints(sb)
     Theme.Paint(bg, "bar", 0.90)
     sb._bg = bg
 
-    local sep = sb:CreateTexture(nil, "BORDER")
-    sep:SetPoint("TOPRIGHT", sb, "TOPRIGHT", 0, 0)
-    sep:SetPoint("BOTTOMRIGHT", sb, "BOTTOMRIGHT", 0, 0)
+    -- Darker than the grid, deepest at the window edge, like a recessed column.
+    local shade = sb:CreateTexture(nil, "BACKGROUND", nil, 1)
+    shade:SetAllPoints(sb)
+    Theme.Shade(shade, "HORIZONTAL", 0.60, 0.35)
+    local topFade = sb:CreateTexture(nil, "BACKGROUND", nil, 2)
+    topFade:SetPoint("TOPLEFT", sb, "TOPLEFT", 0, 0)
+    topFade:SetPoint("TOPRIGHT", sb, "TOPRIGHT", 0, 0)
+    topFade:SetHeight(24)
+    Theme.Shade(topFade, "VERTICAL", 0, 0.35)
+
+    -- A dark seam with a faint light edge beside it separates the rail from the grid.
+    local seam = sb:CreateTexture(nil, "BORDER")
+    seam:SetPoint("TOPRIGHT", sb, "TOPRIGHT", 0, 0)
+    seam:SetPoint("BOTTOMRIGHT", sb, "BOTTOMRIGHT", 0, 0)
+    seam:SetWidth(1)
+    seam:SetColorTexture(0, 0, 0, 0.75)
+    local sep = Theme.CreateFadeLine(sb, "edge2", 0.45, true)
+    sep:SetPoint("TOPLEFT", sb, "TOPRIGHT", 0, 0)
+    sep:SetPoint("BOTTOMLEFT", sb, "BOTTOMRIGHT", 0, 0)
     sep:SetWidth(1)
-    Theme.Paint(sep, "sep", 0.85)
     sb._sep = sep
 
     -- Collapse / expand toggle row
@@ -308,7 +328,7 @@ function Sidebar.Create(parent, opts)
     -- Scroll frame for categories
     local scroll = CreateFrame("ScrollFrame", nil, sb)
     scroll:SetPoint("TOPLEFT", sb, "TOPLEFT", 0, -30)
-    scroll:SetPoint("BOTTOMRIGHT", sb, "BOTTOMRIGHT", 0, isBankSidebar and 6 or 32)
+    scroll:SetPoint("BOTTOMRIGHT", sb, "BOTTOMRIGHT", 0, DOCK_H)
     scroll:EnableMouseWheel(true)
 
     local content = CreateFrame("Frame", nil, scroll)
@@ -328,7 +348,7 @@ function Sidebar.Create(parent, opts)
         addCatBtn = CreateFrame("Button", nil, sb)
         addCatBtn:SetHeight(24)
         addCatBtn:SetPoint("BOTTOMLEFT", sb, "BOTTOMLEFT", 6, 4)
-        addCatBtn:SetPoint("BOTTOMRIGHT", sb, "BOTTOMRIGHT", -6, 4)
+        addCatBtn:SetPoint("BOTTOMRIGHT", sb, "BOTTOMRIGHT", -(DOCK_H + 2), 4)
         local aBg = addCatBtn:CreateTexture(nil, "BACKGROUND")
         aBg:SetAllPoints(addCatBtn)
         Theme.Paint(aBg, "btn", 0.85)
@@ -362,6 +382,26 @@ function Sidebar.Create(parent, opts)
         sb._addCatBtn = addCatBtn
     end
 
+    -- Settings at the foot of the rail, where a bag column keeps its lock.
+    local settingsBtn = CreateFrame("Button", nil, sb)
+    settingsBtn:SetSize(24, 24)
+    local gear = settingsBtn:CreateTexture(nil, "ARTWORK")
+    gear:SetAllPoints(settingsBtn)
+    gear:SetTexture(TEX_SETTINGS)
+    Theme.PaintVertex(gear, "muted", 0.9)
+    local gearHl = settingsBtn:CreateTexture(nil, "HIGHLIGHT")
+    gearHl:SetAllPoints(settingsBtn)
+    gearHl:SetTexture(TEX_SETTINGS)
+    gearHl:SetBlendMode("ADD")
+    gearHl:SetAlpha(0.35)
+    settingsBtn:SetScript("OnClick", function()
+        if ns.Panel and ns.Panel.Open then ns.Panel.Open() end
+    end)
+    settingsBtn:SetScript("OnEnter", function(self)
+        ShowWidgetTooltip(self, _G.SETTINGS or "Settings")
+    end)
+    settingsBtn:SetScript("OnLeave", HideWidgetTooltip)
+
     sb._rows = {}
     sb._collapsedGroups = {}
     sb._activeView = isBankSidebar
@@ -393,6 +433,12 @@ function Sidebar.Create(parent, opts)
         tLabel:SetShown(not collapsed)
         tIcon:SetTexCoord(collapsed and 1 or 0, collapsed and 0 or 1, 0, 1)
         if addCatBtn then addCatBtn:SetShown(not collapsed) end
+        settingsBtn:ClearAllPoints()
+        if collapsed then
+            settingsBtn:SetPoint("BOTTOM", sb, "BOTTOM", 0, 5)
+        else
+            settingsBtn:SetPoint("BOTTOMRIGHT", sb, "BOTTOMRIGHT", -6, 4)
+        end
     end
 
     toggleBtn:SetScript("OnClick", function()
@@ -456,7 +502,6 @@ function Sidebar.Create(parent, opts)
 
     local function OpenCategoryContextMenu(row, catIndex, cat)
         local cats = Categories:GetCategories()
-        local dc = ns.accountDB and ns.accountDB.disabledCategories
         local menu = {}
 
         if Categories:CanAssignToCategory(catIndex) or cat.isPinned or cat.isJunk then
@@ -512,12 +557,13 @@ function Sidebar.Create(parent, opts)
             }
         end
 
-        if Categories:CanDisableCategory(cat) then
-            local isOff = Categories:IsCategoryOff(cat, dc)
+        -- Turned-off categories leave the sidebar; Settings > Categories brings them back.
+        if not cat.isUserCreated and Categories:CanDisableCategory(cat) then
             menu[#menu + 1] = {
-                text = isOff and L("show_in_all") or L("hide_in_all"),
+                text = L("cat_turn_off"),
                 onClick = function()
-                    Categories:DisableDefaultCategory(catIndex, not isOff)
+                    Categories:DisableDefaultCategory(catIndex, true)
+                    if sb._selectedCat == catIndex then sb._selectedCat = nil end
                     if onRefresh then onRefresh() end
                 end,
             }
@@ -665,6 +711,7 @@ function Sidebar.Create(parent, opts)
         dropLine:Hide()
 
         local collapsed = sb:IsCollapsed()
+        local rowH = collapsed and Data.SIDEBAR_BTN_H_COLLAPSED or Data.SIDEBAR_BTN_H
         local ar, ag, ab = Theme.Accent()
         local rowIdx = 0
         local y = -2
@@ -674,21 +721,24 @@ function Sidebar.Create(parent, opts)
             rowIdx = rowIdx + 1
             local row = AcquireRow(rowIdx)
             local indent = (not collapsed and spec.indent) or 0
+            local pad = collapsed and 3 or Data.SIDEBAR_PAD
             row:ClearAllPoints()
-            row:SetPoint("TOPLEFT", content, "TOPLEFT", Data.SIDEBAR_PAD + indent, y)
-            row:SetPoint("TOPRIGHT", content, "TOPRIGHT", -Data.SIDEBAR_PAD, y)
-            row:SetHeight(Data.SIDEBAR_BTN_H)
+            row:SetPoint("TOPLEFT", content, "TOPLEFT", pad + indent, y)
+            row:SetPoint("TOPRIGHT", content, "TOPRIGHT", -pad, y)
+            row:SetHeight(rowH)
 
             row._bar:SetColorTexture(ar, ag, ab, 1)
             row._bar:SetShown(spec.active == true)
             row._activeBg:SetShown(spec.active == true)
 
             if collapsed then
+                row._icon:SetSize(Data.SIDEBAR_ICON_SIZE_COLLAPSED, Data.SIDEBAR_ICON_SIZE_COLLAPSED)
                 row._icon:ClearAllPoints()
                 row._icon:SetPoint("CENTER", row, "CENTER", 0, 0)
                 row._text:Hide()
                 row._count:Hide()
             else
+                row._icon:SetSize(Data.SIDEBAR_ICON_SIZE, Data.SIDEBAR_ICON_SIZE)
                 row._icon:ClearAllPoints()
                 row._icon:SetPoint("LEFT", row, "LEFT", 6, 0)
                 row._text:ClearAllPoints()
@@ -701,14 +751,10 @@ function Sidebar.Create(parent, opts)
             end
 
             row._icon:SetTexture(spec.icon or 134400)
-            row._icon:SetDesaturated(spec.dim == true)
-            row._icon:SetAlpha(spec.dim and 0.45 or 1)
 
             row._text:SetText(spec.label or "")
             if spec.active then
                 row._text:SetTextColor(1, 1, 1, 1)
-            elseif spec.dim then
-                Theme.PaintText(row._text, "dim", 1)
             elseif spec.isGroup then
                 row._text:SetTextColor(ar, ag, ab, 0.95)
             else
@@ -828,7 +874,7 @@ function Sidebar.Create(parent, opts)
             end
 
             row:Show()
-            y = y - (Data.SIDEBAR_BTN_H + 1)
+            y = y - (rowH + 1)
         end
 
         -- Fixed top views
@@ -887,6 +933,7 @@ function Sidebar.Create(parent, opts)
         local function IsCatVisible(cat, ci)
             local cnt = (sb._lastCounts and sb._lastCounts[ci]) or 0
             local hideEmpty = Data.GetSetting("hideEmptyCategories") ~= false
+            if Categories:IsCategoryOff(cat, dc) then return false end
             if cat.isPinned and Data.GetSetting("showPinnedItems") == false then return false end
             if cat.isRecent and Data.GetSetting("showRecentItems") == false then return false end
             if hideEmpty and cnt == 0 and not cat.isPinned and not cat.isRecent and not cat.isUserCreated then
@@ -897,14 +944,12 @@ function Sidebar.Create(parent, opts)
 
         local function AddCategoryRow(cat, ci, gn)
             local cnt = (sb._lastCounts and sb._lastCounts[ci]) or 0
-            local isOff = Categories:IsCategoryOff(cat, dc)
             AddRow({
                 catIndex = ci,
                 label = cat.name,
                 icon = cat.icon or 134400,
                 countText = tostring(cnt),
                 indent = (gn and not collapsed) and Data.SIDEBAR_INDENT or 0,
-                dim = isOff,
                 movable = not cat.noMove,
                 tooltip = (cat.isEquipSet and cat.equipSetID and L("equip_set_shift_tip"))
                     or (cat.isUserCreated and cat.rule and cat.rule ~= "" and (cat.name .. " [" .. cat.rule .. "]"))

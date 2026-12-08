@@ -23,6 +23,7 @@ local OfflineView = ns.OfflineView
 local BagWindow = ns.BagWindow
 local Search = ns.Search
 local BagSorter = ns.BagSorter
+local ScrollSnap = ns.ScrollSnap
 
 local BankWindow = {}
 ns.BankWindow = BankWindow
@@ -38,7 +39,8 @@ local _frame
 local _header
 local _sidebar
 local _footer
-local _scroll
+-- Row-snapping scroll area of the grid (see ScrollSnap); _content is its scroll child.
+local _snap
 local _content
 local _tabsBar
 local _blizzStash
@@ -106,25 +108,8 @@ local function AcquireSectionHeader(idx)
     if h then return h end
 
     h = CreateFrame("Button", nil, _content)
-    h:SetHeight(22)
-    local chevron = h:CreateFontString(nil, "OVERLAY")
-    Theme.SetFont(chevron, 10, "")
-    chevron:SetPoint("LEFT", 2, 0)
-    Theme.PaintText(chevron, "muted", 1)
-    h._chevron = chevron
-
-    local lbl = h:CreateFontString(nil, "OVERLAY")
-    Theme.SetFont(lbl, 11, "")
-    lbl:SetPoint("LEFT", chevron, "RIGHT", 6, 0)
-    Theme.PaintText(lbl, "text", 1)
-    h._label = lbl
-
-    local line = h:CreateTexture(nil, "BORDER")
-    line:SetHeight(1)
-    line:SetPoint("LEFT", lbl, "RIGHT", 8, 0)
-    line:SetPoint("RIGHT", h, "RIGHT", -2, 0)
-    Theme.Paint(line, "edge", 0.75)
-    h._line = line
+    h:SetHeight(Data.SECTION_HDR_H)
+    Theme.CreateSectionCaption(h)
 
     _sectionHeaders[idx] = h
     return h
@@ -345,8 +330,10 @@ local function UpdateBaseTabPrompt(scan)
         local buy = CreateSecureBuyButton(_frame)
         if not buy then return end
         buy:SetSize(220, 30)
-        buy:SetPoint("CENTER", _scroll, "CENTER", 0, 0)
-        buy:SetFrameLevel(_scroll:GetFrameLevel() + 10)
+        -- On the viewport, not the scroll frame: a secure button anchored to the scroll frame
+        -- would lock its height in combat.
+        buy:SetPoint("CENTER", _snap.viewport, "CENTER", 0, 0)
+        buy:SetFrameLevel(_snap.scroll:GetFrameLevel() + 10)
         local bg = buy:CreateTexture(nil, "BACKGROUND")
         bg:SetAllPoints(buy)
         bg:SetColorTexture(0.10, 0.30, 0.24, 0.90)
@@ -489,6 +476,8 @@ local function RenderAllItemsView(scan, cols, slotSize, spacing)
     local cats = Categories:GetCategories()
     local dc = ns.accountDB and ns.accountDB.disabledCategories
     local selectedCat = _sidebar and _sidebar:GetSelectedCategory()
+    -- A category turned off in Settings while selected: show everything instead of nothing.
+    if selectedCat and Categories:IsCategoryOff(cats[selectedCat], dc) then selectedCat = nil end
     local hideEmpty = Data.GetSetting("hideEmptyCategories") ~= false
     local y = 0
     local hdrIdx = 0
@@ -500,7 +489,7 @@ local function RenderAllItemsView(scan, cols, slotSize, spacing)
         local skip = not matchSel or cat.isReagentBag or cat.isSpecialBag
         if cat.isPinned and Data.GetSetting("showPinnedItems") == false then skip = true end
         if cat.isRecent and Data.GetSetting("showRecentItems") == false then skip = true end
-        if isOff and selectedCat ~= ci then skip = true end
+        if isOff then skip = true end
         if #list == 0 and hideEmpty and selectedCat ~= ci then skip = true end
         if not skip then
             local work = {}
@@ -522,7 +511,7 @@ local function RenderAllItemsView(scan, cols, slotSize, spacing)
                 hdrIdx = hdrIdx + 1
                 local hdr = AcquireSectionHeader(hdrIdx)
                 local isCol = _collapsedSections[ci] == true
-                hdr._chevron:SetText(isCol and "+" or "-")
+                hdr._chevron:SetCollapsed(isCol)
                 hdr._label:SetText(cat.name .. " (" .. tostring(#list) .. ")")
                 hdr:ClearAllPoints()
                 hdr:SetPoint("TOPLEFT", _content, "TOPLEFT", 0, y)
@@ -551,7 +540,8 @@ local function RenderAllItemsView(scan, cols, slotSize, spacing)
                     hdr:SetScript("OnLeave", nil)
                 end
                 hdr:Show()
-                y = y - 24
+                _snap:Mark(y)
+                y = y - Data.SECTION_STEP
 
                 if not isCol then
                     for idx, data in ipairs(display) do
@@ -560,7 +550,8 @@ local function RenderAllItemsView(scan, cols, slotSize, spacing)
                         PlaceItemTile(data, col * (slotSize + spacing), y - row * (slotSize + spacing), slotSize, cat.name)
                     end
                     local rows = math.max(1, math.ceil(#display / cols))
-                    y = y - rows * (slotSize + spacing) - 8
+                    _snap:MarkRows(y, rows, slotSize + spacing)
+                    y = y - rows * (slotSize + spacing) - Data.SECTION_GAP
                 end
             end
         end
@@ -588,6 +579,7 @@ local function RenderOneBankView(scan, cols, slotSize, spacing)
         end
     end
     local rows = math.max(1, math.ceil(cursor / cols))
+    _snap:MarkRows(0, rows, slotSize + spacing)
     return rows * (slotSize + spacing) + 8
 end
 
@@ -599,7 +591,7 @@ local function RenderTabsView(scan, cols, slotSize, spacing)
             hdrIdx = hdrIdx + 1
             local hdr = AcquireSectionHeader(hdrIdx)
             local isCol = _collapsedSections["tab_" .. t.bagID] == true
-            hdr._chevron:SetText(isCol and "+" or "-")
+            hdr._chevron:SetCollapsed(isCol)
             hdr._label:SetText(string.format("%s (%d / %d)", t.name, t.freeSlots or 0, t.numSlots))
             hdr:SetScript("OnEnter", nil)
             hdr:SetScript("OnLeave", nil)
@@ -614,7 +606,8 @@ local function RenderTabsView(scan, cols, slotSize, spacing)
                 BankWindow.Refresh()
             end)
             hdr:Show()
-            y = y - 24
+            _snap:Mark(y)
+            y = y - Data.SECTION_STEP
 
             if not isCol then
                 for slot = 1, t.numSlots do
@@ -630,7 +623,8 @@ local function RenderTabsView(scan, cols, slotSize, spacing)
                     end
                 end
                 local rows = math.ceil(t.numSlots / cols)
-                y = y - rows * (slotSize + spacing) - 8
+                _snap:MarkRows(y, rows, slotSize + spacing)
+                y = y - rows * (slotSize + spacing) - Data.SECTION_GAP
             end
         end
     end
@@ -678,6 +672,7 @@ local function EnsureFrame()
     f:Hide()
 
     Theme.ApplyWindowBackground(f, Data.GetSetting("bgOpacity"))
+    Theme.CreateWindowSeam(f)
 
     _header = Header.Create(f, {
         isBank = true,
@@ -707,6 +702,7 @@ local function EnsureFrame()
     })
 
     _footer = Footer.Create(f, {
+        countTarget = _header,
         isBank = true,
         onDepositReagents = function()
             if C_Bank and C_Bank.AutoDepositItemsIntoBank and Enum and Enum.BankType then
@@ -743,19 +739,13 @@ local function EnsureFrame()
         onRefresh = function() BankWindow.Refresh() end,
     })
 
-    _scroll = CreateFrame("ScrollFrame", nil, f)
-    _scroll:SetPoint("TOPLEFT", _sidebar, "TOPRIGHT", 10, -8)
-    _scroll:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -10, Data.FOOTER_H + 8)
-    _scroll:EnableMouseWheel(true)
+    _header:AttachSidebar(_sidebar)
+    _footer:AttachSidebar(_sidebar)
 
-    _content = CreateFrame("Frame", nil, _scroll)
-    _content:SetSize(400, 1)
-    _scroll:SetScrollChild(_content)
-    _scroll:SetScript("OnMouseWheel", function(self, delta)
-        local maxScroll = math.max(0, _content:GetHeight() - self:GetHeight())
-        local nextVal = math.max(0, math.min(maxScroll, self:GetVerticalScroll() - delta * 30))
-        self:SetVerticalScroll(nextVal)
-    end)
+    _snap = ScrollSnap.Create(f, 400)
+    _snap.viewport:SetPoint("TOPLEFT", _sidebar, "TOPRIGHT", 10, -Data.GridTopInset())
+    _snap.viewport:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -10, Data.FOOTER_H + 8)
+    _content = _snap.content
 
     f:SetScript("OnShow", function(self)
         SettleWindowPos(self, "bankPos")
@@ -874,6 +864,7 @@ function BankWindow.Refresh()
 
     local view = _sidebar:GetActiveView() or (Data.GetSetting("bankGroupByCategory") ~= false and Data.VIEW_ALL or Data.VIEW_MULTIBAG)
     local contentH
+    _snap:Begin()
     if view == Data.VIEW_ONEBAG then
         contentH = RenderOneBankView(scan, cols, slotSize, spacing)
     elseif view == Data.VIEW_MULTIBAG then
@@ -882,18 +873,12 @@ function BankWindow.Refresh()
         contentH = RenderAllItemsView(scan, cols, slotSize, spacing)
     end
 
-    _content:SetHeight(math.max(40, contentH))
     local winW = sbW + gridW + 24
     local winH = math.max(280, math.min(720, Data.GetSetting("bankHeight") or 520))
     _lastGridW = gridW
     _lastWinH = winH
     _frame:SetSize(winW, winH)
-
-    local scrollH = math.max(1, winH - Data.HEADER_H - Data.FOOTER_H - 17)
-    local maxScroll = math.max(0, _content:GetHeight() - scrollH)
-    if _scroll:GetVerticalScroll() > maxScroll then
-        _scroll:SetVerticalScroll(maxScroll)
-    end
+    _snap:Finish(contentH, ScrollSnap.GridViewHeight(winH))
 
     _header:UpdateButtons()
     _footer:UpdateSlotCounts(scan.totalFree, scan.totalSlots)

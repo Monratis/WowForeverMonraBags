@@ -17,13 +17,31 @@ ns.Data = Data
 -------------------------------------------------------------------------------
 
 Data.SIDEBAR_W_EXPANDED  = 172
-Data.SIDEBAR_W_COLLAPSED = 36
+Data.SIDEBAR_W_COLLAPSED = 40
 Data.SIDEBAR_PAD         = 6
 Data.SIDEBAR_BTN_H       = 22
 Data.SIDEBAR_ICON_SIZE   = 16
+-- The icon-only rail uses larger rows, like a column of bag icons.
+Data.SIDEBAR_BTN_H_COLLAPSED   = 28
+Data.SIDEBAR_ICON_SIZE_COLLAPSED = 22
 Data.SIDEBAR_INDENT      = 10
-Data.HEADER_H            = 38
-Data.FOOTER_H            = 30
+-- Header: a title row across the whole window, then the slot count with the buttons and the
+-- search box. The sidebar starts under the title row and runs down to the window's bottom edge.
+Data.TITLE_ROW_H         = 34
+Data.HEADER_H            = 84
+Data.FOOTER_H            = 34
+-- Item grid sections: caption height, the step from a caption to its first row, and the extra
+-- gap after a section's last row (on top of the slot spacing).
+Data.SECTION_HDR_H       = 14
+Data.SECTION_STEP        = 16
+Data.SECTION_GAP         = 4
+-- Gap between the search box and the first grid row.
+Data.GRID_TOP_GAP        = 6
+
+-- How far below the sidebar's top edge the item grid starts (under the search box).
+function Data.GridTopInset()
+    return Data.HEADER_H - Data.TITLE_ROW_H + Data.GRID_TOP_GAP
+end
 
 Data.VIEW_ALL           = "all"
 Data.VIEW_ONEBAG        = "onebag"
@@ -319,7 +337,8 @@ local _recentGained = {}  -- [itemID] = cumulative picked-up count
 local _prevCounts = {}    -- [itemID] = last seen bag total
 local _recentBaselineTaken = false
 
-function Data.TakeRecentBaseline()
+-- Total count of each item ID in the backpack and bags (0-5).
+local function CountBagItems()
     local counts = {}
     for bag = 0, 5 do
         local num = GetSlotsFn and GetSlotsFn(bag) or 0
@@ -331,7 +350,11 @@ function Data.TakeRecentBaseline()
             end
         end
     end
-    _prevCounts = counts
+    return counts
+end
+
+function Data.TakeRecentBaseline()
+    _prevCounts = CountBagItems()
     _recentBaselineTaken = true
 end
 
@@ -341,17 +364,7 @@ function Data.UpdateRecentFromCurrentBags()
         return
     end
     local now = GetTime and GetTime() or 0
-    local cur = {}
-    for bag = 0, 5 do
-        local num = GetSlotsFn and GetSlotsFn(bag) or 0
-        for slot = 1, num do
-            local info = GetContainerItemInfoFn and GetContainerItemInfoFn(bag, slot)
-            local id = info and info.itemID
-            if id then
-                cur[id] = (cur[id] or 0) + (info.stackCount or 1)
-            end
-        end
-    end
+    local cur = CountBagItems()
     for id, count in pairs(cur) do
         local prev = _prevCounts[id] or 0
         if count > prev then
@@ -379,6 +392,77 @@ end
 function Data.ClearRecentItems()
     for k in pairs(_recentItems) do _recentItems[k] = nil end
     for k in pairs(_recentGained) do _recentGained[k] = nil end
+end
+
+-------------------------------------------------------------------------------
+--  New items: what arrived in the bags since the player last closed them
+-------------------------------------------------------------------------------
+-- ns.db.newItemsSeen holds each item ID's bag count from the last time the bags were closed
+-- (per character, so it survives /reload). Anything above that count is new. Moving or
+-- sorting keeps the counts, so it never marks anything. Only IDs in the bags are kept,
+-- which bounds the table by the number of bag slots.
+
+local _bagCounts = {} -- [itemID] = current bag total
+local _pulsed = {}    -- [itemID] = true once its tile pulsed in this opening of the window
+
+local function SeenCounts()
+    local db = ns.db
+    return db and type(db.newItemsSeen) == "table" and db.newItemsSeen or nil
+end
+
+function Data.UpdateNewItems()
+    _bagCounts = CountBagItems()
+    local db = ns.db
+    if not db then return end
+    local seen = SeenCounts()
+    if not seen then
+        -- First run: what the bags hold now is already known. Wait until they have loaded.
+        if next(_bagCounts) == nil then return end
+        db.newItemsSeen = CountBagItems()
+        return
+    end
+    -- Items used up lower the mark, so getting some back later counts as new again.
+    for id, count in pairs(_bagCounts) do
+        if seen[id] and count < seen[id] then seen[id] = count end
+    end
+end
+
+-- How many of this item arrived since the bags were last closed (0 = not new).
+function Data.NewItemGain(itemID)
+    local seen = SeenCounts()
+    local count = itemID and _bagCounts[itemID]
+    if not (seen and count) then return 0 end
+    return math.max(0, count - (seen[itemID] or 0))
+end
+
+function Data.IsNewItem(itemID)
+    return Data.NewItemGain(itemID) > 0
+end
+
+-- Hovering an item marks it seen.
+function Data.MarkItemSeen(itemID)
+    local seen = SeenCounts()
+    if seen and itemID and _bagCounts[itemID] then seen[itemID] = _bagCounts[itemID] end
+end
+
+-- Closing the bags marks everything seen.
+function Data.MarkAllItemsSeen()
+    if not ns.db then return end
+    _bagCounts = CountBagItems()
+    ns.db.newItemsSeen = CountBagItems()
+end
+
+-- Called when the bag window opens; new tiles pulse once per opening.
+function Data.BeginBagViewing()
+    wipe(_pulsed)
+    Data.UpdateNewItems()
+end
+
+-- True the first time it is asked for an item in this opening, so refreshes do not pulse again.
+function Data.ClaimNewItemPulse(itemID)
+    if not itemID or _pulsed[itemID] then return false end
+    _pulsed[itemID] = true
+    return true
 end
 
 -------------------------------------------------------------------------------

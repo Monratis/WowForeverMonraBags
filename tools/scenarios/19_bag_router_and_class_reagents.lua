@@ -59,13 +59,19 @@ do
     assert(ItemAt(c, 0, 5) == 6948, "Ordinary items stay put")
     assert(not c.env.CursorHasItem(), "Cursor must be empty after routing")
 
-    -- Class reagents get their own category.
-    local scan = ns.Data.ScanBags()
-    local cats = ns.CategoryManager:GetCategories()
-    local found
-    for _, d in ipairs(scan.allItems) do
-        if d.info.itemID == 17020 then found = cats[d.categoryIndex] end
+    -- Class Reagents is off by default: the reagents sit with Consumables.
+    local function CategoryOf(itemID)
+        local cats = ns.CategoryManager:GetCategories()
+        for _, d in ipairs(ns.Data.ScanBags().allItems) do
+            if d.info.itemID == itemID then return cats[d.categoryIndex] end
+        end
     end
+    local found = CategoryOf(17020)
+    assert(found and found._defaultName == "Consumables", "Arcane Powder folds into Consumables while Class Reagents is off")
+
+    -- Turned on, class reagents get their own category.
+    ns.CategoryManager:SetCategoryEnabled("Class Reagents", true)
+    found = CategoryOf(17020)
     assert(found and found._defaultName == "Class Reagents", "Arcane Powder must be in Class Reagents")
 
     -- Setting off: nothing moves.

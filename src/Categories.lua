@@ -74,6 +74,10 @@ local ITEM_TYPE_OVERRIDES = {
     [180653] = IC_MISC,
 }
 
+-- offByDefault: not part of the basic list; the player turns it on in Settings > Categories.
+-- While a category is off, its items fall through to the next enabled category that fits:
+-- foldInto names the target for categories picked by item ID, and the broader categories
+-- drop their exclusions and also take foldTypes (item classes of narrower categories).
 local DEFAULT_CATEGORIES = {
     { key = "Pinned Items",       loc = "cat_pinned",           types = {}, isPinned = true, noGroup = true, noMove = true, icon = 134414 },
     { key = "Recent Items",       loc = "cat_recent",           types = {}, isRecent = true, noGroup = true, noMove = true, icon = 134376 },
@@ -81,15 +85,15 @@ local DEFAULT_CATEGORIES = {
     { key = "Item Set Gear",      loc = "cat_set_gear",         types = { IC_ARMOR, IC_WEAPON }, isSetGear = true, icon = 132633, defaultGroupName = "The Armory" },
     { key = "Weapons / Trinkets", loc = "cat_weapons_trinkets", types = { IC_WEAPON }, equipSlots = { "INVTYPE_TRINKET" }, icon = 135349, defaultGroupName = "The Armory" },
     { key = "Armor",              loc = "cat_armor",            types = { IC_ARMOR }, excludeEquipSlots = { "INVTYPE_TRINKET" }, excludeSubClasses = { [ARMOR_SUB_TOTEM] = true }, icon = 132631, defaultGroupName = "The Armory" },
-    { key = "Totems",             loc = "cat_totems",           types = { IC_ARMOR }, subClasses = { [ARMOR_SUB_TOTEM] = true }, itemIDs = SHAMAN_TOTEM_COLORS, icon = 136058 },
-    { key = "Food & Drink",       loc = "cat_food_drink",       types = { IC_CONSUMABLE }, subClasses = { [5] = true }, icon = 133975, defaultGroupName = "Adventure Prep" },
-    { key = "Potions",            loc = "cat_potions",          types = { IC_CONSUMABLE }, subClasses = { [1] = true }, icon = 134830, defaultGroupName = "Adventure Prep" },
-    { key = "Elixirs & Flasks",   loc = "cat_elixirs_flasks",   types = { IC_CONSUMABLE }, subClasses = { [2] = true, [3] = true }, icon = 134712, defaultGroupName = "Adventure Prep" },
-    { key = "Consumables",        loc = "cat_consumables",      types = { IC_CONSUMABLE }, excludeSubClasses = { [1] = true, [2] = true, [3] = true, [5] = true }, icon = "Interface\\Icons\\INV_Misc_Rune_01", defaultGroupName = "Adventure Prep" },
-    { key = "Gear Enhancements",  loc = "cat_enhancements",     types = { IC_GEM, IC_ITEM_ENHANCE }, icon = 134071, defaultGroupName = "Adventure Prep" },
-    { key = "Class Reagents",     loc = "cat_class_reagents",   itemIDs = CLASS_REAGENT_SET, icon = 133849, defaultGroupName = "Adventure Prep" },
-    { key = "Trade Goods",        loc = "cat_trade_goods",      types = { IC_TRADESKILL, IC_REAGENT }, icon = 132996 },
-    { key = "Professions",        loc = "cat_professions",      types = { IC_PROFESSION, IC_RECIPE }, icon = 134939 },
+    { key = "Totems",             loc = "cat_totems",           types = { IC_ARMOR }, subClasses = { [ARMOR_SUB_TOTEM] = true }, itemIDs = SHAMAN_TOTEM_COLORS, icon = 136058, offByDefault = true, foldInto = "Armor" },
+    { key = "Food & Drink",       loc = "cat_food_drink",       types = { IC_CONSUMABLE }, subClasses = { [5] = true }, icon = 133975, defaultGroupName = "Adventure Prep", offByDefault = true },
+    { key = "Potions",            loc = "cat_potions",          types = { IC_CONSUMABLE }, subClasses = { [1] = true }, icon = 134830, defaultGroupName = "Adventure Prep", offByDefault = true },
+    { key = "Elixirs & Flasks",   loc = "cat_elixirs_flasks",   types = { IC_CONSUMABLE }, subClasses = { [2] = true, [3] = true }, icon = 134712, defaultGroupName = "Adventure Prep", offByDefault = true },
+    { key = "Consumables",        loc = "cat_consumables",      types = { IC_CONSUMABLE }, excludeSubClasses = { [1] = true, [2] = true, [3] = true, [5] = true }, foldTypes = { IC_ITEM_ENHANCE }, icon = "Interface\\Icons\\INV_Misc_Rune_01", defaultGroupName = "Adventure Prep" },
+    { key = "Gear Enhancements",  loc = "cat_enhancements",     types = { IC_GEM, IC_ITEM_ENHANCE }, icon = 134071, defaultGroupName = "Adventure Prep", offByDefault = true },
+    { key = "Class Reagents",     loc = "cat_class_reagents",   itemIDs = CLASS_REAGENT_SET, icon = 133849, defaultGroupName = "Adventure Prep", offByDefault = true, foldInto = "Consumables" },
+    { key = "Trade Goods",        loc = "cat_trade_goods",      types = { IC_TRADESKILL, IC_REAGENT }, foldTypes = { IC_GEM, IC_PROFESSION, IC_RECIPE }, icon = 132996 },
+    { key = "Professions",        loc = "cat_professions",      types = { IC_PROFESSION, IC_RECIPE }, icon = 134939, offByDefault = true },
     { key = "Miscellaneous",      loc = "cat_misc",             types = { IC_MISC, IC_CONTAINER }, isCatchAll = true, icon = 134400 },
     { key = "Quest Items",        loc = "cat_quest",            types = { IC_QUEST }, icon = 133470 },
 }
@@ -102,6 +106,8 @@ for i, def in ipairs(DEFAULT_CATEGORIES) do
             itemIDs = FOREVER_CAMP_IDS,
             icon = 135805,
             defaultGroupName = "Adventure Prep",
+            offByDefault = true,
+            foldInto = "Consumables",
         })
         break
     end
@@ -202,12 +208,73 @@ local function MigrateClassReagentsCategory(acct)
     InsertCategoryIfMissing(order, "Class Reagents", "Trade Goods", true)
 end
 
+-- The set of categories that start turned off, as a fresh disabledCategories table.
+local function DefaultDisabledSet()
+    local set = {}
+    for _, def in ipairs(DEFAULT_CATEGORIES) do
+        if def.offByDefault then set[def.key] = true end
+    end
+    return set
+end
+
+-- Keys whose saved place can drift from the default order without the player moving
+-- anything: fixed rows, rows appended by later versions, and Camp Items (older profiles got
+-- it just above Miscellaneous).
+local ORDER_DRIFT_KEYS = { ["Camp Items"] = true, ["Special Bags"] = true, [JUNK_KEY] = true }
+
+-- True when the saved order puts the built-in categories in a different order than the
+-- defaults, i.e. the player dragged sections around.
+local function OrderCustomized(order)
+    if type(order) ~= "table" or #order == 0 then return false end
+    local rank = {}
+    for i, def in ipairs(DEFAULT_CATEGORIES) do
+        if not def.noMove and not ORDER_DRIFT_KEYS[def.key] then rank[def.key] = i end
+    end
+    local last = 0
+    for _, key in ipairs(order) do
+        local r = rank[key]
+        if r then
+            if r < last then return true end
+            last = r
+        end
+    end
+    return false
+end
+
+-- True when the player renamed, re-iconed, regrouped or assigned items to a category.
+local function CategoryCustomized(acct, def)
+    local st = type(acct.categoryState) == "table" and acct.categoryState[def.key]
+    if st then
+        if st.rename or st.icon or st.groupNameCustom then return true end
+        if st.groupName ~= nil and st.groupName ~= (def.defaultGroupName or false) then return true end
+    end
+    for _, key in pairs(acct.itemAssignments or {}) do
+        if key == def.key then return true end
+    end
+    return false
+end
+
+-- One-time switch to the short basic category list. New profiles get the full default
+-- set; an existing profile only loses categories the player never touched, and nothing at
+-- all when the player already turned categories off or reordered them.
+local function MigrateBasicCategorySet(acct)
+    if acct.basicCategoriesMigrated then return end
+    acct.basicCategoriesMigrated = true
+    if type(acct.disabledCategories) ~= "table" then acct.disabledCategories = {} end
+    local dc = acct.disabledCategories
+    if next(dc) ~= nil or OrderCustomized(acct.categoryOrder) then return end
+    for _, def in ipairs(DEFAULT_CATEGORIES) do
+        if def.offByDefault and not CategoryCustomized(acct, def) then dc[def.key] = true end
+    end
+end
+
 function CategoryManager:InitCategories()
     local acct = DB()
     FillClassReagentSet()
     MigrateQuestItemsToBottom(acct)
     MigrateTotemAndConsumableCategories(acct)
     MigrateClassReagentsCategory(acct)
+    MigrateBasicCategorySet(acct)
     local userState = acct.categoryState or {}
     local userOrder = acct.categoryOrder
     local userCats = acct.userCategories
@@ -318,6 +385,8 @@ function CategoryManager:InitCategories()
                 excludeEquipSlots = def.excludeEquipSlots,
                 subClasses = def.subClasses,
                 excludeSubClasses = def.excludeSubClasses,
+                foldTypes = def.foldTypes,
+                foldInto = def.foldInto,
                 isCatchAll = def.isCatchAll,
                 isSetGear = def.isSetGear,
                 isReagentBag = def.isReagentBag,
@@ -462,7 +531,7 @@ function CategoryManager:ResetCategories()
         ns.accountDB.categoryState = nil
         ns.accountDB.categoryOrder = nil
         ns.accountDB.userCategories = nil
-        ns.accountDB.disabledCategories = nil
+        ns.accountDB.disabledCategories = DefaultDisabledSet()
         ns.accountDB.hiddenInAllItems = nil
     end
     self._categories = nil
@@ -543,7 +612,8 @@ end
 
 local _classifySpecial
 local _claCounts = {}
-local _claDisabledIdx = {}
+local _offIdx = {}       -- category index -> true while that category is turned off
+local _offBatch = false -- ClassifyAll already filled _offIdx for the items it sorts
 
 function CategoryManager:CanDisableCategory(cat)
     if not cat then return false end
@@ -596,15 +666,75 @@ function CategoryManager:IsJunk(itemID, quality, bag, slot)
     return quality == 0 and classID ~= IC_QUEST
 end
 
-local function QuestCategoryIndex(cats)
+-- Index of the first category with `key`, or nil.
+local function IndexOfKey(cats, key)
     for i, cat in ipairs(cats) do
-        if cat.types then
-            for _, t in ipairs(cat.types) do
-                if t == IC_QUEST then return i end
-            end
+        if cat._defaultName == key then return i end
+    end
+end
+
+-- Index of the first enabled category with the given flag (isCatchAll, isReagentBag, ...).
+local function FirstOnWith(cats, flag)
+    for i, cat in ipairs(cats) do
+        if cat[flag] and not _offIdx[i] then return i end
+    end
+end
+
+local function ListHas(list, value)
+    if not list or value == nil then return false end
+    for _, v in ipairs(list) do
+        if v == value then return true end
+    end
+    return false
+end
+
+-- Item class / slot rules of one category. `relaxed` is the fallback pass for items whose
+-- narrower category is off: exclusions no longer apply and foldTypes count as own types.
+local function TypeMatches(cat, classID, subClassID, equipSlot, relaxed)
+    local match = ListHas(cat.types, classID) or ListHas(cat.equipSlots, equipSlot)
+        or (relaxed and ListHas(cat.foldTypes, classID))
+    if not match then return false end
+    if cat.subClasses and not (subClassID ~= nil and cat.subClasses[subClassID] == true) then return false end
+    if relaxed then return true end
+    if cat.excludeSubClasses and subClassID ~= nil and cat.excludeSubClasses[subClassID] then return false end
+    return not ListHas(cat.excludeEquipSlots, equipSlot)
+end
+
+local function TypeCategoryIndex(cats, classID, subClassID, equipSlot, relaxed)
+    for i, cat in ipairs(cats) do
+        if not _offIdx[i] and cat.types and #cat.types > 0 and not cat.isSetGear
+            and TypeMatches(cat, classID, subClassID, equipSlot, relaxed) then
+            return i
         end
     end
+end
+
+-- Category for an item picked by item ID; an item of a turned-off category goes to its foldInto.
+local function ItemIDCategoryIndex(cats, itemID)
+    for i, cat in ipairs(cats) do
+        if cat.itemIDs and cat.itemIDs[itemID] then
+            if not _offIdx[i] then return i end
+            local fold = cat.foldInto and IndexOfKey(cats, cat.foldInto)
+            if fold and not _offIdx[fold] then return fold end
+        end
+    end
+end
+
+local function QuestCategoryIndex(cats)
+    for i, cat in ipairs(cats) do
+        if not _offIdx[i] and ListHas(cat.types, IC_QUEST) then return i end
+    end
     return nil
+end
+
+-- Marks the turned-off categories, so classification passes over them.
+local function FillOffIndex(manager, cats)
+    wipe(_offIdx)
+    local dc = DB().disabledCategories
+    if not dc then return end
+    for i, cat in ipairs(cats) do
+        if manager:IsCategoryOff(cat, dc) then _offIdx[i] = true end
+    end
 end
 
 -- With Quest Tracker Pro: an item a quest in the log needs belongs with the quest items, whatever its item class.
@@ -645,40 +775,35 @@ end
 function CategoryManager:ClassifyItem(itemLink, itemID, bag, slot, quality, separateReagentBag, skipQuestContainerQuery, itemData)
     if not itemLink then return nil end
     local cats = self:GetCategories()
+    if not _offBatch then FillOffIndex(self, cats) end
+    local assignments = DB().itemAssignments
 
     -- Class reagents keep their own section even after they move into the reagent bag,
     -- unless the player assigned the item somewhere else.
-    if itemID and CLASS_REAGENT_SET[itemID] and not (DB().itemAssignments and DB().itemAssignments[itemID]) then
-        for i, cat in ipairs(cats) do
-            if cat._defaultName == "Class Reagents" then return i end
-        end
+    if itemID and CLASS_REAGENT_SET[itemID] and not (assignments and assignments[itemID]) then
+        local ci = IndexOfKey(cats, "Class Reagents")
+        if ci and not _offIdx[ci] then return ci end
     end
 
     if bag == 5 and (separateReagentBag or (FifthSlotFamily() or 0) ~= 0) then
-        for i, cat in ipairs(cats) do
-            if cat.isReagentBag then return i end
-        end
+        local ri = FirstOnWith(cats, "isReagentBag")
+        if ri then return ri end
     end
     if _classifySpecial and bag and _classifySpecial[bag] then
-        for i, cat in ipairs(cats) do
-            if cat.isSpecialBag then return i end
-        end
+        local si = FirstOnWith(cats, "isSpecialBag")
+        if si then return si end
     end
 
-    if itemID then
-        local assignments = DB().itemAssignments
-        local assignedKey = assignments and assignments[itemID]
-        if assignedKey then
-            for i, cat in ipairs(cats) do
-                if cat._defaultName == assignedKey then return i end
-            end
-        end
+    -- An assignment to a turned-off category waits; the item is sorted as if unassigned.
+    local assignedKey = itemID and assignments and assignments[itemID]
+    if assignedKey then
+        local ai = IndexOfKey(cats, assignedKey)
+        if ai and not _offIdx[ai] then return ai end
     end
 
     if itemID and self._hasItemIDCats then
-        for i, cat in ipairs(cats) do
-            if cat.itemIDs and cat.itemIDs[itemID] then return i end
-        end
+        local ii = ItemIDCategoryIndex(cats, itemID)
+        if ii then return ii end
     end
 
     if itemID and self._junkCatIdx and self:IsObsoleteQuestItem(itemID, bag, slot) then
@@ -692,7 +817,7 @@ function CategoryManager:ClassifyItem(itemLink, itemID, bag, slot, quality, sepa
 
     if itemData and ns.Search and ns.Search.Matches then
         for i, cat in ipairs(cats) do
-            if cat.isUserCreated and cat.rule and cat.rule ~= "" and not _claDisabledIdx[i] then
+            if cat.isUserCreated and cat.rule and cat.rule ~= "" and not _offIdx[i] then
                 if ns.Search.Matches(itemData, cat.rule, cat.name, { isReadOnly = skipQuestContainerQuery == true }) then
                     return i
                 end
@@ -701,14 +826,8 @@ function CategoryManager:ClassifyItem(itemLink, itemID, bag, slot, quality, sepa
     end
 
     if itemID and ITEM_TYPE_OVERRIDES[itemID] then
-        local overrideClass = ITEM_TYPE_OVERRIDES[itemID]
-        for i, cat in ipairs(cats) do
-            if cat.types then
-                for _, t in ipairs(cat.types) do
-                    if t == overrideClass then return i end
-                end
-            end
-        end
+        local oi = TypeCategoryIndex(cats, ITEM_TYPE_OVERRIDES[itemID], nil, nil, true)
+        if oi then return oi end
     end
 
     if not skipQuestContainerQuery and bag and slot and C_Container and C_Container.GetContainerItemQuestInfo then
@@ -740,54 +859,25 @@ function CategoryManager:ClassifyItem(itemLink, itemID, bag, slot, quality, sepa
         if quality == 0 then return self._junkCatIdx end
     end
 
-    if not classID then
-        for i, cat in ipairs(cats) do
-            if cat.isCatchAll then return i end
-        end
-        return #cats
-    end
-
-    if bag and slot and (classID == IC_ARMOR or classID == IC_WEAPON) then
+    if classID and bag and slot and (classID == IC_ARMOR or classID == IC_WEAPON) then
         local setID = _setGearLookup[bag * 1000 + slot]
         if setID then
             local byID = self._setCatIdxBySetID
-            if byID and byID[setID] then return byID[setID] end
+            local gi = byID and byID[setID]
+            if gi and not _offIdx[gi] then return gi end
             for i, cat in ipairs(cats) do
-                if cat.isSetGear and not cat.isEquipSet then return i end
+                if cat.isSetGear and not cat.isEquipSet and not _offIdx[i] then return i end
             end
         end
     end
 
-    for i, cat in ipairs(cats) do
-        if cat.types and #cat.types > 0 and not cat.isSetGear then
-            local match = false
-            for _, t in ipairs(cat.types) do
-                if t == classID then match = true; break end
-            end
-            if not match and cat.equipSlots and equipSlot then
-                for _, es in ipairs(cat.equipSlots) do
-                    if es == equipSlot then match = true; break end
-                end
-            end
-            if match and cat.subClasses then
-                match = (subClassID ~= nil and cat.subClasses[subClassID] == true)
-            end
-            if match and cat.excludeSubClasses and subClassID ~= nil and cat.excludeSubClasses[subClassID] then
-                match = false
-            end
-            if match and cat.excludeEquipSlots and equipSlot then
-                for _, es in ipairs(cat.excludeEquipSlots) do
-                    if es == equipSlot then match = false; break end
-                end
-            end
-            if match then return i end
-        end
-    end
+    -- First the categories' own rules; then, for items whose narrower category is off,
+    -- the broader category that would otherwise hold them.
+    local ti = classID and (TypeCategoryIndex(cats, classID, subClassID, equipSlot, false)
+        or TypeCategoryIndex(cats, classID, subClassID, equipSlot, true))
+    if ti then return ti end
 
-    for i, cat in ipairs(cats) do
-        if cat.isCatchAll then return i end
-    end
-    return #cats
+    return FirstOnWith(cats, "isCatchAll") or #cats
 end
 
 function CategoryManager:ClassifyAll(items, separateReagentBag, skipQuestContainerQuery)
@@ -805,42 +895,23 @@ function CategoryManager:ClassifyAll(items, separateReagentBag, skipQuestContain
     end
     self._setCatIdxBySetID = setCatIdx
 
-    local junkIdx
+    FillOffIndex(self, cats)
     wipe(_claCounts)
-    for i = 1, #cats do
-        _claCounts[i] = 0
-        if cats[i].isJunk then junkIdx = i end
-    end
-    self._junkCatIdx = junkIdx
+    for i = 1, #cats do _claCounts[i] = 0 end
+    self._junkCatIdx = FirstOnWith(cats, "isJunk")
 
-    local disabledCats = DB().disabledCategories
-    local catchAllIdx
-    wipe(_claDisabledIdx)
-    if disabledCats then
-        for i, cat in ipairs(cats) do
-            if cat.isCatchAll then catchAllIdx = i end
-            if cat._defaultName and disabledCats[cat._defaultName] and self:CanDisableCategory(cat) then
-                _claDisabledIdx[i] = true
-            end
-            if cat.isEquipSet and disabledCats["Item Set Gear"] then
-                _claDisabledIdx[i] = true
-            end
-        end
-    end
-
+    _offBatch = true
     local total = 0
     for _, data in ipairs(items) do
         if data.info and data.itemLink then
             local idx = self:ClassifyItem(data.itemLink, data.info.itemID,
                 data.bag, data.slot, data.info.quality, separateReagentBag, skipQuestContainerQuery, data)
-            if disabledCats and idx and _claDisabledIdx[idx] and catchAllIdx then
-                idx = catchAllIdx
-            end
             data.categoryIndex = idx
             if idx then _claCounts[idx] = (_claCounts[idx] or 0) + 1 end
             total = total + 1
         end
     end
+    _offBatch = false
     return _claCounts, total
 end
 
@@ -1081,11 +1152,31 @@ function CategoryManager:RemoveCustomCategory(catIndex)
 end
 
 function CategoryManager:DisableDefaultCategory(catIndex, disabled)
-    local cats = self:GetCategories()
-    local cat = cats[catIndex]
-    if not cat or cat.isUserCreated or not self:CanDisableCategory(cat) or not ns.accountDB then return false end
+    local cat = self:GetCategories()[catIndex]
+    if not cat or cat.isUserCreated or not self:CanDisableCategory(cat) then return false end
+    return self:SetCategoryEnabled(cat._defaultName, not disabled)
+end
+
+-- The built-in categories the player can turn on and off, in default order: { key, label, defaultOn }.
+function CategoryManager:GetToggleableCategories()
+    local list = {}
+    for _, def in ipairs(DEFAULT_CATEGORIES) do
+        if self:CanDisableCategory(def) then
+            list[#list + 1] = { key = def.key, label = L(def.loc), defaultOn = not def.offByDefault }
+        end
+    end
+    return list
+end
+
+function CategoryManager:IsCategoryEnabled(key)
+    local dc = DB().disabledCategories
+    return not (dc and dc[key])
+end
+
+function CategoryManager:SetCategoryEnabled(key, enabled)
+    if not ns.accountDB then return false end
     if not ns.accountDB.disabledCategories then ns.accountDB.disabledCategories = {} end
-    ns.accountDB.disabledCategories[cat._defaultName] = disabled and true or nil
+    ns.accountDB.disabledCategories[key] = (not enabled) or nil
     return true
 end
 

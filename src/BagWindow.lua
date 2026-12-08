@@ -22,6 +22,7 @@ local OfflineView = ns.OfflineView
 local Search = ns.Search
 local BagSorter = ns.BagSorter
 local HasBitOverlap = ns.HasBitOverlap
+local ScrollSnap = ns.ScrollSnap
 
 local BagWindow = {}
 ns.BagWindow = BagWindow
@@ -38,7 +39,8 @@ local _frame
 local _header
 local _sidebar
 local _footer
-local _scroll
+-- Row-snapping scroll area of the grid (see ScrollSnap); _content is its scroll child.
+local _snap
 local _content
 local _bagsBar
 local _bagParents = {}
@@ -63,6 +65,16 @@ local _lastWinH = nil
 local MIN_COLS, MAX_COLS = 6, 18
 -- The window never narrows below this many columns, so header and footer keep their room.
 local FIT_MIN_COLS = 8
+local TEX_BANK_ICON = "Interface\\AddOns\\MonraBagSystem\\media\\bank"
+
+-- The live bank at a banker, otherwise the saved Bank Snapshot.
+local function ToggleBankView()
+    if ns.BankWindow and ns.BankWindow.IsAtBank and ns.BankWindow.IsAtBank() then
+        ns.BankWindow.Toggle()
+    elseif ns.OfflineView and ns.OfflineView.Toggle then
+        ns.OfflineView.Toggle()
+    end
+end
 -- Width fitted to what the views really draw: usedCols / stickyW are measured while
 -- rendering; w only grows while the window stays open (reset on close or a new grid
 -- width), so a refresh never pulls the edge in under the cursor.
@@ -115,23 +127,13 @@ local function AcquireHeaderFrom(pool, parent, idx)
     if h then return h end
 
     h = CreateFrame("Button", nil, parent)
-    h:SetHeight(22)
+    h:SetHeight(Data.SECTION_HDR_H)
     h:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-
-    local chevron = h:CreateFontString(nil, "OVERLAY")
-    Theme.SetFont(chevron, 10, "")
-    chevron:SetPoint("LEFT", 2, 0)
-    Theme.PaintText(chevron, "muted", 1)
-    h._chevron = chevron
-
-    local lbl = h:CreateFontString(nil, "OVERLAY")
-    Theme.SetFont(lbl, 11, "")
-    lbl:SetPoint("LEFT", chevron, "RIGHT", 6, 0)
-    Theme.PaintText(lbl, "text", 1)
-    h._label = lbl
+    Theme.CreateSectionCaption(h)
+    local lbl, line = h._label, h._line
 
     local plusBtn = CreateFrame("Button", nil, h)
-    plusBtn:SetSize(16, 16)
+    plusBtn:SetSize(14, 14)
     plusBtn:SetPoint("LEFT", lbl, "RIGHT", 6, 0)
     local pTxt = plusBtn:CreateFontString(nil, "OVERLAY")
     Theme.SetFont(pTxt, 12, "")
@@ -175,16 +177,11 @@ local function AcquireHeaderFrom(pool, parent, idx)
     cleanBtn:Hide()
     h._cleanBtn = cleanBtn
 
-    local line = h:CreateTexture(nil, "BORDER")
-    line:SetHeight(1)
-    Theme.Paint(line, "edge", 0.75)
-    h._line = line
-
     -- The divider line stops short of the clean-up button when it is shown.
     function h:SetCleanupShown(shown)
         cleanBtn:SetShown(shown)
         line:ClearAllPoints()
-        line:SetPoint("LEFT", lbl, "RIGHT", 26, 0)
+        line:SetPoint("LEFT", lbl, "RIGHT", 24, 0)
         if shown then
             line:SetPoint("RIGHT", cleanBtn, "LEFT", -6, 0)
         else
@@ -615,10 +612,37 @@ end
 --  Render views (All Items / OneBag / MultiBag)
 -------------------------------------------------------------------------------
 
+-- The free slots of the shown bags as one block of empty plates, so the All Items view
+-- reads as one full inventory grid; dropping an item on a plate puts it in that slot.
+local function DrawFreeSlots(scan, cols, slotSize, spacing, y)
+    local taken = {}
+    for _, d in ipairs(scan.allItems) do
+        taken[d.bag * 1000 + d.slot] = true
+    end
+    local n = 0
+    for bag = 0, 5 do
+        if not (Data.IsBagHidden and Data.IsBagHidden(bag)) then
+            for slot = 1, scan.capPerBag[bag] or 0 do
+                if not taken[bag * 1000 + slot] then
+                    local col, row = n % cols, math.floor(n / cols)
+                    PlaceEmptyTile(bag, slot, col * (slotSize + spacing), y - row * (slotSize + spacing), slotSize)
+                    n = n + 1
+                end
+            end
+        end
+    end
+    if n == 0 then return y end
+    NoteRowTiles(n, cols)
+    _snap:MarkRows(y, math.ceil(n / cols), slotSize + spacing)
+    return y - math.ceil(n / cols) * (slotSize + spacing) - Data.SECTION_GAP
+end
+
 local function RenderAllItemsView(scan, cols, slotSize, spacing, tradeKeys)
     local cats = Categories:GetCategories()
     local dc = ns.accountDB and ns.accountDB.disabledCategories
     local selectedCat = _sidebar and _sidebar:GetSelectedCategory()
+    -- A category turned off in Settings while selected: show everything instead of nothing.
+    if selectedCat and Categories:IsCategoryOff(cats[selectedCat], dc) then selectedCat = nil end
     local hideEmpty = Data.GetSetting("hideEmptyCategories") ~= false
     local y = 0
     local hdrIdx = 0
@@ -633,7 +657,7 @@ local function RenderAllItemsView(scan, cols, slotSize, spacing, tradeKeys)
         -- Pinned items live in the fixed strip above the grid.
         local skip = not matchesSelected or isPinnedCat
         if isRecentCat and Data.GetSetting("showRecentItems") == false then skip = true end
-        if isOff and selectedCat ~= ci then skip = true end
+        if isOff then skip = true end
         if #list == 0 and hideEmpty and not isPinnedCat and not cat.isUserCreated and selectedCat ~= ci then skip = true end
 
         if not skip then
@@ -661,7 +685,7 @@ local function RenderAllItemsView(scan, cols, slotSize, spacing, tradeKeys)
                 local hdr = AcquireSectionHeader(hdrIdx)
                 local isCol = _collapsedSections[ci] == true
                 hdr._catIsPin = false
-                hdr._chevron:SetText(isCol and "+" or "-")
+                hdr._chevron:SetCollapsed(isCol)
                 hdr._label:SetText(cat.name .. " (" .. tostring(#work) .. ")")
                 hdr:ClearAllPoints()
                 hdr:SetPoint("TOPLEFT", _content, "TOPLEFT", 0, y)
@@ -710,7 +734,8 @@ local function RenderAllItemsView(scan, cols, slotSize, spacing, tradeKeys)
                     Select.HandleCursorDropOnCategory(ci)
                 end)
                 hdr:Show()
-                y = y - 24
+                _snap:Mark(y)
+                y = y - Data.SECTION_STEP
 
                 if not isCol then
                     local tileCount = #displayList
@@ -734,12 +759,18 @@ local function RenderAllItemsView(scan, cols, slotSize, spacing, tradeKeys)
 
                     NoteRowTiles(tileCount, cols)
                     local rows = math.max(1, math.ceil(tileCount / cols))
-                    y = y - rows * (slotSize + spacing) - 8
+                    _snap:MarkRows(y, rows, slotSize + spacing)
+                    y = y - rows * (slotSize + spacing) - Data.SECTION_GAP
                 end
             end
         end
     end
 
+    if selectedCat == nil and _searchQuery == "" then
+        -- As wide as the sections above, so the free plates never widen the fitted window.
+        local freeCols = math.max(math.min(cols, FIT_MIN_COLS), _fit.usedCols)
+        y = DrawFreeSlots(scan, freeCols, slotSize, spacing, y)
+    end
     return math.abs(y)
 end
 
@@ -767,7 +798,7 @@ end
 local function DrawStickySection(hdrIdx, y, title, items, tileSize, cols, spacing, pinCi, withPlus)
     local hdr = AcquireStickyHeader(hdrIdx)
     hdr._catIsPin = pinCi ~= nil
-    hdr._chevron:SetText("-")
+    hdr._chevron:SetCollapsed(false)
     hdr._label:SetText(title .. " (" .. tostring(#items) .. ")")
     hdr._plusBtn:SetShown(withPlus == true)
     if pinCi then
@@ -782,7 +813,7 @@ local function DrawStickySection(hdrIdx, y, title, items, tileSize, cols, spacin
     hdr:SetPoint("TOPLEFT", _sticky, "TOPLEFT", 0, y)
     hdr:SetPoint("TOPRIGHT", _sticky, "TOPRIGHT", 0, y)
     hdr:Show()
-    y = y - 24
+    y = y - Data.SECTION_STEP
 
     local tileCount = #items
     for idx, data in ipairs(items) do
@@ -802,7 +833,7 @@ local function DrawStickySection(hdrIdx, y, title, items, tileSize, cols, spacin
     local shownCols = math.min(cols, tileCount)
     _fit.stickyW = math.max(_fit.stickyW, shownCols * (tileSize + spacing) - spacing)
     local rows = math.max(1, math.ceil(tileCount / cols))
-    return y - rows * (tileSize + spacing) - 6
+    return y - rows * (tileSize + spacing) - Data.SECTION_GAP
 end
 
 -- Trade offers first, then pinned items, just a little larger than the grid tiles.
@@ -895,7 +926,8 @@ local function RenderOneBagView(scan, cols, slotSize, spacing)
         end
         NoteRowTiles(cursor, cols)
         local rows = math.max(1, math.ceil(cursor / cols))
-        return startY - rows * (slotSize + spacing) - 8
+        _snap:MarkRows(startY, rows, slotSize + spacing)
+        return startY - rows * (slotSize + spacing) - Data.SECTION_GAP
     end
 
     local hdrIdx = 0
@@ -905,7 +937,7 @@ local function RenderOneBagView(scan, cols, slotSize, spacing)
         if title then
             hdrIdx = hdrIdx + 1
             local hdr = AcquireSectionHeader(hdrIdx)
-            hdr._chevron:SetText("-")
+            hdr._chevron:SetCollapsed(false)
             hdr._label:SetText(title)
             hdr._plusBtn:Hide()
             -- Headers are pooled; drop the collapse handlers of other views.
@@ -917,7 +949,8 @@ local function RenderOneBagView(scan, cols, slotSize, spacing)
             hdr:SetPoint("TOPLEFT", _content, "TOPLEFT", 0, y)
             hdr:SetPoint("TOPRIGHT", _content, "TOPRIGHT", 0, y)
             hdr:Show()
-            y = y - 24
+            _snap:Mark(y)
+            y = y - Data.SECTION_STEP
         end
         y = DrawBagRange(bags, y)
     end
@@ -967,7 +1000,7 @@ local function RenderMultiBagView(scan, cols, slotSize, spacing)
             local hdr = AcquireSectionHeader(hdrIdx)
             local isCol = _collapsedSections["bag_" .. bag] == true
             local free = scan.freePerBag[bag] or 0
-            hdr._chevron:SetText(isCol and "+" or "-")
+            hdr._chevron:SetCollapsed(isCol)
             hdr._label:SetText(string.format("%s  (%d / %d)", Data.BagDisplayName(bag), free, num))
             hdr._plusBtn:Hide()
             hdr:SetScript("OnEnter", nil)
@@ -984,7 +1017,8 @@ local function RenderMultiBagView(scan, cols, slotSize, spacing)
                 BagWindow.Refresh()
             end)
             hdr:Show()
-            y = y - 24
+            _snap:Mark(y)
+            y = y - Data.SECTION_STEP
 
             if not isCol then
                 for slot = 1, num do
@@ -1001,7 +1035,8 @@ local function RenderMultiBagView(scan, cols, slotSize, spacing)
                 end
                 NoteRowTiles(num, cols)
                 local rows = math.ceil(num / cols)
-                y = y - rows * (slotSize + spacing) - 8
+                _snap:MarkRows(y, rows, slotSize + spacing)
+                y = y - rows * (slotSize + spacing) - Data.SECTION_GAP
             end
         end
     end
@@ -1038,7 +1073,7 @@ local function EnsureFrame()
     f:Hide()
 
     Theme.ApplyWindowBackground(f, Data.GetSetting("bgOpacity"))
-    CreateInsetBorder(f, 1, Theme.Accent())
+    Theme.CreateWindowSeam(f)
 
     -- Create secure bag parent ID carriers
     for bagID = 0, 5 do
@@ -1064,6 +1099,7 @@ local function EnsureFrame()
     })
 
     _footer = Footer.Create(f, {
+        countTarget = _header,
         isBank = false,
         showValue = "bags",
         resize = {
@@ -1096,18 +1132,19 @@ local function EnsureFrame()
         isBank = false,
         onViewChanged = function() BagWindow.Refresh() end,
         onSelectCategory = function() BagWindow.Refresh() end,
-        onToggleBank = function()
-            if ns.BankWindow and ns.BankWindow.IsAtBank and ns.BankWindow.IsAtBank() then
-                ns.BankWindow.Toggle()
-            else
-                OfflineView.Toggle()
-            end
-        end,
+        onToggleBank = ToggleBankView,
         onRefresh = function() BagWindow.Refresh() end,
     })
 
+    _header:AttachSidebar(_sidebar)
+    _footer:AttachSidebar(_sidebar)
+    -- The footer's slot-framed button opens the bank (or its snapshot away from a banker).
+    local bankBtn = ns.Header.MakeIconButton(f, TEX_BANK_ICON, 22, ToggleBankView, L("bank"))
+    _footer:DockSlotButton(bankBtn)
+    _footer:EnableAmmo()
+
     _sticky = CreateFrame("Frame", nil, f)
-    _sticky:SetPoint("TOPLEFT", _sidebar, "TOPRIGHT", 10, -8)
+    _sticky:SetPoint("TOPLEFT", _sidebar, "TOPRIGHT", 10, -Data.GridTopInset())
     _sticky:SetSize(380, 1)
     _sticky:Hide()
     for bagID = 0, 5 do
@@ -1117,25 +1154,16 @@ local function EnsureFrame()
         _stickyParents[bagID] = carrier
     end
 
-    _scroll = CreateFrame("ScrollFrame", nil, f)
-    _scroll:SetPoint("TOPLEFT", _sidebar, "TOPRIGHT", 10, -8)
-    _scroll:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -10, Data.FOOTER_H + 8)
-    _scroll:EnableMouseWheel(true)
-
-    _content = CreateFrame("Frame", nil, _scroll)
-    _content:SetSize(380, 1)
-    _scroll:SetScrollChild(_content)
+    _snap = ScrollSnap.Create(f, 380)
+    _snap.viewport:SetPoint("TOPLEFT", _sidebar, "TOPRIGHT", 10, -Data.GridTopInset())
+    _snap.viewport:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -10, Data.FOOTER_H + 8)
+    _content = _snap.content
     -- Item buttons must live under the scroll child to be clipped and scrolled with the wheel.
     for _, carrier in pairs(_bagParents) do
         carrier:SetParent(_content)
         carrier:ClearAllPoints()
         carrier:SetAllPoints(_content)
     end
-    _scroll:SetScript("OnMouseWheel", function(self, delta)
-        local maxScroll = math.max(0, _content:GetHeight() - self:GetHeight())
-        local nextVal = math.max(0, math.min(maxScroll, self:GetVerticalScroll() - delta * 30))
-        self:SetVerticalScroll(nextVal)
-    end)
 
     -- Hold defer while mouse hovers bag slots so items don't jump under cursor
     f:HookScript("OnEnter", function()
@@ -1148,6 +1176,7 @@ local function EnsureFrame()
     end)
 
     f:SetScript("OnShow", function(self)
+        Data.BeginBagViewing()
         SettleWindowPos(self, "bagPos")
         MaybeAutoSort()
         if Data.HasPanelStateChangedSincePaint() or _dirty then
@@ -1162,6 +1191,7 @@ local function EnsureFrame()
     end)
 
     f:SetScript("OnHide", function()
+        Data.MarkAllItemsSeen()
         _footer:StopResize()
         _fit.w = nil
         Data.ClearUnmergedLinks()
@@ -1295,9 +1325,10 @@ function BagWindow.Refresh()
     stickyH = math.max(0, math.min(stickyH, maxStickyH))
     _sticky:SetHeight(math.max(1, stickyH))
     _sticky:SetShown(stickyH > 0)
-    _scroll:SetPoint("TOPLEFT", _sidebar, "TOPRIGHT", 10, -8 - stickyH)
+    _snap.viewport:SetPoint("TOPLEFT", _sidebar, "TOPRIGHT", 10, -Data.GridTopInset() - stickyH)
 
     local contentH
+    _snap:Begin()
     if view == Data.VIEW_ONEBAG then
         contentH = RenderOneBagView(scan, cols, slotSize, spacing)
     elseif view == Data.VIEW_MULTIBAG then
@@ -1306,7 +1337,6 @@ function BagWindow.Refresh()
         contentH = RenderAllItemsView(scan, cols, slotSize, spacing, tradeKeys)
     end
 
-    _content:SetHeight(math.max(40, contentH))
     local fitW = FittedGridW(gridW, cols, slotSize, spacing)
     _content:SetWidth(fitW)
     _sticky:SetWidth(fitW)
@@ -1326,13 +1356,9 @@ function BagWindow.Refresh()
     _lastGridW = fitW
     _lastWinH = winH
     _frame:SetSize(winW, winH)
-
-    -- Keep the view inside the new content after sections collapse, items leave, or window grows.
-    local scrollH = math.max(1, winH - Data.HEADER_H - Data.FOOTER_H - 17 - stickyH)
-    local maxScroll = math.max(0, _content:GetHeight() - scrollH)
-    if _scroll:GetVerticalScroll() > maxScroll then
-        _scroll:SetVerticalScroll(maxScroll)
-    end
+    -- Keeps the view on a whole row inside the new content after sections collapse, items
+    -- leave, or the window changes height.
+    _snap:Finish(contentH, ScrollSnap.GridViewHeight(winH, stickyH))
 
     _header:UpdateButtons()
     _footer:UpdateMoney()
@@ -1510,6 +1536,7 @@ end
 
 function BagWindow.OnBagsUpdated()
     Data.UpdateRecentFromCurrentBags()
+    Data.UpdateNewItems()
     _dirty = true
     if _frame and _frame:IsShown() then
         if _sort.active and C_Timer and C_Timer.After then

@@ -39,10 +39,10 @@ local function ButtonFor(c, ns, itemID)
 end
 
 -------------------------------------------------------------------------------
--- 1. Fresh profile: categories, classification & elemental/shamanic runic borders
+-- 1. Profile with every category on: classification & elemental/shamanic runic borders
 -------------------------------------------------------------------------------
 do
-    local c = Wow.new({ class = "SHAMAN", items = ITEMS })
+    local c = Wow.new({ class = "SHAMAN", items = ITEMS, accountDB = { basicCategoriesMigrated = true } })
     c.load(".")
     local ns = c.ns
 

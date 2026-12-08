@@ -25,6 +25,7 @@ local Header = ns.Header
 local Footer = ns.Footer
 local Offline = ns.Offline
 local Search = ns.Search
+local ScrollSnap = ns.ScrollSnap
 
 local GuildBankWindow = {}
 ns.GuildBankWindow = GuildBankWindow
@@ -46,7 +47,8 @@ local _blizzStash
 local _header
 local _footer
 local _tabRail
-local _scroll
+-- Row-snapping scroll area of the grid (see ScrollSnap); _content is its scroll child.
+local _snap
 local _content
 local _logFrame
 local _emptyMsg
@@ -108,25 +110,8 @@ local function AcquireSectionHeader(idx)
     if h then return h end
 
     h = CreateFrame("Button", nil, _content)
-    h:SetHeight(22)
-
-    local chevron = h:CreateFontString(nil, "OVERLAY")
-    Theme.SetFont(chevron, 10, "")
-    chevron:SetPoint("LEFT", 2, 0)
-    Theme.PaintText(chevron, "muted", 1)
-    h._chevron = chevron
-
-    local lbl = h:CreateFontString(nil, "OVERLAY")
-    Theme.SetFont(lbl, 11, "")
-    lbl:SetPoint("LEFT", chevron, "RIGHT", 6, 0)
-    Theme.PaintText(lbl, "text", 1)
-    h._label = lbl
-
-    local line = h:CreateTexture(nil, "BORDER")
-    line:SetHeight(1)
-    line:SetPoint("BOTTOMLEFT", 0, 1)
-    line:SetPoint("BOTTOMRIGHT", 0, 1)
-    Theme.Paint(line, "sep", 0.55)
+    h:SetHeight(Data.SECTION_HDR_H)
+    Theme.CreateSectionCaption(h)
 
     _headers[idx] = h
     return h
@@ -647,6 +632,7 @@ local function RenderTabGrid(scan, cols, slotSize, spacing)
         end
     end
     local rows = math.ceil(SLOTS_PER_TAB / cols)
+    _snap:MarkRows(0, rows, slotSize + spacing)
     return rows * (slotSize + spacing) + 8
 end
 
@@ -683,7 +669,7 @@ local function RenderCategoryGrid(scan, cols, slotSize, spacing)
                 hdrIdx = hdrIdx + 1
                 local hdr = AcquireSectionHeader(hdrIdx)
                 local isCol = _collapsedSections[ci] == true
-                hdr._chevron:SetText(isCol and "+" or "-")
+                hdr._chevron:SetCollapsed(isCol)
                 hdr._label:SetText(cat.name .. " (" .. tostring(#list) .. ")")
                 hdr:ClearAllPoints()
                 hdr:SetPoint("TOPLEFT", _content, "TOPLEFT", 0, y)
@@ -696,7 +682,8 @@ local function RenderCategoryGrid(scan, cols, slotSize, spacing)
                     GuildBankWindow.Refresh()
                 end)
                 hdr:Show()
-                y = y - 24
+                _snap:Mark(y)
+                y = y - Data.SECTION_STEP
 
                 if not isCol then
                     for idx, data in ipairs(display) do
@@ -705,7 +692,8 @@ local function RenderCategoryGrid(scan, cols, slotSize, spacing)
                         PlaceGuildSlotTile(data, col * (slotSize + spacing), y - row * (slotSize + spacing), slotSize, cat.name)
                     end
                     local rows = math.ceil(#display / cols)
-                    y = y - rows * (slotSize + spacing) - 8
+                    _snap:MarkRows(y, rows, slotSize + spacing)
+                    y = y - rows * (slotSize + spacing) - Data.SECTION_GAP
                 end
             end
         end
@@ -884,6 +872,7 @@ local function EnsureFrame()
     f:Hide()
 
     Theme.ApplyWindowBackground(f, Data.GetSetting("bgOpacity"))
+    Theme.CreateWindowSeam(f)
 
     _header = Header.Create(f, {
         isBank = true,
@@ -954,33 +943,29 @@ local function EnsureFrame()
 
     _tabRail = CreateFrame("Frame", nil, f)
     _tabRail:SetWidth(TAB_RAIL_W)
-    _tabRail:SetPoint("TOPLEFT", f, "TOPLEFT", 0, -Data.HEADER_H)
-    _tabRail:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 0, Data.FOOTER_H)
+    -- Like the bag sidebar: a dark column from under the title row down to the bottom edge.
+    _tabRail:SetPoint("TOPLEFT", f, "TOPLEFT", 1, -Data.TITLE_ROW_H)
+    _tabRail:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 1, 1)
+    _tabRail:SetFrameLevel(f:GetFrameLevel() + 4)
     local railBg = _tabRail:CreateTexture(nil, "BACKGROUND")
     railBg:SetAllPoints(_tabRail)
     Theme.Paint(railBg, "bar", 0.72)
+    local railShade = _tabRail:CreateTexture(nil, "BACKGROUND", nil, 1)
+    railShade:SetAllPoints(_tabRail)
+    Theme.Shade(railShade, "HORIZONTAL", 0.60, 0.35)
     local railSep = _tabRail:CreateTexture(nil, "BORDER")
     railSep:SetWidth(1)
     railSep:SetPoint("TOPRIGHT")
     railSep:SetPoint("BOTTOMRIGHT")
     Theme.Paint(railSep, "sep", 0.75)
 
-    _scroll = CreateFrame("ScrollFrame", nil, f)
-    _scroll:SetPoint("TOPLEFT", _tabRail, "TOPRIGHT", 10, -8)
-    _scroll:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -10, Data.FOOTER_H + 8)
-    _scroll:EnableMouseWheel(true)
-
-    _content = CreateFrame("Frame", nil, _scroll)
-    _content:SetSize(480, 1)
-    _scroll:SetScrollChild(_content)
-    _scroll:SetScript("OnMouseWheel", function(self, delta)
-        local maxScroll = math.max(0, _content:GetHeight() - self:GetHeight())
-        local nextVal = math.max(0, math.min(maxScroll, self:GetVerticalScroll() - delta * 30))
-        self:SetVerticalScroll(nextVal)
-    end)
+    _snap = ScrollSnap.Create(f, 480)
+    _snap.viewport:SetPoint("TOPLEFT", _tabRail, "TOPRIGHT", 10, -Data.GridTopInset())
+    _snap.viewport:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -10, Data.FOOTER_H + 8)
+    _content = _snap.content
 
     local log = CreateFrame("ScrollingMessageFrame", nil, f)
-    log:SetPoint("TOPLEFT", _tabRail, "TOPRIGHT", 12, -10)
+    log:SetPoint("TOPLEFT", _tabRail, "TOPRIGHT", 12, -Data.GridTopInset() - 2)
     log:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -12, Data.FOOTER_H + 10)
     if log.SetMaxLines then log:SetMaxLines(200) end
     if log.SetFading then log:SetFading(false) end
@@ -1000,11 +985,12 @@ local function EnsureFrame()
 
     _emptyMsg = f:CreateFontString(nil, "OVERLAY")
     Theme.SetFont(_emptyMsg, 12, "")
-    _emptyMsg:SetPoint("CENTER", _scroll, "CENTER", 0, 0)
+    _emptyMsg:SetPoint("CENTER", _snap.viewport, "CENTER", 0, 0)
     Theme.PaintText(_emptyMsg, "muted", 1)
     _emptyMsg:Hide()
 
     _footer = Footer.Create(f, {
+        countTarget = _header,
         isBank = true,
         hideMoney = true,
         hideCurrencies = true,
@@ -1026,6 +1012,8 @@ local function EnsureFrame()
             end,
         },
     })
+    _header:AttachSidebar(_tabRail)
+    _footer:AttachSidebar(_tabRail)
 
     _depBtn = MakeFooterBtn(_footer, L("guild_deposit_gold"), function()
         ShowInputPopup({
@@ -1113,12 +1101,12 @@ function GuildBankWindow.Refresh()
     local spacing = Data.GetSetting("slotSpacing") or 4
     local gridW = cols * slotSize + (cols - 1) * spacing
     local winW = math.max(440, TAB_RAIL_W + 24 + gridW + 16)
-    local winH = Data.GetSetting("guildHeight") or 480
-    _frame:SetSize(winW, math.max(300, math.min(760, winH)))
+    local winH = math.max(300, math.min(760, Data.GetSetting("guildHeight") or 480))
+    _frame:SetSize(winW, winH)
     _content:SetWidth(gridW)
 
     if _logMode and _liveOpen then
-        _scroll:Hide()
+        _snap.scroll:Hide()
         _emptyMsg:Hide()
         _logFrame:Show()
         RenderLogView()
@@ -1128,7 +1116,7 @@ function GuildBankWindow.Refresh()
     _logFrame:Hide()
 
     if not _liveOpen and not (Offline.GetGuildSnapshot and Offline.GetGuildSnapshot()) then
-        _scroll:Hide()
+        _snap.scroll:Hide()
         local inGuild = IsInGuild and IsInGuild()
         _emptyMsg:SetText(inGuild and L("guild_no_snapshot") or L("guild_no_guild"))
         _emptyMsg:Show()
@@ -1137,26 +1125,23 @@ function GuildBankWindow.Refresh()
 
     local scan = ScanCurrentTab()
     if scan.locked and #tabs > 0 then
-        _scroll:Hide()
+        _snap.scroll:Hide()
         _emptyMsg:SetText(L("guild_tab_locked"))
         _emptyMsg:Show()
         return
     end
 
     _emptyMsg:Hide()
-    _scroll:Show()
+    _snap.scroll:Show()
 
     local contentH
+    _snap:Begin()
     if IsCategoryMode() then
         contentH = RenderCategoryGrid(scan, cols, slotSize, spacing)
     else
         contentH = RenderTabGrid(scan, cols, slotSize, spacing)
     end
-    _content:SetHeight(math.max(1, contentH))
-    local maxScroll = math.max(0, contentH - _scroll:GetHeight())
-    if _scroll:GetVerticalScroll() > maxScroll then
-        _scroll:SetVerticalScroll(maxScroll)
-    end
+    _snap:Finish(contentH, ScrollSnap.GridViewHeight(winH))
 end
 
 function GuildBankWindow.RefreshIfShown()

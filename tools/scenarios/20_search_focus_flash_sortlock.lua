@@ -91,6 +91,7 @@ do
 
     c.setItem(0, 1, 70001, { isBound = false }) -- BoE epic sword in Raid Gear set, uncollected tmog
     c.setItem(0, 2, 70002, { isBound = true })  -- Soulbound uncommon boots, collected tmog
+    c.fire("BAG_UPDATE_DELAYED")                -- the bags so far are known; what follows is new
     c.setItem(0, 3, 70003, { stackCount = 5 })  -- Crafting reagent, Marked New
     c.setItem(0, 4, 70004)                      -- Polish diacritic name
     c.setItem(1, 1, 70005)                      -- Gray junk
@@ -112,6 +113,7 @@ do
     assert(Search.Matches(byID[70002], "b:bop | collected", nil), "boots must match b:bop | collected")
     assert(Search.Matches(byID[70002], "!q:epic & boots", nil), "boots must match negation + text")
     assert(Search.Matches(byID[70003], "reagent & new", nil), "ore must match reagent & new")
+    assert(not Search.Matches(byID[70001], "new", nil), "sword was already in the bags, not new")
     assert(Search.Matches(byID[70004], "czesc", nil), "accent-folded search must match Część Maszyny")
     assert(Search.Matches(byID[70001], '"aetherial greatsword"', nil), "quoted phrase must match exact substring")
 
@@ -188,7 +190,9 @@ do
         end
     end
     local swordBtn = slotMap[70001]
-    assert(swordBtn and Slots.Meta(swordBtn).overlay.setDot:IsShown(), "Set item must show cyan setDot")
+    -- The set dot shares the bottom-right corner with the item level and shows when that is off.
+    assert(swordBtn and not Slots.Meta(swordBtn).overlay.setDot:IsShown() == Slots.Meta(swordBtn).overlay.ilvl:IsShown(),
+        "Set item must show cyan setDot unless the item level takes its corner")
     assert(Slots.Meta(swordBtn).overlay.tmogTag:IsShown(), "Uncollected tmog item must show tmogTag")
 
     local oreBtn = slotMap[70003]

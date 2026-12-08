@@ -32,6 +32,7 @@ local CHAR_ONLY_KEYS = {
     guildPos          = true,
     conflictChoices   = true, -- the player's answers about other addons are per character
     conflictSignature = true, -- which conflict chat lines this character has already seen
+    newItemsSeen      = true, -- bag counts at the last close, for the new-item marks
 }
 
 local function ApplyMissingDefaults(dst, src)
@@ -77,6 +78,32 @@ local function InitDatabases()
     if (cdb.settingsRev or 0) < 2 then
         if cdb.slotSize == 34 then cdb.slotSize = DEFAULTS.slotSize end
         cdb.settingsRev = 2
+    end
+    -- Rev 3: the textured Rustic look with a narrow icon sidebar is the new default; profiles
+    -- still on the previous default theme move over (any other theme was a deliberate choice).
+    if (cdb.settingsRev or 0) < 3 then
+        if cdb.theme == "dark" then cdb.theme = DEFAULTS.theme end
+        cdb.sidebarCollapsed = true
+        cdb.bankSidebarCollapsed = true
+        cdb.settingsRev = 3
+    end
+    -- Rev 4: windows are translucent by default; only profiles still on the old default 95%
+    -- (or its legacy 0-1 form) follow, any other opacity was picked by the player.
+    if (cdb.settingsRev or 0) < 4 then
+        if cdb.bgOpacity == 95 or cdb.bgOpacity == 0.95 then cdb.bgOpacity = DEFAULTS.bgOpacity end
+        cdb.settingsRev = 4
+    end
+    -- Rev 5: the window texture shows more by default; only profiles still on the old default 50.
+    if (cdb.settingsRev or 0) < 5 then
+        if cdb.textureStrength == 50 then cdb.textureStrength = DEFAULTS.textureStrength end
+        cdb.settingsRev = 5
+    end
+    -- Rev 6: tighter rows and a more see-through window; only profiles still on the old
+    -- defaults (spacing 4, opacity 80) follow, any other value was picked by the player.
+    if (cdb.settingsRev or 0) < 6 then
+        if cdb.slotSpacing == 4 then cdb.slotSpacing = DEFAULTS.slotSpacing end
+        if cdb.bgOpacity == 80 then cdb.bgOpacity = DEFAULTS.bgOpacity end
+        cdb.settingsRev = 6
     end
 
     if type(adb.categoryOrder) ~= "table" then adb.categoryOrder = {} end

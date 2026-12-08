@@ -1,8 +1,9 @@
--- MonraBagSystem: dark theme, accent resolution, optional UI integration, and CJK/Cyrillic font support.
+-- MonraBagSystem: themes, textured window backdrops, accent resolution, optional UI integration, and CJK/Cyrillic font support.
 local _, ns = ...
 
 local ACCENTS, COLORS, ParseHex = ns.ACCENTS, ns.COLORS, ns.ParseHex
 local THEMES = ns.THEMES
+local BACKDROPS, BACKDROP_WARM, TITLE_FONT = ns.BACKDROPS, ns.BACKDROP_WARM, ns.TITLE_FONT
 local SetInsetBorderColor = ns.SetInsetBorderColor
 
 local DEFAULT_FONT = "Fonts\\FRIZQT__.TTF"
@@ -18,6 +19,8 @@ local CLIENT_CJK = ({
     zhCN = "simplifiedchinese",
     zhTW = "traditionalchinese",
 })[GetLocale and GetLocale() or ""]
+-- Without font families a Latin-only title face would leave these clients with missing glyphs.
+local CLIENT_NON_LATIN = CLIENT_CJK ~= nil or (GetLocale and GetLocale() == "ruRU")
 
 local families = {}
 local familySet = setmetatable({}, { __mode = "k" })
@@ -274,10 +277,17 @@ local function GetFontFamily(path, size, flags)
     return nil
 end
 
-local function ApplyFont(obj, size, flagsOverride)
+local function TitleFontPath()
+    if not (ns.db and ns.db.ornateTitles ~= false) then return nil end
+    if CLIENT_NON_LATIN and type(CreateFontFamily) ~= "function" then return nil end
+    return TITLE_FONT
+end
+
+local function ApplyFont(obj, size, flagsOverride, isTitle)
     if not obj then return obj end
     local path, flags = FontInfo()
     flags = flagsOverride or flags or ""
+    if isTitle then path = TitleFontPath() or path end
     local fam = GetFontFamily(path, size, flags)
     if fam and obj.SetFontObject then
         obj:SetFontObject(fam)
@@ -293,24 +303,159 @@ local function ApplyFont(obj, size, flagsOverride)
 end
 
 -- Slot buttons are styled on every refresh, so their remembered entries are reused rather than rebuilt.
-local function SetFont(obj, size, flagsOverride)
+local function SetFont(obj, size, flagsOverride, isTitle)
     if not obj then return obj end
     local f = styledFonts[obj]
     if f then
-        f.size, f.flags = size, flagsOverride
+        f.size, f.flags, f.title = size, flagsOverride, isTitle
     else
-        styledFonts[obj] = { size = size, flags = flagsOverride }
+        styledFonts[obj] = { size = size, flags = flagsOverride, title = isTitle }
     end
-    return ApplyFont(obj, size, flagsOverride)
+    return ApplyFont(obj, size, flagsOverride, isTitle)
+end
+
+-- Window titles: the ornate title face when enabled, otherwise the normal UI font.
+local function SetTitleFont(obj, size)
+    return SetFont(obj, size, "", true)
 end
 
 -- Callers pass either a 0-1 fraction or a 0-100 percentage; nil uses the saved setting.
 local function NormalizeOpacity(value)
     if type(value) ~= "number" then
-        value = (ns.db and ns.db.bgOpacity) or 95
+        value = (ns.db and ns.db.bgOpacity) or ns.DEFAULTS.bgOpacity
     end
     if value > 1 then value = value / 100 end
     return math.max(0.1, math.min(1, value))
+end
+
+-- Darkened window edges: four gradients from the rim inwards (corners darken twice, like a lens).
+local WHITE8X8 = "Interface\\Buttons\\WHITE8X8"
+local TEX_ARROW_LEFT = "Interface\\AddOns\\MonraBagSystem\\media\\arrow-left"
+local TEX_ARROW_DOWN = "Interface\\AddOns\\MonraBagSystem\\media\\arrow-down"
+local TEX_SHADOW_CORNER = "Interface\\AddOns\\MonraBagSystem\\media\\shadow-corner"
+local VIGNETTE_PX, VIGNETTE_ALPHA, TOP_LIGHT_ALPHA = 42, 0.45, 0.08
+local VIGNETTE_SIDES = {
+    { "TOPLEFT", "TOPRIGHT", "VERTICAL", false },
+    { "BOTTOMLEFT", "BOTTOMRIGHT", "VERTICAL", true },
+    { "TOPLEFT", "BOTTOMLEFT", "HORIZONTAL", true },
+    { "TOPRIGHT", "BOTTOMRIGHT", "HORIZONTAL", false },
+}
+
+-- SetGradient's first color is the bottom (vertical) or left (horizontal) end.
+local function SetEdgeGradient(tex, orient, darkAtMin, r, g, b, alpha)
+    local clear, dark = CreateColor(r, g, b, 0), CreateColor(r, g, b, alpha)
+    if darkAtMin then
+        tex:SetGradient(orient, dark, clear)
+    else
+        tex:SetGradient(orient, clear, dark)
+    end
+end
+
+local function CreateVignette(frame)
+    local edges = {}
+    for i, side in ipairs(VIGNETTE_SIDES) do
+        local p1, p2, orient = side[1], side[2], side[3]
+        local tex = frame:CreateTexture(nil, "BACKGROUND", nil, -6)
+        tex:SetTexture(WHITE8X8)
+        tex:SetPoint(p1, frame, p1, 0, 0)
+        tex:SetPoint(p2, frame, p2, 0, 0)
+        if orient == "VERTICAL" then tex:SetHeight(VIGNETTE_PX) else tex:SetWidth(VIGNETTE_PX) end
+        tex._side = side
+        edges[i] = tex
+    end
+    -- A faint warm light over the upper half, as if the window were lit from above.
+    local light = frame:CreateTexture(nil, "BACKGROUND", nil, -6)
+    light:SetTexture(WHITE8X8)
+    light:SetPoint("TOPLEFT", frame, "TOPLEFT", 0, 0)
+    light:SetPoint("BOTTOMRIGHT", frame, "RIGHT", 0, 0)
+    edges[#edges + 1] = light
+    return edges
+end
+
+-- The vignette darkens the window body, so it fades together with the background opacity:
+-- a translucent window gets a lighter rim instead of an opaque black frame.
+local function SetVignette(frame, shown, alpha)
+    if type(CreateColor) ~= "function" then return end
+    if shown and not frame._vignette then
+        frame._vignette = CreateVignette(frame)
+    end
+    for _, tex in ipairs(frame._vignette or {}) do
+        local side = tex._side
+        if side then
+            SetEdgeGradient(tex, side[3], side[4], 0, 0, 0, VIGNETTE_ALPHA * alpha)
+        else
+            SetEdgeGradient(tex, "VERTICAL", false, 1, 0.85, 0.6, TOP_LIGHT_ALPHA * alpha)
+        end
+        tex:SetShown(shown)
+    end
+end
+
+-- A soft drop shadow just outside the window, so a translucent window still stands off the
+-- world behind it. Edges are gradients; the four corners share one radial falloff texture.
+local SHADOW_PX, SHADOW_ALPHA = 5, 0.45
+local SHADOW_EDGES = {
+    { "BOTTOMLEFT", "TOPLEFT", "BOTTOMRIGHT", "TOPRIGHT", "VERTICAL", true },
+    { "TOPLEFT", "BOTTOMLEFT", "TOPRIGHT", "BOTTOMRIGHT", "VERTICAL", false },
+    { "TOPRIGHT", "TOPLEFT", "BOTTOMRIGHT", "BOTTOMLEFT", "HORIZONTAL", false },
+    { "TOPLEFT", "TOPRIGHT", "BOTTOMLEFT", "BOTTOMRIGHT", "HORIZONTAL", true },
+}
+-- corner point, x/y direction away from the window, texcoords (the art's dark point is bottom-right)
+local SHADOW_CORNERS = {
+    { "TOPLEFT", -1, 1, 0, 1, 0, 1 },
+    { "TOPRIGHT", 1, 1, 1, 0, 0, 1 },
+    { "BOTTOMLEFT", -1, -1, 0, 1, 1, 0 },
+    { "BOTTOMRIGHT", 1, -1, 1, 0, 1, 0 },
+}
+
+local function CreateShadow(frame)
+    local parts = {}
+    for _, e in ipairs(SHADOW_EDGES) do
+        local tex = frame:CreateTexture(nil, "BACKGROUND", nil, -8)
+        tex:SetTexture(WHITE8X8)
+        tex:SetPoint(e[1], frame, e[2], 0, 0)
+        tex:SetPoint(e[3], frame, e[4], 0, 0)
+        if e[5] == "VERTICAL" then tex:SetHeight(SHADOW_PX) else tex:SetWidth(SHADOW_PX) end
+        SetEdgeGradient(tex, e[5], e[6], 0, 0, 0, SHADOW_ALPHA)
+        parts[#parts + 1] = tex
+    end
+    for _, c in ipairs(SHADOW_CORNERS) do
+        local tex = frame:CreateTexture(nil, "BACKGROUND", nil, -8)
+        tex:SetTexture(TEX_SHADOW_CORNER)
+        tex:SetTexCoord(c[4], c[5], c[6], c[7])
+        tex:SetSize(SHADOW_PX, SHADOW_PX)
+        tex:SetPoint("CENTER", frame, c[1], c[2] * SHADOW_PX / 2, c[3] * SHADOW_PX / 2)
+        tex:SetVertexColor(0, 0, 0, SHADOW_ALPHA)
+        parts[#parts + 1] = tex
+    end
+    return parts
+end
+
+local function EnsureShadow(frame)
+    if frame._shadow or type(CreateColor) ~= "function" then return end
+    frame._shadow = CreateShadow(frame)
+end
+
+-- The chosen game texture tiled over the flat background color; strength = its opacity.
+local function ApplyBackdropTexture(frame, alpha)
+    local def = BACKDROPS[ns.db and ns.db.windowTexture or "rock"]
+    local strength = math.max(0, math.min(100, (ns.db and ns.db.textureStrength) or ns.DEFAULTS.textureStrength)) / 100
+    if not def or strength <= 0 then
+        if frame._backdrop then frame._backdrop:Hide() end
+        return
+    end
+    local tex = frame._backdrop
+    if not tex then
+        tex = frame:CreateTexture(nil, "BACKGROUND", nil, -7)
+        tex:SetAllPoints(frame)
+        frame._backdrop = tex
+    end
+    tex:SetTexture(def.file, "REPEAT", "REPEAT")
+    tex:SetHorizTile(true)
+    tex:SetVertTile(true)
+    local r, g, b = 1, 1, 1
+    if def.warm then r, g, b = BACKDROP_WARM[1], BACKDROP_WARM[2], BACKDROP_WARM[3] end
+    tex:SetVertexColor(r, g, b, strength * (def.gain or 1) * alpha)
+    tex:Show()
 end
 
 local function ApplyWindowBackground(frame, opacity)
@@ -322,20 +467,49 @@ local function ApplyWindowBackground(frame, opacity)
         frame._bg = tex
     end
     local r, g, b = Role("bg")
-    frame._bg:SetVertexColor(r, g, b, NormalizeOpacity(opacity))
+    local alpha = NormalizeOpacity(opacity)
+    frame._bg:SetVertexColor(r, g, b, alpha)
+    ApplyBackdropTexture(frame, alpha)
+    SetVignette(frame, not (ns.db and ns.db.windowVignette == false), alpha)
     if frame._brdT then
         r, g, b = Role("border")
-        SetInsetBorderColor(frame, r, g, b, 1)
+        SetInsetBorderColor(frame, r, g, b, frame._seamAlpha or 1)
     end
+end
+
+-- Main windows get no bright frame line: a dark 1px seam in the theme's border color,
+-- with the darkened rim and the outer shadow defining the edge.
+local WINDOW_SEAM_ALPHA = 0.8
+local function CreateWindowSeam(frame)
+    ns.CreateInsetBorder(frame, 1)
+    frame._seamAlpha = WINDOW_SEAM_ALPHA
+    local r, g, b = Role("border")
+    SetInsetBorderColor(frame, r, g, b, WINDOW_SEAM_ALPHA)
+    -- Only the main windows cast the (small) outer shadow; popups and menus go without.
+    EnsureShadow(frame)
 end
 
 local function Apply(obj, kind, role, alpha)
     local r, g, b = Role(role)
     if role == "bar" then
         alpha = alpha * math.max(0.2, math.min(1, (ns.db and ns.db.barOpacity) or 1))
+            * (CurrentTheme().barAlpha or 1)
     end
     if kind == "tex" then
         obj:SetColorTexture(r, g, b, alpha)
+    elseif kind == "fade" then
+        -- A line that melts into the background instead of ending in a hard edge.
+        if type(CreateColor) == "function" and obj.SetGradient then
+            obj:SetTexture(WHITE8X8)
+            local solid, clear = CreateColor(r, g, b, alpha), CreateColor(r, g, b, 0)
+            if obj._fadeToMax then
+                obj:SetGradient(obj._fadeOrient, solid, clear)
+            else
+                obj:SetGradient(obj._fadeOrient, clear, solid)
+            end
+        else
+            obj:SetColorTexture(r, g, b, alpha * 0.6)
+        end
     elseif kind == "text" then
         obj:SetTextColor(r, g, b, alpha)
     elseif kind == "vertex" then
@@ -358,12 +532,98 @@ local function Paint(obj, kind, role, alpha)
     return obj
 end
 
+-- A theme-colored texture that fades out along `orient` ("HORIZONTAL" or "VERTICAL").
+-- fadeToMax: solid at the left/bottom end and transparent at the right/top end.
+local function PaintFade(tex, role, alpha, orient, fadeToMax)
+    tex._fadeOrient, tex._fadeToMax = orient or "HORIZONTAL", fadeToMax == true
+    return Paint(tex, "fade", role, alpha)
+end
+
+-- A 1px divider that is solid in the middle and melts away at both ends; the caller anchors
+-- the returned frame and sets its thickness.
+local function CreateFadeLine(parent, role, alpha, vertical)
+    local line = CreateFrame("Frame", nil, parent)
+    local first = line:CreateTexture(nil, "ARTWORK")
+    local second = line:CreateTexture(nil, "ARTWORK")
+    if vertical then
+        first:SetPoint("TOPLEFT", line, "TOPLEFT", 0, 0)
+        first:SetPoint("BOTTOMRIGHT", line, "RIGHT", 0, 0)
+        second:SetPoint("TOPLEFT", line, "LEFT", 0, 0)
+        second:SetPoint("BOTTOMRIGHT", line, "BOTTOMRIGHT", 0, 0)
+        PaintFade(first, role, alpha, "VERTICAL", true)
+        PaintFade(second, role, alpha, "VERTICAL", false)
+    else
+        first:SetPoint("TOPLEFT", line, "TOPLEFT", 0, 0)
+        first:SetPoint("BOTTOMRIGHT", line, "BOTTOM", 0, 0)
+        second:SetPoint("TOPLEFT", line, "TOP", 0, 0)
+        second:SetPoint("BOTTOMRIGHT", line, "BOTTOMRIGHT", 0, 0)
+        PaintFade(first, role, alpha, "HORIZONTAL", false)
+        PaintFade(second, role, alpha, "HORIZONTAL", true)
+    end
+    return line
+end
+
+-- Section toggle arrow: points down while the section is open and right while it is collapsed.
+local function SetChevronCollapsed(tex, collapsed)
+    if collapsed then
+        tex:SetTexture(TEX_ARROW_LEFT)
+        tex:SetTexCoord(1, 0, 0, 1) -- mirrored: points right
+    else
+        tex:SetTexture(TEX_ARROW_DOWN)
+        tex:SetTexCoord(0, 1, 0, 1)
+    end
+end
+
+local function CreateChevron(parent, size)
+    local tex = parent:CreateTexture(nil, "OVERLAY")
+    tex:SetSize(size or 10, size or 10)
+    Paint(tex, "vertex", "muted", 1)
+    tex.SetCollapsed = SetChevronCollapsed
+    tex:SetCollapsed(false)
+    return tex
+end
+
+-- A quiet section caption for the item grids: a small muted chevron and label with a faint
+-- line trailing off to the right, so the sections still read as one grid.
+-- Sets h._chevron, h._label and h._line; the caller sets the header's height.
+local function CreateSectionCaption(h)
+    local chevron = CreateChevron(h, 8)
+    chevron:SetPoint("LEFT", 2, 0)
+    Paint(chevron, "vertex", "dim", 0.9)
+    h._chevron = chevron
+
+    local lbl = h:CreateFontString(nil, "OVERLAY")
+    SetFont(lbl, 10, "")
+    lbl:SetPoint("LEFT", chevron, "RIGHT", 4, 0)
+    Paint(lbl, "text", "muted", 0.85)
+    h._label = lbl
+
+    local line = h:CreateTexture(nil, "BORDER")
+    line:SetHeight(1)
+    line:SetPoint("LEFT", lbl, "RIGHT", 8, 0)
+    line:SetPoint("RIGHT", h, "RIGHT", -2, 0)
+    PaintFade(line, "edge2", 0.30, "HORIZONTAL", true)
+    h._line = line
+    return h
+end
+
+-- A black gradient for depth; minAlpha is the left/bottom end, maxAlpha the right/top end.
+local function Shade(tex, orient, minAlpha, maxAlpha)
+    if type(CreateColor) == "function" and tex.SetGradient then
+        tex:SetTexture(WHITE8X8)
+        tex:SetGradient(orient, CreateColor(0, 0, 0, minAlpha), CreateColor(0, 0, 0, maxAlpha))
+    else
+        tex:SetColorTexture(0, 0, 0, (minAlpha + maxAlpha) / 2)
+    end
+    return tex
+end
+
 function Repaint()
     for obj, p in pairs(painted) do
         Apply(obj, p.kind, p.role, p.alpha)
     end
     for obj, f in pairs(styledFonts) do
-        ApplyFont(obj, f.size, f.flags)
+        ApplyFont(obj, f.size, f.flags, f.title)
     end
 end
 
@@ -405,6 +665,11 @@ ns.Theme = {
     PaintText = function(fs, role, alpha) return Paint(fs, "text", role, alpha) end,
     PaintVertex = function(tex, role, alpha) return Paint(tex, "vertex", role, alpha) end,
     PaintBorder = function(frame, role, alpha) return Paint(frame, "border", role, alpha) end,
+    PaintFade = PaintFade,
+    CreateFadeLine = CreateFadeLine,
+    CreateChevron = CreateChevron,
+    CreateSectionCaption = CreateSectionCaption,
+    Shade = Shade,
     Role = Role,
     SetTheme = SetTheme,
     Kind = Kind,
@@ -412,7 +677,9 @@ ns.Theme = {
     CompanionAccentChanged = CompanionAccentChanged,
     FontInfo = FontInfoTable,
     SetFont = SetFont,
+    SetTitleFont = SetTitleFont,
     ApplyWindowBackground = ApplyWindowBackground,
+    CreateWindowSeam = CreateWindowSeam,
     OnRestyle = OnRestyle,
     Restyle = Restyle,
 }

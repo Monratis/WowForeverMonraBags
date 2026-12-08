@@ -5,10 +5,15 @@ local L, CODES = ns.L, ns.CODES
 
 local DEFAULTS = {
     language = "auto",
-    theme = "dark",
+    theme = "rustic",
     accent = "theme",   -- "theme" follows the active theme's own accent
     bgCustom = nil,             -- hex override of the theme window background
     barOpacity = 1.0,           -- header / footer / sidebar bar opacity
+    windowTexture = "rock",     -- game texture behind the windows (ns.BACKDROPS) or "none"
+    textureStrength = 80,       -- how strongly that texture shows (0-100)
+    windowVignette = true,      -- darker window edges
+    ornateTitles = true,        -- Morpheus window titles
+    showEmblems = true,         -- faction crest and guild tabard emblem on the window corners
     hideBagSlots = false,       -- Blizzard bag buttons 1-4
     hideReagentSlot = false,    -- Blizzard reagent bag button
     hideBagBarToggle = false,   -- Blizzard bag bar expand arrow
@@ -18,13 +23,13 @@ local DEFAULTS = {
     defaultBagView = "all",     -- "all" | "onebag" | "multibag"
     bagScale = 1.0,
     slotSize = 38,
-    slotSpacing = 4,
+    slotSpacing = 3,
     bagColumns = 12,
     bagHeight = 520,
     bankColumns = 14,
     bankHeight = 500,
     autoSize = false,
-    bgOpacity = 95,
+    bgOpacity = 60,             -- window body opacity (%): the world shows through a little
     anchorCorner = true,
     holdLayout = false,
 
@@ -64,8 +69,8 @@ local DEFAULTS = {
     hideEmptyCategories = true,
     mergeDuplicates = true,
     splitSetGear = false,
-    sidebarCollapsed = false,
-    bankSidebarCollapsed = false,
+    sidebarCollapsed = true,
+    bankSidebarCollapsed = true,
 
     -- Junk & vendor automation
     desaturateJunk = true,

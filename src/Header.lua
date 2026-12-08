@@ -16,9 +16,15 @@ ns.Header = Header
 
 local ADDON_MEDIA = "Interface\\AddOns\\MonraBagSystem\\media\\"
 local TEX_CLOSE       = ADDON_MEDIA .. "close"
+local TEX_KEY         = ADDON_MEDIA .. "key"
 local TEX_SORT        = ADDON_MEDIA .. "sort"
 local TEX_BAG         = ADDON_MEDIA .. "bag-btn"
 local TEX_COIN        = ADDON_MEDIA .. "coin"
+
+-- Title row, then the count/button row and the search box under it.
+local TITLE_ROW_H = Data.TITLE_ROW_H
+local BUTTON_ROW_Y = -(TITLE_ROW_H + 11)
+local SEARCH_TOP = TITLE_ROW_H + 23
 
 -------------------------------------------------------------------------------
 --  Search Focus Guard (never steal gameplay/skill keystrokes after clicking away)
@@ -138,12 +144,14 @@ local function MakeIconButton(parent, texPath, size, onClick, tipText)
     local btn = CreateFrame("Button", nil, parent)
     btn:SetSize(size or 22, size or 22)
 
+    -- Bare icons at rest; the plate and frame only appear on hover or while active.
     local bg = btn:CreateTexture(nil, "BACKGROUND")
     bg:SetAllPoints(btn)
     Theme.Paint(bg, "btn", 0.80)
+    bg:Hide()
     btn._bg = bg
 
-    local border = Theme.PaintBorder(CreateInsetBorder(btn, 1), "edge", 0.85)
+    local border = Theme.PaintBorder(CreateInsetBorder(btn, 1), "edge", 0)
     btn._border = border
 
     local icon = btn:CreateTexture(nil, "ARTWORK")
@@ -155,6 +163,7 @@ local function MakeIconButton(parent, texPath, size, onClick, tipText)
 
     btn:SetScript("OnEnter", function(self)
         local ar, ag, ab = Theme.Accent()
+        self._bg:Show()
         SetInsetBorderColor(self._border, ar, ag, ab, 0.95)
         self._icon:SetVertexColor(ar, ag, ab, 1)
         local tip = type(tipText) == "function" and tipText() or tipText
@@ -165,13 +174,300 @@ local function MakeIconButton(parent, texPath, size, onClick, tipText)
             local ar, ag, ab = Theme.Accent()
             SetInsetBorderColor(self._border, ar, ag, ab, 0.90)
         else
-            Theme.PaintBorder(self._border, "edge", 0.85)
+            self._bg:SetShown(self._restPlate == true)
+            Theme.PaintBorder(self._border, "edge", self._restBorder or 0)
         end
         Theme.PaintVertex(self._icon, "text", 0.95)
         HideWidgetTooltip()
     end)
     btn:SetScript("OnClick", onClick)
     return btn
+end
+Header.MakeIconButton = MakeIconButton
+
+-- An active toggle keeps its plate and a colored frame; an idle one goes back to a bare icon.
+local function SetButtonActive(btn, active, r, g, b)
+    btn._active = active
+    btn._bg:SetShown(active or btn._restPlate == true)
+    if active then
+        SetInsetBorderColor(btn._border, r, g, b, 1)
+    else
+        Theme.PaintBorder(btn._border, "edge", btn._restBorder or 0)
+    end
+end
+
+-------------------------------------------------------------------------------
+--  Crests: the player's faction emblem over the top-left corner and the guild
+--  tabard emblem over the top-right one. Both are black medallions in the
+--  game's gold ring, each over a parchment ribbon, sticking out of the corners.
+-------------------------------------------------------------------------------
+
+local TEX_ROUND_MASK = "Interface\\CharacterFrame\\TempPortraitAlphaMask"
+-- Each crest file with the box its artwork really fills (left, right, top, bottom texcoords,
+-- measured from the textures), so the art can be cropped and centred in the medallion.
+local FACTION_CRESTS = {
+    Horde = { file = "Interface\\FriendsFrame\\PlusManz-Horde", l = 17 / 128, r = 115 / 128, t = 1 / 128, b = 126 / 128 },
+    Alliance = { file = "Interface\\FriendsFrame\\PlusManz-Alliance", l = 13 / 128, r = 113 / 128, t = 1 / 128, b = 126 / 128 },
+}
+local FACTION_CRIES = { Horde = "for_the_horde", Alliance = "for_the_alliance" }
+-- A parchment scroll under each crest carries its caption, like the motto on a coat of arms.
+local RIBBON_ATLAS = "GarrMission_RewardsBanner"
+-- The gold ring fills 4-15% of its square from each side, so its hole is 70% of the crest.
+local TEX_GOLD_RING = "Interface\\Common\\GoldRing"
+local CREST_D = 48
+local PLATE_INSET = math.floor(CREST_D * 0.10 + 0.5)
+local HOLE_D = math.floor(CREST_D * 0.70 + 0.5)
+-- Faction art height and guild emblem cell inside the ring's hole, so nothing touches the gold.
+local FACTION_ART_H = math.floor(HOLE_D * 0.86 + 0.5)
+-- An emblem cell carries its own padding, so the cell can be a little larger than the hole.
+local EMBLEM_SIZE = math.floor(HOLE_D * 1.08 + 0.5)
+-- The crest sticks out over the corner, above the top edge and past the side. Its ribbon runs
+-- from under the crest inwards along the top edge, the caption on the part beyond the crest.
+local CREST_RISE, CREST_SIDE = 6, 6
+local CREST_INNER = CREST_D - CREST_SIDE -- crest's inner edge, from the window side
+local RIBBON_DROP = 12 -- ribbon centre below the crest centre
+-- The ribbon and its caption get room above and below the glyphs: Morpheus in the game, and the
+-- Korean and Chinese faces, are taller than the sim's fallback font. The widest caption part
+-- fits a 24-letter guild name, the game's limit, at the smallest caption size.
+local RIBBON_H, CAPTION_H = 28, 22
+local CAPTION_MIN_W, CAPTION_MAX_W, CAPTION_PAD_W = 84, 156, 28
+-- Without crests the title keeps clear of the window edge. The close button sits right beside
+-- the title, so the title keeps room for it on both sides to stay centred.
+local TITLE_ROOM_PLAIN, CLOSE_SIZE, CLOSE_GAP = 12, 26, 6
+local TITLE_SIZES = { 22, 20, 18 }
+
+local _crestHeaders = {}
+
+local function RoundTexture(parent, layer, inset, sublevel)
+    local tex = parent:CreateTexture(nil, layer, nil, sublevel)
+    tex:SetPoint("TOPLEFT", parent, "TOPLEFT", inset, -inset)
+    tex:SetPoint("BOTTOMRIGHT", parent, "BOTTOMRIGHT", -inset, inset)
+    tex:SetTexture(TEX_ROUND_MASK)
+    return tex
+end
+
+-- corner is "LEFT" or "RIGHT": the crest sits over that top corner of the window, and its
+-- ribbon runs from the crest's centre inwards, the caption on the part beyond the crest.
+local function CreateCrest(hdr, window, corner)
+    local crest = CreateFrame("Frame", nil, hdr)
+    crest:SetSize(CREST_D, CREST_D)
+    local dir = corner == "LEFT" and 1 or -1
+    local inward = corner == "LEFT" and "RIGHT" or "LEFT"
+    crest:SetPoint("CENTER", window, "TOP" .. corner, dir * (CREST_D / 2 - CREST_SIDE), CREST_RISE)
+    crest:EnableMouse(false)
+    crest:SetFrameLevel(hdr:GetFrameLevel() + 20)
+    -- A soft dark halo lifts the medallion off the window and the world behind it.
+    local halo = RoundTexture(crest, "BACKGROUND", -2, -1)
+    halo:SetVertexColor(0, 0, 0, 0.6)
+    -- A black plate makes both the faction art and the guild emblem stand out on any theme.
+    crest._plate = RoundTexture(crest, "BORDER", PLATE_INSET)
+    crest._plate:SetVertexColor(0.02, 0.02, 0.02, 1)
+    -- Ring, plate and artwork all share the medallion's centre.
+    local icon = crest:CreateTexture(nil, "ARTWORK")
+    icon:SetPoint("CENTER", crest, "CENTER", 0, 0)
+    crest._icon = icon
+    local ring = crest:CreateTexture(nil, "OVERLAY")
+    ring:SetAllPoints()
+    ring:SetTexture(TEX_GOLD_RING)
+    crest._ring = ring
+
+    -- Behind the medallion (and its halo), so the crest sits on the ribbon's outer end.
+    local ribbon = crest:CreateTexture(nil, "BACKGROUND", nil, -3)
+    ribbon:SetAtlas(RIBBON_ATLAS)
+    ribbon:SetHeight(RIBBON_H)
+    ribbon:SetPoint(corner, crest, "CENTER", 0, -RIBBON_DROP)
+    crest._ribbon = ribbon
+    -- A fixed, roomy height centred on the ribbon band, so no glyph is cut at the bottom.
+    local caption = crest:CreateFontString(nil, "OVERLAY", nil, 2)
+    Theme.SetTitleFont(caption, 11)
+    caption:SetWordWrap(false)
+    caption:SetJustifyH("CENTER")
+    caption:SetJustifyV("MIDDLE")
+    caption:SetHeight(CAPTION_H)
+    caption:SetPoint(corner, crest, inward, 0, 1 - RIBBON_DROP)
+    crest._caption = caption
+    crest:Hide()
+    return crest
+end
+
+-- Long captions first get a smaller font, then are cut to the widest ribbon. Returns the ribbon
+-- width the caption needs; both ribbons then take the wider of the two (SetRibbonWidth).
+local CAPTION_SIZES = { 12, 11, 10, 9 }
+-- Dark ink on the light parchment, whatever the theme.
+local function SetCaption(crest, text)
+    local caption = crest._caption
+    caption:SetWidth(0)
+    caption:SetText(text or "")
+    local textW = 0
+    for _, size in ipairs(CAPTION_SIZES) do
+        Theme.SetTitleFont(caption, size)
+        textW = caption:GetStringWidth() or 0
+        if textW + CAPTION_PAD_W <= CAPTION_MAX_W then break end
+    end
+    -- A new font object brings its own color: put the dark ink back.
+    Theme.PaintText(caption, "border", 1)
+    caption:SetHeight(CAPTION_H)
+    local shown = text ~= nil and text ~= ""
+    crest._ribbon:SetShown(shown)
+    caption:SetShown(shown)
+    return math.max(CAPTION_MIN_W, math.min(CAPTION_MAX_W, textW + CAPTION_PAD_W))
+end
+
+-- w is the caption part beyond the crest; the ribbon also runs under the crest's inner half.
+local function SetRibbonWidth(crest, w)
+    crest._ribbon:SetWidth(CREST_D / 2 + w)
+    crest._caption:SetWidth(w - CAPTION_PAD_W / 2)
+end
+
+local function ColorRGB(c)
+    if type(c) ~= "table" then return nil end
+    local r, g, b = c.r, c.g, c.b
+    if type(r) ~= "number" or type(g) ~= "number" or type(b) ~= "number" then return nil end
+    return r, g, b
+end
+
+-- The player's guild tabard, or nil outside a guild or before the game sent it.
+local function GuildTabard()
+    if not (IsInGuild and IsInGuild()) then return nil end
+    local get = C_GuildInfo and C_GuildInfo.GetGuildTabardInfo
+    if not get then return nil end
+    local ok, info = pcall(get, "player")
+    if not ok or type(info) ~= "table" then return nil end
+    local file = info.emblemFileID
+    if IsSecret(file) or type(file) ~= "number" or file <= 0 then return nil end
+    return info
+end
+
+-- Returns the caption width it needs, or false when the faction is not known (yet): the crest
+-- then stays hidden.
+local function ShowFactionCrest(crest)
+    local tag = UnitFactionGroup and UnitFactionGroup("player")
+    local art = not IsSecret(tag) and FACTION_CRESTS[tag]
+    if not art then
+        crest:Hide()
+        return false
+    end
+    local icon = crest._icon
+    icon:SetTexture(art.file)
+    icon:SetTexCoord(art.l, art.r, art.t, art.b)
+    -- Crop to the artwork and keep its proportions (both crests are taller than wide).
+    icon:SetSize(math.floor(FACTION_ART_H * (art.r - art.l) / (art.b - art.t) + 0.5), FACTION_ART_H)
+    local w = SetCaption(crest, L(FACTION_CRIES[tag]))
+    crest:Show()
+    return w
+end
+
+local function GuildName()
+    local name = GetGuildInfo and GetGuildInfo("player")
+    if IsSecret(name) or type(name) ~= "string" then return nil end
+    return name
+end
+
+-- emblemFileID is the piece of the tabard model texture, with the emblem off centre. Like the
+-- game's own guild frame, cut the emblem out of the centred UI emblem sheet instead: 16 x 16
+-- emblems of 64px on a 1024px sheet, picked by emblemStyle.
+local GUILD_EMBLEM_SHEET = 459023 -- Interface\GuildFrame\GuildEmblemsLG_01
+local EMBLEM_CELL, EMBLEM_COLUMNS = 64 / 1024, 16
+local function SetGuildEmblem(tex, info)
+    local style = info.emblemStyle
+    if IsSecret(style) or type(style) ~= "number" or style < 0 then
+        tex:SetTexture(info.emblemFileID)
+        tex:SetTexCoord(0, 1, 0, 1)
+        return
+    end
+    tex:SetTexture(GUILD_EMBLEM_SHEET)
+    local x = (style % EMBLEM_COLUMNS) * EMBLEM_CELL
+    local y = math.floor(style / EMBLEM_COLUMNS) * EMBLEM_CELL
+    tex:SetTexCoord(x, x + EMBLEM_CELL, y, y + EMBLEM_CELL)
+end
+
+-- The emblem takes the tabard's emblem color, on the black plate in the gold ring like the
+-- faction crest. Returns the caption width the guild name needs.
+local function ShowGuildCrest(crest, info)
+    SetGuildEmblem(crest._icon, info)
+    crest._icon:SetSize(EMBLEM_SIZE, EMBLEM_SIZE)
+    local r, g, b = ColorRGB(info.emblemColor)
+    crest._icon:SetVertexColor(r or 1, g or 1, b or 1, 1)
+    local w = SetCaption(crest, GuildName())
+    crest:Show()
+    return w
+end
+
+local function RefreshAllCrests()
+    for _, hdr in ipairs(_crestHeaders) do
+        hdr:UpdateEmblems()
+    end
+end
+
+local _crestEvents
+local function EnsureCrestEvents()
+    if _crestEvents or not CreateFrame then return end
+    _crestEvents = CreateFrame("Frame")
+    for _, ev in ipairs({ "PLAYER_ENTERING_WORLD", "PLAYER_GUILD_UPDATE", "GUILDTABARD_UPDATE",
+        "NEUTRAL_FACTION_SELECT_RESULT" }) do
+        pcall(_crestEvents.RegisterEvent, _crestEvents, ev)
+    end
+    _crestEvents:SetScript("OnEvent", function(_, ev, unit)
+        if ev == "PLAYER_GUILD_UPDATE" and unit ~= nil and unit ~= "player" then return end
+        RefreshAllCrests()
+    end)
+    -- A theme or font switch re-applies the caption fonts: measure the ribbons again.
+    Theme.OnRestyle("headerCrests", RefreshAllCrests)
+end
+
+-- The title sits centred in the title row. A title too long for the room between the two sides
+-- first gets a smaller font, then is cut to that room.
+local function FitTitle(hdr, title, room)
+    local avail = (hdr:GetWidth() or 0) - 2 * room
+    title:SetWidth(0)
+    for _, size in ipairs(TITLE_SIZES) do
+        Theme.SetTitleFont(title, size)
+        if avail <= 0 or (title:GetStringWidth() or 0) <= avail then break end
+    end
+    -- A new font object brings its own color.
+    Theme.PaintText(title, "text", 1)
+    if avail > 0 and (title:GetStringWidth() or 0) > avail then title:SetWidth(avail) end
+    title:ClearAllPoints()
+    title:SetPoint("CENTER", hdr, "TOP", 0, -TITLE_ROW_H / 2)
+end
+
+-- Places the faction crest, the guild crest, the title and the close button for the current state.
+local function LayoutCrests(hdr, title, closeBtn)
+    local show = Data.GetSetting("showEmblems") ~= false
+    local faction, guild = hdr._factionCrest, hdr._guildCrest
+    local factionW = false
+    if show then factionW = ShowFactionCrest(faction) else faction:Hide() end
+    local info = show and GuildTabard()
+    local guildW = info and ShowGuildCrest(guild, info)
+    if not info then guild:Hide() end
+    -- Both ribbons share one width, so the two sides of the title stay mirror images.
+    local ribbonW = math.max(factionW or 0, guildW or 0)
+    SetRibbonWidth(faction, ribbonW)
+    SetRibbonWidth(guild, ribbonW)
+    -- Each side's reach into the title row, from the window edge to the ribbon's inner end.
+    local reach = CREST_INNER + ribbonW + 4
+    local leftRoom = factionW and reach or TITLE_ROOM_PLAIN
+    local rightRoom = info and reach or TITLE_ROOM_PLAIN
+    FitTitle(hdr, title, math.max(leftRoom, rightRoom) + CLOSE_SIZE + CLOSE_GAP)
+    closeBtn:ClearAllPoints()
+    closeBtn:SetPoint("LEFT", title, "RIGHT", CLOSE_GAP, 0)
+    -- Keep the crests on screen when the window is pushed against the top edge.
+    local parent = hdr:GetParent()
+    if parent and parent.SetClampRectInsets then
+        local up = (factionW or info) and (CREST_D / 2 + CREST_RISE + 2) or 0
+        parent:SetClampRectInsets(0, 0, up, 0)
+    end
+end
+
+local function CreateCrests(hdr, parent, title, closeBtn)
+    hdr._factionCrest = CreateCrest(hdr, parent, "LEFT")
+    hdr._guildCrest = CreateCrest(hdr, parent, "RIGHT")
+    function hdr:UpdateEmblems()
+        LayoutCrests(self, title, closeBtn)
+    end
+    _crestHeaders[#_crestHeaders + 1] = hdr
+    EnsureCrestEvents()
+    hdr:UpdateEmblems()
 end
 
 function Header.Create(parent, opts)
@@ -188,24 +484,30 @@ function Header.Create(parent, opts)
     Theme.Paint(bg, "bar", 0.94)
     hdr._bg = bg
 
-    local bottomSep = hdr:CreateTexture(nil, "BORDER")
-    bottomSep:SetHeight(1)
-    bottomSep:SetPoint("BOTTOMLEFT", hdr, "BOTTOMLEFT", 0, 0)
-    bottomSep:SetPoint("BOTTOMRIGHT", hdr, "BOTTOMRIGHT", 0, 0)
-    Theme.Paint(bottomSep, "sep", 0.85)
+    -- A dark band behind the title that thins out to the right, like a painted title strip.
+    local band = hdr:CreateTexture(nil, "BACKGROUND", nil, 1)
+    band:SetPoint("TOPLEFT", hdr, "TOPLEFT", 0, 0)
+    band:SetPoint("BOTTOMRIGHT", hdr, "TOPRIGHT", 0, -TITLE_ROW_H)
+    Theme.Shade(band, "HORIZONTAL", 0.45, 0)
 
+    -- Rows: a large title across the window, the slot count with the action buttons, then search.
     local title = hdr:CreateFontString(nil, "OVERLAY")
-    Theme.SetFont(title, 13, "")
-    title:SetPoint("LEFT", hdr, "LEFT", 12, 0)
+    Theme.SetTitleFont(title, 22)
+    title:SetPoint("LEFT", hdr, "TOPLEFT", 12, -TITLE_ROW_H / 2)
     title:SetText(opts.title or (isBank and L("bank") or L("inventory")))
     Theme.PaintText(title, "text", 1)
     hdr._title = title
 
+    local countText = hdr:CreateFontString(nil, "OVERLAY")
+    Theme.SetFont(countText, 11, "")
+    countText:SetPoint("LEFT", hdr, "TOPLEFT", 12, BUTTON_ROW_Y)
+    Theme.PaintText(countText, "muted", 1)
+
     -- Search box
     local searchWrap = CreateFrame("Frame", nil, hdr)
     searchWrap:SetHeight(22)
-    searchWrap:SetPoint("LEFT", title, "RIGHT", 12, 0)
-    searchWrap:SetWidth(150)
+    searchWrap:SetPoint("TOPLEFT", hdr, "TOPLEFT", 10, -SEARCH_TOP)
+    searchWrap:SetPoint("TOPRIGHT", hdr, "TOPRIGHT", -10, -SEARCH_TOP)
     local sBg = searchWrap:CreateTexture(nil, "BACKGROUND")
     sBg:SetAllPoints(searchWrap)
     Theme.Paint(sBg, "field", 0.92)
@@ -263,10 +565,10 @@ function Header.Create(parent, opts)
     hdr._searchBox = searchBox
 
     -- Right-aligned action buttons
-    local closeBtn = MakeIconButton(hdr, TEX_CLOSE, 22, function()
+    local closeBtn = MakeIconButton(hdr, TEX_CLOSE, CLOSE_SIZE, function()
         if opts.onClose then opts.onClose() else parent:Hide() end
     end, CLOSE or "Close")
-    closeBtn:SetPoint("RIGHT", hdr, "RIGHT", -8, 0)
+    CreateCrests(hdr, parent, title, closeBtn)
 
     local sortBtn
     if opts.hideSort ~= true then
@@ -340,7 +642,7 @@ function Header.Create(parent, opts)
 
     local keyringBtn
     if not isBank and opts.hideKeyring ~= true then
-        keyringBtn = MakeIconButton(hdr, 134237, 22, function()
+        keyringBtn = MakeIconButton(hdr, TEX_KEY, 22, function()
             if ns.Keyring and ns.Keyring.Toggle then ns.Keyring.Toggle() end
         end, L("keyring"))
     end
@@ -367,51 +669,41 @@ function Header.Create(parent, opts)
     }
 
     function hdr:UpdateButtons()
+        self:UpdateEmblems()
         if bagsBtn then
             local bagsOpen = opts.isBagsBarOpen ~= nil and opts.isBagsBarOpen() == true
-            bagsBtn._active = bagsOpen
-            if bagsOpen then
-                SetInsetBorderColor(bagsBtn._border, Theme.Accent())
-            else
-                Theme.PaintBorder(bagsBtn._border, "edge", 0.85)
-            end
+            SetButtonActive(bagsBtn, bagsOpen, Theme.Accent())
         end
 
         if junkBtn then
             local junkActive = Select.GetMode() == "junk"
-            junkBtn._active = junkActive
-            if junkActive then
-                SetInsetBorderColor(junkBtn._border, 0.95, 0.78, 0.22, 1)
-            else
-                Theme.PaintBorder(junkBtn._border, "edge", 0.85)
-            end
+            SetButtonActive(junkBtn, junkActive, 0.95, 0.78, 0.22)
         end
 
         if sortBtn then
             local lockActive = Select.GetMode() == "sortlock"
-            sortBtn._active = lockActive
-            if lockActive then
-                SetInsetBorderColor(sortBtn._border, Theme.Accent())
-            else
-                Theme.PaintBorder(sortBtn._border, "edge", 0.85)
-            end
+            SetButtonActive(sortBtn, lockActive, Theme.Accent())
         end
 
-        local anchor = closeBtn
-        local rightWidth = 8 + (closeBtn:GetWidth() or 22)
+        -- Right-aligned on the second row; a button docked elsewhere (the footer) only shows or hides.
+        local anchor
         local function Place(btn, shown)
             if not btn then return end
             btn:SetShown(shown)
-            if shown then
+            if shown and not btn._docked then
                 btn:ClearAllPoints()
-                btn:SetPoint("RIGHT", anchor, "LEFT", -4, 0)
+                if anchor then
+                    btn:SetPoint("RIGHT", anchor, "LEFT", -4, 0)
+                else
+                    btn:SetPoint("RIGHT", hdr, "TOPRIGHT", -8, BUTTON_ROW_Y)
+                end
                 anchor = btn
-                rightWidth = rightWidth + 4 + (btn:GetWidth() or 22)
             end
         end
 
-        if sortBtn then Place(sortBtn, Data.GetSetting("showSortIcon") ~= false) end
+        -- Placed right to left: the Junk Marker sits just right of Sort.
         if junkBtn then Place(junkBtn, Data.GetSetting("showJunkIcon") ~= false and Categories:IsJunkMarkerEnabled()) end
+        if sortBtn then Place(sortBtn, Data.GetSetting("showSortIcon") ~= false) end
         if sellBtn then Place(sellBtn, (not isBank) and ns.Merchant and ns.Merchant.IsMerchantOpen and ns.Merchant.IsMerchantOpen() == true) end
         if bagsBtn then Place(bagsBtn, Data.GetSetting("showBagsIcon") ~= false) end
         if keyringBtn then
@@ -429,17 +721,25 @@ function Header.Create(parent, opts)
             local showIt = not (sp and sp.isShown) or sp.isShown() == true
             Place(eb, showIt)
         end
+    end
 
-        local titleW = title:GetStringWidth() or 60
-        local hdrW = parent:GetWidth() or 500
-        local availW = hdrW - (12 + titleW + 10) - rightWidth - 8
+    -- The count and the search box start right of the window's sidebar column.
+    function hdr:AttachSidebar(sb)
+        countText:ClearAllPoints()
+        countText:SetPoint("LEFT", sb, "TOPRIGHT", 12, BUTTON_ROW_Y + TITLE_ROW_H)
         searchWrap:ClearAllPoints()
-        searchWrap:SetPoint("LEFT", title, "RIGHT", 10, 0)
-        searchWrap:SetWidth(math.max(48, math.min(120, availW)))
+        searchWrap:SetPoint("TOPLEFT", sb, "TOPRIGHT", 10, TITLE_ROW_H - SEARCH_TOP)
+        searchWrap:SetPoint("TOPRIGHT", hdr, "TOPRIGHT", -10, -SEARCH_TOP)
     end
 
     function hdr:SetTitle(txt)
         title:SetText(txt)
+        self:UpdateEmblems()
+    end
+
+    -- Slot usage shown beside the title ("38 / 224").
+    function hdr:SetCount(txt)
+        countText:SetText(txt or "")
     end
 
     function hdr:ClearSearch()

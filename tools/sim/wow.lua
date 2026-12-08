@@ -21,6 +21,9 @@ function Wow.new(opts)
         canGuildRep   = opts.canGuildRepair or false,
         repairCost    = opts.repairCost or 0,
         inGuild       = opts.inGuild or false,
+        guildName     = opts.guildName,
+        faction       = opts.faction,
+        tabard        = opts.tabard,
         atMerchant    = false,
         canMerchantRepair = opts.canMerchantRepair or false,
         atBank        = false,
@@ -58,6 +61,7 @@ function Wow.new(opts)
         },
         settingsCats  = {},
         settingsList  = {},
+        settingsSubCats = {},
         hooks         = {},
     }
 
@@ -196,6 +200,7 @@ function Wow.new(opts)
                 function a:SetToAlpha() end
                 function a:SetDuration() end
                 function a:SetSmoothing() end
+                function a:SetOrder() end
                 return a
             end
             function g:Play() self._playing = true end
@@ -209,6 +214,11 @@ function Wow.new(opts)
         function f:SetVertexColor(r, g, b, a) self._vcolor = { r, g, b, a } end
         function f:SetTextColor(r, g, b, a) self._tcolor = { r, g, b, a } end
         function f:SetTexCoord(...) self._texcoord = { ... } end
+        function f:SetAtlas(name) self._atlas = name end
+        function f:SetClampRectInsets(l, r, t, b) self._clampInsets = { l, r, t, b } end
+        function f:SetHorizTile(v) self._htile = v == true end
+        function f:SetVertTile(v) self._vtile = v == true end
+        function f:SetGradient(orient, minColor, maxColor) self._gradient = { orient, minColor, maxColor } end
         function f:SetDesaturated(d) self._desat = d == true end
         function f:SetText(txt)
             if self._isFontString and not self._font and not self._fontObject then
@@ -225,6 +235,7 @@ function Wow.new(opts)
             self._font = { path, sz, flags }
         end
         function f:SetJustifyH(j) self._justifyH = j end
+        function f:SetJustifyV(j) self._justifyV = j end
         function f:SetWordWrap(w) self._wrap = w end
         function f:GetStringWidth() return #self._text * 7 end
         function f:GetStringHeight() return select(2, self._text:gsub("\n", "")) * 14 + 14 end
@@ -361,6 +372,7 @@ function Wow.new(opts)
 
     env.tinsert = table.insert
     env.ReloadUI = function() client.reloaded = (client.reloaded or 0) + 1 end
+    env.CreateColor = function(r, g, b, a) return { r = r, g = g, b = b, a = a } end
     env.wipe = function(t)
         if type(t) ~= "table" then return t end
         for k in pairs(t) do t[k] = nil end
@@ -388,6 +400,18 @@ function Wow.new(opts)
         end,
     }
     env.IsInGuild = function() return client.inGuild end
+    env.GetGuildInfo = function()
+        if client.inGuild then return client.guildName or "Guild", "Member", 1 end
+    end
+    env.UnitFactionGroup = function()
+        if client.faction then return client.faction, client.faction end
+    end
+    -- client.tabard: { backgroundColor = {r, g, b}, borderColor, emblemColor, emblemFileID }
+    env.C_GuildInfo = {
+        GetGuildTabardInfo = function()
+            if client.inGuild then return client.tabard end
+        end,
+    }
     env.GetMoney = function() return client.money end
     env.GetCursorPosition = function() return client.cursorX or 500, client.cursorY or 500 end
     env.IsMouseButtonDown = function() return client.mouseDown == true end
@@ -656,6 +680,12 @@ function Wow.new(opts)
             local layout = { AddInitializer = function(_, init) cat._inits = cat._inits or {}; cat._inits[#cat._inits + 1] = init end }
             client.settingsCats[#client.settingsCats + 1] = cat
             return cat, layout
+        end,
+        RegisterVerticalLayoutSubcategory = function(parent, name)
+            local sub = { _name = name, _parent = parent }
+            local layout = { AddInitializer = function(_, init) sub._inits = sub._inits or {}; sub._inits[#sub._inits + 1] = init end }
+            client.settingsSubCats[#client.settingsSubCats + 1] = sub
+            return sub, layout
         end,
         RegisterAddOnCategory = function(cat) cat._registered = true end,
         RegisterProxySetting = function(_, var, vtype, name, def, getFn, setFn)

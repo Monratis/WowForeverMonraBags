@@ -61,11 +61,11 @@ local function EnsureFrame()
     ns.RegisterBagCompanion(f)
 
     Theme.ApplyWindowBackground(f, Data.GetSetting("bgOpacity"))
-    CreateInsetBorder(f, 1, Theme.Accent())
+    Theme.CreateWindowSeam(f)
 
     local title = f:CreateFontString(nil, "OVERLAY")
-    Theme.SetFont(title, 12, "")
-    title:SetPoint("TOPLEFT", 12, -10)
+    Theme.SetTitleFont(title, 15)
+    title:SetPoint("TOPLEFT", 12, -9)
     title:SetText(L("keyring"))
     Theme.PaintText(title, "text", 1)
 

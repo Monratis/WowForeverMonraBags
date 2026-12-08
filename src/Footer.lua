@@ -14,6 +14,11 @@ ns.Footer = Footer
 
 local ADDON_MEDIA = "Interface\\AddOns\\MonraBagSystem\\media\\"
 local TEX_RESIZE = ADDON_MEDIA .. "resize"
+local TEX_SLOT_BG = ADDON_MEDIA .. "slot-bg"
+-- Square action button at the footer's left end, framed like an item slot.
+local DOCK_SIZE = 28
+-- Space between two currencies; a thin divider sits in the middle of it.
+local CURRENCY_GAP = 15
 local VALUE_SOURCES = { "auction", "vendor", "disenchant" }
 
 local function IsKnownSource(source)
@@ -128,6 +133,145 @@ local function ShowValueTooltip(owner)
     GameTooltip:Show()
 end
 
+-------------------------------------------------------------------------------
+--  Hunter ammo: a small slot-framed tile in the hunter's class color, beside the
+--  docked footer button, with the ammo in use and how much of it is left.
+-------------------------------------------------------------------------------
+
+local AMMO_LOW = 200
+local AMMO_FALLBACK_ICON = 132382 -- INV_Ammo_Arrow_02
+local PROJECTILE_CLASS = (Enum and Enum.ItemClass and Enum.ItemClass.Projectile) or 6
+
+local function IsHunter()
+    if not UnitClass then return false end
+    local _, class = UnitClass("player")
+    return class == "HUNTER"
+end
+
+local function HunterColor()
+    local c = C_ClassColor and C_ClassColor.GetClassColor and C_ClassColor.GetClassColor("HUNTER")
+        or (RAID_CLASS_COLORS and RAID_CLASS_COLORS.HUNTER)
+    if c and c.r then return c.r, c.g, c.b end
+    return 0.67, 0.83, 0.45
+end
+
+local function ItemCount(itemID)
+    if C_Item and C_Item.GetItemCount then return C_Item.GetItemCount(itemID) or 0 end
+    return GetItemCount and GetItemCount(itemID) or 0
+end
+
+-- The equipped ammo when the client has an ammo slot, otherwise the projectile with the
+-- largest supply in the bags.
+local function CurrentAmmo()
+    local slot = INVSLOT_AMMO
+    local equipped = slot and GetInventoryItemID and GetInventoryItemID("player", slot)
+    if equipped then return equipped, ItemCount(equipped) end
+    local best, bestCount = nil, 0
+    if not (C_Container and C_Container.GetContainerNumSlots and C_Item and C_Item.GetItemInfoInstant) then
+        return nil, 0
+    end
+    local seen = {}
+    for bag = 0, 5 do
+        for slotID = 1, C_Container.GetContainerNumSlots(bag) or 0 do
+            local info = C_Container.GetContainerItemInfo(bag, slotID)
+            local id = info and info.itemID
+            if id and not seen[id] then
+                seen[id] = true
+                if select(6, C_Item.GetItemInfoInstant(id)) == PROJECTILE_CLASS then
+                    local n = ItemCount(id)
+                    if n > bestCount then best, bestCount = id, n end
+                end
+            end
+        end
+    end
+    return best, bestCount
+end
+
+local function UpdateAmmoTile(tile)
+    local id, count = CurrentAmmo()
+    tile._itemID = id
+    local icon = id and C_Item and C_Item.GetItemIconByID and C_Item.GetItemIconByID(id)
+    tile._icon:SetTexture(icon or AMMO_FALLBACK_ICON)
+    tile._icon:SetDesaturated(count <= 0)
+    tile._count:SetText(count > 9999 and "9999+" or tostring(count))
+    if count < AMMO_LOW then
+        tile._count:SetTextColor(1, 0.25, 0.2, 1)
+    else
+        tile._count:SetTextColor(1, 1, 1, 1)
+    end
+end
+
+local function ShowAmmoTooltip(tile)
+    if not GameTooltip then return end
+    GameTooltip:SetOwner(tile, "ANCHOR_TOP")
+    if tile._itemID and GameTooltip.SetItemByID then
+        GameTooltip:SetItemByID(tile._itemID)
+    else
+        GameTooltip:SetText(AMMOSLOT or INVTYPE_AMMO or "Ammo", 1, 1, 1)
+    end
+    GameTooltip:Show()
+end
+
+function Footer.PlaceAmmoTile(ftr, slotsText)
+    local tile = ftr._ammo
+    tile:ClearAllPoints()
+    if ftr._dockBtn then
+        tile:SetPoint("LEFT", ftr._dockBtn, "RIGHT", 6, 0)
+    else
+        tile:SetPoint("LEFT", ftr, "LEFT", 6, 0)
+    end
+    slotsText:ClearAllPoints()
+    slotsText:SetPoint("LEFT", tile, "RIGHT", 10, 0)
+end
+
+-- Only hunters get the tile; it keeps itself up to date while the window is open.
+function Footer.CreateAmmoTile(ftr, slotsText)
+    if ftr._ammo or not IsHunter() then return end
+    local tile = CreateFrame("Button", nil, ftr)
+    tile:SetSize(DOCK_SIZE, DOCK_SIZE)
+    local plate = tile:CreateTexture(nil, "BACKGROUND")
+    plate:SetAllPoints(tile)
+    plate:SetTexture(TEX_SLOT_BG)
+    local icon = tile:CreateTexture(nil, "ARTWORK")
+    icon:SetPoint("TOPLEFT", 2, -2)
+    icon:SetPoint("BOTTOMRIGHT", -2, 2)
+    tile._icon = icon
+    -- The class color marks it as the hunter's own slot.
+    local r, g, b = HunterColor()
+    SetInsetBorderColor(CreateInsetBorder(tile, 1), r, g, b, 1)
+    local glow = tile:CreateTexture(nil, "OVERLAY")
+    glow:SetPoint("TOPLEFT", -3, 3)
+    glow:SetPoint("BOTTOMRIGHT", 3, -3)
+    glow:SetTexture("Interface\\Buttons\\UI-ActionButton-Border")
+    glow:SetBlendMode("ADD")
+    glow:SetVertexColor(r, g, b, 0.35)
+    glow:Hide()
+    tile._glow = glow
+    local count = tile:CreateFontString(nil, "OVERLAY")
+    Theme.SetFont(count, 10, "OUTLINE")
+    count:SetPoint("BOTTOMRIGHT", tile, "BOTTOMRIGHT", -1, 2)
+    tile._count = count
+    tile:SetScript("OnEnter", function(self)
+        self._glow:Show()
+        ShowAmmoTooltip(self)
+    end)
+    tile:SetScript("OnLeave", function(self)
+        self._glow:Hide()
+        if GameTooltip then GameTooltip:Hide() end
+    end)
+    for _, ev in ipairs({ "BAG_UPDATE_DELAYED", "PLAYER_EQUIPMENT_CHANGED", "UNIT_INVENTORY_CHANGED" }) do
+        pcall(tile.RegisterEvent, tile, ev)
+    end
+    tile:SetScript("OnEvent", function(self, ev, unit)
+        if ev == "UNIT_INVENTORY_CHANGED" and unit ~= "player" then return end
+        if self:IsVisible() then UpdateAmmoTile(self) end
+    end)
+    tile:SetScript("OnShow", UpdateAmmoTile)
+    ftr._ammo = tile
+    Footer.PlaceAmmoTile(ftr, slotsText)
+    UpdateAmmoTile(tile)
+end
+
 function Footer.Create(parent, opts)
     opts = opts or {}
     local isBank = opts.isBank == true
@@ -141,11 +285,15 @@ function Footer.Create(parent, opts)
     bg:SetAllPoints(ftr)
     Theme.Paint(bg, "bar", 0.94)
 
-    local topSep = ftr:CreateTexture(nil, "BORDER")
+    -- A darker strip than the grid above it, deepest at the bottom edge.
+    local shade = ftr:CreateTexture(nil, "BACKGROUND", nil, 1)
+    shade:SetAllPoints(ftr)
+    Theme.Shade(shade, "VERTICAL", 0.50, 0.25)
+
+    local topSep = Theme.CreateFadeLine(ftr, "edge2", 0.95)
     topSep:SetHeight(1)
     topSep:SetPoint("TOPLEFT", ftr, "TOPLEFT", 0, 0)
     topSep:SetPoint("TOPRIGHT", ftr, "TOPRIGHT", 0, 0)
-    Theme.Paint(topSep, "sep", 0.85)
 
     local slotsText = ftr:CreateFontString(nil, "OVERLAY")
     Theme.SetFont(slotsText, 11, "")
@@ -222,6 +370,11 @@ function Footer.Create(parent, opts)
         Theme.SetFont(cnt, 11, "")
         cnt:SetPoint("LEFT", icon, "RIGHT", 3, 0)
         Theme.PaintText(cnt, "text", 1)
+        -- Thin divider between this currency and the next amount on its right.
+        local sep = tb:CreateTexture(nil, "ARTWORK")
+        sep:SetSize(1, 12)
+        sep:SetPoint("CENTER", tb, "RIGHT", math.floor(CURRENCY_GAP / 2), 0)
+        Theme.Paint(sep, "muted", 0.45)
         tb._icon = icon
         tb._count = cnt
         tb:Hide()
@@ -296,6 +449,37 @@ function Footer.Create(parent, opts)
     end)
     grip:SetScript("OnMouseUp", StopGripDrag)
 
+    -- The footer starts right of the window's sidebar column, which runs down to the bottom edge.
+    function ftr:AttachSidebar(sb)
+        self:SetPoint("BOTTOMLEFT", sb, "BOTTOMRIGHT", 0, 0)
+    end
+
+    -- Moves a header action button to the footer's left end and frames it like an item slot.
+    function ftr:DockSlotButton(btn)
+        if not btn then return end
+        btn._docked = true
+        btn:SetParent(self)
+        btn:ClearAllPoints()
+        btn:SetSize(DOCK_SIZE, DOCK_SIZE)
+        btn:SetPoint("LEFT", self, "LEFT", 6, 0)
+        local plate = btn:CreateTexture(nil, "BACKGROUND", nil, -1)
+        plate:SetAllPoints(btn)
+        plate:SetTexture(TEX_SLOT_BG)
+        btn._restBorder = 0.85
+        Theme.PaintBorder(btn._border, "edge", btn._restBorder)
+        btn._icon:SetSize(DOCK_SIZE - 10, DOCK_SIZE - 10)
+        slotsText:ClearAllPoints()
+        slotsText:SetPoint("LEFT", btn, "RIGHT", 10, 0)
+        self._dockBtn = btn
+        if self._ammo then Footer.PlaceAmmoTile(self, slotsText) end
+    end
+
+    -- Checked again on every show: the class can be unknown while the window is built at login.
+    function ftr:EnableAmmo()
+        Footer.CreateAmmoTile(self, slotsText)
+        self:HookScript("OnShow", function(f) Footer.CreateAmmoTile(f, slotsText) end)
+    end
+
     function ftr:StopResize()
         StopGripDrag(grip)
     end
@@ -339,7 +523,7 @@ function Footer.Create(parent, opts)
             slotsRight = math.max(slotsRight, valueBtn:GetRight() or 0)
         end
         local budgetLeft = (moneyLeft and slotsRight > 0 and moneyLeft > slotsRight) and (slotsRight + 10) or nil
-        local cursorX = moneyLeft and (moneyLeft - 10) or nil
+        local cursorX = moneyLeft and (moneyLeft - CURRENCY_GAP) or nil
 
         for i = 1, MAX_CURRENCIES do
             local info = C_CurrencyInfo.GetBackpackCurrencyInfo(i)
@@ -357,11 +541,11 @@ function Footer.Create(parent, opts)
                 end
                 tb:SetWidth(w)
                 tb:ClearAllPoints()
-                tb:SetPoint("RIGHT", anchor, "LEFT", -10, 0)
+                tb:SetPoint("RIGHT", anchor, "LEFT", -CURRENCY_GAP, 0)
                 tb:Show()
                 anchor = tb
                 if cursorX then
-                    cursorX = cursorX - w - 10
+                    cursorX = cursorX - w - CURRENCY_GAP
                 end
             else
                 break
@@ -369,14 +553,24 @@ function Footer.Create(parent, opts)
         end
     end
 
+    -- opts.countTarget (the window header) shows the count beside the title instead of here.
+    local function ShowCount(text)
+        if opts.countTarget then
+            opts.countTarget:SetCount(text)
+            slotsText:SetText("")
+        else
+            slotsText:SetText(text)
+        end
+    end
+
     function ftr:UpdateSlotCounts(mainFree, mainTotal, reagFree, reagTotal, extraLabel)
         if extraLabel then
-            slotsText:SetText(extraLabel)
+            ShowCount(extraLabel)
             return
         end
         local fmt = Data.GetSetting("slotCountFormat") or "free_total"
         if fmt == "none" then
-            slotsText:SetText("")
+            ShowCount("")
             return
         end
 
@@ -393,7 +587,7 @@ function Footer.Create(parent, opts)
         if (reagTotal or 0) > 0 then
             text = text .. "  |cff8892a0" .. L("reagent_bag") .. ": " .. FmtPair(reagFree or 0, reagTotal) .. "|r"
         end
-        slotsText:SetText(text)
+        ShowCount(text)
     end
 
     ftr:UpdateMoney()

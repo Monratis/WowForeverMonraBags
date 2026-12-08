@@ -33,6 +33,8 @@ local c = Wow.new({
 })
 c.load(".")
 local ns = c.ns
+-- This scenario measures the window starting from the expanded sidebar (the default is collapsed).
+ns.db.sidebarCollapsed = false
 
 c.setItem(0, 1, 6948)
 c.setItem(0, 2, 13446, { stackCount = 5 })
@@ -50,7 +52,7 @@ assert(#prev1 == 3, "Must render 3 combat preview item buttons instead of empty 
 assert(#hdr1 >= 3, "Must render section headers in combat preview")
 
 -- A few small sections: the window narrows to its 8-column floor instead of the full 12-column grid.
-local expectedExpandedW = ns.Data.SIDEBAR_W_EXPANDED + (8 * ns.Data.GetSetting("slotSize") + 7 * 4) + 24
+local expectedExpandedW = ns.Data.SIDEBAR_W_EXPANDED + (8 * ns.Data.GetSetting("slotSize") + 7 * ns.Data.GetSetting("slotSpacing")) + 24
 assert(bf:GetWidth() == expectedExpandedW, "BagWindow width mismatch in combat preview: " .. bf:GetWidth())
 
 -- Looting a new quest item in combat preview updates items while keeping the default/user window height.
@@ -86,7 +88,7 @@ assert(#hdr3 >= 4, "Section headers must remain visible when closed and reopened
 -- Collapsing sidebar in combat must resize BagWindow width cleanly.
 ns.db.sidebarCollapsed = true
 ns.BagWindow.Refresh()
-local expectedCollapsedW = ns.Data.SIDEBAR_W_COLLAPSED + (8 * ns.Data.GetSetting("slotSize") + 7 * 4) + 24
+local expectedCollapsedW = ns.Data.SIDEBAR_W_COLLAPSED + (8 * ns.Data.GetSetting("slotSize") + 7 * ns.Data.GetSetting("slotSpacing")) + 24
 assert(bf:GetWidth() == expectedCollapsedW,
     "Collapsing sidebar in combat must update BagWindow width to " .. expectedCollapsedW .. ", got " .. bf:GetWidth())
 

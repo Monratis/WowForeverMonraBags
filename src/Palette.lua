@@ -1,4 +1,4 @@
--- MonraBagSystem: Dark flat palette and accent presets.
+-- MonraBagSystem: theme palettes (painted Rustic default plus flat dark themes) and accent presets.
 local _, ns = ...
 
 local COLORS = {
@@ -40,8 +40,17 @@ end
 
 -- Theme roles: bg/border = window, bar = header/footer/sidebar, field = inputs,
 -- btn = buttons, sep = divider lines, edge/edge2 = neutral borders, text/muted/dim = text.
-local THEME_ORDER = { "dark", "midnight", "graphite", "forest", "crimson", "violet" }
+-- barAlpha (optional) thins the bars so a textured backdrop shows through them.
+local THEME_ORDER = { "rustic", "dark", "midnight", "graphite", "forest", "crimson", "violet" }
 local THEMES = {
+    -- Default: warm worn-leather browns with WoW gold, made to sit on a textured backdrop.
+    rustic = {
+        bg = { 0.13, 0.095, 0.065 }, border = { 0.05, 0.04, 0.03 }, bar = { 0.05, 0.038, 0.028 },
+        field = { 0.035, 0.028, 0.022 }, btn = { 0.17, 0.13, 0.09 }, sep = { 0.40, 0.31, 0.20 },
+        edge = { 0.36, 0.29, 0.21 }, edge2 = { 0.50, 0.40, 0.27 }, text = { 0.97, 0.93, 0.84 },
+        muted = { 0.82, 0.75, 0.63 }, dim = { 0.58, 0.52, 0.43 }, accent = { 1.0, 0.78, 0.26 },
+        barAlpha = 0.55,
+    },
     dark = {
         bg = { 0.04, 0.04, 0.05 }, border = { 0.16, 0.16, 0.19 }, bar = { 0.055, 0.065, 0.085 },
         field = { 0.04, 0.05, 0.06 }, btn = { 0.12, 0.14, 0.18 }, sep = { 0.20, 0.22, 0.26 },
@@ -96,6 +105,25 @@ local ACCENTS = {
     { id = "custom" },
 }
 
+-- Window backdrops: the game's own tiling textures, so the windows look like part of WoW.
+-- They lie over the theme background color; `gain` is their opacity at full strength and `warm`
+-- tints grey stone toward the leather browns so it keeps its grain without turning cold.
+local BACKDROP_ORDER = { "none", "rock", "marble", "wood", "oak", "leather", "tile", "dialog" }
+local BACKDROPS = {
+    rock = { file = "Interface\\FrameGeneral\\UI-Background-Rock", gain = 0.9, warm = true },
+    marble = { file = "Interface\\FrameGeneral\\UI-Background-Marble", gain = 1.0, warm = true },
+    wood = { file = "Interface\\FrameGeneral\\UIFrameNeutralBackground", gain = 0.9, warm = true },
+    -- Garrison table wood (a file ID, it has no path): darker, with knots and a clearer grain.
+    oak = { file = 939610, gain = 0.8 },
+    leather = { file = "Interface\\Garrison\\GarrisonMissionUIInfoBoxBackgroundTile", gain = 1.0, warm = true },
+    tile = { file = "Interface\\Collections\\CollectionsBackgroundTile", gain = 0.9 },
+    dialog = { file = "Interface\\DialogFrame\\UI-DialogBox-Background-Dark", gain = 1.0 },
+}
+local BACKDROP_WARM = { 1, 0.86, 0.66 }
+
+-- Ornate window titles; Morpheus has only Latin glyphs, other scripts fall back per alphabet.
+local TITLE_FONT = "Fonts\\MORPHEUS.TTF"
+
 local function ParseHex(hex)
     if type(hex) ~= "string" or not hex:match("^%x%x%x%x%x%x$") then
         return nil
@@ -108,3 +136,4 @@ end
 ns.COLORS, ns.CODES, ns.RGB, ns.HexOf = COLORS, CODES, RGB, HexOf
 ns.ACCENTS, ns.ParseHex = ACCENTS, ParseHex
 ns.THEMES, ns.THEME_ORDER = THEMES, THEME_ORDER
+ns.BACKDROPS, ns.BACKDROP_ORDER, ns.BACKDROP_WARM, ns.TITLE_FONT = BACKDROPS, BACKDROP_ORDER, BACKDROP_WARM, TITLE_FONT
