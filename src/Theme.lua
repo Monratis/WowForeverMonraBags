@@ -152,13 +152,95 @@ local function CurrentTheme()
     return THEMES[ns.db and ns.db.theme] or THEMES.dark
 end
 
+-- Colors the player picked on top of the theme (ns.db.colors, hex strings). One pick recolors a
+-- whole part of the window: the roles drawn from it follow at these brightness factors.
+-- The window background keeps its own older setting, ns.db.bgCustom.
+local COLOR_PARTS = {
+    bar = { bar = 1, field = 0.7, btn = 1.45 },
+    edge = { edge = 1, edge2 = 1.25, sep = 1.1 },
+    text = { text = 1, muted = 0.85, dim = 0.6 },
+}
+local PART_OF_ROLE = {}
+for part, roles in pairs(COLOR_PARTS) do
+    for role, factor in pairs(roles) do PART_OF_ROLE[role] = { part = part, factor = factor } end
+end
+-- Parts with no theme role of their own: the crest rings and their ribbons.
+local ORNAMENTS = { metal = true, ribbon = true }
+-- A tinted ribbon is darker than the bare parchment, so dark ink would sink into it: its caption
+-- is light instead (this much white mixed into the ribbon color), with a dark shadow under it.
+local LIGHT_INK_WHITE = 0.8
+
+local function PickedColor(part)
+    if part == "bg" then return ParseHex(ns.db and ns.db.bgCustom) end
+    local colors = ns.db and ns.db.colors
+    return ParseHex(type(colors) == "table" and colors[part] or nil)
+end
+
+local function Scaled(r, g, b, factor)
+    -- A small lift keeps a lighter shade of black from staying black.
+    local lift = factor > 1 and 0.02 or 0
+    return math.min(1, r * factor + lift), math.min(1, g * factor + lift), math.min(1, b * factor + lift)
+end
+
+-- r, g, b of a crest ornament ("metal" or "ribbon"), or nil for the game's own untinted art.
+local function Ornament(part)
+    local r, g, b = PickedColor(part)
+    if r then return r, g, b end
+    local c = CurrentTheme()[part]
+    if c then return c[1], c[2], c[3] end
+    return nil
+end
+
 local function Role(role)
     if role == "bg" then
-        local r, g, b = ParseHex(ns.db and ns.db.bgCustom)
+        local r, g, b = PickedColor("bg")
         if r then return r, g, b end
+    elseif role == "ink" then
+        local r, g, b = Ornament("ribbon")
+        if r then
+            local w = LIGHT_INK_WHITE
+            return w + (1 - w) * r, w + (1 - w) * g, w + (1 - w) * b
+        end
+        role = "border"
+    elseif PART_OF_ROLE[role] then
+        local from = PART_OF_ROLE[role]
+        local r, g, b = PickedColor(from.part)
+        if r then return Scaled(r, g, b, from.factor) end
     end
     local c = CurrentTheme()[role] or THEMES.dark[role]
     return c[1], c[2], c[3]
+end
+
+-- The color the player sees for a part right now (picked or from the theme), for the color picker.
+local function PartColor(part)
+    if ORNAMENTS[part] then
+        local r, g, b = Ornament(part)
+        if r then return r, g, b end
+        return 1, 0.82, 0.45 -- the game's gold and parchment, roughly
+    end
+    return Role(part)
+end
+
+local function SetPartColor(part, hex)
+    if not ns.db then return end
+    if part == "bg" then
+        ns.db.bgCustom = hex
+        return
+    end
+    if type(ns.db.colors) ~= "table" then ns.db.colors = {} end
+    ns.db.colors[part] = hex
+end
+
+local function HasPickedColors()
+    local colors = ns.db and ns.db.colors
+    return (ns.db and ns.db.bgCustom ~= nil) or (type(colors) == "table" and next(colors) ~= nil)
+end
+
+-- Back to the theme's own colors for every part (the accent has its own setting).
+local function ResetPartColors()
+    if not ns.db then return end
+    ns.db.bgCustom = nil
+    ns.db.colors = nil
 end
 
 local function Accent()
@@ -341,6 +423,20 @@ local VIGNETTE_SIDES = {
     { "TOPRIGHT", "BOTTOMRIGHT", "HORIZONTAL", false },
 }
 
+-- How much of the window background's hue a grey backdrop takes (the rest stays neutral grey).
+local BACKDROP_HUE = 0.6
+
+-- r, g, b for a backdrop turned grey and tinted with the window background's hue, or nil when it
+-- keeps its own colors: the warm Rustic look, unless the player picked a background color.
+local function BackdropTint()
+    if not PickedColor("bg") and CurrentTheme().warmBackdrop then return nil end
+    local r, g, b = Role("bg")
+    local top = math.max(r, g, b, 0.001)
+    -- The hue at full brightness, so a dark background still tints the texture visibly.
+    return 1 - BACKDROP_HUE + BACKDROP_HUE * r / top, 1 - BACKDROP_HUE + BACKDROP_HUE * g / top,
+        1 - BACKDROP_HUE + BACKDROP_HUE * b / top
+end
+
 -- SetGradient's first color is the bottom (vertical) or left (horizontal) end.
 local function SetEdgeGradient(tex, orient, darkAtMin, r, g, b, alpha)
     local clear, dark = CreateColor(r, g, b, 0), CreateColor(r, g, b, alpha)
@@ -384,7 +480,10 @@ local function SetVignette(frame, shown, alpha)
         if side then
             SetEdgeGradient(tex, side[3], side[4], 0, 0, 0, VIGNETTE_ALPHA * alpha)
         else
-            SetEdgeGradient(tex, "VERTICAL", false, 1, 0.85, 0.6, TOP_LIGHT_ALPHA * alpha)
+            -- Warm on Rustic; otherwise the same hue the window texture takes.
+            local r, g, b = BackdropTint()
+            if not r then r, g, b = 1, 0.85, 0.6 end
+            SetEdgeGradient(tex, "VERTICAL", false, r, g, b, TOP_LIGHT_ALPHA * alpha)
         end
         tex:SetShown(shown)
     end
@@ -452,8 +551,12 @@ local function ApplyBackdropTexture(frame, alpha)
     tex:SetTexture(def.file, "REPEAT", "REPEAT")
     tex:SetHorizTile(true)
     tex:SetVertTile(true)
-    local r, g, b = 1, 1, 1
-    if def.warm then r, g, b = BACKDROP_WARM[1], BACKDROP_WARM[2], BACKDROP_WARM[3] end
+    local r, g, b = BackdropTint()
+    tex:SetDesaturated(r ~= nil)
+    if not r then
+        r, g, b = 1, 1, 1
+        if def.warm then r, g, b = BACKDROP_WARM[1], BACKDROP_WARM[2], BACKDROP_WARM[3] end
+    end
     tex:SetVertexColor(r, g, b, strength * (def.gain or 1) * alpha)
     tex:Show()
 end
@@ -489,7 +592,18 @@ local function CreateWindowSeam(frame)
     EnsureShadow(frame)
 end
 
+-- Crest art keeps its own shading: tinted, it is first turned grey so the color reads true.
+local function ApplyOrnament(tex, part, alpha)
+    local r, g, b = Ornament(part)
+    if tex.SetDesaturated then tex:SetDesaturated(r ~= nil) end
+    tex:SetVertexColor(r or 1, g or 1, b or 1, alpha)
+end
+
 local function Apply(obj, kind, role, alpha)
+    if kind == "ornament" then
+        ApplyOrnament(obj, role, alpha)
+        return
+    end
     local r, g, b = Role(role)
     if role == "bar" then
         alpha = alpha * math.max(0.2, math.min(1, (ns.db and ns.db.barOpacity) or 1))
@@ -664,6 +778,13 @@ ns.Theme = {
     Paint = function(tex, role, alpha) return Paint(tex, "tex", role, alpha) end,
     PaintText = function(fs, role, alpha) return Paint(fs, "text", role, alpha) end,
     PaintVertex = function(tex, role, alpha) return Paint(tex, "vertex", role, alpha) end,
+    PaintOrnament = function(tex, part, alpha) return Paint(tex, "ornament", part, alpha) end,
+    PartColor = PartColor,
+    -- True when the crest ribbons are tinted, so their captions are light text with a shadow.
+    RibbonTinted = function() return (Ornament("ribbon")) ~= nil end,
+    SetPartColor = SetPartColor,
+    HasPickedColors = HasPickedColors,
+    ResetPartColors = ResetPartColors,
     PaintBorder = function(frame, role, alpha) return Paint(frame, "border", role, alpha) end,
     PaintFade = PaintFade,
     CreateFadeLine = CreateFadeLine,

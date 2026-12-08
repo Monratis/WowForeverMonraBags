@@ -744,15 +744,11 @@ local function NeededByQuestLog(itemID)
         and companions.QuestState(itemID) == "needed"
 end
 
-function CategoryManager:GetTotemBorderColor(data)
-    if not data then return nil end
+local function ResolveItemIDAndClass(data)
+    if not data then return nil, nil, nil end
     local info = data.info
     local itemID = (info and info.itemID) or (data.itemLink and ns.ItemIDFromString(data.itemLink))
     if itemID and IsSecret(itemID) then itemID = nil end
-    if itemID and SHAMAN_TOTEM_COLORS[itemID] then
-        local c = SHAMAN_TOTEM_COLORS[itemID]
-        return c[1], c[2], c[3]
-    end
     local classID = data._sortClassID
     local subClassID = data._sortSubClassID
     if (not classID or classID == 99 or subClassID == nil) and GetItemInfoInstantFn then
@@ -762,10 +758,31 @@ function CategoryManager:GetTotemBorderColor(data)
             classID, subClassID = cid, scid
         end
     end
+    return itemID, classID, subClassID
+end
+
+function CategoryManager:GetTotemBorderColor(data)
+    local itemID, classID, subClassID = ResolveItemIDAndClass(data)
+    if not data then return nil end
+    if itemID and SHAMAN_TOTEM_COLORS[itemID] then
+        local c = SHAMAN_TOTEM_COLORS[itemID]
+        return c[1], c[2], c[3]
+    end
     if classID == IC_ARMOR and subClassID == ARMOR_SUB_TOTEM then
         return RELIC_TOTEM_COLOR[1], RELIC_TOTEM_COLOR[2], RELIC_TOTEM_COLOR[3]
     end
     return nil
+end
+
+function CategoryManager:IsMaterial(data)
+    if not data then return false end
+    local itemID, classID = ResolveItemIDAndClass(data)
+    if itemID and ITEM_TYPE_OVERRIDES[itemID] then
+        local ov = ITEM_TYPE_OVERRIDES[itemID]
+        return ov == IC_TRADESKILL or ov == IC_REAGENT
+    end
+    if data._isReagent == true then return true end
+    return classID == IC_TRADESKILL or classID == IC_REAGENT
 end
 
 function CategoryManager:IsClassReagent(itemID)

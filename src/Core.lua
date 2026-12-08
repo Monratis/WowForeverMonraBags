@@ -42,6 +42,7 @@ local DEFAULTS = {
     usableQuestGlow = true,
     tradeDungeonHighlight = true,
     totemRuneBorder = true,
+    materialBorder = true,
     showItemLevel = true,
     showBindType = false,
     showUncollected = true,

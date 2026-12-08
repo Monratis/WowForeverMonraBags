@@ -89,6 +89,34 @@ local function AddInnerShade(frame, inset, alpha)
     end
 end
 
+local MAT_CORNER_POINTS = { "TOPLEFT", "TOPRIGHT", "BOTTOMLEFT", "BOTTOMRIGHT" }
+
+-- Reinforced brass corner brackets over the bronze material border; stays inside the 2px rim.
+local function CreateMaterialCorners(ov)
+    local f = CreateFrame("Frame", nil, ov)
+    f:SetAllPoints(ov)
+    f:EnableMouse(false)
+    f:SetFrameLevel((ov:GetFrameLevel() or 1) + 1)
+    for _, pt in ipairs(MAT_CORNER_POINTS) do
+        local h = f:CreateTexture(nil, "OVERLAY", nil, 7)
+        h:SetSize(6, 1)
+        h:SetPoint(pt, f, pt, 0, 0)
+        h:SetColorTexture(0.94, 0.78, 0.48, 0.95)
+
+        local v = f:CreateTexture(nil, "OVERLAY", nil, 7)
+        v:SetSize(1, 6)
+        v:SetPoint(pt, f, pt, 0, 0)
+        v:SetColorTexture(0.94, 0.78, 0.48, 0.95)
+
+        local r = f:CreateTexture(nil, "OVERLAY", nil, 7)
+        r:SetSize(2, 2)
+        r:SetPoint(pt, f, pt, 0, 0)
+        r:SetColorTexture(0.96, 0.84, 0.56, 0.95)
+    end
+    f:Hide()
+    return f
+end
+
 local function EnsureOverlay(btn)
     local m = Meta(btn)
     if m.overlay then return m.overlay end
@@ -112,6 +140,8 @@ local function EnsureOverlay(btn)
     totemBorder:SetTexture(TEX_TOTEM_RUNE)
     totemBorder:SetTexCoord(0, 1, 0, 1)
     totemBorder:Hide()
+
+    local matCorners = CreateMaterialCorners(ov)
 
     -- Corners: stack count top-right, status badges top-left, item level bottom-right,
     -- bind text and the sort lock bottom-left.
@@ -335,6 +365,7 @@ local function EnsureOverlay(btn)
         bg          = bg,
         border      = border,
         totemBorder = totemBorder,
+        matCorners  = matCorners,
         ilvl        = ilvl,
         bind        = bind,
         count       = count,
@@ -569,6 +600,7 @@ local function ResetReleasedButton(m, btn)
         m.overlay.questTag:Hide()
         m.overlay.obsoleteTag:Hide()
         if m.overlay.totemBorder then m.overlay.totemBorder:Hide() end
+        if m.overlay.matCorners then m.overlay.matCorners:Hide() end
         if m.overlay.setDot then m.overlay.setDot:Hide() end
         if m.overlay.tmogTag then m.overlay.tmogTag:Hide() end
         if m.overlay.lockTag then m.overlay.lockTag:Hide() end
@@ -1015,6 +1047,8 @@ function Slots.UpdateItemSlot(btn, data, opts)
     end
     local setID = (not isJunk and Data.GetSetting("setBorder") ~= false and Categories and Categories.GetSlotSetID)
         and Categories:GetSlotSetID(bag, slot, itemID, isReadOnly) or nil
+    local isMaterial = not isJunk and Data.GetSetting("materialBorder") ~= false
+        and Categories and Categories.IsMaterial and Categories:IsMaterial(data)
     if ov.totemBorder then
         if totemR then
             ov.totemBorder:SetVertexColor(totemR, totemG, totemB, 0.96)
@@ -1024,6 +1058,7 @@ function Slots.UpdateItemSlot(btn, data, opts)
         end
     end
 
+    local showMaterialBorder = false
     if unusable and not isJunk and Data.GetSetting("unusableBorder") ~= false then
         SetInsetBorderColor(ov.border, 0.70, 0.30, 0.30, 0.65)
     elseif isJunk then
@@ -1034,6 +1069,11 @@ function Slots.UpdateItemSlot(btn, data, opts)
         SetInsetBorderColor(ov.border, totemR * 0.55, totemG * 0.55, totemB * 0.55, 0.95)
     elseif setID then
         SetInsetBorderColor(ov.border, 0.20, 0.90, 0.78, 0.85)
+    elseif hasQualityBorder and quality >= 2 then
+        SetInsetBorderColor(ov.border, qr, qg, qb, 1)
+    elseif isMaterial then
+        SetInsetBorderColor(ov.border, 0.68, 0.52, 0.34, 0.92)
+        showMaterialBorder = true
     elseif hasQualityBorder then
         SetInsetBorderColor(ov.border, qr, qg, qb, 1)
     elseif data.pinned then
@@ -1042,11 +1082,14 @@ function Slots.UpdateItemSlot(btn, data, opts)
     else
         Theme.PaintBorder(ov.border, "edge", 0.85)
     end
+    if ov.matCorners then ov.matCorners:SetShown(showMaterialBorder) end
     -- The slot plate takes a dark shade of the theme, so the gap between the frame and the icon
     -- reads as a clean dark outline rather than a second grey frame.
     local sr, sg, sb = Theme.Role("bg")
     sr, sg, sb = math.min(1, sr * 4), math.min(1, sg * 4), math.min(1, sb * 4)
-    if hasQualityBorder and not isJunk then
+    if showMaterialBorder then
+        ov.bg:SetVertexColor(sr + 0.14, sg + 0.10, sb + 0.06, 1)
+    elseif hasQualityBorder and not isJunk then
         ov.bg:SetVertexColor(sr + qr * 0.25, sg + qg * 0.25, sb + qb * 0.25, 1)
     else
         ov.bg:SetVertexColor(sr, sg, sb, 1)
@@ -1319,6 +1362,7 @@ function Slots.UpdateButtonCombatState(btn)
             btn:SetAlpha(0.18)
             if m.overlay then
                 m.overlay.count:Hide()
+                if m.overlay.matCorners then m.overlay.matCorners:Hide() end
                 if m.overlay.useGlow._pulse then m.overlay.useGlow._pulse:Stop() end
                 m.overlay.useGlow:Hide()
                 if m.overlay.tradeGlow._pulse then m.overlay.tradeGlow._pulse:Stop() end

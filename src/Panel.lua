@@ -94,15 +94,27 @@ local function OpenCustomAccentPicker()
     end)
 end
 
-local function OpenBackgroundPicker()
-    local prevBg = ns.db and ns.db.bgCustom
-    local r, g, b = Theme.Role("bg")
+-- Recolors one part of the windows (see Theme COLOR_PARTS); Cancel puts back what was there.
+local function OpenPartPicker(part)
+    local prev = part == "bg" and (ns.db and ns.db.bgCustom)
+        or (ns.db and type(ns.db.colors) == "table" and ns.db.colors[part])
+    local r, g, b = Theme.PartColor(part)
     OpenColorPicker(r, g, b, function(hex)
-        ns.db.bgCustom = hex
+        Theme.SetPartColor(part, hex)
     end, function()
-        if ns.db then ns.db.bgCustom = prevBg end
+        Theme.SetPartColor(part, prev or nil)
     end)
 end
+
+-- The parts of the windows the Colors page recolors, top to bottom as they appear.
+local COLOR_PART_BUTTONS = {
+    { part = "bg", label = "bg_pick", tip = "bg_pick_tip" },
+    { part = "bar", label = "color_bar", tip = "color_bar_tip" },
+    { part = "edge", label = "color_edge", tip = "color_edge_tip" },
+    { part = "text", label = "color_text", tip = "color_text_tip" },
+    { part = "metal", label = "color_metal", tip = "color_metal_tip" },
+    { part = "ribbon", label = "color_ribbon", tip = "color_ribbon_tip" },
+}
 
 -------------------------------------------------------------------------------
 --  Blizzard Settings Registration (native Esc > Options > AddOns > MonraBagSystem)
@@ -129,6 +141,27 @@ function Panel.RegisterCategoriesPage(parent)
             end)
         Settings.CreateCheckbox(sub, setting, L("cat_toggle_tip"))
     end
+end
+
+-- Subpage with a color picker for each part of the windows, on top of the chosen theme.
+function Panel.RegisterColorsPage(parent)
+    if not (Settings.RegisterVerticalLayoutSubcategory and CreateSettingsButtonInitializer) then return end
+    local _, subLayout = Settings.RegisterVerticalLayoutSubcategory(parent, L("colors_page_title"))
+    if not (subLayout and subLayout.AddInitializer) then return end
+    local function AddButton(label, tip, onClick)
+        subLayout:AddInitializer(CreateSettingsButtonInitializer(L(label), L(label), onClick, L(tip), true))
+    end
+    if CreateSettingsListSectionHeaderInitializer then
+        subLayout:AddInitializer(CreateSettingsListSectionHeaderInitializer(L("colors_page_header"), L("colors_page_tip")))
+    end
+    for _, entry in ipairs(COLOR_PART_BUTTONS) do
+        AddButton(entry.label, entry.tip, function() OpenPartPicker(entry.part) end)
+    end
+    AddButton("accent_pick", "accent_pick_tip", OpenCustomAccentPicker)
+    AddButton("colors_reset", "colors_reset_tip", function()
+        Theme.ResetPartColors()
+        RefreshAllUI()
+    end)
 end
 
 function Panel.Init()
@@ -284,11 +317,6 @@ function Panel.Init()
         return out
     end)
     AddButton("accent_pick", "accent_pick_tip", OpenCustomAccentPicker)
-    AddButton("bg_pick", "bg_pick_tip", OpenBackgroundPicker)
-    AddButton("bg_reset", "bg_reset_tip", function()
-        ns.db.bgCustom = nil
-        RefreshAllUI()
-    end)
     AddSlider("barOpacity", "bar_opacity", "bar_opacity_tip", 0.30, 1.00, 5, true)
     AddSlider("bagScale", "bag_scale", "bag_scale_tip", 0.70, 1.40, 5, true)
     AddSlider("slotSize", "slot_size", "slot_size_tip", 28, 48, 1, false)
@@ -311,6 +339,7 @@ function Panel.Init()
     AddCheckbox("usableQuestGlow", "usable_quest_glow", "usable_quest_glow_tip")
     AddCheckbox("tradeDungeonHighlight", "trade_dungeon_highlight", "trade_dungeon_highlight_tip")
     AddCheckbox("totemRuneBorder", "totem_rune_border", "totem_rune_border_tip")
+    AddCheckbox("materialBorder", "material_border", "material_border_tip")
     AddCheckbox("showItemLevel", "show_ilvl", "show_ilvl_tip")
     AddCheckbox("showBindType", "show_bind", "show_bind_tip")
     AddCheckbox("showUncollected", "show_uncollected", "show_uncollected_tip")
@@ -411,6 +440,7 @@ function Panel.Init()
     end
 
     Panel.RegisterCategoriesPage(cat)
+    Panel.RegisterColorsPage(cat)
     ns.Integrations.RegisterPage(cat)
     Settings.RegisterAddOnCategory(cat)
     _categoryID = cat.GetID and cat:GetID() or cat.ID

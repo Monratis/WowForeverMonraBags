@@ -269,11 +269,13 @@ local function CreateCrest(hdr, window, corner)
     local ring = crest:CreateTexture(nil, "OVERLAY")
     ring:SetAllPoints()
     ring:SetTexture(TEX_GOLD_RING)
+    Theme.PaintOrnament(ring, "metal", 1)
     crest._ring = ring
 
     -- Behind the medallion (and its halo), so the crest sits on the ribbon's outer end.
     local ribbon = crest:CreateTexture(nil, "BACKGROUND", nil, -3)
     ribbon:SetAtlas(RIBBON_ATLAS)
+    Theme.PaintOrnament(ribbon, "ribbon", 1)
     ribbon:SetHeight(RIBBON_H)
     ribbon:SetPoint(corner, crest, "CENTER", 0, -RIBBON_DROP)
     crest._ribbon = ribbon
@@ -304,8 +306,15 @@ local function SetCaption(crest, text)
         textW = caption:GetStringWidth() or 0
         if textW + CAPTION_PAD_W <= CAPTION_MAX_W then break end
     end
-    -- A new font object brings its own color: put the dark ink back.
-    Theme.PaintText(caption, "border", 1)
+    -- A new font object brings its own color: put the ink back. Dark ink on the bare parchment;
+    -- light ink with a shadow on a tinted, darker ribbon.
+    Theme.PaintText(caption, "ink", 1)
+    if Theme.RibbonTinted() then
+        caption:SetShadowColor(0, 0, 0, 0.9)
+        caption:SetShadowOffset(1, -1)
+    else
+        caption:SetShadowOffset(0, 0)
+    end
     caption:SetHeight(CAPTION_H)
     local shown = text ~= nil and text ~= ""
     crest._ribbon:SetShown(shown)

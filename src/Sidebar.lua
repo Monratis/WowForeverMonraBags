@@ -19,7 +19,26 @@ ns.Sidebar = Sidebar
 local ADDON_MEDIA = "Interface\\AddOns\\MonraBagSystem\\media\\"
 local TEX_BAG_BTN = ADDON_MEDIA .. "bag-btn"
 local TEX_ARROW_L = ADDON_MEDIA .. "arrow-left"
+-- The game's sharp settings gear (40px, 80px at high resolution); the old 16px button art is the
+-- fallback for a client without the atlas.
+local ATLAS_SETTINGS = "GM-icon-settings"
+local ATLAS_SETTINGS_HOVER = "GM-icon-settings-hover"
+local GEAR_ATLAS_SIZE = 38
 local TEX_SETTINGS = "Interface\\Buttons\\UI-OptionsButton"
+
+local function HasAtlas(name)
+    return C_Texture ~= nil and C_Texture.GetAtlasInfo ~= nil and C_Texture.GetAtlasInfo(name) ~= nil
+end
+
+-- Uses the atlas when the client has it, otherwise the plain texture. True when it took the atlas.
+local function SetGearArt(tex, atlas)
+    if tex.SetAtlas and HasAtlas(atlas) then
+        tex:SetAtlas(atlas)
+        return true
+    end
+    tex:SetTexture(TEX_SETTINGS)
+    return false
+end
 -- Height of the strip at the bottom of the rail that holds the settings button.
 local DOCK_H = 32
 
@@ -385,15 +404,20 @@ function Sidebar.Create(parent, opts)
     -- Settings at the foot of the rail, where a bag column keeps its lock.
     local settingsBtn = CreateFrame("Button", nil, sb)
     settingsBtn:SetSize(24, 24)
+    -- The atlas gear sits in a padded square, so its art is drawn larger than the button.
     local gear = settingsBtn:CreateTexture(nil, "ARTWORK")
-    gear:SetAllPoints(settingsBtn)
-    gear:SetTexture(TEX_SETTINGS)
+    gear:SetPoint("CENTER")
+    local gearSize = SetGearArt(gear, ATLAS_SETTINGS) and GEAR_ATLAS_SIZE or 24
+    gear:SetSize(gearSize, gearSize)
     Theme.PaintVertex(gear, "muted", 0.9)
+    -- On hover the game's lit gear covers the resting one; the old art just glows.
     local gearHl = settingsBtn:CreateTexture(nil, "HIGHLIGHT")
-    gearHl:SetAllPoints(settingsBtn)
-    gearHl:SetTexture(TEX_SETTINGS)
-    gearHl:SetBlendMode("ADD")
-    gearHl:SetAlpha(0.35)
+    gearHl:SetPoint("CENTER")
+    gearHl:SetSize(gearSize, gearSize)
+    if not SetGearArt(gearHl, ATLAS_SETTINGS_HOVER) then
+        gearHl:SetBlendMode("ADD")
+        gearHl:SetAlpha(0.35)
+    end
     settingsBtn:SetScript("OnClick", function()
         if ns.Panel and ns.Panel.Open then ns.Panel.Open() end
     end)

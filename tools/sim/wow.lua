@@ -213,6 +213,8 @@ function Wow.new(opts)
         function f:SetColorTexture(r, g, b, a) self._color = { r, g, b, a } end
         function f:SetVertexColor(r, g, b, a) self._vcolor = { r, g, b, a } end
         function f:SetTextColor(r, g, b, a) self._tcolor = { r, g, b, a } end
+        function f:SetShadowColor(r, g, b, a) self._shadowColor = { r, g, b, a } end
+        function f:SetShadowOffset(x, y) self._shadowOffset = { x, y } end
         function f:SetTexCoord(...) self._texcoord = { ... } end
         function f:SetAtlas(name) self._atlas = name end
         function f:SetClampRectInsets(l, r, t, b) self._clampInsets = { l, r, t, b } end

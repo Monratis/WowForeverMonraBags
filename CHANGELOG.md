@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.2.1.7
+
+- **Distinct border for crafting materials**: Common-quality crafting materials and reagents (Trade Goods and Reagent items) now get a warm bronze border with reinforced brass corner brackets instead of blending into plain grey borders; Uncommon and higher materials keep their rarity colors. Toggle: **Crafting material border** in `/mbs`.
+- **Recolor the windows**: The new **Colors** page in `/mbs` has a color picker for each part of the bag, bank and guild bank windows: window background, bars (header, footer and sidebar with their buttons and search box), borders, text, crest rings and crest ribbons, plus the accent. Each color works on top of any theme and brings its matching shades along (dimmer labels, lighter borders, darker fields); the ribbon caption takes a dark shade of the ribbon so it stays readable. Changes show at once while the picker is open, Cancel undoes them, and **Reset colors** goes back to the theme. The window background picker moved here from the main page.
+- **Themes color the crests**: Every theme except Rustic now gives the faction and guild crest rings and their ribbons its own color (silver for Dark and Graphite, blue for Midnight, green for Forest, red for Crimson, violet for Violet). Rustic keeps the game's gold and parchment.
+- **Window texture follows the theme**: With any theme but Rustic, or with your own background color, the window texture and the soft light at the top of the window take the background's hue instead of staying warm brown.
+- **Readable crest captions on tinted ribbons**: On a recolored ribbon the battle cry and guild name are light text with a dark shadow instead of dark ink, which sank into the darker ribbon. Rustic keeps dark ink on parchment.
+- **Sharper settings gear**: The settings button at the foot of the sidebar uses the game's crisp gear icon (with its lit hover state) instead of the blurry 16px button art.
+
 ## 0.2.1.6
 
 - **Search keeps the window size**: Searching in the bag window no longer shrinks it when only a few items (or none) match; the window keeps the size it had when the search started. Dragging the resize grip during a search still sizes it by hand.
