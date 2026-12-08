@@ -332,6 +332,7 @@ ns.locales.ptBR = {
     wwt_junk_threshold_tip = "Itens que valem menos que esta quantidade de prata por unidade são sugeridos como lixo.",
     bag_value = "Valor: %s",
     bag_value_title = "Valor das bolsas",
+    bank_value_title = "Valor do banco",
     bag_value_total = "Total",
     bag_value_top = "Mais valiosos",
     bag_value_hint = "Preços do Who Won That: o maior entre o valor de leilão, de vendedor e de desencantamento.",

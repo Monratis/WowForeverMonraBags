@@ -332,6 +332,7 @@ ns.locales.itIT = {
     wwt_junk_threshold_tip = "Gli oggetti che valgono meno di questo argento al pezzo vengono suggeriti come scarti.",
     bag_value = "Valore: %s",
     bag_value_title = "Valore delle borse",
+    bank_value_title = "Valore della banca",
     bag_value_total = "Totale",
     bag_value_top = "I più preziosi",
     bag_value_hint = "Prezzi da Who Won That: il più alto tra valore d'asta, del mercante e di disincanto.",

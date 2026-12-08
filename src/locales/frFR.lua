@@ -332,6 +332,7 @@ ns.locales.frFR = {
     wwt_junk_threshold_tip = "Les objets valant moins que ce nombre de pièces d'argent l'unité sont suggérés comme camelote.",
     bag_value = "Valeur : %s",
     bag_value_title = "Valeur des sacs",
+    bank_value_title = "Valeur de la banque",
     bag_value_total = "Total",
     bag_value_top = "Les plus précieux",
     bag_value_hint = "Prix de Who Won That : la plus haute valeur entre enchères, marchand et désenchantement.",

@@ -332,6 +332,7 @@ ns.locales.esES = {
     wwt_junk_threshold_tip = "Los objetos que valen menos de esta cantidad de plata por unidad se sugieren como chatarra.",
     bag_value = "Valor: %s",
     bag_value_title = "Valor de las bolsas",
+    bank_value_title = "Valor del banco",
     bag_value_total = "Total",
     bag_value_top = "Más valiosos",
     bag_value_hint = "Precios de Who Won That: el mayor entre el valor de subasta, de vendedor y de desencantar.",

@@ -91,10 +91,10 @@ end
 -- Breakdown of the bag value: per source, then the most valuable items.
 local function ShowValueTooltip(owner)
     if not (GameTooltip and ns.Companions) then return end
-    local total, details = ns.Companions.BagValue()
+    local total, details = ns.Companions.ContainerValue(owner._valueKind)
     if not total then return end
     GameTooltip:SetOwner(owner, "ANCHOR_TOP")
-    GameTooltip:AddLine(L("bag_value_title"), 1, 1, 1)
+    GameTooltip:AddLine(L(owner._valueKind == "bank" and "bank_value_title" or "bag_value_title"), 1, 1, 1)
     local function Pair(left, right, r, g, b)
         if GameTooltip.AddDoubleLine then
             GameTooltip:AddDoubleLine(left, right, r, g, b, 1, 1, 1)
@@ -160,8 +160,9 @@ function Footer.Create(parent, opts)
     ftr._moneyText = moneyText
 
     -- Bank only: sends all depositable reagents into the bank in one click.
+    local dep
     if opts.onDepositReagents then
-        local dep = CreateFrame("Button", nil, ftr)
+        dep = CreateFrame("Button", nil, ftr)
         dep:SetHeight(20)
         dep:SetPoint("LEFT", slotsText, "RIGHT", 14, 0)
         local depBg = dep:CreateTexture(nil, "BACKGROUND")
@@ -185,12 +186,14 @@ function Footer.Create(parent, opts)
         end)
     end
 
-    -- Bags only, with Who Won That: what the bags are worth (hover for the breakdown).
+    -- With Who Won That: what this window's containers are worth (hover for the breakdown).
+    -- opts.showValue is "bags" or "bank", so each window counts only its own items.
     local valueBtn, valueText
     if opts.showValue then
         valueBtn = CreateFrame("Button", nil, ftr)
+        valueBtn._valueKind = opts.showValue
         valueBtn:SetHeight(20)
-        valueBtn:SetPoint("LEFT", slotsText, "RIGHT", 14, 0)
+        valueBtn:SetPoint("LEFT", dep or slotsText, "RIGHT", 14, 0)
         valueText = valueBtn:CreateFontString(nil, "OVERLAY")
         Theme.SetFont(valueText, 11, "")
         valueText:SetPoint("LEFT")
@@ -283,7 +286,8 @@ function Footer.Create(parent, opts)
     Theme.PaintVertex(gTex, "muted", 0.85)
     ftr._grip = grip
 
-    moneyText:SetPoint("RIGHT", grip, "LEFT", -8, 0)
+    -- Centred on the footer like the slot count and value; the grip sits lower, in the corner.
+    moneyText:SetPoint("RIGHT", ftr, "RIGHT", -26, 0)
 
     grip._window = parent
     grip._resize = opts.resize
@@ -312,7 +316,8 @@ function Footer.Create(parent, opts)
     function ftr:UpdateValue()
         if not valueBtn then return end
         local companions = ns.Companions
-        local total = Data.GetSetting("wwtBagValue") ~= false and companions and companions.BagValue()
+        local total = Data.GetSetting("wwtBagValue") ~= false and companions
+            and companions.ContainerValue(opts.showValue)
         if not total then
             valueBtn:Hide()
             return

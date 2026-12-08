@@ -332,6 +332,7 @@ ns.locales.koKR = {
     wwt_junk_threshold_tip = "개당 이 은화보다 싼 아이템을 잡동사니로 추천합니다.",
     bag_value = "가치: %s",
     bag_value_title = "가방 가치",
+    bank_value_title = "은행 가치",
     bag_value_total = "합계",
     bag_value_top = "가장 비싼 아이템",
     bag_value_hint = "Who Won That의 가격: 경매장, 상인, 마력 추출 가치 중 가장 높은 값입니다.",

@@ -32,7 +32,6 @@ local _nativeQuest = {}  -- [bag * 1000 + slot] = the game's own quest flag of a
 local _values = {}       -- [link] = { at, value, source }
 local _valueCount = 0
 local _bagValue = { dirty = true, at = nil, total = nil, bySource = {}, top = {} }
-local _totalQueued = false
 local _refreshQueued = false
 local _initialized = false
 
@@ -244,9 +243,29 @@ end
 
 local function ByAmount(a, b) return a.amount > b.amount end
 
-local function SumBags()
+local function BagContainers()
+    return { 0, 1, 2, 3, 4, 5 }
+end
+
+local function BankContainers()
+    local ids = {}
+    local offline = ns.Offline
+    if offline and offline.GetActiveBankTabs then
+        for _, tab in ipairs(offline.GetActiveBankTabs()) do ids[#ids + 1] = tab.bagID end
+    end
+    return ids
+end
+
+-- One value record per window: the bag window sums only the bags, the bank window only the bank tabs.
+local _containerValues = {
+    bags = { record = _bagValue, containers = BagContainers, window = "BagWindow" },
+    bank = { record = { dirty = true, at = nil, total = nil, bySource = {}, top = {} },
+             containers = BankContainers, window = "BankWindow" },
+}
+
+local function SumContainers(record, containers)
     local total, priced, bySource, byLink, top = 0, false, {}, {}, {}
-    for bag = 0, 5 do
+    for _, bag in ipairs(containers) do
         for slot = 1, (GetSlotsFn and GetSlotsFn(bag) or 0) do
             local info = GetContainerItemInfoFn and GetContainerItemInfoFn(bag, slot)
             if info and info.itemID and not info.hasNoValue then
@@ -271,37 +290,45 @@ local function SumBags()
     end
     table.sort(top, ByAmount)
     for i = #top, TOP_ITEMS + 1, -1 do top[i] = nil end
-    _bagValue.total = priced and total or nil
-    _bagValue.bySource = bySource
-    _bagValue.top = top
+    record.total = priced and total or nil
+    record.bySource = bySource
+    record.top = top
 end
 
--- Total value of the bags (copper) and the details { bySource, top }, or nil without Who Won That (or when it
--- priced nothing). The sum is
--- redone only after the bags changed, and at most once per TOTAL_GAP seconds; a later sum updates the footer.
-function Companions.BagValue()
-    if not Companions.HasValues() then return nil end
-    if _bagValue.dirty then
+-- Total value (copper) of one window's containers ("bags" or "bank") and the details { bySource, top }, or nil
+-- without Who Won That (or when it priced nothing). The sum is redone only after the containers changed, and
+-- at most once per TOTAL_GAP seconds; a later sum updates that window's footer.
+function Companions.ContainerValue(kind)
+    local entry = _containerValues[kind]
+    if not entry or not Companions.HasValues() then return nil end
+    local record = entry.record
+    if record.dirty then
         local now = Now()
-        local since = _bagValue.at and (now - _bagValue.at) or TOTAL_GAP
+        local since = record.at and (now - record.at) or TOTAL_GAP
         if since >= TOTAL_GAP then
-            _bagValue.dirty = false
-            _bagValue.at = now
-            SumBags()
-        elseif not _totalQueued and C_Timer and C_Timer.After then
-            _totalQueued = true
+            record.dirty = false
+            record.at = now
+            SumContainers(record, entry.containers())
+        elseif not record.queued and C_Timer and C_Timer.After then
+            record.queued = true
             C_Timer.After(TOTAL_GAP - since, function()
-                _totalQueued = false
-                if ns.BagWindow and ns.BagWindow.UpdateValue then ns.BagWindow.UpdateValue() end
+                record.queued = false
+                local win = ns[entry.window]
+                if win and win.UpdateValue then win.UpdateValue() end
             end)
         end
     end
-    return _bagValue.total, _bagValue
+    return record.total, record
+end
+
+function Companions.BagValue()
+    return Companions.ContainerValue("bags")
 end
 
 -- BAG_UPDATE_DELAYED. A Quest Tracker Pro too old to report quest log changes is asked again after each one.
 function Companions.OnBagsChanged()
     _bagValue.dirty = true
+    _containerValues.bank.record.dirty = true
     if Companions.HasQTP() and not Api(QTP, "OnQuestLogChanged") then
         Companions.ForgetQuests()
     end

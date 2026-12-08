@@ -338,6 +338,16 @@ do
     ns.BagWindow.Refresh(); ns.BagWindow.Refresh()
     assert(calls.value == valueCalls, "refreshes and new stacks of known items never call WWT again")
 
+    -- each window counts only its own items: bank stacks never reach the bag value, and the other way round
+    c.setItem(101, 1, 5004, { stackCount = 3 })
+    c.atBank = true
+    c.fire("BANKFRAME_OPENED")
+    c.advance(2.5)
+    assert(ns.Companions.ContainerValue("bank") == 3 * 20, "bank value sums only the bank tabs")
+    assert(ns.Companions.BagValue() == total + 5 * 20, "bag value ignores the bank")
+    c.atBank = false
+    c.fire("BANKFRAME_CLOSED")
+
     -- suggested junk only in Junk Mark Mode, only cheap items that are not junk yet
     local _, ov = SlotFor(c, 5004)
     assert(not ov.suggest:IsShown(), "no suggestion outside Junk Mark Mode")

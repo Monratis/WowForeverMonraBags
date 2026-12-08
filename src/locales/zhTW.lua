@@ -332,6 +332,7 @@ ns.locales.zhTW = {
     wwt_junk_threshold_tip = "單價低於此銀幣數的物品會被建議為垃圾。",
     bag_value = "價值：%s",
     bag_value_title = "背包價值",
+    bank_value_title = "銀行價值",
     bag_value_total = "總計",
     bag_value_top = "最值錢的物品",
     bag_value_hint = "價格來自 Who Won That：取拍賣、商人和分解價值中的最高者。",

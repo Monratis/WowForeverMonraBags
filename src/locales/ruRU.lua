@@ -332,6 +332,7 @@ ns.locales.ruRU = {
     wwt_junk_threshold_tip = "Предметы дешевле этого количества серебра за штуку предлагаются как хлам.",
     bag_value = "Стоимость: %s",
     bag_value_title = "Стоимость сумок",
+    bank_value_title = "Стоимость банка",
     bag_value_total = "Всего",
     bag_value_top = "Самые ценные",
     bag_value_hint = "Цены из Who Won That: наибольшая из стоимости на аукционе, у торговца и при распылении.",

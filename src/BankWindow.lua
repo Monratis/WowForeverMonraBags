@@ -703,6 +703,7 @@ local function EnsureFrame()
         end,
         hideMoney = true,
         hideCurrencies = true,
+        showValue = "bank",
         resize = {
             minCols = MIN_COLS, maxCols = MAX_COLS, minH = 280,
             step = function() return (Data.GetSetting("slotSize") or 36) + (Data.GetSetting("slotSpacing") or 4) end,
@@ -843,6 +844,7 @@ function BankWindow.Refresh()
         _frame:SetSize(sbW + (_lastGridW or gridW) + 24, _lastWinH or _frame:GetHeight())
         _header:UpdateButtons()
         _footer:UpdateSlotCounts(scan.totalFree, scan.totalSlots)
+        _footer:UpdateValue()
         UpdateTabsBar()
         UpdateBaseTabPrompt(scan)
         for _, btn in ipairs(_buttons) do
@@ -883,8 +885,16 @@ function BankWindow.Refresh()
 
     _header:UpdateButtons()
     _footer:UpdateSlotCounts(scan.totalFree, scan.totalSlots)
+    _footer:UpdateValue()
     UpdateTabsBar()
     UpdateBaseTabPrompt(scan)
+end
+
+-- Called when a throttled bank value sum catches up.
+function BankWindow.UpdateValue()
+    if _footer and _frame and _frame:IsShown() then
+        _footer:UpdateValue()
+    end
 end
 
 function BankWindow.RefreshIfShown()

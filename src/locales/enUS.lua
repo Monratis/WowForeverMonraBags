@@ -339,6 +339,7 @@ ns.locales.enUS = {
     wwt_junk_threshold_tip = "Items worth less than this many silver apiece are suggested as junk.",
     bag_value = "Value: %s",
     bag_value_title = "Bag value",
+    bank_value_title = "Bank value",
     bag_value_total = "Total",
     bag_value_top = "Most valuable",
     bag_value_hint = "Prices from Who Won That: the highest of the auction, vendor and disenchant value.",

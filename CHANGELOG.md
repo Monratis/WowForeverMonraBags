@@ -7,6 +7,7 @@
 - **Client-side Sorter & Slot Locking**: Right-clicking Sort opens a menu for `Lock Slots from Sorting` (or switching to the client-side sorter); locked slots stay pinned in place across sorts.
 - **Item indicators & interactions**: Equipment set border (`setBorder`), uncollected transmog badge (`showUncollected`), Blizzard new-item glow (`showNewItemGlow`, cleared on hover), bag-family colored empty slots (`colorEmptySlots`), `Alt+Left-Click` Flash Find across open windows, bag-bar hover highlight & right-click hide bag/bank tab, and `Shift+Left-Click` on an equipment set section header/sidebar row to equip the set.
 - **Tooltips, Currencies, Auto-Open/Close & Bindings**: Expanded currency bar up to 12 tracked tokens with real Blizzard tooltips and click actions; added taint-safe text `SellPrice` rendering (`antiMoneyTaint`), Equipped/Mail/Guild Bank item counts in tooltips, extended Auto-Open/Auto-Close triggers (Guild Bank, Crafting, Socketing/Transmog/Upgrade, Character Info, Combat, Vehicle, World Map), `AddonCompartmentFrame` entry, native `Bindings.xml` keybinds, and `/mbs guild`.
+- **Bag and bank value**: With Who Won That, the bag footer value counts only the bags and the bank window shows its own value for the bank tabs; the gold amount now sits at the same height as the value and slot count.
 - **Forever-only code**: Removed fallbacks and branches for other WoW clients (old global container/item APIs, legacy tooltip hooks, client detection, Warband-only bind text); the addon targets WoW Forever only.
 
 ## 0.2.0.14

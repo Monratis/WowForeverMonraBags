@@ -332,6 +332,7 @@ ns.locales.deDE = {
     wwt_junk_threshold_tip = "Gegenstände, die pro Stück weniger als so viel Silber wert sind, werden als Müll vorgeschlagen.",
     bag_value = "Wert: %s",
     bag_value_title = "Taschenwert",
+    bank_value_title = "Bankwert",
     bag_value_total = "Gesamt",
     bag_value_top = "Am wertvollsten",
     bag_value_hint = "Preise von Who Won That: der höchste aus Auktions-, Händler- und Entzauberungswert.",

@@ -332,6 +332,7 @@ ns.locales.plPL = {
     wwt_junk_threshold_tip = "Przedmioty warte mniej niż tyle srebra za sztukę są sugerowane jako trash.",
     bag_value = "Wartość: %s",
     bag_value_title = "Wartość toreb",
+    bank_value_title = "Wartość banku",
     bag_value_total = "Razem",
     bag_value_top = "Najcenniejsze",
     bag_value_hint = "Ceny z Who Won That: najwyższa z wartości na aukcji, u kupca i z rozczarowania.",

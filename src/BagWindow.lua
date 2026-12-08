@@ -1062,7 +1062,7 @@ local function EnsureFrame()
 
     _footer = Footer.Create(f, {
         isBank = false,
-        showValue = true,
+        showValue = "bags",
         resize = {
             minCols = MIN_COLS, maxCols = MAX_COLS, minH = 280,
             step = function() return (Data.GetSetting("slotSize") or 36) + (Data.GetSetting("slotSpacing") or 4) end,
