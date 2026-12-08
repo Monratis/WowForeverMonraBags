@@ -1375,6 +1375,20 @@ function BagWindow.UpdateValue()
     end
 end
 
+-- Gold and currencies only change the footer: no bag scan or grid layout. A closed window
+-- shows fresh values anyway, because every opening refreshes it.
+function BagWindow.UpdateMoney()
+    if _footer and _frame and _frame:IsShown() then
+        _footer:UpdateMoney()
+    end
+end
+
+function BagWindow.UpdateCurrencies()
+    if _footer and _frame and _frame:IsShown() then
+        _footer:UpdateCurrencies()
+    end
+end
+
 function BagWindow.RefreshIfShown()
     if _frame and _frame:IsShown() then
         BagWindow.Refresh()
@@ -1535,8 +1549,7 @@ function BagWindow.Init()
 end
 
 function BagWindow.OnBagsUpdated()
-    Data.UpdateRecentFromCurrentBags()
-    Data.UpdateNewItems()
+    Data.UpdateItemMarks()
     _dirty = true
     if _frame and _frame:IsShown() then
         if _sort.active and C_Timer and C_Timer.After then

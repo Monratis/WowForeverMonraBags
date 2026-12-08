@@ -189,3 +189,33 @@ do
     ns.BagWindow.Refresh()
     assert(reparentCount == 0, "Refresh must not re-parent pooled buttons staying in the same bag, got " .. reparentCount)
 end
+
+-- 7. Gold, currency and header updates skip the bag scan, the grid and the crest layout
+do
+    local c, ns, stats = SetupClient()
+    c.setItem(0, 1, 70001)
+    ns.BagWindow.Show()
+    stats.resetRefreshCalls()
+
+    c.money = c.money + 12345
+    c.fire("PLAYER_MONEY")
+    c.fire("CURRENCY_DISPLAY_UPDATE")
+    assert(stats.getRefreshCalls() == 0, "Gold and currency events must not refresh the grid, got " .. stats.getRefreshCalls())
+
+    local hdr
+    for _, f in ipairs(c.frames) do
+        if f.UpdateEmblems and f:GetParent() == ns.BagWindow.GetFrame() then hdr = f end
+    end
+    assert(hdr ~= nil, "Bag window header expected")
+    local layouts = 0
+    local origUpdate = hdr.UpdateEmblems
+    hdr.UpdateEmblems = function(...)
+        layouts = layouts + 1
+        return origUpdate(...)
+    end
+    ns.BagWindow.Refresh()
+    assert(layouts == 0, "A refresh at the same width must not lay out the crests again")
+    ns.db.showEmblems = false
+    ns.BagWindow.Refresh()
+    assert(layouts == 1, "Turning the crests off must lay them out again")
+end

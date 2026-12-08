@@ -265,9 +265,9 @@ local function OnEvent(_, event, arg1, arg2)
             Offline.CaptureBankSnapshot()
         end
     elseif event == "PLAYER_MONEY" then
-        BagWindow.RefreshIfShown()
+        BagWindow.UpdateMoney()
     elseif event == "CURRENCY_DISPLAY_UPDATE" then
-        BagWindow.RefreshIfShown()
+        BagWindow.UpdateCurrencies()
     elseif event == "EQUIPMENT_SETS_CHANGED" then
         Categories:OnEquipmentSetsChanged()
         BagWindow.RefreshIfShown()

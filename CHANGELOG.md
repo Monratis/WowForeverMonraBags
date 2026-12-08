@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.1.4
+
+- **Snappier bag window**: Gold and currency changes (looting, selling, quest rewards, honor ticks) now only update the footer instead of rescanning the bags and redrawing the whole grid. The faction and guild crests are laid out again only when the window width or the emblem setting changes, not on every bag update, and each bag change counts the bags once instead of twice for the new-item and recent marks.
+
 ## 0.2.1.3
 
 - **New default look "Rustic"**: Warm leather browns with WoW gold, translucent bars, and the windows tiled with the game's own Rock texture. Profiles still on the old default Dark theme switch over once; any other chosen theme is kept.

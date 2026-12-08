@@ -358,13 +358,14 @@ function Data.TakeRecentBaseline()
     _recentBaselineTaken = true
 end
 
-function Data.UpdateRecentFromCurrentBags()
+-- `cur` is a fresh CountBagItems() result; it is kept, never changed.
+local function UpdateRecent(cur)
     if not _recentBaselineTaken then
-        Data.TakeRecentBaseline()
+        _prevCounts = cur
+        _recentBaselineTaken = true
         return
     end
     local now = GetTime and GetTime() or 0
-    local cur = CountBagItems()
     for id, count in pairs(cur) do
         local prev = _prevCounts[id] or 0
         if count > prev then
@@ -405,26 +406,44 @@ end
 local _bagCounts = {} -- [itemID] = current bag total
 local _pulsed = {}    -- [itemID] = true once its tile pulsed in this opening of the window
 
+local function CopyCounts(counts)
+    local copy = {}
+    for id, count in pairs(counts) do copy[id] = count end
+    return copy
+end
+
 local function SeenCounts()
     local db = ns.db
     return db and type(db.newItemsSeen) == "table" and db.newItemsSeen or nil
 end
 
-function Data.UpdateNewItems()
-    _bagCounts = CountBagItems()
+-- `counts` is a fresh CountBagItems() result; it is kept, never changed.
+local function UpdateNewItems(counts)
+    _bagCounts = counts
     local db = ns.db
     if not db then return end
     local seen = SeenCounts()
     if not seen then
         -- First run: what the bags hold now is already known. Wait until they have loaded.
         if next(_bagCounts) == nil then return end
-        db.newItemsSeen = CountBagItems()
+        db.newItemsSeen = CopyCounts(_bagCounts)
         return
     end
     -- Items used up lower the mark, so getting some back later counts as new again.
     for id, count in pairs(_bagCounts) do
         if seen[id] and count < seen[id] then seen[id] = count end
     end
+end
+
+function Data.UpdateNewItems()
+    UpdateNewItems(CountBagItems())
+end
+
+-- After a bag change: one pass over the bags feeds both the recent and the new-item marks.
+function Data.UpdateItemMarks()
+    local counts = CountBagItems()
+    UpdateRecent(counts)
+    UpdateNewItems(counts)
 end
 
 -- How many of this item arrived since the bags were last closed (0 = not new).
@@ -449,7 +468,7 @@ end
 function Data.MarkAllItemsSeen()
     if not ns.db then return end
     _bagCounts = CountBagItems()
-    ns.db.newItemsSeen = CountBagItems()
+    ns.db.newItemsSeen = CopyCounts(_bagCounts)
 end
 
 -- Called when the bag window opens; new tiles pulse once per opening.

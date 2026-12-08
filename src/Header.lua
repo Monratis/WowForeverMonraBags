@@ -463,7 +463,16 @@ local function CreateCrests(hdr, parent, title, closeBtn)
     hdr._factionCrest = CreateCrest(hdr, parent, "LEFT")
     hdr._guildCrest = CreateCrest(hdr, parent, "RIGHT")
     function hdr:UpdateEmblems()
+        self._emblemW = self:GetWidth()
+        self._emblemOn = Data.GetSetting("showEmblems") ~= false
         LayoutCrests(self, title, closeBtn)
+    end
+    -- Laying out the crests measures several fonts, so a window refresh only does it when the
+    -- width or the setting changed. Faction, guild and theme changes call UpdateEmblems themselves.
+    function hdr:UpdateEmblemsIfChanged()
+        if self._emblemW ~= self:GetWidth() or self._emblemOn ~= (Data.GetSetting("showEmblems") ~= false) then
+            self:UpdateEmblems()
+        end
     end
     _crestHeaders[#_crestHeaders + 1] = hdr
     EnsureCrestEvents()
@@ -669,7 +678,7 @@ function Header.Create(parent, opts)
     }
 
     function hdr:UpdateButtons()
-        self:UpdateEmblems()
+        self:UpdateEmblemsIfChanged()
         if bagsBtn then
             local bagsOpen = opts.isBagsBarOpen ~= nil and opts.isBagsBarOpen() == true
             SetButtonActive(bagsBtn, bagsOpen, Theme.Accent())
