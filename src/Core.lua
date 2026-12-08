@@ -64,6 +64,7 @@ local DEFAULTS = {
     -- Categories & pinning
     showPinnedItems = true,
     pinnedInOneBag = true,
+    oneBagPlain = false,        -- OneBag as one grid: no special-bag sections, no pinned strip
     hidePinnedInCategories = true,
     pinsPerCharacter = true,
     showRecentItems = false,
@@ -82,6 +83,7 @@ local DEFAULTS = {
     autoRepair = true,
     autoRepairGuild = true,
     autoRepairReport = true,
+    fullBagPrompt = true,       -- offer to destroy the cheapest item when the bags are full
 
     -- Auto-open & close bags
     autoOpenMerchant = true,
@@ -524,10 +526,16 @@ local function HasBitOverlap(a, b)
     return false
 end
 
+-- Quivers (0x1) and ammo pouches (0x2) hold only ammo, so their slots are no room for loot.
+local AMMO_FAMILIES = 0x3
+local function IsAmmoBagFamily(family)
+    return HasBitOverlap(family, AMMO_FAMILIES)
+end
+
 ns.ADDON = ADDON
 ns.DEFAULTS = DEFAULTS
 ns.IsSecret = IsSecret
-ns.HasBitOverlap = HasBitOverlap
+ns.HasBitOverlap, ns.IsAmmoBagFamily = HasBitOverlap, IsAmmoBagFamily
 ns.Print, ns.FormatMoney, ns.QualityColor = Print, FormatMoney, QualityColor
 ns.SpecialBags, ns.FifthSlotFamily, ns.SplitTargetBags = SpecialBags, FifthSlotFamily, SplitTargetBags
 ns.Snap, ns.CreateInsetBorder, ns.SetInsetBorderColor = Snap, CreateInsetBorder, SetInsetBorderColor

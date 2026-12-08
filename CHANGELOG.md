@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.1.8
+
+- **Setup guide for new players**: The first login with MonraBagSystem opens a short guide in the addon's own look: pick the layout (All Items, OneBag, Plain bag or MultiBag, each with a small drawing), the theme and window texture, what the slots show (with a sample row that follows the switches), vendor chores and when the bags open and close. Every choice applies at once; Skip or the close button end it. Players who already use the addon do not see it, but anyone can open it again with `/mbs setup` or the **Open setup guide** button in `/mbs`.
+- **Help when the bags are full**: When looting, taking a quest reward or buying fails because the bags are full, a small window offers an item from the general bags to destroy to make room: your cheapest junk first, otherwise your cheapest other item (whole stack). It shows what the item is worth: with Who Won That loaded that is its auction, disenchant or vendor value (and the vendor price beside it), otherwise the vendor price. The green check destroys it, the red cross keeps everything and keeps the window away for a minute; the arrow steps through the next cheapest items. Pinned, equipment set, quest and refundable items, and items worth nothing anywhere, are never offered. Toggle: **Help when the bags are full** in `/mbs`.
+- **Plain OneBag**: New option **Plain OneBag (no sections)**: OneBag shows every bag as one grid in bag order, quivers and profession bags included, without the Pinned bar or any section header.
+- **Slot count without ammo bags**: The free / total slot count no longer includes quivers and ammo pouches, which only hold ammo and made the bags look roomier than they are.
+- **Visible free slots on dark themes**: Empty slots now sit on a plate in the theme's button color with a stronger outline, so on Dark and other near-black themes a free slot (for example right after an item leaves it) reads as a slot instead of a hole in the window.
+
 ## 0.2.1.7
 
 - **Distinct border for crafting materials**: Common-quality crafting materials and reagents (Trade Goods and Reagent items) now get a warm bronze border with reinforced brass corner brackets instead of blending into plain grey borders; Uncommon and higher materials keep their rarity colors. Toggle: **Crafting material border** in `/mbs`.

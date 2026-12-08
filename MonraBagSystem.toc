@@ -30,7 +30,7 @@
 ## Author: Monratis
 ## X-Website: https://github.com/Monratis/WowForeverMonraBags
 ## X-Curse-Project-ID: 1856377
-## Version: 0.2.1.7
+## Version: 0.2.1.8
 ## SavedVariables: MonraBagSystemDB
 ## SavedVariablesPerCharacter: MonraBagSystemCharDB
 libs/MonraConflictCenter.lua
@@ -72,5 +72,8 @@ src/BagBar.lua
 src/Slash.lua
 src/Conflicts.lua
 src/Integrations.lua
+src/Dialog.lua
+src/FullBags.lua
+src/Setup.lua
 src/Panel.lua
 src/Main.lua

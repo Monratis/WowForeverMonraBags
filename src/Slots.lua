@@ -699,7 +699,10 @@ end
 
 -- Free slots are translucent plates with a faint light outline: the window shows through them
 -- and they still read as a grid.
-local EMPTY_FILL_ALPHA, EMPTY_BORDER_ALPHA, EMPTY_SHADE_ALPHA = 0.45, 0.40, 0.25
+-- The base plate in the theme's button color keeps them visible on near-black themes (Dark, Midnight),
+-- where the translucent texture and outline alone sank into the window and read as a hole.
+local EMPTY_FILL_ALPHA, EMPTY_BORDER_ALPHA, EMPTY_SHADE_ALPHA = 0.45, 0.60, 0.25
+local EMPTY_BASE_ALPHA = 0.55
 
 local function ResetEmptyLook(m)
     if m.emptyBg then m.emptyBg:SetVertexColor(1, 1, 1, EMPTY_FILL_ALPHA) end
@@ -711,6 +714,9 @@ function Slots.AcquireEmptySlot(parent, size)
     if not f then
         f = CreateFrame("Button", nil, parent)
         local m = Meta(f)
+        local base = f:CreateTexture(nil, "BACKGROUND", nil, -1)
+        base:SetAllPoints(f)
+        Theme.Paint(base, "btn", EMPTY_BASE_ALPHA)
         local bg = f:CreateTexture(nil, "BACKGROUND")
         bg:SetAllPoints(f)
         bg:SetTexture(TEX_SLOT_BG)

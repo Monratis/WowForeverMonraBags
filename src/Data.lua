@@ -1433,16 +1433,17 @@ local function ScanBags(opts)
         byBag[bag] = {}
         local isReag = (bag == 5 and hasFifthReagent)
 
-        local free = 0
+        local free, family = 0, 0
         if numSlots > 0 and GetFreeSlotsFn then
-            free = GetFreeSlotsFn(bag) or 0
+            free, family = GetFreeSlotsFn(bag)
+            free = free or 0
         end
         freePerBag[bag] = free
 
         if isReag then
             reagFree = reagFree + free
             reagTotal = reagTotal + numSlots
-        else
+        elseif not ns.IsAmmoBagFamily(family) then
             mainFree = mainFree + free
             mainTotal = mainTotal + numSlots
         end

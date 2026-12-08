@@ -49,6 +49,7 @@ local function ApplyMissingDefaults(dst, src)
 end
 
 local function InitDatabases()
+    local isNewPlayer = type(_G.MonraBagSystemDB) ~= "table"
     if type(_G.MonraBagSystemDB) ~= "table" then
         _G.MonraBagSystemDB = {}
     end
@@ -112,6 +113,8 @@ local function InitDatabases()
     if type(adb.itemAssignments) ~= "table" then adb.itemAssignments = {} end
     if type(adb.disabledCategories) ~= "table" then adb.disabledCategories = {} end
     if type(adb.pinnedItems) ~= "table" then adb.pinnedItems = {} end
+    -- The setup guide is for new players: profiles from before it existed count as set up.
+    if adb.setupDone == nil then adb.setupDone = not isNewPlayer end
 
     ns.accountDB = adb
     ns.db = cdb
@@ -221,6 +224,7 @@ local function OnEvent(_, event, arg1, arg2)
         RegisterAddonCompartment()
         Conflicts.OnLogin()
         Theme.Restyle()
+        if not ns.accountDB.setupDone then ns.Setup.ShowSoon() end
     elseif event == "PLAYER_LOGOUT" then
         if BankWindow.IsOpen() then
             Offline.CaptureBankSnapshot()

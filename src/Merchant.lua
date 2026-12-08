@@ -36,6 +36,7 @@ local function QuestNeedsItem(itemID)
     local starts = info.startsQuest
     return type(starts) == "table" and starts.fits == true and starts.status ~= "done"
 end
+Merchant.QuestNeedsItem = QuestNeedsItem
 
 -- Our auto-sell / auto-repair run when switched on here, unless the player gave that chore to another addon
 -- (see Conflicts.lua); /mbs sell still works by hand either way.

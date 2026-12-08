@@ -854,7 +854,8 @@ local function RenderStickyStrip(scan, view, gridW, slotSize, spacing, tradeList
             nil, false)
     end
 
-    local showPinned = Data.GetSetting("showPinnedItems") ~= false
+    local plainOneBag = view == Data.VIEW_ONEBAG and Data.GetSetting("oneBagPlain") == true
+    local showPinned = Data.GetSetting("showPinnedItems") ~= false and not plainOneBag
         and (view == Data.VIEW_ALL or Data.GetSetting("pinnedInOneBag") ~= false)
     if showPinned then
         local work = {}
@@ -955,6 +956,18 @@ local function RenderOneBagView(scan, cols, slotSize, spacing)
             y = y - Data.SECTION_STEP
         end
         y = DrawBagRange(bags, y)
+    end
+
+    -- Plain OneBag: every shown bag in bag order as one grid, like the game's combined bag.
+    if Data.GetSetting("oneBagPlain") == true then
+        local all = {}
+        for bag = 0, 5 do
+            if (scan.capPerBag[bag] or 0) > 0 and not (Data.IsBagHidden and Data.IsBagHidden(bag)) then
+                all[#all + 1] = bag
+            end
+        end
+        if #all > 0 then DrawSection(all, nil) end
+        return math.abs(y)
     end
 
     -- Quivers, ammo pouches and profession bags always get a section of their
@@ -1432,6 +1445,12 @@ function BagWindow.FlashItemID(itemID)
     for _, btn in ipairs(_previewButtons) do
         Slots.TriggerFlashIfMatch(btn, itemID)
     end
+end
+
+-- Switches the open (or next) bag window to a view, as the sidebar's view buttons do.
+function BagWindow.SetView(view)
+    if _sidebar then _sidebar:SetActiveView(view) end
+    BagWindow.RefreshIfShown()
 end
 
 function BagWindow.GetFrame()

@@ -159,6 +159,16 @@ function Wow.new(opts)
         end
         function f:GetFrameLevel() return self._level or 1 end
         function f:EnableMouse(v) self._mouse = v end
+        function f:IsEnabled() return self._enabled ~= false end
+        function f:Raise() self._raised = true end
+        function f:SetEnabled(v)
+            local was = self._enabled ~= false
+            self._enabled = v == true
+            local s = self._scripts[self._enabled and "OnEnable" or "OnDisable"]
+            if was ~= self._enabled and s then s(self) end
+        end
+        function f:Enable() self:SetEnabled(true) end
+        function f:Disable() self:SetEnabled(false) end
         function f:EnableMouseWheel(v) self._wheel = v end
         function f:EnableKeyboard(v) self._kbd = v end
         function f:SetClampedToScreen(v) self._clamped = v end

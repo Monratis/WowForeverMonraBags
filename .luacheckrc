@@ -73,6 +73,7 @@ globals = {
     "CreateSettingsListSectionHeaderInitializer",
     "CursorHasItem",
     "DEFAULT_CHAT_FRAME",
+    "DeleteCursorItem",
     "DepositGuildBankMoney",
     "DressUpItemLink",
     "DropCursorMoney",

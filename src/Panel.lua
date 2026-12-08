@@ -275,7 +275,11 @@ function Panel.Init()
             { value = "multibag", label = L("multibag") },
         }
     end)
+    AddCheckbox("oneBagPlain", "one_bag_plain", "one_bag_plain_tip")
     AddCheckbox("holdLayout", "hold_layout", "hold_layout_tip")
+    AddButton("setup_btn", "setup_btn_tip", function()
+        ns.Setup.Show()
+    end)
     AddButton("open_bags_btn", "open_bags_tip", function()
         if ns.BagWindow and ns.BagWindow.Toggle then ns.BagWindow.Toggle() end
     end)
@@ -407,6 +411,7 @@ function Panel.Init()
     AddCheckbox("autoRepair", "auto_repair", "auto_repair_tip")
     AddCheckbox("autoRepairGuild", "auto_repair_guild", "auto_repair_guild_tip")
     AddCheckbox("autoRepairReport", "auto_repair_report", "auto_repair_report_tip")
+    AddCheckbox("fullBagPrompt", "full_prompt", "full_prompt_tip")
 
     -- 6. Auto Open & Close Bags
     AddHeader("hdr_auto_bags")
@@ -446,6 +451,8 @@ function Panel.Init()
     _categoryID = cat.GetID and cat:GetID() or cat.ID
     return cat
 end
+
+Panel.RefreshAllUI = RefreshAllUI
 
 function Panel.Open()
     if Settings and Settings.OpenToCategory and _categoryID then
