@@ -233,6 +233,18 @@ do
     assert(c.containers[0][1] and c.containers[0][1].itemID == 70001, "Locked slot (0,1) MUST keep its item untouched during sort")
     assert(c.containers[1][4] ~= nil, "With sortToBottom=true, unlocked items pack toward the bottom slots")
 
+    -- A search with few or no results never makes the window smaller
+    ns.db.autoSize = true
+    BagWindow.Refresh()
+    local w0, h0 = bagFrame:GetWidth(), bagFrame:GetHeight()
+    local onText = bagSearchBox:GetScript("OnTextChanged")
+    bagSearchBox:SetText("zzz-no-such-item")
+    onText(bagSearchBox)
+    assert(bagFrame:GetHeight() >= h0 and bagFrame:GetWidth() >= w0,
+        "Searching must not shrink the bag window")
+    bagSearchBox:SetText("")
+    onText(bagSearchBox)
+
     -- Closing the window clears the search, so the next opening shows every item
     bagSearchBox:SetText("sword")
     FocusBox(bagSearchBox)

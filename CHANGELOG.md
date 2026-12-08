@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.1.6
+
+- **Search keeps the window size**: Searching in the bag window no longer shrinks it when only a few items (or none) match; the window keeps the size it had when the search started. Dragging the resize grip during a search still sizes it by hand.
+
 ## 0.2.1.5
 
 - **Search clears on close**: Closing the bag, bank, guild bank or Bank Snapshot window now empties its search box, so the next opening always shows all items.

@@ -55,6 +55,8 @@ local _plusButtons = {}
 local _sectionHeaders = {}
 local _collapsedSections = {}
 local _searchQuery = ""
+-- Window size when the current search started: results never make the window smaller.
+local _searchSize = nil
 local _lastScan = nil
 local _dirty = true
 local _hooksInstalled = false
@@ -1341,6 +1343,14 @@ function BagWindow.Refresh()
     end
 
     local fitW = FittedGridW(gridW, cols, slotSize, spacing)
+    if _searchQuery == "" then
+        _searchSize = nil
+    elseif not _searchSize and _lastGridW and _lastWinH then
+        _searchSize = { w = _lastGridW, h = _lastWinH }
+    end
+    -- A grip drag is the player sizing the window by hand: that size wins and becomes the floor.
+    local holdSearchSize = _searchSize ~= nil and not _frame._resizing
+    if holdSearchSize then fitW = math.min(gridW, math.max(fitW, _searchSize.w)) end
     _content:SetWidth(fitW)
     _sticky:SetWidth(fitW)
 
@@ -1356,6 +1366,11 @@ function BagWindow.Refresh()
     -- Grow the window so the whole fixed strip fits with at least two grid rows below it.
     local stickyFitH = Data.HEADER_H + Data.FOOTER_H + stickyH + 24 + 2 * (slotSize + spacing) + 22
     winH = math.max(winH, math.min(maxH, stickyFitH))
+    if holdSearchSize then
+        winH = math.min(maxH, math.max(winH, _searchSize.h))
+    elseif _searchSize then
+        _searchSize.w, _searchSize.h = fitW, winH
+    end
     _lastGridW = fitW
     _lastWinH = winH
     _frame:SetSize(winW, winH)
