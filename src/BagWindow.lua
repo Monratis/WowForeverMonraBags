@@ -209,6 +209,9 @@ end
 --  Equipped Bags bar popup (0..4 + 5th/Reagent bag)
 -------------------------------------------------------------------------------
 
+-- Declared ahead: the bar's right-click handler refreshes the bar defined further down.
+local UpdateBagsBar
+
 local function EnsureBagsBar()
     if _bagsBar then return _bagsBar end
 
@@ -287,7 +290,7 @@ local function EnsureBagsBar()
     return bar
 end
 
-local function UpdateBagsBar()
+function UpdateBagsBar()
     if not _bagsBar or not _bagsBar:IsShown() then return end
     local x = 10
     local count = 0

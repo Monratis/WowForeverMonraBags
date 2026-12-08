@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.1.2
+
+- **Banker can be clicked again right after closing**: Closing the bank or guild bank window now really ends the interaction with the NPC (Forever has no global `CloseBankFrame`/`CloseGuildBankFrame`), so you no longer have to walk out of range before reopening it.
+- **Right-click on the bag bar / bank tab bar**: Hiding a bag or bank tab with right-click no longer throws a Lua error.
+
 ## 0.2.1.1
 
 - **No sorting during a trade**: The client sorter (used when slots are locked) no longer moves items while the trade window is open; it still works at the bank.

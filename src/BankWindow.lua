@@ -59,6 +59,16 @@ local _lastScan = nil
 -- The resize grip and the settings slider share these column limits.
 local MIN_COLS, MAX_COLS = 6, 20
 
+-- Ends the banker interaction on the server. Forever has no global CloseBankFrame,
+-- so hiding our window alone left the NPC "busy" until the player walked out of range.
+local function CloseBankInteraction()
+    if C_Bank and C_Bank.CloseBankFrame then
+        C_Bank.CloseBankFrame()
+    elseif _G.CloseBankFrame then
+        _G.CloseBankFrame()
+    end
+end
+
 local function HasLockedButtons()
     return InCombatLockdown and InCombatLockdown() and #_buttons > 0
         and _buttons[1].IsProtected and _buttons[1]:IsProtected()
@@ -171,6 +181,9 @@ local function TabBagIDForSlot(bagSlot)
     return Enum.BagIndex["CharacterBankTab_" .. bagSlot]
         or (Enum.BagIndex.CharacterBankTab_1 and (Enum.BagIndex.CharacterBankTab_1 + bagSlot - 1))
 end
+
+-- Declared ahead: the bar's right-click handler refreshes the bar defined further down.
+local UpdateTabsBar
 
 local function CreateBagButton(bar)
     local b = CreateFrame("Button", nil, bar)
@@ -298,7 +311,7 @@ local function UpdateBagRow(bar)
     return n
 end
 
-local function UpdateTabsBar()
+function UpdateTabsBar()
     if not _tabsBar or not _tabsBar:IsShown() then return end
     local bagCount = UpdateBagRow(_tabsBar)
     _tabsBar:SetWidth(math.max(80, bagCount * 42 + 18))
@@ -670,7 +683,6 @@ local function EnsureFrame()
         isBank = true,
         title = L("bank"),
         onClose = function()
-            if CloseBankFrame then CloseBankFrame() end
             f:Hide()
         end,
         onSort = function()
@@ -762,8 +774,8 @@ local function EnsureFrame()
         else
             _dirty = true
         end
-        if _bankOpen and CloseBankFrame then
-            CloseBankFrame()
+        if _bankOpen then
+            CloseBankInteraction()
         end
     end)
 

@@ -1071,8 +1071,16 @@ local function EnsureFrame()
         if _editPopup then _editPopup:Hide() end
         _footer:StopResize()
         ClearGridWidgets()
-        if _liveOpen and CloseGuildBankFrame then
-            CloseGuildBankFrame()
+        -- Forever has no global CloseGuildBankFrame; without clearing the interaction the
+        -- guild vault could not be reopened until the player walked out of range.
+        if _liveOpen then
+            local pim = C_PlayerInteractionManager
+            local pit = Enum and Enum.PlayerInteractionType
+            if pim and pim.ClearInteraction and pit and pit.GuildBanker then
+                pim.ClearInteraction(pit.GuildBanker)
+            elseif _G.CloseGuildBankFrame then
+                _G.CloseGuildBankFrame()
+            end
         end
     end)
 
