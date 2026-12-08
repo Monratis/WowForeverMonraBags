@@ -3,6 +3,7 @@
 ## 0.2.1.4
 
 - **Snappier bag window**: Gold and currency changes (looting, selling, quest rewards, honor ticks) now only update the footer instead of rescanning the bags and redrawing the whole grid. The faction and guild crests are laid out again only when the window width or the emblem setting changes, not on every bag update, and each bag change counts the bags once instead of twice for the new-item and recent marks.
+- **Cleaner transmog badge**: Items with an appearance you have not collected now show a small violet gem in the top-left corner instead of Blizzard's cosmetic frame squeezed into a badge, which left stray pink corner marks on the icon.
 
 ## 0.2.1.3
 

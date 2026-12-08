@@ -63,6 +63,9 @@ end
 --  Safe visual overlay layer attached via weak reference (outside taint path)
 -------------------------------------------------------------------------------
 
+-- Round mask, tinted for small round badges.
+local TEX_ROUND = "Interface\\CharacterFrame\\TempPortraitAlphaMask"
+
 -- A soft inner shadow along the slot edges, so icons (and empty slots) look sunk into the
 -- window instead of pasted on top of it.
 local ICON_INSET, ICON_SHADE_PX, ICON_SHADE_ALPHA = 2, 5, 0.42
@@ -227,17 +230,22 @@ local function EnsureOverlay(btn)
     setDot:SetColorTexture(0.20, 0.92, 0.80, 0.95)
     setDot:Hide()
 
-    -- Uncollected transmog badge (top-left)
-    local tmogTag = ov:CreateTexture(nil, "OVERLAY", nil, 5)
-    tmogTag:SetSize(12, 12)
+    -- Uncollected transmog badge (top-left): a small violet gem on a dark rim. Blizzard's
+    -- CosmeticIconFrame atlas is a whole slot frame and shrunk to a badge it left stray pink corners.
+    local tmogTag = CreateFrame("Frame", nil, ov)
+    tmogTag:SetSize(9, 9)
     tmogTag:SetPoint("TOPLEFT", 2, -2)
-    if tmogTag.SetAtlas and C_Texture and C_Texture.GetAtlasInfo and C_Texture.GetAtlasInfo("CosmeticIconFrame") then
-        tmogTag:SetAtlas("CosmeticIconFrame")
-    else
-        tmogTag:SetTexture("Interface\\Icons\\INV_Misc_Eye_01")
-        tmogTag:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-        tmogTag:SetVertexColor(0.86, 0.56, 1.00, 0.95)
-    end
+    tmogTag:SetFrameLevel(ov:GetFrameLevel() + 1)
+    tmogTag:EnableMouse(false)
+    local tmogRim = tmogTag:CreateTexture(nil, "OVERLAY", nil, 4)
+    tmogRim:SetAllPoints(tmogTag)
+    tmogRim:SetTexture(TEX_ROUND)
+    tmogRim:SetVertexColor(0.05, 0.02, 0.08, 0.95)
+    local tmogGem = tmogTag:CreateTexture(nil, "OVERLAY", nil, 5)
+    tmogGem:SetPoint("TOPLEFT", 1.5, -1.5)
+    tmogGem:SetPoint("BOTTOMRIGHT", -1.5, 1.5)
+    tmogGem:SetTexture(TEX_ROUND)
+    tmogGem:SetVertexColor(0.86, 0.50, 1.00, 1)
     tmogTag:Hide()
 
     -- Sort-lock padlock indicator (bottom-left)
