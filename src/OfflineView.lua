@@ -247,7 +247,12 @@ local function EnsureFrame()
         SettleWindowPos(self, "bankSnapshotPos")
         OfflineView.Refresh()
     end)
-    f:SetScript("OnHide", ReleaseWidgets)
+    f:SetScript("OnHide", function()
+        ReleaseWidgets()
+        -- Every opening starts without a search, like the other windows.
+        if _searchText ~= "" then _searchBox:SetText("") end
+        _searchBox:ClearFocus()
+    end)
 
     RegisterEscapeClose(f)
     Theme.OnRestyle(function()

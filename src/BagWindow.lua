@@ -1191,6 +1191,9 @@ local function EnsureFrame()
     end)
 
     f:SetScript("OnHide", function()
+        -- Every opening starts without a search. The window is hidden by now, so clearing it
+        -- only marks the grid for a refresh on the next opening.
+        _header:ClearSearch()
         Data.MarkAllItemsSeen()
         _footer:StopResize()
         _fit.w = nil

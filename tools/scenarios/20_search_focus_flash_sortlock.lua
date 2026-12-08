@@ -232,4 +232,12 @@ do
     assert(sortedDone, "Client BagSorter must complete asynchronously")
     assert(c.containers[0][1] and c.containers[0][1].itemID == 70001, "Locked slot (0,1) MUST keep its item untouched during sort")
     assert(c.containers[1][4] ~= nil, "With sortToBottom=true, unlocked items pack toward the bottom slots")
+
+    -- Closing the window clears the search, so the next opening shows every item
+    bagSearchBox:SetText("sword")
+    FocusBox(bagSearchBox)
+    BagWindow.Hide()
+    assert(bagSearchBox:GetText() == "", "Closing the bag window MUST clear the search text")
+    assert(not bagSearchBox:HasFocus(), "Closing the bag window MUST release search focus")
+    BagWindow.Show()
 end

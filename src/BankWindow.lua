@@ -753,6 +753,8 @@ local function EnsureFrame()
     end)
 
     f:SetScript("OnHide", function()
+        -- Every opening starts without a search.
+        _header:ClearSearch()
         if BagSorter and BagSorter.Stop then BagSorter.Stop() end
         _footer:StopResize()
         if _tabsBar then _tabsBar:Hide() end

@@ -1056,6 +1056,8 @@ local function EnsureFrame()
     end)
 
     f:SetScript("OnHide", function()
+        -- Every opening starts without a search.
+        _header:ClearSearch()
         if _editPopup then _editPopup:Hide() end
         _footer:StopResize()
         ClearGridWidgets()
