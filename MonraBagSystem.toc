@@ -30,7 +30,7 @@
 ## Author: Monratis
 ## X-Website: https://github.com/Monratis/WowForeverMonraBags
 ## X-Curse-Project-ID: 1856377
-## Version: 0.2.0.14
+## Version: 0.2.1
 ## SavedVariables: MonraBagSystemDB
 ## SavedVariablesPerCharacter: MonraBagSystemCharDB
 libs/MonraConflictCenter.lua
@@ -51,6 +51,7 @@ src/Core.lua
 src/Theme.lua
 src/Categories.lua
 src/Data.lua
+src/Search.lua
 src/Companions.lua
 src/Slots.lua
 src/Select.lua
@@ -59,10 +60,12 @@ src/Header.lua
 src/Footer.lua
 src/Keyring.lua
 src/BagRouter.lua
+src/BagSorter.lua
 src/Offline.lua
 src/OfflineView.lua
 src/BagWindow.lua
 src/BankWindow.lua
+src/GuildBankWindow.lua
 src/Merchant.lua
 src/BagBar.lua
 src/Slash.lua

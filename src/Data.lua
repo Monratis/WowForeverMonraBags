@@ -53,15 +53,15 @@ Data.GetSetting = GetSetting
 --  Safe WoW API wrappers (Midnight / Forever 16001 compatibility)
 -------------------------------------------------------------------------------
 
-local GetSlotsFn      = C_Container and C_Container.GetContainerNumSlots or _G.GetContainerNumSlots
-local GetFreeSlotsFn  = C_Container and C_Container.GetContainerNumFreeSlots or _G.GetContainerNumFreeSlots
+local GetSlotsFn      = C_Container.GetContainerNumSlots
+local GetFreeSlotsFn  = C_Container.GetContainerNumFreeSlots
 local GetContainerItemInfoFn = C_Container and C_Container.GetContainerItemInfo
-local GetLinkFn       = C_Container and C_Container.GetContainerItemLink or _G.GetContainerItemLink
-local GetBagNameFn    = C_Container and C_Container.GetBagName or _G.GetBagName
+local GetLinkFn       = C_Container.GetContainerItemLink
+local GetBagNameFn    = C_Container.GetBagName
 
-local GetItemInfoCompat = (C_Item and C_Item.GetItemInfo) or GetItemInfo
-local GetItemInfoInstantCompat = (C_Item and C_Item.GetItemInfoInstant) or GetItemInfoInstant
-local GetDetailedItemLevelInfoCompat = (C_Item and C_Item.GetDetailedItemLevelInfo) or GetDetailedItemLevelInfo
+local GetItemInfoCompat = C_Item.GetItemInfo
+local GetItemInfoInstantCompat = C_Item.GetItemInfoInstant
+local GetDetailedItemLevelInfoCompat = C_Item.GetDetailedItemLevelInfo
 
 -------------------------------------------------------------------------------
 --  Hold (defer layout shifts while interacting inside open window)
@@ -108,10 +108,12 @@ local _paintedPanelOpen = false
 local _paintedUnmerged = false
 
 local PANEL_SETTING = {
-    merchant = "autoOpenMerchant",
-    mail     = "autoOpenMail",
-    ah       = "autoOpenAH",
-    bank     = "bankAutoBags",
+    merchant  = "autoOpenMerchant",
+    mail      = "autoOpenMail",
+    ah        = "autoOpenAH",
+    bank      = "bankAutoBags",
+    guildbank = "autoOpenGuildBank",
+    socketing = "autoOpenSocketing",
 }
 
 function Data.SetItemPanelOpen(panelKey, isOpen)
@@ -387,6 +389,9 @@ local _scanTooltip
 local _unusableCache = {}
 local _unusableCacheLevel = 0
 local _bindCache = {}
+local _uncollectedCache = {}
+local _tooltipTextCache = { entries = {}, count = 0 }
+local TOOLTIP_TEXT_CACHE_MAX = 600
 
 local function EnsureScanTooltip()
     if _scanTooltip then return _scanTooltip end
@@ -586,14 +591,103 @@ local ITEM_SORT_CACHE_MAX = 2000
 
 function Data.ClearUnusableCache()
     _unusableCache = {}
+    _uncollectedCache = {}
+    wipe(_tooltipTextCache.entries)
+    _tooltipTextCache.count = 0
     wipe(_sortCache.entries)
     _sortCache.count = 0
+end
+
+function Data.ClearTransmogCache()
+    _uncollectedCache = {}
+    wipe(_tooltipTextCache.entries)
+    _tooltipTextCache.count = 0
+end
+
+-- Returns an array of lowercased left/right tooltip text lines for search (`tt:`) and transmog checks.
+function Data.GetTooltipLines(bag, slot, itemLink)
+    local cache = _tooltipTextCache.entries
+    local cacheKey = (not bag and itemLink) or (bag and slot and itemLink and (bag .. ":" .. slot .. ":" .. itemLink))
+    if cacheKey and cache[cacheKey] then
+        return cache[cacheKey]
+    end
+    local lines = {}
+    local function collect(_, lText, _, rText)
+        if lText and lText ~= "" then lines[#lines + 1] = lText end
+        if rText and rText ~= "" then lines[#lines + 1] = rText end
+        return false
+    end
+    if bag and slot then
+        ScanBagSlotLines(bag, slot, collect)
+    elseif itemLink then
+        ScanLinkLines(itemLink, collect)
+    end
+    if #lines > 1 and cacheKey then
+        if _tooltipTextCache.count >= TOOLTIP_TEXT_CACHE_MAX then
+            wipe(cache)
+            _tooltipTextCache.count = 0
+        end
+        cache[cacheKey] = lines
+        _tooltipTextCache.count = _tooltipTextCache.count + 1
+    end
+    return lines
+end
+
+function Data.IsItemUncollected(bag, slot, itemLink, itemID)
+    if not itemLink or not itemID then return false end
+    local cached = _uncollectedCache[itemID]
+    if cached ~= nil then return cached end
+
+    local isDressable = false
+    local okDress, res = pcall(C_Item.IsDressableItemByID, itemID)
+    if okDress and not IsSecret(res) then isDressable = res == true end
+    if not isDressable then
+        _uncollectedCache[itemID] = false
+        return false
+    end
+
+    local tmog = _G.C_TransmogCollection
+    if tmog and tmog.PlayerHasTransmog then
+        local ok, has = pcall(tmog.PlayerHasTransmog, itemID)
+        if ok and not IsSecret(has) and has == true then
+            _uncollectedCache[itemID] = false
+            return false
+        end
+    end
+
+    local unknownTag = _G.TRANSMOGRIFY_TOOLTIP_APPEARANCE_UNKNOWN
+    if type(unknownTag) == "string" and unknownTag ~= "" then
+        local lines = Data.GetTooltipLines(bag, slot, itemLink)
+        if #lines > 1 then
+            for i = #lines, 1, -1 do
+                if lines[i] == unknownTag then
+                    _uncollectedCache[itemID] = true
+                    return true
+                end
+            end
+            _uncollectedCache[itemID] = false
+            return false
+        end
+    end
+
+    -- Fallback when tooltip lines are unavailable: check appearance source directly.
+    if tmog and tmog.GetItemInfo and tmog.PlayerHasTransmogByItemInfo then
+        local okApp, appID = pcall(tmog.GetItemInfo, itemLink or itemID)
+        if okApp and not IsSecret(appID) and appID then
+            local okHas, hasInfo = pcall(tmog.PlayerHasTransmogByItemInfo, itemLink or itemID)
+            if okHas and not IsSecret(hasInfo) then
+                local res = hasInfo ~= true
+                _uncollectedCache[itemID] = res
+                return res
+            end
+        end
+    end
+    return false
 end
 
 local BIND_BOE  = _G.ITEM_BIND_ON_EQUIP
 local BIND_BOP  = _G.ITEM_BIND_ON_PICKUP
 local BIND_BOU  = _G.ITEM_BIND_ON_USE
-local BIND_WUE  = _G.ITEM_ACCOUNTBOUND_UNTIL_EQUIP
 local BIND_WBA  = _G.ITEM_BIND_TO_BNETACCOUNT or _G.ITEM_BNETACCOUNTBOUND or _G.ITEM_ACCOUNTBOUND
 
 function Data.GetBindTypeText(bag, slot, itemLink, isBound)
@@ -607,10 +701,7 @@ function Data.GetBindTypeText(bag, slot, itemLink, isBound)
     local function checkLine(i, lText)
         linesSeen = i
         if i <= 1 or i > 6 or not lText then return false end
-        if BIND_WUE and lText == BIND_WUE then
-            result = L("bind_wue")
-            return true
-        elseif BIND_WBA and (lText == BIND_WBA or lText == _G.ITEM_ACCOUNTBOUND or lText == _G.ITEM_BNETACCOUNTBOUND) then
+        if BIND_WBA and (lText == BIND_WBA or lText == _G.ITEM_ACCOUNTBOUND or lText == _G.ITEM_BNETACCOUNTBOUND) then
             result = L("bind_boa")
             return true
         elseif BIND_BOE and lText == BIND_BOE then
@@ -880,11 +971,14 @@ function Data.PreCacheSortFields(items)
             d._sortName = cached.name
             d._sortQuality = (info and info.quality) or cached.quality or 0
             d._sortILvl = cached.ilvl
+            d._reqLevel = cached.reqLevel
             d._sortClassID = cached.classID
             d._sortSubClassID = cached.subClassID
             d._equipLoc = cached.equipLoc
             d._isGear = cached.isGear
             d._maxStack = cached.maxStack
+            d._bindType = cached.bindType
+            d._expacID = cached.expacID
             d._isReagent = cached.isReagent
         elseif not d._sortName then
             local query = link
@@ -892,9 +986,9 @@ function Data.PreCacheSortFields(items)
                 query = itemID
             end
             if query and GetItemInfoCompat then
-                local name, _, quality, ilvl, _, _, _, maxStack, equipLoc, _, _, classID, subClassID, _, _, _, isReagent = GetItemInfoCompat(query)
+                local name, _, quality, ilvl, reqLevel, _, _, maxStack, equipLoc, _, _, classID, subClassID, bindType, expacID, _, isReagent = GetItemInfoCompat(query)
                 if not name and itemID and itemID ~= query then
-                    name, _, quality, ilvl, _, _, _, maxStack, equipLoc, _, _, classID, subClassID, _, _, _, isReagent = GetItemInfoCompat(itemID)
+                    name, _, quality, ilvl, reqLevel, _, _, maxStack, equipLoc, _, _, classID, subClassID, bindType, expacID, _, isReagent = GetItemInfoCompat(itemID)
                 end
                 local effILvl = link and GetDetailedItemLevelInfoCompat and GetDetailedItemLevelInfoCompat(link)
                 local hadName = (name ~= nil and name ~= "")
@@ -904,11 +998,14 @@ function Data.PreCacheSortFields(items)
                 d._sortName = name or ""
                 d._sortQuality = (info and info.quality) or quality or 0
                 d._sortILvl = effILvl or ilvl or 0
+                d._reqLevel = reqLevel or 0
                 d._sortClassID = classID or 99
                 d._sortSubClassID = subClassID or 99
                 d._equipLoc = equipLoc or ""
                 d._isGear = (classID == 2 or classID == 4)
                 d._maxStack = maxStack or 1
+                d._bindType = bindType or 0
+                d._expacID = expacID or 0
                 d._isReagent = (isReagent == true)
                 if hadName and cacheKey then
                     if _sortCache.count >= ITEM_SORT_CACHE_MAX then
@@ -919,11 +1016,14 @@ function Data.PreCacheSortFields(items)
                         name = d._sortName,
                         quality = quality or 0,
                         ilvl = d._sortILvl,
+                        reqLevel = d._reqLevel,
                         classID = d._sortClassID,
                         subClassID = d._sortSubClassID,
                         equipLoc = d._equipLoc,
                         isGear = d._isGear,
                         maxStack = d._maxStack,
+                        bindType = d._bindType,
+                        expacID = d._expacID,
                         isReagent = d._isReagent,
                     }
                     _sortCache.count = _sortCache.count + 1
@@ -933,6 +1033,7 @@ function Data.PreCacheSortFields(items)
                 d._sortName = (link and link:match("%[(.-)%]")) or ""
                 d._sortQuality = (info and info.quality) or 0
                 d._sortILvl = 0
+                d._reqLevel = 0
                 d._sortClassID = classID or 99
                 d._sortSubClassID = subClassID or 99
                 d._equipLoc = equipLoc or ""
@@ -1126,6 +1227,88 @@ end
 --  Full inventory scan & classification
 -------------------------------------------------------------------------------
 
+-------------------------------------------------------------------------------
+--  Locked slots (skipped by sorting), hidden bags & empty slot family tints
+-------------------------------------------------------------------------------
+
+local function SlotKey(bag, slot)
+    return (tonumber(bag) or 0) * 1000 + (tonumber(slot) or 0)
+end
+
+function Data.IsSlotLocked(bag, slot)
+    local locks = ns.db and ns.db.lockedSlots
+    return locks ~= nil and locks[SlotKey(bag, slot)] == true
+end
+
+function Data.ToggleSlotLocked(bag, slot)
+    if not ns.db or bag == nil or slot == nil then return false end
+    if not ns.db.lockedSlots then ns.db.lockedSlots = {} end
+    local k = SlotKey(bag, slot)
+    if ns.db.lockedSlots[k] then
+        ns.db.lockedSlots[k] = nil
+        return false
+    end
+    ns.db.lockedSlots[k] = true
+    return true
+end
+
+function Data.ClearLockedSlots()
+    if ns.db and ns.db.lockedSlots then
+        wipe(ns.db.lockedSlots)
+    end
+end
+
+function Data.HasLockedSlots()
+    local locks = ns.db and ns.db.lockedSlots
+    return locks ~= nil and next(locks) ~= nil
+end
+
+function Data.IsBagHidden(bag)
+    local hidden = ns.db and ns.db.hiddenBags
+    return hidden ~= nil and hidden[bag] == true
+end
+
+function Data.ToggleBagHidden(bag)
+    if not ns.db or bag == nil then return false end
+    if not ns.db.hiddenBags then ns.db.hiddenBags = {} end
+    if ns.db.hiddenBags[bag] then
+        ns.db.hiddenBags[bag] = nil
+        return false
+    end
+    ns.db.hiddenBags[bag] = true
+    return true
+end
+
+function Data.ClearHiddenBags()
+    if ns.db and ns.db.hiddenBags then
+        wipe(ns.db.hiddenBags)
+    end
+end
+
+-- Keyed by the bag family bitmask GetContainerNumFreeSlots returns.
+local FAMILY_TINTS = {
+    [0x1]     = { 1.00, 0.84, 0.52 }, -- Quiver
+    [0x2]     = { 1.00, 0.84, 0.52 }, -- Ammo Pouch
+    [0x4]     = { 0.72, 0.48, 1.00 }, -- Soul Bag
+    [0x8]     = { 1.00, 0.62, 0.45 }, -- Leatherworking
+    [0x10]    = { 0.58, 0.96, 0.80 }, -- Inscription
+    [0x20]    = { 0.48, 0.95, 0.52 }, -- Herb
+    [0x40]    = { 0.56, 0.80, 1.00 }, -- Enchanting
+    [0x80]    = { 0.45, 0.78, 0.65 }, -- Engineering
+    [0x200]   = { 0.95, 0.64, 0.96 }, -- Gem
+    [0x400]   = { 0.78, 0.64, 0.40 }, -- Mining
+    [0x800]   = { 0.96, 0.82, 0.45 }, -- Reagent bag
+    [0x8000]  = { 0.46, 0.68, 1.00 }, -- Tackle Box
+    [0x10000] = { 0.95, 0.54, 0.54 }, -- Cooking
+}
+
+function Data.GetSlotFamilyColor(family)
+    if type(family) ~= "number" or family <= 0 then return nil end
+    local c = FAMILY_TINTS[family]
+    if c then return c[1], c[2], c[3] end
+    return nil
+end
+
 local function ScanBags(opts)
     opts = opts or {}
     local onlyReagent = opts.onlyReagent
@@ -1163,6 +1346,7 @@ local function ScanBags(opts)
 
         local includeBag = true
         if onlyReagent and not isReag then includeBag = false end
+        if not onlyReagent and Data.IsBagHidden(bag) then includeBag = false end
 
         if includeBag and numSlots > 0 then
             for slot = 1, numSlots do

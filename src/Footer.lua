@@ -201,12 +201,16 @@ function Footer.Create(parent, opts)
     end
     ftr._valueBtn = valueBtn
 
-    -- Backpack currencies (up to 3)
+    -- Backpack currencies (up to 12, clipped if colliding with left footer text)
+    local MAX_CURRENCIES = 12
     ftr._tokens = {}
-    for i = 1, 3 do
-        local tb = CreateFrame("Button", nil, ftr)
+    local function EnsureCurrencyBtn(idx)
+        local tb = ftr._tokens[idx]
+        if tb then return tb end
+        tb = CreateFrame("Button", nil, ftr)
         tb:SetHeight(20)
         tb:SetWidth(60)
+        tb:RegisterForClicks("LeftButtonUp", "RightButtonUp")
         local icon = tb:CreateTexture(nil, "ARTWORK")
         icon:SetSize(14, 14)
         icon:SetPoint("LEFT", 0, 0)
@@ -219,12 +223,54 @@ function Footer.Create(parent, opts)
         tb._count = cnt
         tb:Hide()
         tb:SetScript("OnEnter", function(self)
-            if self._tooltipName then
-                ShowWidgetTooltip(self, self._tooltipName .. (self._qty and ("  (" .. self._qty .. ")") or ""))
+            if GameTooltip and self._index then
+                GameTooltip:SetOwner(self, "ANCHOR_TOP")
+                if GameTooltip.SetBackpackToken then
+                    GameTooltip:SetBackpackToken(self._index)
+                end
+                if (not GameTooltip.NumLines or GameTooltip:NumLines() == 0) and self._tooltipName then
+                    GameTooltip:AddLine(self._tooltipName .. (self._qty and ("  (" .. self._qty .. ")") or ""), 1, 1, 1)
+                end
+                if GameTooltip.AddLine then
+                    GameTooltip:AddLine(L("currency_tip_hint"), 0.65, 0.72, 0.80, true)
+                end
+                GameTooltip:Show()
+            elseif self._tooltipName then
+                ShowWidgetTooltip(self, self._tooltipName .. (self._qty and ("  (" .. self._qty .. ")") or ""), L("currency_tip_hint"))
             end
         end)
-        tb:SetScript("OnLeave", HideWidgetTooltip)
-        ftr._tokens[i] = tb
+        tb:SetScript("OnLeave", function()
+            if GameTooltip then GameTooltip:Hide() end
+            HideWidgetTooltip()
+        end)
+        tb:SetScript("OnClick", function(self, btn)
+            if ns.Header and ns.Header.ClearActiveSearchFocus then
+                ns.Header.ClearActiveSearchFocus(false)
+            end
+            if btn == "RightButton" and self._currencyID and C_CurrencyInfo and C_CurrencyInfo.SetCurrencyBackpack then
+                pcall(C_CurrencyInfo.SetCurrencyBackpack, self._currencyID, false)
+                ftr:UpdateCurrencies()
+                return
+            end
+            local isMod = (IsModifiedClick and IsModifiedClick("CHATLINK"))
+                or (IsShiftKeyDown and IsShiftKeyDown())
+            if isMod and self._currencyID then
+                local linkFn = C_CurrencyInfo.GetCurrencyLink
+                local link = linkFn and linkFn(self._currencyID, self._qty or 0)
+                if link and HandleModifiedItemClick then
+                    HandleModifiedItemClick(link)
+                    return
+                end
+            end
+            if btn == "LeftButton" and ToggleCharacter and not (InCombatLockdown and InCombatLockdown()) then
+                ToggleCharacter("TokenFrame")
+            end
+        end)
+        ftr._tokens[idx] = tb
+        return tb
+    end
+    for i = 1, 3 do
+        EnsureCurrencyBtn(i)
     end
 
     -- Resize grip bottom-right
@@ -259,6 +305,10 @@ function Footer.Create(parent, opts)
         moneyText:SetText(FormatMoney(money))
     end
 
+    function ftr:SetMoneyAmount(copper)
+        moneyText:SetText(FormatMoney(copper or 0))
+    end
+
     function ftr:UpdateValue()
         if not valueBtn then return end
         local companions = ns.Companions
@@ -278,20 +328,38 @@ function Footer.Create(parent, opts)
         if not C_CurrencyInfo or not C_CurrencyInfo.GetBackpackCurrencyInfo then return end
 
         local anchor = moneyText
-        local maxTokens = 3
-        for i = 1, maxTokens do
+        local moneyLeft = moneyText.GetLeft and moneyText:GetLeft()
+        local slotsRight = slotsText.GetRight and slotsText:GetRight() or 0
+        if valueBtn and valueBtn:IsShown() and valueBtn.GetRight then
+            slotsRight = math.max(slotsRight, valueBtn:GetRight() or 0)
+        end
+        local budgetLeft = (moneyLeft and slotsRight > 0 and moneyLeft > slotsRight) and (slotsRight + 10) or nil
+        local cursorX = moneyLeft and (moneyLeft - 10) or nil
+
+        for i = 1, MAX_CURRENCIES do
             local info = C_CurrencyInfo.GetBackpackCurrencyInfo(i)
-            local tb = self._tokens[i]
             if info and info.name and info.quantity then
+                local tb = EnsureCurrencyBtn(i)
+                tb._index = i
+                tb._currencyID = info.currencyTypesID
                 tb._icon:SetTexture(info.iconFileID or 134400)
                 tb._count:SetText(tostring(info.quantity))
                 tb._tooltipName = info.name
                 tb._qty = info.quantity
-                tb:SetWidth(20 + (tb._count:GetStringWidth() or 24))
+                local w = 20 + math.max(12, tb._count:GetStringWidth() or 24)
+                if budgetLeft and cursorX and (cursorX - w) < budgetLeft then
+                    break
+                end
+                tb:SetWidth(w)
                 tb:ClearAllPoints()
                 tb:SetPoint("RIGHT", anchor, "LEFT", -10, 0)
                 tb:Show()
                 anchor = tb
+                if cursorX then
+                    cursorX = cursorX - w - 10
+                end
+            else
+                break
             end
         end
     end

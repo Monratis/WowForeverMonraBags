@@ -160,6 +160,7 @@ function Wow.new(opts)
         function f:SetClampedToScreen(v) self._clamped = v end
         function f:SetMovable(v) self._movable = v end
         function f:SetResizable(v) self._resizable = v end
+        function f:SetResizeBounds(minW, minH) self._minW, self._minH = minW, minH end
         function f:RegisterForDrag(...) self._drag = { ... } end
         function f:RegisterForClicks(...) self._clicks = { ... } end
         function f:StartMoving() end
@@ -568,7 +569,11 @@ function Wow.new(opts)
             local cat = CatalogOf(id, nil)
             return cat and cat.icon or 134400
         end,
+        GetItemQualityColor = function() return 1, 1, 1 end,
+        IsDressableItemByID = function() return false end,
     }
+
+    env.GetCoinTextureString = function(copper) return tostring(copper) .. "c" end
 
     env.C_EquipmentSet = {
         GetEquipmentSetIDs = function()

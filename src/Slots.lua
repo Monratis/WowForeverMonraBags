@@ -194,6 +194,84 @@ local function EnsureOverlay(btn)
         tradeGlow._pulse = pulse
     end
 
+    -- Equipment set dot (bottom-right, visible on gear outside Set Gear category too)
+    local setDot = ov:CreateTexture(nil, "OVERLAY", nil, 5)
+    setDot:SetSize(6, 6)
+    setDot:SetPoint("BOTTOMRIGHT", -3, 3)
+    setDot:SetColorTexture(0.20, 0.92, 0.80, 0.95)
+    setDot:Hide()
+
+    -- Uncollected transmog badge (top-right)
+    local tmogTag = ov:CreateTexture(nil, "OVERLAY", nil, 5)
+    tmogTag:SetSize(12, 12)
+    tmogTag:SetPoint("TOPRIGHT", -2, -2)
+    if tmogTag.SetAtlas and C_Texture and C_Texture.GetAtlasInfo and C_Texture.GetAtlasInfo("CosmeticIconFrame") then
+        tmogTag:SetAtlas("CosmeticIconFrame")
+    else
+        tmogTag:SetTexture("Interface\\Icons\\INV_Misc_Eye_01")
+        tmogTag:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+        tmogTag:SetVertexColor(0.86, 0.56, 1.00, 0.95)
+    end
+    tmogTag:Hide()
+
+    -- Sort-lock padlock indicator (bottom-left)
+    local lockTag = ov:CreateTexture(nil, "OVERLAY", nil, 6)
+    lockTag:SetSize(11, 11)
+    lockTag:SetPoint("BOTTOMLEFT", 2, 2)
+    lockTag:SetTexture(255353)
+    lockTag:Hide()
+
+    -- Subtle pulse on newly looted items until hovered
+    local newGlow = CreateFrame("Frame", nil, ov)
+    newGlow:SetAllPoints(ov)
+    newGlow:EnableMouse(false)
+    CreateInsetBorder(newGlow, 1, 0.45, 0.95, 0.65, 0.90)
+    newGlow:Hide()
+    if newGlow.CreateAnimationGroup then
+        local pulse = newGlow:CreateAnimationGroup()
+        pulse:SetLooping("BOUNCE")
+        local fade = pulse:CreateAnimation("Alpha")
+        fade:SetFromAlpha(0.95)
+        fade:SetToAlpha(0.25)
+        fade:SetDuration(0.85)
+        fade:SetSmoothing("IN_OUT")
+        newGlow._pulse = pulse
+    end
+
+    -- Flash Find (Alt+LeftClick) pulse frame
+    local flashGlow = CreateFrame("Frame", nil, ov)
+    flashGlow:SetAllPoints(ov)
+    flashGlow:EnableMouse(false)
+    flashGlow:SetFrameLevel((ov:GetFrameLevel() or 1) + 5)
+    CreateInsetBorder(flashGlow, 2, 1.00, 0.85, 0.25, 1.00)
+    local flashFill = flashGlow:CreateTexture(nil, "OVERLAY")
+    flashFill:SetPoint("TOPLEFT", 2, -2)
+    flashFill:SetPoint("BOTTOMRIGHT", -2, 2)
+    flashFill:SetColorTexture(1.00, 0.85, 0.25, 0.28)
+    flashGlow:Hide()
+    if flashGlow.CreateAnimationGroup then
+        local pulse = flashGlow:CreateAnimationGroup()
+        pulse:SetLooping("BOUNCE")
+        local fade = pulse:CreateAnimation("Alpha")
+        fade:SetFromAlpha(1)
+        fade:SetToAlpha(0.15)
+        fade:SetDuration(0.32)
+        fade:SetSmoothing("IN_OUT")
+        flashGlow._pulse = pulse
+    end
+
+    -- Bag-hover focus highlight (hovering a bag button in Bags Bar highlights its slots)
+    local bagFocusHl = CreateFrame("Frame", nil, ov)
+    bagFocusHl:SetAllPoints(ov)
+    bagFocusHl:EnableMouse(false)
+    bagFocusHl:SetFrameLevel((ov:GetFrameLevel() or 1) + 4)
+    bagFocusHl._border = CreateInsetBorder(bagFocusHl, 2, 0.35, 0.85, 1.00, 0.95)
+    local bfFill = bagFocusHl:CreateTexture(nil, "OVERLAY")
+    bfFill:SetPoint("TOPLEFT", 2, -2)
+    bfFill:SetPoint("BOTTOMRIGHT", -2, 2)
+    bfFill:SetColorTexture(0.35, 0.85, 1.00, 0.16)
+    bagFocusHl:Hide()
+
     m.overlay = {
         frame       = ov,
         bg          = bg,
@@ -210,6 +288,12 @@ local function EnsureOverlay(btn)
         selectHl    = selectHl,
         suggest     = suggest,
         tradeGlow   = tradeGlow,
+        setDot      = setDot,
+        tmogTag     = tmogTag,
+        lockTag     = lockTag,
+        newGlow     = newGlow,
+        flashGlow   = flashGlow,
+        bagFocusHl  = bagFocusHl,
     }
     Slots.ApplyOverlayFonts(m.overlay, 36)
     return m.overlay
@@ -277,13 +361,23 @@ local function SkinBlizzardItemButton(btn)
     end
 
     btn:HookScript("OnClick", function(self, mouseBtn)
+        if ns.Header and ns.Header.ClearActiveSearchFocus then
+            ns.Header.ClearActiveSearchFocus(false)
+        end
         local meta = _meta[self]
         if not meta then return end
         if meta.onSelectClick and meta.onSelectClick(self, meta, mouseBtn) then
             return
         end
+        local itemID = meta.data and meta.data.info and meta.data.info.itemID
+        if mouseBtn == "LeftButton" and IsAltKeyDown and IsAltKeyDown()
+            and Data.GetSetting("flashFind") ~= false
+            and not (CursorHasItem and CursorHasItem()) and itemID then
+            Slots.BroadcastFlashFind(itemID)
+            return
+        end
         if mouseBtn == "MiddleButton" and meta.data and meta.data.itemLink then
-            local nowPinned = Data.TogglePin(meta.data.itemLink, meta.data.info and meta.data.info.itemID)
+            local nowPinned = Data.TogglePin(meta.data.itemLink, itemID)
             if ns.BagWindow and ns.BagWindow.RefreshIfShown then ns.BagWindow.RefreshIfShown() end
             if ns.BankWindow and ns.BankWindow.RefreshIfShown then ns.BankWindow.RefreshIfShown() end
             if nowPinned then
@@ -294,6 +388,18 @@ local function SkinBlizzardItemButton(btn)
         if mouseBtn == "RightButton" and meta.isBank == false then
             if ns.BankWindow and ns.BankWindow.HandleBagRightClick then
                 ns.BankWindow.HandleBagRightClick(meta.bag, meta.slot)
+            end
+        end
+    end)
+
+    btn:HookScript("OnEnter", function(self)
+        local meta = _meta[self]
+        if not meta or meta.isReadOnly or meta.bag == nil or meta.slot == nil then return end
+        if C_NewItems and C_NewItems.IsNewItem and C_NewItems.RemoveNewItem and C_NewItems.IsNewItem(meta.bag, meta.slot) then
+            C_NewItems.RemoveNewItem(meta.bag, meta.slot)
+            if meta.overlay and meta.overlay.newGlow then
+                if meta.overlay.newGlow._pulse then meta.overlay.newGlow._pulse:Stop() end
+                meta.overlay.newGlow:Hide()
             end
         end
     end)
@@ -389,6 +495,10 @@ local function ResetReleasedButton(m, btn)
     m.isJunk = nil
     m.matchesSearch = nil
     m.onSelectClick = nil
+    m.customOnEnter = nil
+    m.customOnClick = nil
+    m.customOnDrag = nil
+    m.customOnReceiveDrag = nil
     if m.overlay then
         m.overlay.selectHl:Hide()
         m.overlay.ilvl:Hide()
@@ -399,6 +509,18 @@ local function ResetReleasedButton(m, btn)
         m.overlay.questTag:Hide()
         m.overlay.obsoleteTag:Hide()
         if m.overlay.totemBorder then m.overlay.totemBorder:Hide() end
+        if m.overlay.setDot then m.overlay.setDot:Hide() end
+        if m.overlay.tmogTag then m.overlay.tmogTag:Hide() end
+        if m.overlay.lockTag then m.overlay.lockTag:Hide() end
+        if m.overlay.newGlow then
+            if m.overlay.newGlow._pulse then m.overlay.newGlow._pulse:Stop() end
+            m.overlay.newGlow:Hide()
+        end
+        if m.overlay.flashGlow then
+            if m.overlay.flashGlow._pulse then m.overlay.flashGlow._pulse:Stop() end
+            m.overlay.flashGlow:Hide()
+        end
+        if m.overlay.bagFocusHl then m.overlay.bagFocusHl:Hide() end
         if m.overlay.useGlow._pulse then m.overlay.useGlow._pulse:Stop() end
         m.overlay.useGlow:Hide()
         if m.overlay.tradeGlow._pulse then m.overlay.tradeGlow._pulse:Stop() end
@@ -504,6 +626,9 @@ function Slots.AcquireEmptySlot(parent, size)
             if meta and meta.onDrop then meta.onDrop(self, meta) end
         end)
         f:SetScript("OnClick", function(self)
+            if ns.Header and ns.Header.ClearActiveSearchFocus then
+                ns.Header.ClearActiveSearchFocus(false)
+            end
             local meta = _meta[self]
             if CursorHasItem and CursorHasItem() and meta and meta.onDrop then
                 meta.onDrop(self, meta)
@@ -518,12 +643,30 @@ function Slots.AcquireEmptySlot(parent, size)
     return f
 end
 
+function Slots.StyleEmptySlot(f, family)
+    if not f then return end
+    local m = Meta(f)
+    local r, g, b
+    if Data.GetSetting("colorEmptySlots") ~= false and family then
+        r, g, b = Data.GetSlotFamilyColor(family)
+    end
+    if r and m.emptyBg and m.emptyBorder then
+        m.emptyBg:SetVertexColor(0.55 + r * 0.45, 0.55 + g * 0.45, 0.55 + b * 0.45, 0.68)
+        SetInsetBorderColor(m.emptyBorder, r * 0.70, g * 0.70, b * 0.70, 0.72)
+    else
+        if m.emptyBg then m.emptyBg:SetVertexColor(1, 1, 1, 0.55) end
+        if m.emptyBorder then Theme.PaintBorder(m.emptyBorder, "sep", 0.55) end
+    end
+end
+
 function Slots.ReleaseEmptySlot(f)
     if not f then return end
     local m = Meta(f)
     if m.inPool then return end
     m.inPool = true
     m.onDrop = nil
+    if m.emptyBg then m.emptyBg:SetVertexColor(1, 1, 1, 0.55) end
+    if m.emptyBorder then Theme.PaintBorder(m.emptyBorder, "sep", 0.55) end
     f:Hide()
     f:ClearAllPoints()
     _emptyPool[#_emptyPool + 1] = f
@@ -544,9 +687,14 @@ function Slots.AcquireDisplayButton(parent, size)
         btn._icon = icon
         EnsureOverlay(btn)
         btn:RegisterForClicks("LeftButtonUp", "RightButtonUp", "MiddleButtonUp")
+        btn:RegisterForDrag("LeftButton")
         btn:SetScript("OnEnter", function(self)
             local m = _meta[self]
             if not m or not GameTooltip then return end
+            if m.customOnEnter then
+                m.customOnEnter(self, m)
+                return
+            end
             if not m.isReadOnly and m.bag ~= nil and m.slot ~= nil and GameTooltip.SetBagItem then
                 GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
                 GameTooltip:SetBagItem(m.bag, m.slot)
@@ -560,14 +708,35 @@ function Slots.AcquireDisplayButton(parent, size)
         btn:SetScript("OnLeave", function()
             if GameTooltip then GameTooltip:Hide() end
         end)
+        btn:SetScript("OnDragStart", function(self)
+            local m = _meta[self]
+            if m and m.customOnDrag then m.customOnDrag(self, m) end
+        end)
+        btn:SetScript("OnReceiveDrag", function(self)
+            local m = _meta[self]
+            if m and m.customOnReceiveDrag then m.customOnReceiveDrag(self, m) end
+        end)
         btn:SetScript("OnClick", function(self, mouseBtn)
+            if ns.Header and ns.Header.ClearActiveSearchFocus then
+                ns.Header.ClearActiveSearchFocus(false)
+            end
             local m = _meta[self]
             if not m then return end
             if m.onSelectClick and m.onSelectClick(self, m, mouseBtn) then
                 return
             end
+            local itemID = m.data and m.data.info and m.data.info.itemID
+            if mouseBtn == "LeftButton" and IsAltKeyDown and IsAltKeyDown()
+                and Data.GetSetting("flashFind") ~= false
+                and not (CursorHasItem and CursorHasItem()) and itemID then
+                Slots.BroadcastFlashFind(itemID)
+                return
+            end
+            if m.customOnClick and m.customOnClick(self, m, mouseBtn) then
+                return
+            end
             if mouseBtn == "MiddleButton" and m.data and m.data.itemLink then
-                local nowPinned = Data.TogglePin(m.data.itemLink, m.data.info and m.data.info.itemID)
+                local nowPinned = Data.TogglePin(m.data.itemLink, itemID)
                 if ns.BagWindow and ns.BagWindow.RefreshIfShown then ns.BagWindow.RefreshIfShown() end
                 if ns.BankWindow and ns.BankWindow.RefreshIfShown then ns.BankWindow.RefreshIfShown() end
                 if nowPinned then
@@ -605,7 +774,7 @@ end
 
 -- True when the item has an on-use spell (the "Use:" line in its tooltip).
 function Slots.HasUseEffect(itemID, link)
-    local getSpell = (C_Item and C_Item.GetItemSpell) or GetItemSpell
+    local getSpell = C_Item.GetItemSpell
     if not getSpell then return false end
     local spellName = getSpell(link or itemID)
     return spellName ~= nil
@@ -773,6 +942,8 @@ function Slots.UpdateItemSlot(btn, data, opts)
     if not isJunk and Data.GetSetting("totemRuneBorder") ~= false and Categories and Categories.GetTotemBorderColor then
         totemR, totemG, totemB = Categories:GetTotemBorderColor(data)
     end
+    local setID = (not isJunk and Data.GetSetting("setBorder") ~= false and Categories and Categories.GetSlotSetID)
+        and Categories:GetSlotSetID(bag, slot, itemID, isReadOnly) or nil
     if ov.totemBorder then
         if totemR then
             ov.totemBorder:SetVertexColor(totemR, totemG, totemB, 0.96)
@@ -790,6 +961,8 @@ function Slots.UpdateItemSlot(btn, data, opts)
         SetInsetBorderColor(ov.border, 0.85, 0.70, 0.15, 0.75)
     elseif totemR then
         SetInsetBorderColor(ov.border, totemR * 0.55, totemG * 0.55, totemB * 0.55, 0.95)
+    elseif setID then
+        SetInsetBorderColor(ov.border, 0.20, 0.90, 0.78, 0.85)
     elseif hasQualityBorder then
         SetInsetBorderColor(ov.border, qr, qg, qb, 0.70)
     elseif data.pinned then
@@ -837,7 +1010,7 @@ function Slots.UpdateItemSlot(btn, data, opts)
         Data.GetBindTypeText(not isReadOnly and bag or nil, not isReadOnly and slot or nil, link, info.isBound)
     if bindTxt and bindTxt ~= "" then
         ov.bind:SetText(bindTxt)
-        if bindTxt == L("bind_wue") or bindTxt == L("bind_boa") then
+        if bindTxt == L("bind_boa") then
             ov.bind:SetTextColor(0.35, 0.82, 1, 1)
         elseif bindTxt == L("bind_boe") then
             ov.bind:SetTextColor(0.45, 0.95, 0.55, 1)
@@ -849,14 +1022,43 @@ function Slots.UpdateItemSlot(btn, data, opts)
         ov.bind:Hide()
     end
 
-    -- Junk coin & Pin dot
+    -- Junk coin, Quest indicator, Uncollected transmog, Set dot, Lock & New item glow
     ov.junkCoin:SetShown(showJunkIcon)
     ov.pinDot:SetShown(data.pinned == true and not showILvl)
+    if ov.setDot then
+        ov.setDot:SetShown(setID ~= nil and countStr == "")
+    end
 
     -- Quest indicator
     SetQuestLook(ov.questTag, questKind)
     ov.questTag:SetShown(isQuest == true)
     ov.obsoleteTag:SetShown(isObsolete)
+
+    if ov.tmogTag then
+        local showTmog = Data.GetSetting("showUncollected") ~= false and not isJunk and not isQuest and not isObsolete
+            and not showJunkIcon and link and itemID
+            and Data.IsItemUncollected(not isReadOnly and bag or nil, not isReadOnly and slot or nil, link, itemID)
+        ov.tmogTag:SetShown(showTmog == true)
+    end
+
+    if ov.lockTag then
+        local isSlotLocked = (not isReadOnly) and bag ~= nil and slot ~= nil and Data.IsSlotLocked(bag, slot)
+        ov.lockTag:SetShown(isSlotLocked)
+    end
+
+    if ov.newGlow then
+        local isNew = (not isReadOnly) and Data.GetSetting("showNewItemGlow") ~= false
+            and bag ~= nil and slot ~= nil and C_NewItems and C_NewItems.IsNewItem
+            and C_NewItems.IsNewItem(bag, slot) == true
+        ov.newGlow:SetShown(isNew)
+        if ov.newGlow._pulse then
+            if isNew then
+                if not ov.newGlow._pulse:IsPlaying() then ov.newGlow._pulse:Play() end
+            else
+                ov.newGlow._pulse:Stop()
+            end
+        end
+    end
 
     -- The same pulse marks, in the bank, the items a quest in your log needs.
     local showUseGlow = isQuest == true and Data.GetSetting("usableQuestGlow") ~= false
@@ -935,40 +1137,6 @@ function Slots.UpdateButtonLock(btn)
     end
 end
 
-function Slots.UpdateButtonCombatState(btn)
-    if not btn or not btn:IsShown() then return end
-    local m = _meta[btn]
-    if not m or m.inPool or not m.bag or not m.slot then return end
-    local info = not m.isReadOnly and C_Container and C_Container.GetContainerItemInfo
-        and C_Container.GetContainerItemInfo(m.bag, m.slot)
-    if m.data and not m.data._mergedCount and not m.isReadOnly then
-        if not info or not info.itemID then
-            -- Protected buttons cannot hide in combat; dim and clear badges until combat ends.
-            btn:SetAlpha(0.18)
-            if m.overlay then
-                m.overlay.count:Hide()
-                if m.overlay.useGlow._pulse then m.overlay.useGlow._pulse:Stop() end
-                m.overlay.useGlow:Hide()
-                if m.overlay.tradeGlow._pulse then m.overlay.tradeGlow._pulse:Stop() end
-                m.overlay.tradeGlow:SetAlpha(1)
-                m.overlay.tradeGlow:Hide()
-            end
-            return
-        end
-        btn:SetAlpha(m.matchesSearch == false and 0.22 or 1)
-        if m.overlay then
-            local countStr = Slots.FormatStackCount(info.stackCount or 1, m.data._recentGained)
-            if countStr ~= "" then
-                m.overlay.count:SetText(countStr)
-                m.overlay.count:Show()
-            else
-                m.overlay.count:Hide()
-            end
-        end
-    end
-    Slots.UpdateButtonCooldownAndLock(btn)
-end
-
 function Slots.UpdateButtonLocks(buttons, bag, slot)
     if bag ~= nil and slot ~= nil then
         for _, btn in ipairs(buttons) do
@@ -1003,6 +1171,59 @@ function Slots.UpdateButtonCooldownAndLock(btn)
     ApplyLockDesaturation(btn, m)
     if m.data and m.overlay then
         ApplyTradeGlow(m.overlay, m.data, m.isBank == true, m.isReadOnly == true)
+    end
+end
+
+local _flashToken = 0
+
+function Slots.TriggerFlashIfMatch(btn, itemID)
+    if not btn or not itemID or not btn:IsShown() then return end
+    local m = _meta[btn]
+    if not m or m.inPool or not m.data or not m.data.info then return end
+    if m.data.info.itemID ~= itemID then return end
+    local fg = m.overlay and m.overlay.flashGlow
+    if not fg then return end
+    local ar, ag, ab = Theme.Accent()
+    SetInsetBorderColor(fg, ar, ag, ab, 1)
+    fg:SetAlpha(1)
+    fg:Show()
+    if fg._pulse then
+        fg._pulse:Stop()
+        fg._pulse:Play()
+    end
+    -- Only the newest flash on this button may hide it; an older timer must not cut a later one short.
+    local tok = _flashToken
+    fg._flashToken = tok
+    C_Timer.After(2.0, function()
+        if fg._flashToken ~= tok then return end
+        if fg._pulse then fg._pulse:Stop() end
+        fg:Hide()
+    end)
+end
+
+function Slots.BroadcastFlashFind(itemID)
+    if not itemID then return end
+    _flashToken = _flashToken + 1
+    if ns.BagWindow and ns.BagWindow.FlashItemID then ns.BagWindow.FlashItemID(itemID) end
+    if ns.BankWindow and ns.BankWindow.FlashItemID then ns.BankWindow.FlashItemID(itemID) end
+    if ns.OfflineView and ns.OfflineView.FlashItemID then ns.OfflineView.FlashItemID(itemID) end
+    if ns.GuildBankWindow and ns.GuildBankWindow.FlashItemID then ns.GuildBankWindow.FlashItemID(itemID) end
+    if ns.Keyring and ns.Keyring.FlashItemID then ns.Keyring.FlashItemID(itemID) end
+end
+
+function Slots.HighlightBag(buttons, bagID)
+    if not buttons then return end
+    local ar, ag, ab = Theme.Accent()
+    for _, btn in ipairs(buttons) do
+        local m = _meta[btn]
+        local hl = m and m.overlay and m.overlay.bagFocusHl
+        if hl then
+            local show = bagID ~= nil and m.bag == bagID and btn:IsShown()
+            if show and hl._border then
+                SetInsetBorderColor(hl._border, ar, ag, ab, 0.95)
+            end
+            hl:SetShown(show)
+        end
     end
 end
 

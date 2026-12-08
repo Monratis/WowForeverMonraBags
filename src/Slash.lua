@@ -54,6 +54,10 @@ function Slash.HandleCommand(msg)
         elseif ns.OfflineView and ns.OfflineView.Toggle then
             ns.OfflineView.Toggle()
         end
+    elseif cmd == "guild" or cmd == "gbank" or cmd == "vault" then
+        if ns.GuildBankWindow and ns.GuildBankWindow.Toggle then
+            ns.GuildBankWindow.Toggle()
+        end
     elseif cmd == "options" or cmd == "opts" or cmd == "config" or cmd == "settings" then
         if ns.Panel and ns.Panel.Open then
             ns.Panel.Open()
@@ -76,6 +80,7 @@ function Slash.HandleCommand(msg)
         Print(L("slash_help_hdr"))
         Print("  " .. L("slash_help_toggle"))
         Print("  " .. L("slash_help_bank"))
+        Print("  " .. L("slash_help_guild"))
         Print("  " .. L("slash_help_options"))
         Print("  " .. L("slash_help_sell"))
         Print("  " .. L("slash_help_reset"))
@@ -88,4 +93,11 @@ function Slash.Init()
     SLASH_MONRABAGSYSTEM1 = "/mbs"
     SLASH_MONRABAGSYSTEM2 = "/monrabagsystem"
     SlashCmdList.MONRABAGSYSTEM = Slash.HandleCommand
+
+    _G.BINDING_HEADER_MONRABAGSYSTEM = L("addon_name")
+    _G.BINDING_NAME_MONRABAGSYSTEM_TOGGLE_BAGS = L("bind_toggle_bags")
+    _G.BINDING_NAME_MONRABAGSYSTEM_TOGGLE_BANK = L("bind_toggle_bank")
+    _G.BINDING_NAME_MONRABAGSYSTEM_TOGGLE_GUILD = L("bind_toggle_guild")
+    _G.BINDING_NAME_MONRABAGSYSTEM_TOGGLE_KEYRING = L("bind_toggle_keyring")
+    _G.BINDING_NAME_MONRABAGSYSTEM_OPEN_OPTIONS = L("bind_open_options")
 end

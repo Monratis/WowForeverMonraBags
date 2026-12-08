@@ -1,9 +1,9 @@
 -- MonraBagSystem: locale-safe item categorization (Enum.ItemClass), groups, custom categories, and Junk Marker logic.
 local _, ns = ...
 
-local L, IS_FOREVER, SpecialBags, FifthSlotFamily = ns.L, ns.IS_FOREVER, ns.SpecialBags, ns.FifthSlotFamily
+local L, SpecialBags, FifthSlotFamily = ns.L, ns.SpecialBags, ns.FifthSlotFamily
 local IsSecret = ns.IsSecret
-local GetItemInfoInstantFn = C_Item and C_Item.GetItemInfoInstant or _G.GetItemInfoInstant
+local GetItemInfoInstantFn = C_Item.GetItemInfoInstant
 
 local IC = Enum and Enum.ItemClass or {}
 local IC_CONSUMABLE   = IC.Consumable or 0
@@ -94,29 +94,27 @@ local DEFAULT_CATEGORIES = {
     { key = "Quest Items",        loc = "cat_quest",            types = { IC_QUEST }, icon = 133470 },
 }
 
-if IS_FOREVER then
-    for i, def in ipairs(DEFAULT_CATEGORIES) do
-        if def.key == "Gear Enhancements" then
-            table.insert(DEFAULT_CATEGORIES, i + 1, {
-                key = "Camp Items",
-                loc = "cat_camp",
-                itemIDs = FOREVER_CAMP_IDS,
-                icon = 135805,
-                defaultGroupName = "Adventure Prep",
-            })
-            break
-        end
+for i, def in ipairs(DEFAULT_CATEGORIES) do
+    if def.key == "Gear Enhancements" then
+        table.insert(DEFAULT_CATEGORIES, i + 1, {
+            key = "Camp Items",
+            loc = "cat_camp",
+            itemIDs = FOREVER_CAMP_IDS,
+            icon = 135805,
+            defaultGroupName = "Adventure Prep",
+        })
+        break
     end
-    DEFAULT_CATEGORIES[#DEFAULT_CATEGORIES + 1] = {
-        key = "Special Bags",
-        loc = "cat_special_bags",
-        types = {},
-        isSpecialBag = true,
-        noGroup = true,
-        appendLast = true,
-        icon = "Interface\\Icons\\INV_Misc_Bag_EnchantedRunecloth",
-    }
 end
+DEFAULT_CATEGORIES[#DEFAULT_CATEGORIES + 1] = {
+    key = "Special Bags",
+    loc = "cat_special_bags",
+    types = {},
+    isSpecialBag = true,
+    noGroup = true,
+    appendLast = true,
+    icon = "Interface\\Icons\\INV_Misc_Bag_EnchantedRunecloth",
+}
 
 DEFAULT_CATEGORIES[#DEFAULT_CATEGORIES + 1] = {
     key = JUNK_KEY,
@@ -293,6 +291,7 @@ function CategoryManager:InitCategories()
                     name = (st and st.rename) or uc.name,
                     types = {},
                     icon = uc.icon or 134400,
+                    rule = uc.rule,
                     isUserCreated = true,
                     groupName = st and st.groupName or nil,
                     groupNameCustom = st and st.groupNameCustom or nil,
@@ -371,6 +370,7 @@ function CategoryManager:InitCategories()
                     name = (st and st.rename) or uc.name,
                     types = {},
                     icon = uc.icon or 134400,
+                    rule = uc.rule,
                     isUserCreated = true,
                     groupName = st and st.groupName or nil,
                     groupNameCustom = st and st.groupNameCustom or nil,
@@ -444,7 +444,7 @@ function CategoryManager:SaveState()
     local ucList = {}
     for _, cat in ipairs(cats) do
         if cat.isUserCreated then
-            ucList[#ucList + 1] = { key = cat._defaultName, name = cat.name, icon = cat.icon }
+            ucList[#ucList + 1] = { key = cat._defaultName, name = cat.name, icon = cat.icon, rule = cat.rule }
         end
     end
     ns.accountDB.userCategories = #ucList > 0 and ucList or nil
@@ -471,43 +471,31 @@ end
 
 -- Equipment set lookup
 local _setGearLookup = {}
-local _foreverSetItems = {}
+local _itemIDSetLookup = {}
 
 local function BuildSetGearLookup(includeBank)
     wipe(_setGearLookup)
+    wipe(_itemIDSetLookup)
     if not (C_EquipmentSet and C_EquipmentSet.GetEquipmentSetIDs) then return end
     local setIDs = C_EquipmentSet.GetEquipmentSetIDs()
     if not setIDs then return end
-    local foreverItems = IS_FOREVER and _foreverSetItems or nil
-    if foreverItems then wipe(foreverItems) end
+    -- Set membership is matched by item ID: item locations are not reliable on Forever.
     for _, setID in ipairs(setIDs) do
-        local locs = not foreverItems and C_EquipmentSet.GetItemLocations and C_EquipmentSet.GetItemLocations(setID)
-        local ids = foreverItems and C_EquipmentSet.GetItemIDs and C_EquipmentSet.GetItemIDs(setID)
+        local ids = C_EquipmentSet.GetItemIDs(setID)
         if ids then
             for _, itemID in pairs(ids) do
-                if type(itemID) == "number" and itemID > 0 and not foreverItems[itemID] then
-                    foreverItems[itemID] = setID
-                end
-            end
-        end
-        if locs and EquipmentManager_GetLocationData then
-            for _, loc in pairs(locs) do
-                if loc and loc ~= 0 and loc ~= 1 and loc ~= -1 then
-                    local data = EquipmentManager_GetLocationData(loc)
-                    if data and data.isBags then
-                        local key = data.bag * 1000 + data.slot
-                        if not _setGearLookup[key] then _setGearLookup[key] = setID end
-                    end
+                if type(itemID) == "number" and itemID > 0 then
+                    if not _itemIDSetLookup[itemID] then _itemIDSetLookup[itemID] = setID end
                 end
             end
         end
     end
-    if foreverItems and next(foreverItems) and C_Container and C_Container.GetContainerNumSlots and C_Container.GetContainerItemID then
+    if next(_itemIDSetLookup) then
         for bag = 0, 5 do
             for slot = 1, C_Container.GetContainerNumSlots(bag) or 0 do
                 local id = C_Container.GetContainerItemID(bag, slot)
-                if id and foreverItems[id] then
-                    _setGearLookup[bag * 1000 + slot] = foreverItems[id]
+                if id and _itemIDSetLookup[id] then
+                    _setGearLookup[bag * 1000 + slot] = _itemIDSetLookup[id]
                 end
             end
         end
@@ -516,8 +504,8 @@ local function BuildSetGearLookup(includeBank)
                 if type(bag) == "number" and bag > 5 then
                     for slot = 1, C_Container.GetContainerNumSlots(bag) or 0 do
                         local id = C_Container.GetContainerItemID(bag, slot)
-                        if id and foreverItems[id] then
-                            _setGearLookup[bag * 1000 + slot] = foreverItems[id]
+                        if id and _itemIDSetLookup[id] then
+                            _setGearLookup[bag * 1000 + slot] = _itemIDSetLookup[id]
                         end
                     end
                 end
@@ -529,6 +517,17 @@ end
 function CategoryManager:GetSetGearLookup()
     BuildSetGearLookup(false)
     return _setGearLookup
+end
+
+function CategoryManager:GetSlotSetID(bag, slot, itemID, isReadOnly)
+    if not isReadOnly and bag ~= nil and slot ~= nil then
+        local setID = _setGearLookup[bag * 1000 + slot]
+        if setID then return setID end
+    end
+    if itemID then
+        return _itemIDSetLookup[itemID]
+    end
+    return nil
 end
 
 function CategoryManager:OnEquipmentSetsChanged()
@@ -643,7 +642,7 @@ function CategoryManager:IsClassReagent(itemID)
     return itemID ~= nil and CLASS_REAGENT_SET[itemID] == true
 end
 
-function CategoryManager:ClassifyItem(itemLink, itemID, bag, slot, quality, separateReagentBag, skipQuestContainerQuery)
+function CategoryManager:ClassifyItem(itemLink, itemID, bag, slot, quality, separateReagentBag, skipQuestContainerQuery, itemData)
     if not itemLink then return nil end
     local cats = self:GetCategories()
 
@@ -689,6 +688,16 @@ function CategoryManager:ClassifyItem(itemLink, itemID, bag, slot, quality, sepa
     if itemID and NeededByQuestLog(itemID) then
         local qi = QuestCategoryIndex(cats)
         if qi then return qi end
+    end
+
+    if itemData and ns.Search and ns.Search.Matches then
+        for i, cat in ipairs(cats) do
+            if cat.isUserCreated and cat.rule and cat.rule ~= "" and not _claDisabledIdx[i] then
+                if ns.Search.Matches(itemData, cat.rule, cat.name, { isReadOnly = skipQuestContainerQuery == true }) then
+                    return i
+                end
+            end
+        end
     end
 
     if itemID and ITEM_TYPE_OVERRIDES[itemID] then
@@ -823,7 +832,7 @@ function CategoryManager:ClassifyAll(items, separateReagentBag, skipQuestContain
     for _, data in ipairs(items) do
         if data.info and data.itemLink then
             local idx = self:ClassifyItem(data.itemLink, data.info.itemID,
-                data.bag, data.slot, data.info.quality, separateReagentBag, skipQuestContainerQuery)
+                data.bag, data.slot, data.info.quality, separateReagentBag, skipQuestContainerQuery, data)
             if disabledCats and idx and _claDisabledIdx[idx] and catchAllIdx then
                 idx = catchAllIdx
             end
@@ -1077,6 +1086,17 @@ function CategoryManager:DisableDefaultCategory(catIndex, disabled)
     if not cat or cat.isUserCreated or not self:CanDisableCategory(cat) or not ns.accountDB then return false end
     if not ns.accountDB.disabledCategories then ns.accountDB.disabledCategories = {} end
     ns.accountDB.disabledCategories[cat._defaultName] = disabled and true or nil
+    return true
+end
+
+function CategoryManager:SetCustomCategoryRule(index, rule)
+    local cat = self:GetCategories()[index]
+    if not cat or not cat.isUserCreated then return false end
+    if type(rule) == "string" then
+        rule = rule:gsub("^%s+", ""):gsub("%s+$", "")
+    end
+    cat.rule = (type(rule) == "string" and rule ~= "") and rule or nil
+    self:SaveState()
     return true
 end
 

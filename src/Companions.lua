@@ -9,11 +9,11 @@ local Data = ns.Data
 local Companions = {}
 ns.Companions = Companions
 
-local GetSlotsFn = C_Container and C_Container.GetContainerNumSlots or _G.GetContainerNumSlots
+local GetSlotsFn = C_Container.GetContainerNumSlots
 local GetContainerItemInfoFn = C_Container and C_Container.GetContainerItemInfo
-local GetLinkFn = C_Container and C_Container.GetContainerItemLink or _G.GetContainerItemLink
+local GetLinkFn = C_Container.GetContainerItemLink
 local GetQuestInfoFn = C_Container and C_Container.GetContainerItemQuestInfo
-local GetItemInfoInstantFn = C_Item and C_Item.GetItemInfoInstant or _G.GetItemInfoInstant
+local GetItemInfoInstantFn = C_Item.GetItemInfoInstant
 local QUEST_CLASS = Enum and Enum.ItemClass and Enum.ItemClass.Questitem or 12
 
 local QTP, WWT = "QuestTrackerProAPI", "WhoWonThatAPI"

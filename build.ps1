@@ -62,6 +62,7 @@ New-Item -ItemType Directory -Force -Path $stageDir | Out-Null
 # Copy the addon files
 $filesToInclude = @(
     "MonraBagSystem.toc",
+    "Bindings.xml",
     "README.md",
     "LICENSE",
     "CHANGELOG.md",

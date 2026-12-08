@@ -1,6 +1,7 @@
 local _, ns = ...
 
 local L = ns.L
+local IsSecret = ns.IsSecret
 local CreateInsetBorder = ns.CreateInsetBorder
 local SetInsetBorderColor = ns.SetInsetBorderColor
 local ShowWidgetTooltip = ns.ShowWidgetTooltip
@@ -18,6 +19,120 @@ local TEX_CLOSE       = ADDON_MEDIA .. "close"
 local TEX_SORT        = ADDON_MEDIA .. "sort"
 local TEX_BAG         = ADDON_MEDIA .. "bag-btn"
 local TEX_COIN        = ADDON_MEDIA .. "coin"
+
+-------------------------------------------------------------------------------
+--  Search Focus Guard (never steal gameplay/skill keystrokes after clicking away)
+-------------------------------------------------------------------------------
+
+local _activeBox
+local _activeWrap
+local _guardFrame
+local _worldHooked = false
+
+local function IsWidgetHovered(w)
+    if not w or not w.IsVisible or not w:IsVisible() then return false end
+    if w.IsMouseOver then
+        local ok, over = pcall(w.IsMouseOver, w)
+        if ok and not IsSecret(over) and over == true then return true end
+    end
+    if MouseIsOver then
+        local ok, over = pcall(MouseIsOver, w)
+        if ok and not IsSecret(over) and over == true then return true end
+    end
+    if GetCursorPosition and w.GetLeft and w.GetRight and w.GetBottom and w.GetTop then
+        local l, r, b, t = w:GetLeft(), w:GetRight(), w:GetBottom(), w:GetTop()
+        local cx, cy = GetCursorPosition()
+        if l and r and b and t and cx and cy then
+            local es = (w.GetEffectiveScale and w:GetEffectiveScale()) or 1
+            local ux, uy = cx / es, cy / es
+            if ux >= l and ux <= r and uy >= b and uy <= t then
+                return true
+            end
+        end
+    end
+    return false
+end
+
+function Header.ClearActiveSearchFocus(onlyIfOutside)
+    local box = _activeBox
+    if not box then return end
+    if box.HasFocus and not box:HasFocus() then
+        _activeBox = nil
+        _activeWrap = nil
+        return
+    end
+    if onlyIfOutside and (IsWidgetHovered(_activeWrap) or IsWidgetHovered(box)) then
+        return
+    end
+    if box.ClearFocus then
+        box:ClearFocus()
+    end
+    _activeBox = nil
+    _activeWrap = nil
+end
+
+local function EnsureSearchGuard()
+    if not _guardFrame and CreateFrame then
+        local gf = CreateFrame("Frame")
+        pcall(gf.RegisterEvent, gf, "GLOBAL_MOUSE_DOWN")
+        gf:RegisterEvent("PLAYER_REGEN_DISABLED")
+        gf:SetScript("OnEvent", function(_, ev)
+            if ev == "PLAYER_REGEN_DISABLED" then
+                Header.ClearActiveSearchFocus(false)
+            else
+                Header.ClearActiveSearchFocus(true)
+            end
+        end)
+        _guardFrame = gf
+    end
+    if not _worldHooked and WorldFrame and WorldFrame.HookScript then
+        _worldHooked = true
+        WorldFrame:HookScript("OnMouseDown", function()
+            Header.ClearActiveSearchFocus(false)
+        end)
+    end
+end
+
+function Header.RegisterSearchFocusGuard(searchBox, searchWrap, ownerFrame)
+    if not searchBox then return end
+    EnsureSearchGuard()
+    searchBox:SetAutoFocus(false)
+
+    searchBox:HookScript("OnEditFocusGained", function(self)
+        _activeBox = self
+        _activeWrap = searchWrap or self
+    end)
+    searchBox:HookScript("OnEditFocusLost", function(self)
+        if _activeBox == self then
+            _activeBox = nil
+            _activeWrap = nil
+        end
+    end)
+    searchBox:HookScript("OnHide", function(self)
+        if self.ClearFocus then self:ClearFocus() end
+        if _activeBox == self then
+            _activeBox = nil
+            _activeWrap = nil
+        end
+    end)
+    searchBox:SetScript("OnEnterPressed", function(self)
+        self:ClearFocus()
+    end)
+    searchBox:SetScript("OnEscapePressed", function(self)
+        self:ClearFocus()
+    end)
+
+    if ownerFrame and ownerFrame.HookScript then
+        ownerFrame:HookScript("OnMouseDown", function()
+            if _activeBox == searchBox then
+                Header.ClearActiveSearchFocus(true)
+            end
+        end)
+        ownerFrame:HookScript("OnHide", function()
+            if searchBox.ClearFocus then searchBox:ClearFocus() end
+        end)
+    end
+end
 
 local function MakeIconButton(parent, texPath, size, onClick, tipText)
     local btn = CreateFrame("Button", nil, parent)
@@ -134,9 +249,11 @@ function Header.Create(parent, opts)
         placeholder:SetShown((self:GetText() or "") == "")
         Theme.PaintBorder(sBorder, "edge", 0.85)
     end)
-    searchBox:SetScript("OnEscapePressed", function(self)
-        self:ClearFocus()
+    searchBox:SetScript("OnEnter", function(self)
+        ShowWidgetTooltip(self, _G.SEARCH or "Search", L("search_tip"))
     end)
+    searchBox:SetScript("OnLeave", HideWidgetTooltip)
+    Header.RegisterSearchFocusGuard(searchBox, searchWrap, parent)
     clearBtn:SetScript("OnClick", function()
         searchBox:SetText("")
         searchBox:ClearFocus()
@@ -151,32 +268,45 @@ function Header.Create(parent, opts)
     end, CLOSE or "Close")
     closeBtn:SetPoint("RIGHT", hdr, "RIGHT", -8, 0)
 
-    local sortBtn = MakeIconButton(hdr, TEX_SORT, 22, function()
-        if opts.onSort then opts.onSort() end
-    end, L("sort_items"))
+    local sortBtn
+    if opts.hideSort ~= true then
+        sortBtn = MakeIconButton(hdr, TEX_SORT, 22, function(self, mouseBtn)
+            if mouseBtn == "RightButton" and opts.onSortRightClick then
+                opts.onSortRightClick(self)
+            elseif opts.onSort then
+                opts.onSort(mouseBtn)
+            end
+        end, function()
+            return opts.onSortRightClick and L("sort_btn_tip") or L("sort_items")
+        end)
+        sortBtn:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    end
 
-    local junkBtn = MakeIconButton(hdr, TEX_COIN, 22, function(_, mouseBtn)
-        if CursorHasItem and CursorHasItem() then
-            local infoType, itemID = GetCursorInfo()
-            if infoType == "item" and itemID then
-                Categories:ToggleJunk(itemID)
-                if ClearCursor then ClearCursor() end
-                if opts.onRefresh then opts.onRefresh() end
-                return
+    local junkBtn
+    if opts.hideJunk ~= true then
+        junkBtn = MakeIconButton(hdr, TEX_COIN, 22, function(_, mouseBtn)
+            if CursorHasItem and CursorHasItem() then
+                local infoType, itemID = GetCursorInfo()
+                if infoType == "item" and itemID then
+                    Categories:ToggleJunk(itemID)
+                    if ClearCursor then ClearCursor() end
+                    if opts.onRefresh then opts.onRefresh() end
+                    return
+                end
             end
-        end
-        if mouseBtn == "RightButton" then
-            if ns.Merchant and ns.Merchant.IsMerchantOpen and ns.Merchant.IsMerchantOpen() then
-                ns.Merchant.SellJunk()
-                return
+            if mouseBtn == "RightButton" then
+                if ns.Merchant and ns.Merchant.IsMerchantOpen and ns.Merchant.IsMerchantOpen() then
+                    ns.Merchant.SellJunk()
+                    return
+                end
             end
-        end
-        Select.EnterJunkMarkMode()
-    end, L("junk_coin_tip"))
-    junkBtn:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+            Select.EnterJunkMarkMode()
+        end, L("junk_coin_tip"))
+        junkBtn:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    end
 
     local sellBtn
-    if not isBank then
+    if not isBank and opts.hideSell ~= true then
         sellBtn = CreateFrame("Button", nil, hdr)
         sellBtn:SetHeight(22)
         sellBtn:SetWidth(68)
@@ -201,15 +331,29 @@ function Header.Create(parent, opts)
         sellBtn:Hide()
     end
 
-    local bagsBtn = MakeIconButton(hdr, TEX_BAG, 22, function(self)
-        if opts.onToggleBagsBar then opts.onToggleBagsBar(self) end
-    end, L("show_bags"))
+    local bagsBtn
+    if opts.hideBagsBtn ~= true then
+        bagsBtn = MakeIconButton(hdr, TEX_BAG, 22, function(self)
+            if opts.onToggleBagsBar then opts.onToggleBagsBar(self) end
+        end, L("show_bags"))
+    end
 
     local keyringBtn
-    if not isBank then
+    if not isBank and opts.hideKeyring ~= true then
         keyringBtn = MakeIconButton(hdr, 134237, 22, function()
             if ns.Keyring and ns.Keyring.Toggle then ns.Keyring.Toggle() end
         end, L("keyring"))
+    end
+
+    local extraBtns = {}
+    if type(opts.extraButtons) == "table" then
+        for _, spec in ipairs(opts.extraButtons) do
+            local eb = MakeIconButton(hdr, spec.icon, 22, function(self, mb)
+                if spec.onClick then spec.onClick(self, mb) end
+            end, spec.tip)
+            eb._spec = spec
+            extraBtns[#extraBtns + 1] = eb
+        end
     end
 
     hdr._buttons = {
@@ -219,23 +363,38 @@ function Header.Create(parent, opts)
         sellBtn = sellBtn,
         bagsBtn = bagsBtn,
         keyringBtn = keyringBtn,
+        extraBtns = extraBtns,
     }
 
     function hdr:UpdateButtons()
-        local bagsOpen = opts.isBagsBarOpen ~= nil and opts.isBagsBarOpen() == true
-        bagsBtn._active = bagsOpen
-        if bagsOpen then
-            SetInsetBorderColor(bagsBtn._border, Theme.Accent())
-        else
-            Theme.PaintBorder(bagsBtn._border, "edge", 0.85)
+        if bagsBtn then
+            local bagsOpen = opts.isBagsBarOpen ~= nil and opts.isBagsBarOpen() == true
+            bagsBtn._active = bagsOpen
+            if bagsOpen then
+                SetInsetBorderColor(bagsBtn._border, Theme.Accent())
+            else
+                Theme.PaintBorder(bagsBtn._border, "edge", 0.85)
+            end
         end
 
-        local junkActive = Select.GetMode() == "junk"
-        junkBtn._active = junkActive
-        if junkActive then
-            SetInsetBorderColor(junkBtn._border, 0.95, 0.78, 0.22, 1)
-        else
-            Theme.PaintBorder(junkBtn._border, "edge", 0.85)
+        if junkBtn then
+            local junkActive = Select.GetMode() == "junk"
+            junkBtn._active = junkActive
+            if junkActive then
+                SetInsetBorderColor(junkBtn._border, 0.95, 0.78, 0.22, 1)
+            else
+                Theme.PaintBorder(junkBtn._border, "edge", 0.85)
+            end
+        end
+
+        if sortBtn then
+            local lockActive = Select.GetMode() == "sortlock"
+            sortBtn._active = lockActive
+            if lockActive then
+                SetInsetBorderColor(sortBtn._border, Theme.Accent())
+            else
+                Theme.PaintBorder(sortBtn._border, "edge", 0.85)
+            end
         end
 
         local anchor = closeBtn
@@ -251,12 +410,24 @@ function Header.Create(parent, opts)
             end
         end
 
-        Place(sortBtn, Data.GetSetting("showSortIcon") ~= false)
-        Place(junkBtn, Data.GetSetting("showJunkIcon") ~= false and Categories:IsJunkMarkerEnabled())
-        Place(sellBtn, (not isBank) and ns.Merchant and ns.Merchant.IsMerchantOpen and ns.Merchant.IsMerchantOpen() == true)
-        Place(bagsBtn, Data.GetSetting("showBagsIcon") ~= false)
+        if sortBtn then Place(sortBtn, Data.GetSetting("showSortIcon") ~= false) end
+        if junkBtn then Place(junkBtn, Data.GetSetting("showJunkIcon") ~= false and Categories:IsJunkMarkerEnabled()) end
+        if sellBtn then Place(sellBtn, (not isBank) and ns.Merchant and ns.Merchant.IsMerchantOpen and ns.Merchant.IsMerchantOpen() == true) end
+        if bagsBtn then Place(bagsBtn, Data.GetSetting("showBagsIcon") ~= false) end
         if keyringBtn then
             Place(keyringBtn, Data.GetSetting("showKeyringIcon") == true)
+        end
+        for _, eb in ipairs(extraBtns) do
+            local sp = eb._spec
+            local isAct = sp and sp.isActive and sp.isActive() == true
+            eb._active = isAct
+            if isAct then
+                SetInsetBorderColor(eb._border, Theme.Accent())
+            else
+                Theme.PaintBorder(eb._border, "edge", 0.85)
+            end
+            local showIt = not (sp and sp.isShown) or sp.isShown() == true
+            Place(eb, showIt)
         end
 
         local titleW = title:GetStringWidth() or 60

@@ -10,6 +10,7 @@ local Slots = ns.Slots
 local Offline = ns.Offline
 local BagWindow = ns.BagWindow
 local BankWindow = ns.BankWindow
+local GuildBankWindow = ns.GuildBankWindow
 local Merchant = ns.Merchant
 local Slash = ns.Slash
 local Integrations = ns.Integrations
@@ -18,13 +19,18 @@ local Conflicts = ns.Conflicts
 local Panel = ns.Panel
 
 local CHAR_ONLY_KEYS = {
-    bankSnapshot    = true,
-    pinnedItems     = true,
-    visualOrder     = true,
-    bagPos          = true,
-    bankPos         = true,
-    bankSnapshotPos = true,
-    conflictChoices = true,   -- the player's answers about other addons are per character
+    bankSnapshot      = true,
+    mailSnapshot      = true,
+    guildSnapshot     = true,
+    pinnedItems       = true,
+    visualOrder       = true,
+    lockedSlots       = true,
+    hiddenBags        = true,
+    bagPos            = true,
+    bankPos           = true,
+    bankSnapshotPos   = true,
+    guildPos          = true,
+    conflictChoices   = true, -- the player's answers about other addons are per character
     conflictSignature = true, -- which conflict chat lines this character has already seen
 }
 
@@ -99,6 +105,28 @@ end
 --  Event Dispatcher
 -------------------------------------------------------------------------------
 
+local _compartmentRegistered = false
+local function RegisterAddonCompartment()
+    if _compartmentRegistered then return end
+    local ac = _G.AddonCompartmentFrame
+    if not (ac and ac.RegisterAddon) then return end
+    _compartmentRegistered = true
+    local L = ns.L
+    ac:RegisterAddon({
+        text = L("addon_name"),
+        icon = "Interface\\AddOns\\MonraBagSystem\\icon.tga",
+        notCheckable = true,
+        func = function(_, menuInputData)
+            local btn = menuInputData and menuInputData.buttonName
+            if btn == "RightButton" then
+                if Panel and Panel.Open then Panel.Open() end
+            else
+                if BagWindow and BagWindow.Toggle then BagWindow.Toggle() end
+            end
+        end,
+    })
+end
+
 local eventFrame = CreateFrame("Frame")
 ns.eventFrame = eventFrame
 
@@ -114,6 +142,8 @@ eventFrame:RegisterEvent("EQUIPMENT_SETS_CHANGED")
 eventFrame:RegisterEvent("SPELLS_CHANGED")
 eventFrame:RegisterEvent("PLAYER_LEVEL_UP")
 eventFrame:RegisterEvent("PLAYER_REGEN_ENABLED")
+pcall(eventFrame.RegisterEvent, eventFrame, "PLAYER_REGEN_DISABLED")
+pcall(eventFrame.RegisterEvent, eventFrame, "UNIT_ENTERED_VEHICLE")
 eventFrame:RegisterEvent("MERCHANT_SHOW")
 eventFrame:RegisterEvent("MERCHANT_CLOSED")
 eventFrame:RegisterEvent("BANKFRAME_OPENED")
@@ -122,9 +152,22 @@ eventFrame:RegisterEvent("PLAYERBANKSLOTS_CHANGED")
 eventFrame:RegisterEvent("BANK_TABS_CHANGED")
 eventFrame:RegisterEvent("BANK_TAB_SETTINGS_UPDATED")
 eventFrame:RegisterEvent("MAIL_SHOW")
+pcall(eventFrame.RegisterEvent, eventFrame, "MAIL_INBOX_UPDATE")
 eventFrame:RegisterEvent("MAIL_CLOSED")
 eventFrame:RegisterEvent("TRADE_SHOW")
 eventFrame:RegisterEvent("TRADE_CLOSED")
+pcall(eventFrame.RegisterEvent, eventFrame, "TRADE_SKILL_SHOW")
+pcall(eventFrame.RegisterEvent, eventFrame, "TRADE_SKILL_CLOSE")
+pcall(eventFrame.RegisterEvent, eventFrame, "SOCKET_INFO_UPDATE")
+pcall(eventFrame.RegisterEvent, eventFrame, "SOCKET_INFO_CLOSE")
+pcall(eventFrame.RegisterEvent, eventFrame, "GUILDBANKFRAME_OPENED")
+pcall(eventFrame.RegisterEvent, eventFrame, "GUILDBANKFRAME_CLOSED")
+pcall(eventFrame.RegisterEvent, eventFrame, "GUILDBANKBAGSLOTS_CHANGED")
+pcall(eventFrame.RegisterEvent, eventFrame, "GUILDBANK_UPDATE_TABS")
+pcall(eventFrame.RegisterEvent, eventFrame, "GUILDBANK_UPDATE_MONEY")
+pcall(eventFrame.RegisterEvent, eventFrame, "GUILDBANKLOG_UPDATE")
+pcall(eventFrame.RegisterEvent, eventFrame, "GUILDBANK_UPDATE_TEXT")
+pcall(eventFrame.RegisterEvent, eventFrame, "TRANSMOG_COLLECTION_UPDATED")
 pcall(eventFrame.RegisterEvent, eventFrame, "PLAYER_INTERACTION_MANAGER_FRAME_SHOW")
 pcall(eventFrame.RegisterEvent, eventFrame, "PLAYER_INTERACTION_MANAGER_FRAME_HIDE")
 eventFrame:RegisterEvent("AUCTION_HOUSE_SHOW")
@@ -147,6 +190,8 @@ local function OnEvent(_, event, arg1, arg2)
         Slash.Init()
         Integrations.RegisterPawn()
         Integrations.InitTradeHooks()
+        Integrations.InitExtendedPanelHooks()
+        RegisterAddonCompartment()
         Conflicts.OnLogin()
         Theme.Restyle()
     elseif event == "PLAYER_LOGOUT" then
@@ -212,6 +257,24 @@ local function OnEvent(_, event, arg1, arg2)
         if BankWindow.IsOpen() then BankWindow.RefreshIfShown() end
         if ns.Keyring and ns.Keyring.OnCombatEnded then ns.Keyring.OnCombatEnded() end
         ns.BagRouter.Queue()
+    elseif event == "PLAYER_REGEN_DISABLED" then
+        if ns.Header and ns.Header.ClearActiveSearchFocus then
+            ns.Header.ClearActiveSearchFocus(false)
+        end
+        if ns.BagSorter and ns.BagSorter.Stop then ns.BagSorter.Stop() end
+        if Data.GetSetting("autoCloseCombat") == true and BagWindow.Hide then
+            BagWindow.Hide()
+        end
+    elseif event == "UNIT_ENTERED_VEHICLE" then
+        if not IsSecret(arg1) and arg1 == "player"
+            and Data.GetSetting("autoCloseVehicle") == true
+            and BagWindow.Hide and not (InCombatLockdown and InCombatLockdown()) then
+            BagWindow.Hide()
+        end
+    elseif event == "TRANSMOG_COLLECTION_UPDATED" then
+        if Data.ClearTransmogCache then Data.ClearTransmogCache() end
+        BagWindow.RefreshIfShown()
+        BankWindow.RefreshIfShown()
     elseif event == "MERCHANT_SHOW" then
         Merchant.OnMerchantShow()
     elseif event == "MERCHANT_CLOSED" then
@@ -222,21 +285,76 @@ local function OnEvent(_, event, arg1, arg2)
         BankWindow.OnBankClosed()
     elseif event == "MAIL_SHOW" then
         Integrations.OnMailShow()
+        if Offline.CaptureMailSnapshot then Offline.CaptureMailSnapshot() end
+    elseif event == "MAIL_INBOX_UPDATE" then
+        if Offline.CaptureMailSnapshot then Offline.CaptureMailSnapshot() end
     elseif event == "MAIL_CLOSED" then
         Integrations.OnMailClosed()
     elseif event == "TRADE_SHOW" then
         Integrations.OnTradeShow()
     elseif event == "TRADE_CLOSED" then
         Integrations.OnTradeClosed()
+    elseif event == "TRADE_SKILL_SHOW" then
+        Integrations.OnCraftingShow()
+    elseif event == "TRADE_SKILL_CLOSE" then
+        Integrations.OnCraftingClosed()
+    elseif event == "SOCKET_INFO_UPDATE" then
+        Integrations.OnSocketingShow()
+    elseif event == "SOCKET_INFO_CLOSE" then
+        Integrations.OnSocketingClosed()
+    elseif event == "GUILDBANKFRAME_OPENED" then
+        if GuildBankWindow and GuildBankWindow.OnGuildBankOpened then
+            GuildBankWindow.OnGuildBankOpened()
+        end
+        Integrations.OnGuildBankShow()
+    elseif event == "GUILDBANKFRAME_CLOSED" then
+        if GuildBankWindow and GuildBankWindow.OnGuildBankClosed then
+            GuildBankWindow.OnGuildBankClosed()
+        end
+        Integrations.OnGuildBankClosed()
+    elseif event == "GUILDBANKBAGSLOTS_CHANGED" or event == "GUILDBANK_UPDATE_TABS"
+        or event == "GUILDBANK_UPDATE_MONEY" or event == "GUILDBANKLOG_UPDATE"
+        or event == "GUILDBANK_UPDATE_TEXT" then
+        if GuildBankWindow and GuildBankWindow.OnGuildBankUpdated then
+            GuildBankWindow.OnGuildBankUpdated()
+        end
     elseif event == "PLAYER_INTERACTION_MANAGER_FRAME_SHOW" then
         local pit = Enum and Enum.PlayerInteractionType
-        if pit and not IsSecret(arg1) and arg1 == pit.TradePartner then
-            Integrations.OnTradeShow()
+        if pit and not IsSecret(arg1) then
+            if arg1 == pit.TradePartner then
+                Integrations.OnTradeShow()
+            elseif pit.GuildBanker and arg1 == pit.GuildBanker then
+                if GuildBankWindow and GuildBankWindow.OnGuildBankOpened then
+                    GuildBankWindow.OnGuildBankOpened()
+                end
+                Integrations.OnGuildBankShow()
+            elseif (pit.Transmogrifier and arg1 == pit.Transmogrifier)
+                or (pit.ItemUpgrade and arg1 == pit.ItemUpgrade)
+                or (pit.ItemInteraction and arg1 == pit.ItemInteraction) then
+                Integrations.OnSocketingShow()
+            elseif (pit.Professions and arg1 == pit.Professions)
+                or (pit.ProfessionsCraftingOrder and arg1 == pit.ProfessionsCraftingOrder) then
+                Integrations.OnCraftingShow()
+            end
         end
     elseif event == "PLAYER_INTERACTION_MANAGER_FRAME_HIDE" then
         local pit = Enum and Enum.PlayerInteractionType
-        if pit and not IsSecret(arg1) and arg1 == pit.TradePartner then
-            Integrations.OnTradeClosed()
+        if pit and not IsSecret(arg1) then
+            if arg1 == pit.TradePartner then
+                Integrations.OnTradeClosed()
+            elseif pit.GuildBanker and arg1 == pit.GuildBanker then
+                if GuildBankWindow and GuildBankWindow.OnGuildBankClosed then
+                    GuildBankWindow.OnGuildBankClosed()
+                end
+                Integrations.OnGuildBankClosed()
+            elseif (pit.Transmogrifier and arg1 == pit.Transmogrifier)
+                or (pit.ItemUpgrade and arg1 == pit.ItemUpgrade)
+                or (pit.ItemInteraction and arg1 == pit.ItemInteraction) then
+                Integrations.OnSocketingClosed()
+            elseif (pit.Professions and arg1 == pit.Professions)
+                or (pit.ProfessionsCraftingOrder and arg1 == pit.ProfessionsCraftingOrder) then
+                Integrations.OnCraftingClosed()
+            end
         end
     elseif event == "AUCTION_HOUSE_SHOW" then
         Integrations.OnAuctionHouseShow()

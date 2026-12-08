@@ -37,8 +37,8 @@ local function ItemIDOf(item)
     return tonumber(item:match("item:(%d+)"))
 end
 
-local GetSlotsFn = C_Container and C_Container.GetContainerNumSlots or _G.GetContainerNumSlots
-local GetFreeSlotsFn = C_Container and C_Container.GetContainerNumFreeSlots or _G.GetContainerNumFreeSlots
+local GetSlotsFn = C_Container.GetContainerNumSlots
+local GetFreeSlotsFn = C_Container.GetContainerNumFreeSlots
 local GetContainerItemInfoFn = C_Container and C_Container.GetContainerItemInfo
 
 local function BankItemCounts()
@@ -146,6 +146,22 @@ _G.MonraBagSystemAPI = {
     end,
     ToggleBags = function()
         if ns.BagWindow and ns.BagWindow.Toggle then ns.BagWindow.Toggle() end
+    end,
+    ToggleBank = function()
+        if ns.BankWindow and ns.BankWindow.IsAtBank and ns.BankWindow.IsAtBank() and ns.BankWindow.Toggle then
+            ns.BankWindow.Toggle()
+        elseif ns.OfflineView and ns.OfflineView.Toggle then
+            ns.OfflineView.Toggle()
+        end
+    end,
+    ToggleGuildBank = function()
+        if ns.GuildBankWindow and ns.GuildBankWindow.Toggle then ns.GuildBankWindow.Toggle() end
+    end,
+    ToggleKeyring = function()
+        if ns.Keyring and ns.Keyring.Toggle then ns.Keyring.Toggle() end
+    end,
+    OpenOptions = function()
+        if ns.Panel and ns.Panel.Open then ns.Panel.Open() end
     end,
     -- True when our own "In Bank: X" tooltip line is on, so a companion can skip its own bank count line.
     ShowsBankCountTooltip = function()
@@ -399,47 +415,102 @@ Integrations.GROUPS = GROUPS
 Integrations.Status = Status
 Integrations.BuildPage = BuildPage
 
-function Integrations.OnMailShow()
-    Data.SetItemPanelOpen("mail", true)
-    if Data.GetSetting("autoOpenMail") ~= false and ns.BagWindow and ns.BagWindow.Show then
+local function HandleAutoPanelShow(panelKey, settingKey, defaultOn, markItemPanel)
+    if markItemPanel then
+        Data.SetItemPanelOpen(panelKey, true)
+    end
+    local enabled = defaultOn and (Data.GetSetting(settingKey) ~= false) or (Data.GetSetting(settingKey) == true)
+    if enabled and ns.BagWindow and ns.BagWindow.Show then
         if not (ns.BagWindow.IsShown and ns.BagWindow.IsShown()) then
-            Data.MarkAutoOpened("mail")
+            Data.MarkAutoOpened(panelKey)
         end
         ns.BagWindow.Show()
-    elseif ns.BagWindow and ns.BagWindow.RefreshIfShown then
+    elseif markItemPanel and ns.BagWindow and ns.BagWindow.RefreshIfShown then
         ns.BagWindow.RefreshIfShown()
     end
+end
+
+local function HandleAutoPanelClosed(panelKey, settingKey, defaultOn, markItemPanel)
+    if markItemPanel then
+        Data.SetItemPanelOpen(panelKey, false)
+    end
+    local enabled = defaultOn and (Data.GetSetting(settingKey) ~= false) or (Data.GetSetting(settingKey) == true)
+    local shouldClose = Data.ConsumeAutoOpened(panelKey) and enabled
+    if shouldClose and ns.BagWindow and ns.BagWindow.Hide then
+        ns.BagWindow.Hide()
+    elseif markItemPanel and ns.BagWindow and ns.BagWindow.RefreshIfShown then
+        ns.BagWindow.RefreshIfShown()
+    end
+end
+
+function Integrations.OnMailShow()
+    HandleAutoPanelShow("mail", "autoOpenMail", true, true)
 end
 
 function Integrations.OnMailClosed()
-    Data.SetItemPanelOpen("mail", false)
-    local shouldClose = Data.ConsumeAutoOpened("mail") and Data.GetSetting("autoOpenMail") ~= false
-    if shouldClose and ns.BagWindow and ns.BagWindow.Hide then
-        ns.BagWindow.Hide()
-    elseif ns.BagWindow and ns.BagWindow.RefreshIfShown then
-        ns.BagWindow.RefreshIfShown()
-    end
+    HandleAutoPanelClosed("mail", "autoOpenMail", true, true)
 end
 
 function Integrations.OnAuctionHouseShow()
-    Data.SetItemPanelOpen("ah", true)
-    if Data.GetSetting("autoOpenAH") ~= false and ns.BagWindow and ns.BagWindow.Show then
-        if not (ns.BagWindow.IsShown and ns.BagWindow.IsShown()) then
-            Data.MarkAutoOpened("ah")
-        end
-        ns.BagWindow.Show()
-    elseif ns.BagWindow and ns.BagWindow.RefreshIfShown then
-        ns.BagWindow.RefreshIfShown()
-    end
+    HandleAutoPanelShow("ah", "autoOpenAH", true, true)
 end
 
 function Integrations.OnAuctionHouseClosed()
-    Data.SetItemPanelOpen("ah", false)
-    local shouldClose = Data.ConsumeAutoOpened("ah") and Data.GetSetting("autoOpenAH") ~= false
-    if shouldClose and ns.BagWindow and ns.BagWindow.Hide then
-        ns.BagWindow.Hide()
-    elseif ns.BagWindow and ns.BagWindow.RefreshIfShown then
-        ns.BagWindow.RefreshIfShown()
+    HandleAutoPanelClosed("ah", "autoOpenAH", true, true)
+end
+
+function Integrations.OnGuildBankShow()
+    HandleAutoPanelShow("guildbank", "autoOpenGuildBank", true, true)
+end
+
+function Integrations.OnGuildBankClosed()
+    HandleAutoPanelClosed("guildbank", "autoOpenGuildBank", true, true)
+end
+
+function Integrations.OnCraftingShow()
+    HandleAutoPanelShow("crafting", "autoOpenCrafting", false, false)
+end
+
+function Integrations.OnCraftingClosed()
+    HandleAutoPanelClosed("crafting", "autoOpenCrafting", false, false)
+end
+
+function Integrations.OnSocketingShow()
+    HandleAutoPanelShow("socketing", "autoOpenSocketing", true, true)
+end
+
+function Integrations.OnSocketingClosed()
+    HandleAutoPanelClosed("socketing", "autoOpenSocketing", true, true)
+end
+
+function Integrations.OnCharacterShow()
+    HandleAutoPanelShow("character", "autoOpenCharacter", false, false)
+end
+
+function Integrations.OnCharacterClosed()
+    HandleAutoPanelClosed("character", "autoOpenCharacter", false, false)
+end
+
+local _extPanelHooksDone = false
+
+function Integrations.InitExtendedPanelHooks()
+    if _extPanelHooksDone then return end
+    _extPanelHooksDone = true
+
+    local cf = _G.CharacterFrame
+    if cf and cf.HookScript then
+        cf:HookScript("OnShow", function() Integrations.OnCharacterShow() end)
+        cf:HookScript("OnHide", function() Integrations.OnCharacterClosed() end)
+    end
+
+    local wm = _G.WorldMapFrame
+    if wm and wm.HookScript then
+        wm:HookScript("OnShow", function()
+            if Data.GetSetting("autoCloseMap") == true and ns.BagWindow and ns.BagWindow.Hide
+                and not (InCombatLockdown and InCombatLockdown()) then
+                ns.BagWindow.Hide()
+            end
+        end)
     end
 end
 

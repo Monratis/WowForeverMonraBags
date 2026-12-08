@@ -33,11 +33,16 @@ local DEFAULTS = {
     qualityBorderMin = "2",     -- lowest quality that gets a colored border (2 = uncommon, so whites stay plain)
     questBorder = true,
     unusableBorder = true,
+    setBorder = true,
     usableQuestGlow = true,
     tradeDungeonHighlight = true,
     totemRuneBorder = true,
     showItemLevel = true,
     showBindType = false,
+    showUncollected = true,
+    showNewItemGlow = true,
+    colorEmptySlots = true,
+    flashFind = true,
     unusableTint = true,
     slotCountFormat = "used_total", -- "used_total" | "free_total" | "free"
     separateFifthSlot = false,
@@ -46,6 +51,7 @@ local DEFAULTS = {
     showSortIcon = true,
     showKeyringIcon = true,
     sortToBottom = false,
+    useClientSorter = false,
     autoSortFirstOpen = true,
     routeToSpecialBags = true,
 
@@ -71,16 +77,28 @@ local DEFAULTS = {
     autoRepairGuild = true,
     autoRepairReport = true,
 
-    -- Auto-open bags
+    -- Auto-open & close bags
     autoOpenMerchant = true,
     autoOpenMail = true,
     autoOpenAH = true,
+    autoOpenGuildBank = true,
+    autoOpenCrafting = false,
+    autoOpenSocketing = true,
+    autoOpenCharacter = false,
+    autoCloseCombat = false,
+    autoCloseVehicle = false,
+    autoCloseMap = false,
 
-    -- Bank & snapshot
+    -- Bank, Guild Bank & snapshot
     bankGroupByCategory = true,
     bankAutoBags = true,
     bankTooltipCount = true,
+    tooltipExtraCounts = true,
     bankSnapshotEnabled = true,
+    antiMoneyTaint = true,
+    guildColumns = 14,
+    guildHeight = 520,
+    guildGroupByCategory = false,
 
     -- Companion addons (each one only does something while that addon is loaded)
     qtpQuestBadges = true,      -- Quest Tracker Pro: quest badges on items
@@ -91,27 +109,6 @@ local DEFAULTS = {
     wwtSuggestJunk = true,      -- Who Won That: cheap items suggested in Junk Mark Mode
     wwtJunkThreshold = 50,      -- ... below this many silver per piece
 }
-
-local function IsForeverClient()
-    if type(_G.EllesmereUI) == "table" and _G.EllesmereUI.IS_FOREVER == true then
-        return true
-    end
-    if _G.EUI_CLIENT_FOREVER == true then
-        return true
-    end
-    if type(_G.GetBuildInfo) == "function" then
-        local _, _, _, toc = _G.GetBuildInfo()
-        if toc == 16001 then
-            return true
-        end
-    end
-    if Enum and Enum.BagIndex and Enum.BagIndex.Keyring ~= nil then
-        return true
-    end
-    return false
-end
-
-local IS_FOREVER = IsForeverClient()
 
 local function IsSecret(val)
     return issecretvalue ~= nil and issecretvalue(val) == true
@@ -133,21 +130,7 @@ end
 
 local function FormatMoney(copper)
     copper = math.floor(tonumber(copper) or 0)
-    if GetCoinTextureString then
-        return GetCoinTextureString(copper)
-    end
-    if C_CurrencyInfo and C_CurrencyInfo.GetCoinTextureString then
-        return C_CurrencyInfo.GetCoinTextureString(copper)
-    end
-    local g = math.floor(copper / 10000)
-    local s = math.floor((copper % 10000) / 100)
-    local c = copper % 100
-    if g > 0 then
-        return string.format("%dg %ds %dc", g, s, c)
-    elseif s > 0 then
-        return string.format("%ds %dc", s, c)
-    end
-    return string.format("%dc", c)
+    return GetCoinTextureString(copper)
 end
 
 local QUALITY_FALLBACK = {
@@ -163,14 +146,8 @@ local QUALITY_FALLBACK = {
 
 local function QualityColor(quality)
     if type(quality) ~= "number" then return 0.25, 0.25, 0.28 end
-    if C_Item and C_Item.GetItemQualityColor then
-        local r, g, b = C_Item.GetItemQualityColor(quality)
-        if type(r) == "number" then return r, g, b end
-    end
-    if GetItemQualityColor then
-        local r, g, b = GetItemQualityColor(quality)
-        if type(r) == "number" then return r, g, b end
-    end
+    local r, g, b = C_Item.GetItemQualityColor(quality)
+    if type(r) == "number" then return r, g, b end
     local fb = QUALITY_FALLBACK[quality]
     if fb then return fb[1], fb[2], fb[3] end
     return 0.25, 0.25, 0.28
@@ -179,9 +156,6 @@ end
 -- WoW Forever special bags (quivers, ammo pouches, soul/herb/enchanting bags)
 local _specialBags = {}
 local function SpecialBags()
-    if not IS_FOREVER or not (C_Container and C_Container.GetContainerNumFreeSlots) then
-        return nil
-    end
     wipe(_specialBags)
     local any = false
     for bag = 1, 4 do
@@ -195,9 +169,6 @@ local function SpecialBags()
 end
 
 local function FifthSlotFamily()
-    if not IS_FOREVER or not (C_Container and C_Container.GetContainerNumFreeSlots) then
-        return nil
-    end
     local _, family = C_Container.GetContainerNumFreeSlots(5)
     return family
 end
@@ -535,10 +506,21 @@ local function FormatAge(ts)
     return L("snapshot_saved_ago", txt)
 end
 
+local function HasBitOverlap(a, b)
+    if type(a) ~= "number" or type(b) ~= "number" or a <= 0 or b <= 0 then return false end
+    -- Plain arithmetic: Forever runs Lua 5.4, where the bit library is not guaranteed.
+    while a > 0 and b > 0 do
+        if a % 2 == 1 and b % 2 == 1 then return true end
+        a = math.floor(a / 2)
+        b = math.floor(b / 2)
+    end
+    return false
+end
+
 ns.ADDON = ADDON
 ns.DEFAULTS = DEFAULTS
-ns.IS_FOREVER = IS_FOREVER
 ns.IsSecret = IsSecret
+ns.HasBitOverlap = HasBitOverlap
 ns.Print, ns.FormatMoney, ns.QualityColor = Print, FormatMoney, QualityColor
 ns.SpecialBags, ns.FifthSlotFamily, ns.SplitTargetBags = SpecialBags, FifthSlotFamily, SplitTargetBags
 ns.Snap, ns.CreateInsetBorder, ns.SetInsetBorderColor = Snap, CreateInsetBorder, SetInsetBorderColor

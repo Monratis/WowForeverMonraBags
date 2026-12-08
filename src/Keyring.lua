@@ -12,10 +12,10 @@ local Keyring = {}
 ns.Keyring = Keyring
 
 local KEYRING_BAG_ID = (Enum and Enum.BagIndex and Enum.BagIndex.Keyring) or -2
-local GetSlotsFn = C_Container and C_Container.GetContainerNumSlots or _G.GetContainerNumSlots
+local GetSlotsFn = C_Container.GetContainerNumSlots
 local GetContainerItemInfoFn = C_Container and C_Container.GetContainerItemInfo
-local GetLinkFn = C_Container and C_Container.GetContainerItemLink or _G.GetContainerItemLink
-local PickupItemFn = C_Container and C_Container.PickupContainerItem or _G.PickupContainerItem
+local GetLinkFn = C_Container.GetContainerItemLink
+local PickupItemFn = C_Container.PickupContainerItem
 
 local _frame
 local _bagCarrier
@@ -188,6 +188,12 @@ function Keyring.Refresh()
             _emptySlots[#_emptySlots + 1] = empty
         end
     end
+end
+
+function Keyring.FlashItemID(itemID)
+    if not _frame or not _frame:IsShown() then return end
+    for _, btn in ipairs(_buttons) do Slots.TriggerFlashIfMatch(btn, itemID) end
+    for _, btn in ipairs(_previewButtons) do Slots.TriggerFlashIfMatch(btn, itemID) end
 end
 
 function Keyring.Toggle()

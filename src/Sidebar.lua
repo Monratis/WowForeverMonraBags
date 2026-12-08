@@ -110,7 +110,13 @@ local function ShowContextMenu(anchorFrame, items)
             row:SetHeight(rowH)
             row:EnableMouse(true)
             Theme.SetFont(row._lbl, 11, "")
-            row._lbl:SetText(spec.text)
+            local labelText = spec.text or ""
+            if spec.checked ~= nil then
+                labelText = (spec.checked and "[x] " or "[ ] ") .. labelText
+            end
+            row._lbl:SetText(labelText)
+            local sw = row._lbl.GetStringWidth and row._lbl:GetStringWidth() or 0
+            if sw + 22 > width then width = math.ceil(sw + 22) end
             if spec.danger then
                 row._lbl:SetTextColor(0.95, 0.36, 0.36, 1)
             elseif spec.dim then
@@ -140,6 +146,7 @@ local function ShowContextMenu(anchorFrame, items)
     end
     menu:Show()
 end
+Sidebar.ShowContextMenu = ShowContextMenu
 
 local function ShowIconPicker(catIndex, onChosen)
     CloseMenus()
@@ -561,6 +568,31 @@ function Sidebar.Create(parent, opts)
 
         if cat.isUserCreated then
             menu[#menu + 1] = {
+                text = L("set_auto_rule"),
+                onClick = function()
+                    ShowInputPopup({
+                        message = L("auto_rule_prompt"),
+                        placeholder = cat.rule or "",
+                        maxLetters = 160,
+                        confirmText = L("apply"),
+                        cancelText = L("cancel"),
+                        onConfirm = function(txt)
+                            Categories:SetCustomCategoryRule(catIndex, txt)
+                            if onRefresh then onRefresh() end
+                        end,
+                    })
+                end,
+            }
+            if cat.rule and cat.rule ~= "" then
+                menu[#menu + 1] = {
+                    text = L("clear_auto_rule"),
+                    onClick = function()
+                        Categories:SetCustomCategoryRule(catIndex, nil)
+                        if onRefresh then onRefresh() end
+                    end,
+                }
+            end
+            menu[#menu + 1] = {
                 text = L("delete"),
                 danger = true,
                 onClick = function()
@@ -690,7 +722,12 @@ function Sidebar.Create(parent, opts)
                 row._count:SetText("")
             end
 
-            row:SetScript("OnClick", spec.onClick)
+            row:SetScript("OnClick", function(self, btn)
+                if ns.Header and ns.Header.ClearActiveSearchFocus then
+                    ns.Header.ClearActiveSearchFocus(false)
+                end
+                if spec.onClick then spec.onClick(self, btn) end
+            end)
             row:SetScript("OnReceiveDrag", spec.onReceiveDrag)
             row:SetScript("OnEnter", function(self)
                 if collapsed or spec.tooltip then
@@ -869,10 +906,19 @@ function Sidebar.Create(parent, opts)
                 indent = (gn and not collapsed) and Data.SIDEBAR_INDENT or 0,
                 dim = isOff,
                 movable = not cat.noMove,
+                tooltip = (cat.isEquipSet and cat.equipSetID and L("equip_set_shift_tip"))
+                    or (cat.isUserCreated and cat.rule and cat.rule ~= "" and (cat.name .. " [" .. cat.rule .. "]"))
+                    or nil,
                 active = (sb._activeView == Data.VIEW_ALL and sb._selectedCat == ci),
                 onClick = function(self, btn)
                     if CursorHasItem and CursorHasItem() then
                         if Select.HandleCursorDropOnCategory(ci) then return end
+                    end
+                    if btn == "LeftButton" and cat.isEquipSet and cat.equipSetID and IsShiftKeyDown and IsShiftKeyDown() then
+                        if not (InCombatLockdown and InCombatLockdown()) and C_EquipmentSet and C_EquipmentSet.UseEquipmentSet then
+                            C_EquipmentSet.UseEquipmentSet(cat.equipSetID)
+                        end
+                        return
                     end
                     if btn == "RightButton" then
                         OpenCategoryContextMenu(self, ci, cat)

@@ -17,7 +17,7 @@ local CMD = "/mbs conflicts"
 local TITLE = "Monra Bag System"
 
 local function Loaded(folder)
-    local isLoaded = (C_AddOns and C_AddOns.IsAddOnLoaded) or _G.IsAddOnLoaded
+    local isLoaded = C_AddOns.IsAddOnLoaded
     if not isLoaded then return false end
     local ok, loaded = pcall(isLoaded, folder)
     return ok and loaded and true or false

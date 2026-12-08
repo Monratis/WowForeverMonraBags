@@ -6,17 +6,18 @@ local _, ns = ...
 local Data = ns.Data
 local SpecialBags = ns.SpecialBags
 local FifthSlotFamily = ns.FifthSlotFamily
+local HasBitOverlap = ns.HasBitOverlap
 
 local BagRouter = {}
 ns.BagRouter = BagRouter
 
-local GetSlotsFn = C_Container and C_Container.GetContainerNumSlots or _G.GetContainerNumSlots
-local GetFreeSlotsFn = C_Container and C_Container.GetContainerNumFreeSlots or _G.GetContainerNumFreeSlots
+local GetSlotsFn = C_Container.GetContainerNumSlots
+local GetFreeSlotsFn = C_Container.GetContainerNumFreeSlots
 local GetContainerItemInfoFn = C_Container and C_Container.GetContainerItemInfo
-local GetLinkFn = C_Container and C_Container.GetContainerItemLink or _G.GetContainerItemLink
-local PickupItemFn = C_Container and C_Container.PickupContainerItem or _G.PickupContainerItem
-local GetItemFamilyFn = C_Item and C_Item.GetItemFamily or _G.GetItemFamily
-local GetItemInfoFn = C_Item and C_Item.GetItemInfo or _G.GetItemInfo
+local GetLinkFn = C_Container.GetContainerItemLink
+local PickupItemFn = C_Container.PickupContainerItem
+local GetItemFamilyFn = C_Item.GetItemFamily
+local GetItemInfoFn = C_Item.GetItemInfo
 
 local REAGENT_BAG = 5
 local STEP_DELAY = 0.15
@@ -26,18 +27,6 @@ local STEP_DELAY = 0.15
 local _refused = {}
 local _queued = false
 local _explicitRun = nil
-
-local function HasBitOverlap(a, b)
-    if type(a) ~= "number" or type(b) ~= "number" or a <= 0 or b <= 0 then return false end
-    local bitlib = _G.bit or _G.bit32
-    if bitlib and bitlib.band then return bitlib.band(a, b) ~= 0 end
-    while a > 0 and b > 0 do
-        if (a % 2) >= 1 and (b % 2) >= 1 then return true end
-        a = math.floor(a / 2)
-        b = math.floor(b / 2)
-    end
-    return false
-end
 
 local function CanMoveNow()
     if Data.GetSetting("routeToSpecialBags") == false then return false end

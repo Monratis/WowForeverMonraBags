@@ -13,7 +13,9 @@ local HideWidgetTooltip = ns.HideWidgetTooltip
 local Theme = ns.Theme
 local Categories = ns.CategoryManager
 local Data = ns.Data
+local Search = ns.Search
 local Slots = ns.Slots
+local Header = ns.Header
 local Offline = ns.Offline
 
 local OfflineView = {}
@@ -80,13 +82,9 @@ local function AcquireSectionHeader(idx)
     return h
 end
 
-local function ItemMatchesSearch(data, q)
-    if q == "" then return true end
-    local name = data._sortName or ""
-    if name == "" and data.itemLink then
-        name = data.itemLink:match("%[(.-)%]") or ""
-    end
-    return name:lower():find(q, 1, true) ~= nil
+local function ItemMatchesSearch(data, q, catName)
+    if not q or q == "" then return true end
+    return Search.Matches(data, q, catName, { isReadOnly = true })
 end
 
 local function EnsureFrame()
@@ -206,7 +204,7 @@ local function EnsureFrame()
     ph:SetText(L("search_placeholder"))
     Theme.PaintText(ph, "dim", 1)
     _searchBox:SetScript("OnTextChanged", function(self)
-        _searchText = (self:GetText() or ""):lower()
+        _searchText = self:GetText() or ""
         ph:SetShown(_searchText == "" and not self:HasFocus())
         OfflineView.Refresh()
     end)
@@ -214,7 +212,11 @@ local function EnsureFrame()
     _searchBox:SetScript("OnEditFocusLost", function(self)
         ph:SetShown((self:GetText() or "") == "")
     end)
-    _searchBox:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
+    _searchBox:SetScript("OnEnter", function(self)
+        ShowWidgetTooltip(self, _G.SEARCH or "Search", L("search_tip"))
+    end)
+    _searchBox:SetScript("OnLeave", HideWidgetTooltip)
+    Header.RegisterSearchFocusGuard(_searchBox, searchWrap, f)
 
     -- Scroll grid area
     _scroll = CreateFrame("ScrollFrame", nil, f)
@@ -346,14 +348,10 @@ function OfflineView.Refresh()
                 local merged = Data.MergeDuplicates(list, "offline")
                 local anyMatch = (_searchText == "")
                 if not anyMatch then
-                    if cat.name and cat.name:lower():find(_searchText, 1, true) then
-                        anyMatch = true
-                    else
-                        for _, d in ipairs(merged) do
-                            if ItemMatchesSearch(d, _searchText) then
-                                anyMatch = true
-                                break
-                            end
+                    for _, d in ipairs(merged) do
+                        if ItemMatchesSearch(d, _searchText, cat.name) then
+                            anyMatch = true
+                            break
                         end
                     end
                 end
@@ -383,7 +381,7 @@ function OfflineView.Refresh()
                             Slots.UpdateItemSlot(btn, data, {
                                 isReadOnly = true,
                                 isBank = true,
-                                matchesSearch = ItemMatchesSearch(data, _searchText),
+                                matchesSearch = ItemMatchesSearch(data, _searchText, cat.name),
                             })
                             _buttons[#_buttons + 1] = btn
                         end
@@ -447,6 +445,17 @@ function OfflineView.Refresh()
 
     _content:SetHeight(math.max(1, math.abs(y) + 8))
     _footerText:SetText(string.format("%s  (%d / %d)", L("snapshot_readonly"), snap.usedSlots or 0, snap.totalSlots or 0))
+end
+
+function OfflineView.FlashItemID(itemID)
+    if not _frame or not _frame:IsShown() then return end
+    for _, btn in ipairs(_buttons) do
+        Slots.TriggerFlashIfMatch(btn, itemID)
+    end
+end
+
+function OfflineView.GetSearchBox()
+    return _searchBox
 end
 
 function OfflineView.IsShown()

@@ -10,12 +10,12 @@ local Data = ns.Data
 local Merchant = {}
 ns.Merchant = Merchant
 
-local GetSlotsFn = C_Container and C_Container.GetContainerNumSlots or _G.GetContainerNumSlots
+local GetSlotsFn = C_Container.GetContainerNumSlots
 local GetContainerItemInfoFn = C_Container and C_Container.GetContainerItemInfo
-local GetLinkFn = C_Container and C_Container.GetContainerItemLink or _G.GetContainerItemLink
+local GetLinkFn = C_Container.GetContainerItemLink
 local GetPurchaseInfoFn = C_Container and C_Container.GetContainerItemPurchaseInfo
-local UseItemFn = C_Container and C_Container.UseContainerItem or _G.UseContainerItem
-local GetItemInfoFn = (C_Item and C_Item.GetItemInfo) or _G.GetItemInfo
+local UseItemFn = C_Container.UseContainerItem
+local GetItemInfoFn = C_Item.GetItemInfo
 
 local _merchantOpen = false
 local _pendingTopUpRepair = false

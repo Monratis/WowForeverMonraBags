@@ -21,16 +21,18 @@ local Footer = ns.Footer
 local Offline = ns.Offline
 local OfflineView = ns.OfflineView
 local BagWindow = ns.BagWindow
+local Search = ns.Search
+local BagSorter = ns.BagSorter
 
 local BankWindow = {}
 ns.BankWindow = BankWindow
 
-local GetSlotsFn = C_Container and C_Container.GetContainerNumSlots or _G.GetContainerNumSlots
-local GetFreeSlotsFn = C_Container and C_Container.GetContainerNumFreeSlots or _G.GetContainerNumFreeSlots
+local GetSlotsFn = C_Container.GetContainerNumSlots
+local GetFreeSlotsFn = C_Container.GetContainerNumFreeSlots
 local GetContainerItemInfoFn = C_Container and C_Container.GetContainerItemInfo
-local GetLinkFn = C_Container and C_Container.GetContainerItemLink or _G.GetContainerItemLink
-local PickupItemFn = C_Container and C_Container.PickupContainerItem or _G.PickupContainerItem
-local SortBankFn = C_Container and (C_Container.SortBank or C_Container.SortBankBags) or _G.SortBankBags
+local GetLinkFn = C_Container.GetContainerItemLink
+local PickupItemFn = C_Container.PickupContainerItem
+local SortBankFn = C_Container.SortBank
 
 local _frame
 local _header
@@ -164,6 +166,12 @@ local function PickupBankBag(self)
     end
 end
 
+local function TabBagIDForSlot(bagSlot)
+    if not (Enum and Enum.BagIndex and bagSlot) then return nil end
+    return Enum.BagIndex["CharacterBankTab_" .. bagSlot]
+        or (Enum.BagIndex.CharacterBankTab_1 and (Enum.BagIndex.CharacterBankTab_1 + bagSlot - 1))
+end
+
 local function CreateBagButton(bar)
     local b = CreateFrame("Button", nil, bar)
     b:SetSize(36, 36)
@@ -178,19 +186,41 @@ local function CreateBagButton(bar)
     Theme.SetFont(lbl, 10, "OUTLINE")
     lbl:SetPoint("BOTTOMRIGHT", -2, 2)
     b._count = lbl
-    b:SetScript("OnClick", PickupBankBag)
+    b:SetScript("OnClick", function(self, btn)
+        if Header and Header.ClearActiveSearchFocus then
+            Header.ClearActiveSearchFocus(false)
+        end
+        if btn == "RightButton" and self._bought then
+            local tabBagID = TabBagIDForSlot(self._bagSlot)
+            if tabBagID and Data.ToggleBagHidden then
+                Data.ToggleBagHidden(tabBagID)
+                UpdateTabsBar()
+                BankWindow.Refresh()
+            end
+            return
+        end
+        PickupBankBag(self)
+    end)
     b:SetScript("OnDragStart", PickupBankBag)
     b:SetScript("OnReceiveDrag", PickupBankBag)
     b:SetScript("OnEnter", function(self)
+        local tabBagID = self._bought and TabBagIDForSlot(self._bagSlot)
+        if tabBagID and Slots.HighlightBag then
+            Slots.HighlightBag(_buttons, tabBagID)
+        end
         if self._hasBag and GameTooltip then
             GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
             GameTooltip:SetBagItem(Enum.BagIndex.Characterbanktab, self._bagSlot)
+            if GameTooltip.AddLine then
+                GameTooltip:AddLine(L("bag_hide_tip"), 0.7, 0.7, 0.7)
+            end
             GameTooltip:Show()
         else
             ShowWidgetTooltip(self, self._bought and L("bank_tab_bags") or L("bank_buy_tab"))
         end
     end)
     b:SetScript("OnLeave", function()
+        if Slots.HighlightBag then Slots.HighlightBag(_buttons, nil) end
         if GameTooltip then GameTooltip:Hide() end
         HideWidgetTooltip()
     end)
@@ -248,12 +278,12 @@ local function UpdateBagRow(bar)
         local info = b._bought and GetContainerItemInfoFn
             and GetContainerItemInfoFn(Enum.BagIndex.Characterbanktab, bagSlot)
         b._hasBag = info ~= nil and info ~= false
+        local tabBagID = TabBagIDForSlot(bagSlot)
+        local isHidden = b._bought and tabBagID and Data.IsBagHidden and Data.IsBagHidden(tabBagID)
         b._icon:SetTexture((info and info.iconFileID) or "Interface\\PaperDoll\\UI-PaperDoll-Slot-Bag")
-        b._icon:SetDesaturated(not b._bought)
-        b._icon:SetAlpha(b._bought and 1 or 0.35)
-        if b._hasBag and GetFreeSlotsFn then
-            local tabBagID = Enum.BagIndex["CharacterBankTab_" .. bagSlot]
-                or (Enum.BagIndex.CharacterBankTab_1 + bagSlot - 1)
+        b._icon:SetDesaturated((not b._bought) or isHidden == true)
+        b._icon:SetAlpha((not b._bought) and 0.35 or (isHidden and 0.42 or 1))
+        if b._hasBag and GetFreeSlotsFn and tabBagID then
             b._count:SetText(tostring(GetFreeSlotsFn(tabBagID) or 0))
         else
             b._count:SetText("")
@@ -322,14 +352,7 @@ end
 -------------------------------------------------------------------------------
 
 local function MatchesSearch(data, q, catName)
-    if not q or q == "" then return true end
-    local name = (data._sortName or ""):lower()
-    if name == "" and data.itemLink then
-        name = (data.itemLink:match("%[(.-)%]") or ""):lower()
-    end
-    if name:find(q, 1, true) then return true end
-    if catName and catName:lower():find(q, 1, true) then return true end
-    return false
+    return Search and Search.Matches(data, q, catName) or false
 end
 
 local function PlaceItemTile(data, x, y, slotSize, catName)
@@ -358,10 +381,17 @@ local function PlaceItemTile(data, x, y, slotSize, catName)
     end
 end
 
+local function BankBagFamily(bag)
+    return GetFreeSlotsFn and select(2, GetFreeSlotsFn(bag)) or 0
+end
+
 local function PlaceEmptyTile(bag, slot, x, y, slotSize)
     local empty = Slots.AcquireEmptySlot(_content, slotSize)
     empty:ClearAllPoints()
     empty:SetPoint("TOPLEFT", _content, "TOPLEFT", x, y)
+    if Slots.StyleEmptySlot then
+        Slots.StyleEmptySlot(empty, BankBagFamily(bag))
+    end
     Slots.Meta(empty).onDrop = function()
         if CursorHasItem and CursorHasItem() and PickupItemFn then
             PickupItemFn(bag, slot)
@@ -484,10 +514,29 @@ local function RenderAllItemsView(scan, cols, slotSize, spacing)
                 hdr:ClearAllPoints()
                 hdr:SetPoint("TOPLEFT", _content, "TOPLEFT", 0, y)
                 hdr:SetPoint("TOPRIGHT", _content, "TOPRIGHT", 0, y)
-                hdr:SetScript("OnClick", function()
+                hdr:SetScript("OnClick", function(_, button)
+                    if Header and Header.ClearActiveSearchFocus then
+                        Header.ClearActiveSearchFocus(false)
+                    end
+                    if button == "LeftButton" and cat.isEquipSet and cat.equipSetID
+                        and IsShiftKeyDown and IsShiftKeyDown()
+                        and C_EquipmentSet and C_EquipmentSet.UseEquipmentSet
+                        and not (InCombatLockdown and InCombatLockdown()) then
+                        C_EquipmentSet.UseEquipmentSet(cat.equipSetID)
+                        return
+                    end
                     _collapsedSections[ci] = not isCol
                     BankWindow.Refresh()
                 end)
+                if cat.isEquipSet and cat.equipSetID then
+                    hdr:SetScript("OnEnter", function(self)
+                        ShowWidgetTooltip(self, cat.name, L("equip_set_shift_tip"))
+                    end)
+                    hdr:SetScript("OnLeave", HideWidgetTooltip)
+                else
+                    hdr:SetScript("OnEnter", nil)
+                    hdr:SetScript("OnLeave", nil)
+                end
                 hdr:Show()
                 y = y - 24
 
@@ -509,17 +558,19 @@ end
 local function RenderOneBankView(scan, cols, slotSize, spacing)
     local cursor = 0
     for _, t in ipairs(scan.tabs) do
-        for slot = 1, t.numSlots do
-            cursor = cursor + 1
-            local col = (cursor - 1) % cols
-            local row = math.floor((cursor - 1) / cols)
-            local x = col * (slotSize + spacing)
-            local yy = -(row * (slotSize + spacing))
-            local data = scan.slotByKey[t.bagID * 1000 + slot]
-            if data then
-                PlaceItemTile(data, x, yy, slotSize, nil)
-            else
-                PlaceEmptyTile(t.bagID, slot, x, yy, slotSize)
+        if not (Data.IsBagHidden and Data.IsBagHidden(t.bagID)) then
+            for slot = 1, t.numSlots do
+                cursor = cursor + 1
+                local col = (cursor - 1) % cols
+                local row = math.floor((cursor - 1) / cols)
+                local x = col * (slotSize + spacing)
+                local yy = -(row * (slotSize + spacing))
+                local data = scan.slotByKey[t.bagID * 1000 + slot]
+                if data then
+                    PlaceItemTile(data, x, yy, slotSize, nil)
+                else
+                    PlaceEmptyTile(t.bagID, slot, x, yy, slotSize)
+                end
             end
         end
     end
@@ -531,36 +582,43 @@ local function RenderTabsView(scan, cols, slotSize, spacing)
     local y = 0
     local hdrIdx = 0
     for _, t in ipairs(scan.tabs) do
-        hdrIdx = hdrIdx + 1
-        local hdr = AcquireSectionHeader(hdrIdx)
-        local isCol = _collapsedSections["tab_" .. t.bagID] == true
-        hdr._chevron:SetText(isCol and "+" or "-")
-        hdr._label:SetText(string.format("%s (%d / %d)", t.name, t.freeSlots or 0, t.numSlots))
-        hdr:ClearAllPoints()
-        hdr:SetPoint("TOPLEFT", _content, "TOPLEFT", 0, y)
-        hdr:SetPoint("TOPRIGHT", _content, "TOPRIGHT", 0, y)
-        hdr:SetScript("OnClick", function()
-            _collapsedSections["tab_" .. t.bagID] = not isCol
-            BankWindow.Refresh()
-        end)
-        hdr:Show()
-        y = y - 24
-
-        if not isCol then
-            for slot = 1, t.numSlots do
-                local col = (slot - 1) % cols
-                local row = math.floor((slot - 1) / cols)
-                local x = col * (slotSize + spacing)
-                local yy = y - row * (slotSize + spacing)
-                local data = scan.slotByKey[t.bagID * 1000 + slot]
-                if data then
-                    PlaceItemTile(data, x, yy, slotSize, nil)
-                else
-                    PlaceEmptyTile(t.bagID, slot, x, yy, slotSize)
+        if not (Data.IsBagHidden and Data.IsBagHidden(t.bagID)) then
+            hdrIdx = hdrIdx + 1
+            local hdr = AcquireSectionHeader(hdrIdx)
+            local isCol = _collapsedSections["tab_" .. t.bagID] == true
+            hdr._chevron:SetText(isCol and "+" or "-")
+            hdr._label:SetText(string.format("%s (%d / %d)", t.name, t.freeSlots or 0, t.numSlots))
+            hdr:SetScript("OnEnter", nil)
+            hdr:SetScript("OnLeave", nil)
+            hdr:ClearAllPoints()
+            hdr:SetPoint("TOPLEFT", _content, "TOPLEFT", 0, y)
+            hdr:SetPoint("TOPRIGHT", _content, "TOPRIGHT", 0, y)
+            hdr:SetScript("OnClick", function()
+                if Header and Header.ClearActiveSearchFocus then
+                    Header.ClearActiveSearchFocus(false)
                 end
+                _collapsedSections["tab_" .. t.bagID] = not isCol
+                BankWindow.Refresh()
+            end)
+            hdr:Show()
+            y = y - 24
+
+            if not isCol then
+                for slot = 1, t.numSlots do
+                    local col = (slot - 1) % cols
+                    local row = math.floor((slot - 1) / cols)
+                    local x = col * (slotSize + spacing)
+                    local yy = y - row * (slotSize + spacing)
+                    local data = scan.slotByKey[t.bagID * 1000 + slot]
+                    if data then
+                        PlaceItemTile(data, x, yy, slotSize, nil)
+                    else
+                        PlaceEmptyTile(t.bagID, slot, x, yy, slotSize)
+                    end
+                end
+                local rows = math.ceil(t.numSlots / cols)
+                y = y - rows * (slotSize + spacing) - 8
             end
-            local rows = math.ceil(t.numSlots / cols)
-            y = y - rows * (slotSize + spacing) - 8
         end
     end
     return math.abs(y)
@@ -569,6 +627,12 @@ end
 -------------------------------------------------------------------------------
 --  Ensure Bank Window Frame
 -------------------------------------------------------------------------------
+
+local function ShowBankSortMenu(anchor)
+    if BagSorter and BagSorter.ShowSortMenu then
+        BagSorter.ShowSortMenu(anchor, BankWindow.Refresh)
+    end
+end
 
 local function EnsureFrame()
     if _frame then return _frame end
@@ -589,11 +653,7 @@ local function EnsureFrame()
     f:EnableMouse(true)
     f:SetMovable(true)
     f:SetResizable(true)
-    if f.SetResizeBounds then
-        f:SetResizeBounds(260, 260)
-    elseif f.SetMinResize then
-        f:SetMinResize(260, 260)
-    end
+    f:SetResizeBounds(260, 260)
     f:RegisterForDrag("LeftButton")
     f:SetScript("OnDragStart", function(self)
         self:StartMoving()
@@ -614,13 +674,20 @@ local function EnsureFrame()
             f:Hide()
         end,
         onSort = function()
-            if SortBankFn then
+            if not _bankOpen then return end
+            if (Data.GetSetting("useClientSorter") == true)
+                or (Data.HasLockedSlots and Data.HasLockedSlots()) then
+                if BagSorter and BagSorter.SortBank then
+                    BagSorter.SortBank(function() BankWindow.Refresh() end)
+                end
+            elseif SortBankFn then
                 SortBankFn(Enum and Enum.BankType and Enum.BankType.Character)
             end
         end,
+        onSortRightClick = ShowBankSortMenu,
         onRefresh = function() BankWindow.Refresh() end,
         onSearchChanged = function(txt)
-            _searchQuery = (txt or ""):lower()
+            _searchQuery = txt or ""
             BankWindow.Refresh()
         end,
         onToggleBagsBar = ToggleTabsBar,
@@ -683,6 +750,7 @@ local function EnsureFrame()
     end)
 
     f:SetScript("OnHide", function()
+        if BagSorter and BagSorter.Stop then BagSorter.Stop() end
         _footer:StopResize()
         if _tabsBar then _tabsBar:Hide() end
         if not (BagWindow and BagWindow.IsShown and BagWindow.IsShown()) then
@@ -718,6 +786,16 @@ function BankWindow.UpdateButtonStates()
     end
     for _, btn in ipairs(_previewButtons) do
         Slots.UpdateButtonCooldownAndLock(btn)
+    end
+end
+
+function BankWindow.FlashItemID(itemID)
+    if not (_frame and _frame:IsShown() and itemID) then return end
+    for _, btn in ipairs(_buttons) do
+        Slots.TriggerFlashIfMatch(btn, itemID)
+    end
+    for _, btn in ipairs(_previewButtons) do
+        Slots.TriggerFlashIfMatch(btn, itemID)
     end
 end
 

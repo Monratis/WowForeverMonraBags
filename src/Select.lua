@@ -13,7 +13,7 @@ local Slots = ns.Slots
 local Selector = {}
 ns.Select = Selector
 
-local _mode = "none" -- "none" | "pin" | "junk" | "assign"
+local _mode = "none" -- "none" | "pin" | "junk" | "assign" | "sortlock"
 local _targetCatIdx = nil
 local _registeredSlots = { bags = {}, bank = {} } -- scoped lists of { btn, data, isBank }
 local _overlay
@@ -121,6 +121,11 @@ local function ApplyActionToSlot(data)
     elseif _mode == "junk" then
         Categories:ToggleJunk(itemID)
         NotifyRefresh()
+    elseif _mode == "sortlock" then
+        if data and data.bag ~= nil and data.slot ~= nil then
+            Data.ToggleSlotLocked(data.bag, data.slot)
+            NotifyRefresh()
+        end
     elseif _mode == "assign" and _targetCatIdx then
         local cat = Categories:GetCategories()[_targetCatIdx]
         if cat then
@@ -209,6 +214,9 @@ local function EnsureOverlay()
             if _mode == "junk" then
                 hBg:SetColorTexture(0.95, 0.78, 0.22, 0.30)
                 SetInsetBorderColor(hBorder, 0.95, 0.78, 0.22, 1)
+            elseif _mode == "sortlock" then
+                hBg:SetColorTexture(0.95, 0.55, 0.18, 0.28)
+                SetInsetBorderColor(hBorder, 0.95, 0.55, 0.18, 1)
             else
                 local ar, ag, ab = Theme.Accent()
                 hBg:SetColorTexture(ar, ag, ab, 0.28)
@@ -223,6 +231,8 @@ local function EnsureOverlay()
     Theme.OnRestyle(function()
         if _mode == "junk" then
             SetInsetBorderColor(bBorder, 0.95, 0.78, 0.22, 0.95)
+        elseif _mode == "sortlock" then
+            SetInsetBorderColor(bBorder, 0.95, 0.55, 0.18, 0.95)
         else
             SetInsetBorderColor(bBorder, Theme.Accent())
         end
@@ -269,6 +279,20 @@ function Selector.EnterJunkMarkMode()
     _targetCatIdx = nil
     _bannerText:SetText(L("junk_mode_active"))
     SetInsetBorderColor(_banner._border, 0.95, 0.78, 0.22, 0.95)
+    ov:Show()
+    NotifyRefresh()
+end
+
+function Selector.EnterSortLockMode()
+    if _mode == "sortlock" then
+        Selector.ExitMode()
+        return
+    end
+    local ov = EnsureOverlay()
+    _mode = "sortlock"
+    _targetCatIdx = nil
+    _bannerText:SetText(L("sort_lock_mode"))
+    SetInsetBorderColor(_banner._border, 0.95, 0.55, 0.18, 0.95)
     ov:Show()
     NotifyRefresh()
 end

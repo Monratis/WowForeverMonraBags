@@ -1,0 +1,27 @@
+<Bindings>
+    <Binding name="MONRABAGSYSTEM_TOGGLE_BAGS" header="MONRABAGSYSTEM" category="ADDONS">
+        if MonraBagSystemAPI and MonraBagSystemAPI.ToggleBags then
+            MonraBagSystemAPI.ToggleBags()
+        end
+    </Binding>
+    <Binding name="MONRABAGSYSTEM_TOGGLE_BANK" category="ADDONS">
+        if MonraBagSystemAPI and MonraBagSystemAPI.ToggleBank then
+            MonraBagSystemAPI.ToggleBank()
+        end
+    </Binding>
+    <Binding name="MONRABAGSYSTEM_TOGGLE_GUILD" category="ADDONS">
+        if MonraBagSystemAPI and MonraBagSystemAPI.ToggleGuildBank then
+            MonraBagSystemAPI.ToggleGuildBank()
+        end
+    </Binding>
+    <Binding name="MONRABAGSYSTEM_TOGGLE_KEYRING" category="ADDONS">
+        if MonraBagSystemAPI and MonraBagSystemAPI.ToggleKeyring then
+            MonraBagSystemAPI.ToggleKeyring()
+        end
+    </Binding>
+    <Binding name="MONRABAGSYSTEM_OPEN_OPTIONS" category="ADDONS">
+        if MonraBagSystemAPI and MonraBagSystemAPI.OpenOptions then
+            MonraBagSystemAPI.OpenOptions()
+        end
+    </Binding>
+</Bindings>
