@@ -1,5 +1,5 @@
 #!/bin/sh
-# Runs the full local check (syntax, game-Lua compatibility, imports, load test, locales, simulator) before every push.
+# Runs the full local check (syntax, game-Lua compatibility, luacheck, imports, load test, locales, simulator) before every push.
 # Enable once per clone: git config core.hooksPath .githooks
 cd "$(git rev-parse --show-toplevel)" || exit 1
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File check.ps1 || {

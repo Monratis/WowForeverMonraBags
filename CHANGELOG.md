@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.1.1
+
+- **No sorting during a trade**: The client sorter (used when slots are locked) no longer moves items while the trade window is open; it still works at the bank.
+
 ## 0.2.1
 
 - **Guild Bank window & single-character snapshot**: Live Guild Bank replacement (`MonraGuildBankFrame`) plus `/mbs guild` offline snapshot, left tab rail, remaining withdrawal counter, Tab/Category view toggle, Item/Money transaction logs, gold Deposit/Withdraw popups, buy tab prompt, and leader/officer tab editor (`Name`, `Icon`, `Description`).

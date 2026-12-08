@@ -5,17 +5,23 @@
     1. luac -p on every file listed in MonraBagSystem.toc (syntax).
     1b. tools/checklua.lua: only Lua every game client has (Forever's trimmed 5.4 library and 5.1 syntax);
        version-specific names only behind a fallback.
+    1c. luacheck libs src: the same lint the CI runs; any warning fails, so nothing reaches a release.
     2. A global read in one file of a name that is a top-level local of another file = a missing
        `local X = ns.X` import (or a missing export).
     3. tools/loadtest.lua: loads all files in .toc order with a stub of the game API.
     3b. tools/checklocales.lua: checks translation completeness and format specifiers.
     4. tools/sim/run.lua: runs simulator scenarios.
-    Needs Lua 5.4 (winget install DEVCOM.Lua). Exit code 0 = all good.
+    Needs Lua 5.4 (winget install DEVCOM.Lua) and luacheck 1.2.0 (the signed luacheck.exe from
+    https://github.com/lunarmodules/luacheck/releases, on PATH). Exit code 0 = all good.
 #>
 $ErrorActionPreference = "Stop"
 $root = $PSScriptRoot
 $env:Path = [Environment]::GetEnvironmentVariable('Path', 'Machine') + ';' + [Environment]::GetEnvironmentVariable('Path', 'User')
 if (-not (Get-Command luac -ErrorAction SilentlyContinue)) { throw "luac not found. Install it: winget install DEVCOM.Lua" }
+# The CI fails on any luacheck warning; a missing luacheck must stop the check, never skip the lint.
+if (-not (Get-Command luacheck -ErrorAction SilentlyContinue)) {
+    throw "luacheck not found. Put luacheck.exe (https://github.com/lunarmodules/luacheck/releases) on PATH."
+}
 
 $toc = Join-Path $root "MonraBagSystem.toc"
 $files = Get-Content $toc | Where-Object { $_ -match '\.lua\s*$' } | ForEach-Object { Join-Path $root $_.Trim() }
@@ -30,6 +36,10 @@ foreach ($f in $files) {
 Write-Host "1b. Game Lua (no Lua that some game clients lack)" -ForegroundColor Cyan
 Push-Location $root
 lua tools/checklua.lua
+if ($LASTEXITCODE -ne 0) { $problems++ }
+
+Write-Host "1c. Luacheck (same lint as the CI)" -ForegroundColor Cyan
+luacheck libs src --formatter plain
 if ($LASTEXITCODE -ne 0) { $problems++ }
 Pop-Location
 

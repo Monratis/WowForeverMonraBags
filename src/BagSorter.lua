@@ -27,6 +27,8 @@ local _active = nil
 local function CanSortNow(isBank)
     if InCombatLockdown and InCombatLockdown() then return false end
     if CursorHasItem and CursorHasItem() then return false end
+    -- Never move items while a trade is open: offers and slots must stay where the player put them.
+    if Data.IsItemPanelOpen("trade") then return false end
     if not isBank and ns.Conflicts and ns.Conflicts.Yields("bags.window") then return false end
     if isBank and ns.BankWindow and ns.BankWindow.IsAtBank and not ns.BankWindow.IsAtBank() then
         return false

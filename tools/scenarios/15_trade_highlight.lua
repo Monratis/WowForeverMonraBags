@@ -241,4 +241,11 @@ do
     AssertGlow(c, ns, 8079, true, "TradeFrame:Show() hook highlights water")
     c.env.TradeFrame:Hide(); c.advance(0)
     AssertGlow(c, ns, 8079, false, "TradeFrame:Hide() hook clears trade highlight")
+
+    -- The client sorter never moves items while a trade is open
+    c.fire("TRADE_SHOW"); c.advance(0)
+    assert(ns.BagSorter.SortBags() == false, "client sorter refuses to run during a trade")
+    c.fire("TRADE_CLOSED"); c.advance(0)
+    assert(ns.BagSorter.SortBags() == true, "client sorter runs again after the trade")
+    ns.BagSorter.Stop()
 end
