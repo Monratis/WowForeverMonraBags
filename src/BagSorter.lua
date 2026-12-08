@@ -452,7 +452,7 @@ function BagSorter.ShowSortMenu(anchor, onChanged)
             text = L("sort_to_bottom"),
             checked = Data.GetSetting("sortToBottom") == true,
             onClick = function()
-                if ns.db then ns.db.sortToBottom = not (Data.GetSetting("sortToBottom") == true) end
+                if ns.db then ns.db.sortToBottom = Data.GetSetting("sortToBottom") ~= true end
                 if onChanged then onChanged() end
             end,
         },
@@ -460,7 +460,7 @@ function BagSorter.ShowSortMenu(anchor, onChanged)
             text = L("sort_use_client"),
             checked = Data.GetSetting("useClientSorter") == true,
             onClick = function()
-                if ns.db then ns.db.useClientSorter = not (Data.GetSetting("useClientSorter") == true) end
+                if ns.db then ns.db.useClientSorter = Data.GetSetting("useClientSorter") ~= true end
             end,
         },
     })
