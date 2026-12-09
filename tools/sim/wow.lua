@@ -700,8 +700,8 @@ function Wow.new(opts)
             return sub, layout
         end,
         RegisterAddOnCategory = function(cat) cat._registered = true end,
-        RegisterProxySetting = function(_, var, vtype, name, def, getFn, setFn)
-            local s = { var = var, vtype = vtype, name = name, def = def, get = getFn, set = setFn }
+        RegisterProxySetting = function(page, var, vtype, name, def, getFn, setFn)
+            local s = { var = var, vtype = vtype, name = name, def = def, get = getFn, set = setFn, page = page }
             client.settingsList[var] = s
             return s
         end,

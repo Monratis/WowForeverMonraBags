@@ -246,6 +246,12 @@ local function EnsureOverlay()
     return ov
 end
 
+-- The hint is one long line in some languages: the banner grows to hold it instead of letting it spill out.
+local function SetBannerText(msg)
+    _bannerText:SetText(msg)
+    _banner:SetWidth(math.max(420, math.ceil(_bannerText:GetStringWidth()) + 40))
+end
+
 function Selector.ExitMode()
     if _mode == "none" then return end
     _mode = "none"
@@ -263,7 +269,7 @@ function Selector.EnterPinSelectMode()
     local ov = EnsureOverlay()
     _mode = "pin"
     _targetCatIdx = nil
-    _bannerText:SetText(L("pin_hint"))
+    SetBannerText(L("pin_hint"))
     SetInsetBorderColor(_banner._border, Theme.Accent())
     ov:Show()
     NotifyRefresh()
@@ -277,7 +283,7 @@ function Selector.EnterJunkMarkMode()
     local ov = EnsureOverlay()
     _mode = "junk"
     _targetCatIdx = nil
-    _bannerText:SetText(L("junk_mode_active"))
+    SetBannerText(L("junk_mode_active"))
     SetInsetBorderColor(_banner._border, 0.95, 0.78, 0.22, 0.95)
     ov:Show()
     NotifyRefresh()
@@ -291,7 +297,7 @@ function Selector.EnterSortLockMode()
     local ov = EnsureOverlay()
     _mode = "sortlock"
     _targetCatIdx = nil
-    _bannerText:SetText(L("sort_lock_mode"))
+    SetBannerText(L("sort_lock_mode"))
     SetInsetBorderColor(_banner._border, 0.95, 0.55, 0.18, 0.95)
     ov:Show()
     NotifyRefresh()
@@ -315,7 +321,7 @@ function Selector.EnterAssignSelectMode(categoryIndex)
     local ov = EnsureOverlay()
     _mode = "assign"
     _targetCatIdx = categoryIndex
-    _bannerText:SetText(L("assign_plus_tip") .. ": " .. cat.name)
+    SetBannerText(L("assign_plus_tip") .. ": " .. cat.name)
     SetInsetBorderColor(_banner._border, Theme.Accent())
     ov:Show()
     NotifyRefresh()

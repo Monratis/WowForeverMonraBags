@@ -105,7 +105,7 @@ function Merchant.SellJunk(silent)
         end
     end
 
-    if not silent and Data.GetSetting("autoSellReport") ~= false then
+    if not silent then
         if soldCount > 0 then
             Print(L("sold_junk_summary", soldCount, FormatMoney(soldCopper)))
         elseif unsoldCount > 0 then
@@ -135,8 +135,7 @@ local function PerformRepairStep(isTopUp)
         return false
     end
 
-    local useGuild = Data.GetSetting("autoRepairGuild") == true
-        and IsInGuild and IsInGuild()
+    local useGuild = IsInGuild and IsInGuild()
         and CanGuildBankRepair and CanGuildBankRepair()
 
     local myMoney = GetMoney and GetMoney() or 0
@@ -151,7 +150,7 @@ local function PerformRepairStep(isTopUp)
                 and (guildBankTotal == nil or guildBankTotal >= cost)
             if covered then
                 RepairAllItems(true)
-                if Data.GetSetting("autoRepairReport") ~= false and not isTopUp then
+                if not isTopUp then
                     Print(L("repaired_for", FormatMoney(cost)) .. " " .. L("repaired_guild_suffix"))
                 end
                 return true
@@ -166,7 +165,7 @@ local function PerformRepairStep(isTopUp)
                         end
                     end)
                 end
-                if Data.GetSetting("autoRepairReport") ~= false and not isTopUp then
+                if not isTopUp then
                     Print(L("repaired_for", FormatMoney(cost)) .. " " .. L("repaired_guild_suffix"))
                 end
                 return true
@@ -176,16 +175,14 @@ local function PerformRepairStep(isTopUp)
 
     if myMoney >= cost and RepairAllItems then
         RepairAllItems(false)
-        if Data.GetSetting("autoRepairReport") ~= false then
-            Print(L("repaired_for", FormatMoney(cost)))
-        end
+        Print(L("repaired_for", FormatMoney(cost)))
         return true
     end
 
     if not isTopUp and Runs("autoSellJunk", "vendor.autoSell") then
         -- Wait for junk proceeds to fund repair
         _pendingTopUpRepair = true
-    elseif Data.GetSetting("autoRepairReport") ~= false then
+    else
         Print(L("repair_broke", FormatMoney(cost)))
     end
     return false
@@ -196,7 +193,7 @@ function Merchant.OnMerchantShow()
     _pendingTopUpRepair = false
     Data.SetItemPanelOpen("merchant", true)
 
-    if Data.GetSetting("autoOpenMerchant") ~= false and ns.BagWindow and ns.BagWindow.Show then
+    if Data.AutoOpenEnabled("merchant") and ns.BagWindow and ns.BagWindow.Show then
         if not (ns.BagWindow.IsShown and ns.BagWindow.IsShown()) then
             Data.MarkAutoOpened("merchant")
         end
@@ -229,7 +226,7 @@ function Merchant.OnMerchantClosed()
     _merchantOpen = false
     _pendingTopUpRepair = false
     Data.SetItemPanelOpen("merchant", false)
-    local shouldClose = Data.ConsumeAutoOpened("merchant") and Data.GetSetting("autoOpenMerchant") ~= false
+    local shouldClose = Data.ConsumeAutoOpened("merchant") and Data.AutoOpenEnabled("merchant")
 
     if shouldClose and ns.BagWindow and ns.BagWindow.Hide then
         ns.BagWindow.Hide()

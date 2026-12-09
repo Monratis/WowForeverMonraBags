@@ -140,7 +140,9 @@ function Header.RegisterSearchFocusGuard(searchBox, searchWrap, ownerFrame)
     end
 end
 
-local function MakeIconButton(parent, texPath, size, onClick, tipText)
+-- `colored` icons are full-color game art: they rest untinted instead of taking the text color,
+-- which a dark or saturated pick would turn into a black blob.
+local function MakeIconButton(parent, texPath, size, onClick, tipText, colored)
     local btn = CreateFrame("Button", nil, parent)
     btn:SetSize(size or 22, size or 22)
 
@@ -158,7 +160,14 @@ local function MakeIconButton(parent, texPath, size, onClick, tipText)
     icon:SetSize((size or 22) - 8, (size or 22) - 8)
     icon:SetPoint("CENTER")
     icon:SetTexture(texPath)
-    Theme.PaintVertex(icon, "text", 0.95)
+    local function RestTint()
+        if colored then
+            icon:SetVertexColor(1, 1, 1, 0.95)
+        else
+            Theme.PaintVertex(icon, "text", 0.95)
+        end
+    end
+    RestTint()
     btn._icon = icon
 
     btn:SetScript("OnEnter", function(self)
@@ -177,7 +186,7 @@ local function MakeIconButton(parent, texPath, size, onClick, tipText)
             self._bg:SetShown(self._restPlate == true)
             Theme.PaintBorder(self._border, "edge", self._restBorder or 0)
         end
-        Theme.PaintVertex(self._icon, "text", 0.95)
+        RestTint()
         HideWidgetTooltip()
     end)
     btn:SetScript("OnClick", onClick)
@@ -309,7 +318,7 @@ local function SetCaption(crest, text)
     -- A new font object brings its own color: put the ink back. Dark ink on the bare parchment;
     -- light ink with a shadow on a tinted, darker ribbon.
     Theme.PaintText(caption, "ink", 1)
-    if Theme.RibbonTinted() then
+    if Theme.RibbonTinted() and Theme.Luminance(Theme.Role("ink")) > 0.5 then
         caption:SetShadowColor(0, 0, 0, 0.9)
         caption:SetShadowOffset(1, -1)
     else
@@ -442,11 +451,9 @@ end
 
 -- Places the faction crest, the guild crest, the title and the close button for the current state.
 local function LayoutCrests(hdr, title, closeBtn)
-    local show = Data.GetSetting("showEmblems") ~= false
     local faction, guild = hdr._factionCrest, hdr._guildCrest
-    local factionW = false
-    if show then factionW = ShowFactionCrest(faction) else faction:Hide() end
-    local info = show and GuildTabard()
+    local factionW = ShowFactionCrest(faction)
+    local info = GuildTabard()
     local guildW = info and ShowGuildCrest(guild, info)
     if not info then guild:Hide() end
     -- Both ribbons share one width, so the two sides of the title stay mirror images.
@@ -458,14 +465,8 @@ local function LayoutCrests(hdr, title, closeBtn)
     local leftRoom = factionW and reach or TITLE_ROOM_PLAIN
     local rightRoom = info and reach or TITLE_ROOM_PLAIN
     closeBtn:ClearAllPoints()
-    if show then
-        FitTitle(hdr, title, math.max(leftRoom, rightRoom) + CLOSE_SIZE + CLOSE_GAP)
-        closeBtn:SetPoint("LEFT", title, "RIGHT", CLOSE_GAP, 0)
-    else
-        -- No crests: the close button sits in the window's top right corner, where players expect it.
-        FitTitle(hdr, title, TITLE_ROOM_PLAIN + CLOSE_SIZE + CLOSE_GAP)
-        closeBtn:SetPoint("TOPRIGHT", hdr, "TOPRIGHT", -TITLE_ROOM_PLAIN, -(TITLE_ROW_H - CLOSE_SIZE) / 2)
-    end
+    FitTitle(hdr, title, math.max(leftRoom, rightRoom) + CLOSE_SIZE + CLOSE_GAP)
+    closeBtn:SetPoint("LEFT", title, "RIGHT", CLOSE_GAP, 0)
     -- Keep the crests on screen when the window is pushed against the top edge.
     local parent = hdr:GetParent()
     if parent and parent.SetClampRectInsets then
@@ -479,13 +480,12 @@ local function CreateCrests(hdr, parent, title, closeBtn)
     hdr._guildCrest = CreateCrest(hdr, parent, "RIGHT")
     function hdr:UpdateEmblems()
         self._emblemW = self:GetWidth()
-        self._emblemOn = Data.GetSetting("showEmblems") ~= false
         LayoutCrests(self, title, closeBtn)
     end
     -- Laying out the crests measures several fonts, so a window refresh only does it when the
-    -- width or the setting changed. Faction, guild and theme changes call UpdateEmblems themselves.
+    -- width changed. Faction, guild and theme changes call UpdateEmblems themselves.
     function hdr:UpdateEmblemsIfChanged()
-        if self._emblemW ~= self:GetWidth() or self._emblemOn ~= (Data.GetSetting("showEmblems") ~= false) then
+        if self._emblemW ~= self:GetWidth() then
             self:UpdateEmblems()
         end
     end
@@ -554,11 +554,13 @@ function Header.Create(parent, opts)
     clearBtn:SetSize(16, 16)
     clearBtn:SetPoint("RIGHT", -3, 0)
     clearBtn:Hide()
-    local clearTxt = clearBtn:CreateFontString(nil, "OVERLAY")
-    Theme.SetFont(clearTxt, 11, "")
-    clearTxt:SetPoint("CENTER")
-    clearTxt:SetText("x")
-    Theme.PaintText(clearTxt, "muted", 1)
+    local clearIcon = clearBtn:CreateTexture(nil, "OVERLAY")
+    clearIcon:SetSize(10, 10)
+    clearIcon:SetPoint("CENTER")
+    clearIcon:SetTexture(TEX_CLOSE)
+    Theme.PaintVertex(clearIcon, "muted", 1)
+    clearBtn:SetScript("OnEnter", function() clearIcon:SetVertexColor(Theme.Accent()) end)
+    clearBtn:SetScript("OnLeave", function() Theme.PaintVertex(clearIcon, "muted", 1) end)
 
     searchBox:SetScript("OnTextChanged", function(self)
         local txt = self:GetText() or ""
@@ -627,7 +629,7 @@ function Header.Create(parent, opts)
                 end
             end
             Select.EnterJunkMarkMode()
-        end, L("junk_coin_tip"))
+        end, L("junk_coin_tip"), true)
         junkBtn:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     end
 
@@ -676,7 +678,7 @@ function Header.Create(parent, opts)
         for _, spec in ipairs(opts.extraButtons) do
             local eb = MakeIconButton(hdr, spec.icon, 22, function(self, mb)
                 if spec.onClick then spec.onClick(self, mb) end
-            end, spec.tip)
+            end, spec.tip, type(spec.icon) == "number")
             eb._spec = spec
             extraBtns[#extraBtns + 1] = eb
         end
@@ -726,13 +728,11 @@ function Header.Create(parent, opts)
         end
 
         -- Placed right to left: the Junk Marker sits just right of Sort.
-        if junkBtn then Place(junkBtn, Data.GetSetting("showJunkIcon") ~= false and Categories:IsJunkMarkerEnabled()) end
-        if sortBtn then Place(sortBtn, Data.GetSetting("showSortIcon") ~= false) end
+        if junkBtn then Place(junkBtn, true) end
+        if sortBtn then Place(sortBtn, true) end
         if sellBtn then Place(sellBtn, (not isBank) and ns.Merchant and ns.Merchant.IsMerchantOpen and ns.Merchant.IsMerchantOpen() == true) end
-        if bagsBtn then Place(bagsBtn, Data.GetSetting("showBagsIcon") ~= false) end
-        if keyringBtn then
-            Place(keyringBtn, Data.GetSetting("showKeyringIcon") == true)
-        end
+        if bagsBtn then Place(bagsBtn, true) end
+        if keyringBtn then Place(keyringBtn, true) end
         for _, eb in ipairs(extraBtns) do
             local sp = eb._spec
             local isAct = sp and sp.isActive and sp.isActive() == true

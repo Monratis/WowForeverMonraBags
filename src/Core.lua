@@ -6,116 +6,40 @@ local L, CODES = ns.L, ns.CODES
 local DEFAULTS = {
     language = "auto",
     theme = "rustic",
-    accent = "theme",   -- "theme" follows the active theme's own accent
     bgCustom = nil,             -- hex override of the theme window background
-    barOpacity = 1.0,           -- header / footer / sidebar bar opacity
-    windowTexture = "rock",     -- game texture behind the windows (ns.BACKDROPS) or "none"
-    textureStrength = 80,       -- how strongly that texture shows (0-100)
-    windowVignette = true,      -- darker window edges
-    ornateTitles = true,        -- Morpheus window titles
-    showEmblems = true,         -- faction crest and guild tabard emblem on the window corners
-    hideBagSlots = false,       -- Blizzard bag buttons 1-4
-    hideReagentSlot = false,    -- Blizzard reagent bag button
-    hideBagBarToggle = false,   -- Blizzard bag bar expand arrow
-    accentCustom = "0cd29f",
+    hideBagSlots = true,        -- Blizzard bag buttons, reagent button and expand arrow (the addon replaces them)
 
     -- Layout & appearance
-    defaultBagView = "all",     -- "all" | "onebag" | "multibag"
+    defaultBagView = "all",     -- "all" | "onebag" | "multibag" (Plain bag is "onebag" with oneBagPlain)
     bagScale = 1.0,
-    slotSize = 38,
-    slotSpacing = 3,
-    bagColumns = 12,
+    bagColumns = 12,            -- saved when the player resizes the window
     bagHeight = 520,
     bankColumns = 14,
     bankHeight = 500,
     autoSize = false,
-    bgOpacity = 60,             -- window body opacity (%): the world shows through a little
-    anchorCorner = true,
-    holdLayout = false,
 
     -- Slot visuals & header
-    qualityBorder = true,
-    qualityBorderMin = "2",     -- lowest quality that gets a colored border (2 = uncommon, so whites stay plain)
-    questBorder = true,
-    unusableBorder = true,
-    setBorder = true,
-    usableQuestGlow = true,
-    tradeDungeonHighlight = true,
-    totemRuneBorder = true,
-    materialBorder = true,
-    showItemLevel = true,
-    showBindType = false,
-    showUncollected = true,
-    showNewItemGlow = true,
-    colorEmptySlots = true,
-    flashFind = true,
-    unusableTint = true,
-    slotCountFormat = "used_total", -- "used_total" | "free_total" | "free"
-    separateFifthSlot = false,
-    showBagsIcon = true,
-    showJunkIcon = true,
-    showSortIcon = true,
-    showKeyringIcon = true,
-    sortToBottom = false,
+    sortToBottom = false,       -- both sort modes are switched from the sort button's menu
     useClientSorter = false,
-    autoSortFirstOpen = true,
-    routeToSpecialBags = true,
 
     -- Categories & pinning
-    showPinnedItems = true,
-    pinnedInOneBag = true,
     oneBagPlain = false,        -- OneBag as one grid: no special-bag sections, no pinned strip
-    hidePinnedInCategories = true,
-    pinsPerCharacter = true,
-    showRecentItems = false,
-    hideEmptyCategories = true,
-    mergeDuplicates = true,
-    splitSetGear = false,
     sidebarCollapsed = true,
     bankSidebarCollapsed = true,
 
     -- Junk & vendor automation
-    desaturateJunk = true,
-    junkDesaturation = 0.70,    -- how much color junk icons lose
-    showJunkCoin = false,
     autoSellJunk = true,
-    autoSellReport = true,
     autoRepair = true,
-    autoRepairGuild = true,
-    autoRepairReport = true,
-    fullBagPrompt = true,       -- offer to destroy the cheapest item when the bags are full
 
     -- Auto-open & close bags
-    autoOpenMerchant = true,
-    autoOpenMail = true,
-    autoOpenAH = true,
-    autoOpenGuildBank = true,
-    autoOpenCrafting = false,
-    autoOpenSocketing = true,
-    autoOpenCharacter = false,
-    autoCloseCombat = false,
-    autoCloseVehicle = false,
-    autoCloseMap = false,
+    autoOpen = "common",        -- "off" | "common" (vendor, mail, auction house, guild bank, sockets) | "all" (+ crafting, character)
 
     -- Bank, Guild Bank & snapshot
-    bankGroupByCategory = true,
-    bankAutoBags = true,
-    bankTooltipCount = true,
-    tooltipExtraCounts = true,
+    bankGroupByCategory = true, -- the snapshot window remembers its last view here
     bankSnapshotEnabled = true,
-    antiMoneyTaint = true,
     guildColumns = 14,
     guildHeight = 520,
     guildGroupByCategory = false,
-
-    -- Companion addons (each one only does something while that addon is loaded)
-    qtpQuestBadges = true,      -- Quest Tracker Pro: quest badges on items
-    qtpQuestCategory = true,    -- Quest Tracker Pro: items a quest in the log needs go to Quest Items
-    qtpBankGlow = true,         -- Quest Tracker Pro: those items glow in the bank
-    qtpCleanup = true,          -- Quest Tracker Pro: clean-up button, obsolete quest items as junk (RP)
-    wwtBagValue = true,         -- Who Won That: bag value in the footer
-    wwtSuggestJunk = true,      -- Who Won That: cheap items suggested in Junk Mark Mode
-    wwtJunkThreshold = 50,      -- ... below this many silver per piece
 }
 
 local function IsSecret(val)

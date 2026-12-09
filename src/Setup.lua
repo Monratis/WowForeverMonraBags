@@ -1,6 +1,7 @@
 -- MonraBagSystem: first-time setup guide. Shown once to new players a few seconds after their first login;
--- each step pairs a picture of what it changes with switches that apply at once to the real bag window.
--- Reopen any time with /mbs setup or the button in /mbs.
+-- each step pairs a picture of what it changes with choices that are written to the saved settings and applied
+-- at once to the real bag window, which opens beside the guide. Nothing is held back until "Finish": Back, Next,
+-- Skip and the close button all keep what was chosen. Reopen any time with /mbs setup or the button in /mbs.
 local _, ns = ...
 
 local L = ns.L
@@ -12,18 +13,25 @@ local Setup = {}
 ns.Setup = Setup
 
 local FRAME_NAME = "MonraBagSetup"
-local W = 580
-local PAD = 22
+local W = 640
+local PAD = 28
 local INNER_W = W - 2 * PAD
 local TOP = 104
-local FOOT = 56
+local FOOT = 62
+local MIN_HEIGHT = TOP + 300 + FOOT
 local ROW = 24
 local LOGIN_DELAY = 4
+local FADE_SECONDS = 0.16
 local LOGO = "Interface\\AddOns\\MonraBagSystem\\icon.tga"
 local TEX_YES = "Interface\\RaidFrame\\ReadyCheck-Ready"
 local TEX_NO = "Interface\\RaidFrame\\ReadyCheck-NotReady"
-local ATLAS_STAR = "Bonus-Objective-Star"
-local TEX_GLOW = "Interface\\Buttons\\UI-ActionButton-Border"
+local TEX_RING = "Interface\\Common\\GoldRing"
+local TEX_ROUND = "Interface\\CharacterFrame\\TempPortraitAlphaMask"
+local TEX_FLAT = "Interface\\Buttons\\WHITE8X8"
+local CRESTS = {
+    Horde = { file = "Interface\\FriendsFrame\\PlusManz-Horde", l = 17 / 128, r = 115 / 128, t = 1 / 128, b = 126 / 128 },
+    Alliance = { file = "Interface\\FriendsFrame\\PlusManz-Alliance", l = 13 / 128, r = 113 / 128, t = 1 / 128, b = 126 / 128 },
+}
 
 local _win, _step
 local _leaving = false
@@ -48,12 +56,6 @@ local function Para(p, text, size, role, gap)
     return fs
 end
 
-local function Heading(p, text)
-    local fs = Para(p, text, 12, "muted", 6)
-    local r, g, b = Theme.Accent()
-    fs:SetTextColor(r, g, b, 1)
-end
-
 local function Icon(parent, path, size)
     local t = parent:CreateTexture(nil, "ARTWORK")
     t:SetSize(size, size)
@@ -65,18 +67,22 @@ local function Icon(parent, path, size)
 end
 
 -- Switches bound to settings, laid out in columns; labels and tooltips are the /mbs ones.
--- defs: { key, labelId, tipId }
-local function Checks(p, defs, cols)
+-- defs: { key, labelId, tipId [, on, off] }; a def with `on`/`off` drives a multi-choice setting as a switch
+-- (on counts as long as the setting is not `off`).
+local function Checks(p, defs, cols, width)
     cols = cols or 2
     local gap = 14
-    local cw = math.floor((INNER_W - (cols - 1) * gap) / cols)
+    local cw = math.floor(((width or INNER_W) - (cols - 1) * gap) / cols)
     local startY = p.y
     for i, d in ipairs(defs) do
-        local key = d[1]
+        local key, onValue, offValue = d[1], d[4], d[5]
         local c = Dialog.Check(p, L(d[2]), d[3] and L(d[3]) or nil,
-            function() return Data.GetSetting(key) == true end,
+            function()
+                if onValue == nil then return Data.GetSetting(key) == true end
+                return Data.GetSetting(key) ~= offValue
+            end,
             function(on)
-                Set(key, on)
+                if onValue == nil then Set(key, on) else Set(key, on and onValue or offValue) end
                 Repaint(p)
             end)
         c:SetWidth(cw)
@@ -87,49 +93,288 @@ local function Checks(p, defs, cols)
     p.y = startY - math.ceil(#defs / cols) * ROW - 6
 end
 
--- A tiny drawing of slots: rows of little squares, optionally under a caption line.
-local function MiniSlots(parent, x, y, count, cols, size, alpha)
+-- A chosen mark in the corner of a tile: the game's own green check, popping in with the choice.
+local function ChosenBadge(tile)
+    local badge = tile:CreateTexture(nil, "OVERLAY", nil, 5)
+    badge:SetSize(20, 20)
+    badge:SetPoint("TOPRIGHT", tile, "TOPRIGHT", -6, -6)
+    badge:SetTexture(TEX_YES)
+    badge:Hide()
+    return badge
+end
+
+---------------------------------------------------------------------------
+-- Miniature windows: the theme and layout previews draw the real look from the theme tables
+---------------------------------------------------------------------------
+
+-- The theme's window texture over its background, the same recipe as the real windows (Theme.lua):
+-- grey textures take the background's hue unless the theme keeps the texture's own warm colors.
+local function PaintBackdrop(tex, themeDef)
+    local def = ns.BACKDROPS[themeDef.backdrop]
+    local strength = ns.TEXTURE_STRENGTH
+    tex:SetTexture(def.file, "REPEAT", "REPEAT")
+    tex:SetHorizTile(true)
+    tex:SetVertTile(true)
+    local r, g, b = 1, 1, 1
+    if themeDef.warmBackdrop then
+        tex:SetDesaturated(false)
+        if def.warm then r, g, b = ns.BACKDROP_WARM[1], ns.BACKDROP_WARM[2], ns.BACKDROP_WARM[3] end
+    else
+        tex:SetDesaturated(true)
+        local top = math.max(themeDef.bg[1], themeDef.bg[2], themeDef.bg[3], 0.001)
+        r = 0.4 + 0.6 * themeDef.bg[1] / top
+        g = 0.4 + 0.6 * themeDef.bg[2] / top
+        b = 0.4 + 0.6 * themeDef.bg[3] / top
+    end
+    tex:SetVertexColor(r, g, b, strength * (def.gain or 1) * (themeDef.textureGain or 1) * 0.92)
+end
+
+-- A flat colored rectangle; `color` is an { r, g, b } table.
+local function Rect(parent, layer, sub, color, alpha)
+    local t = parent:CreateTexture(nil, layer, nil, sub)
+    t:SetTexture(TEX_FLAT)
+    t:SetVertexColor(color[1], color[2], color[3], alpha or 1)
+    return t
+end
+
+-- One sample slot: a 1px rim round a dark plate, optionally holding an item icon.
+local function MockSlot(parent, x, y, size, themeDef, icon, quality)
+    local rim = Rect(parent, "ARTWORK", 1, themeDef.edge, 0.55)
+    rim:SetSize(size, size)
+    rim:SetPoint("TOPLEFT", parent, "TOPLEFT", x, y)
+    local plate = Rect(parent, "ARTWORK", 2, themeDef.field, 1)
+    plate:SetPoint("TOPLEFT", rim, "TOPLEFT", 1, -1)
+    plate:SetPoint("BOTTOMRIGHT", rim, "BOTTOMRIGHT", -1, 1)
+    if icon then
+        local ico = parent:CreateTexture(nil, "ARTWORK", nil, 3)
+        ico:SetPoint("TOPLEFT", rim, "TOPLEFT", 2, -2)
+        ico:SetPoint("BOTTOMRIGHT", rim, "BOTTOMRIGHT", -2, 2)
+        ico:SetTexture(icon)
+        ico:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+        local r, g, b = ns.QualityColor(quality or 1)
+        rim:SetVertexColor(r, g, b, 1)
+    end
+    return rim
+end
+
+local MOCK_ICONS = {
+    { "Interface\\Icons\\INV_Sword_39", 4 }, { "Interface\\Icons\\INV_Chest_Plate06", 3 },
+    { "Interface\\Icons\\INV_Potion_51", 2 }, { "Interface\\Icons\\INV_Jewelry_Ring_03", 3 },
+    { "Interface\\Icons\\INV_Misc_Gem_Ruby_02", 4 }, { "Interface\\Icons\\INV_Fabric_Linen_01", 1 },
+}
+
+-- The faction crest in its ring on the window's top-left corner, as the real windows wear it.
+local function MockCrest(parent, themeDef)
+    local d = 30
+    local crest = CreateFrame("Frame", nil, parent)
+    crest:SetSize(d, d)
+    crest:SetPoint("CENTER", parent, "TOPLEFT", 14, 1)
+    crest:SetFrameLevel(parent:GetFrameLevel() + 6)
+    local halo = crest:CreateTexture(nil, "BACKGROUND")
+    halo:SetPoint("TOPLEFT", crest, "TOPLEFT", -2, 2)
+    halo:SetPoint("BOTTOMRIGHT", crest, "BOTTOMRIGHT", 2, -2)
+    halo:SetTexture(TEX_ROUND)
+    halo:SetVertexColor(0, 0, 0, 0.6)
+    local plate = crest:CreateTexture(nil, "BORDER")
+    plate:SetPoint("TOPLEFT", crest, "TOPLEFT", 3, -3)
+    plate:SetPoint("BOTTOMRIGHT", crest, "BOTTOMRIGHT", -3, 3)
+    plate:SetTexture(TEX_ROUND)
+    plate:SetVertexColor(0.02, 0.02, 0.02, 1)
+    local faction = UnitFactionGroup and UnitFactionGroup("player")
+    local art = CRESTS[faction] or CRESTS.Alliance
+    local icon = crest:CreateTexture(nil, "ARTWORK")
+    icon:SetSize(d * 0.62, d * 0.62)
+    icon:SetPoint("CENTER")
+    icon:SetTexture(art.file)
+    icon:SetTexCoord(art.l, art.r, art.t, art.b)
+    local ring = crest:CreateTexture(nil, "OVERLAY")
+    ring:SetAllPoints()
+    ring:SetTexture(TEX_RING)
+    if themeDef.metal then
+        ring:SetDesaturated(true)
+        ring:SetVertexColor(themeDef.metal[1], themeDef.metal[2], themeDef.metal[3], 1)
+    end
+    return crest
+end
+
+-- A small bag window in theme `id`: background and texture, header bar with crest and title, icon
+-- sidebar, a grid of slots holding sample items, and a footer bar.
+local function MockWindow(parent, id, w, h)
+    local def = ns.THEMES[id]
+    local f = CreateFrame("Frame", nil, parent)
+    f:SetSize(w, h)
+    local bg = Rect(f, "BACKGROUND", -8, def.bg, 0.96)
+    bg:SetAllPoints(f)
+    local back = f:CreateTexture(nil, "BACKGROUND", nil, -7)
+    back:SetAllPoints(f)
+    PaintBackdrop(back, def)
+    local rim = Rect(f, "OVERLAY", 6, def.border, 0.9)
+    rim:SetPoint("TOPLEFT", f, "TOPLEFT", 0, 0)
+    rim:SetPoint("TOPRIGHT", f, "TOPRIGHT", 0, 0)
+    rim:SetHeight(1)
+    local rimB = Rect(f, "OVERLAY", 6, def.border, 0.9)
+    rimB:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 0, 0)
+    rimB:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", 0, 0)
+    rimB:SetHeight(1)
+
+    local barA = def.barAlpha or 1
+    local bar = Rect(f, "ARTWORK", 0, def.bar, 0.96 * barA)
+    bar:SetPoint("TOPLEFT", f, "TOPLEFT", 0, 0)
+    bar:SetPoint("TOPRIGHT", f, "TOPRIGHT", 0, 0)
+    bar:SetHeight(24)
+    local underline = Rect(f, "ARTWORK", 1, def.accent, 0.9)
+    underline:SetPoint("TOPLEFT", bar, "BOTTOMLEFT", 0, 0)
+    underline:SetPoint("TOPRIGHT", bar, "BOTTOMRIGHT", 0, 0)
+    underline:SetHeight(1)
+    local title = f:CreateFontString(nil, "OVERLAY")
+    Theme.SetTitleFont(title, 12)
+    title:SetPoint("CENTER", bar, "CENTER", 6, 0)
+    title:SetText(L("inventory"))
+    title:SetTextColor(def.text[1], def.text[2], def.text[3], 1)
+
+    local sidebar = Rect(f, "ARTWORK", 0, def.bar, 0.9 * barA)
+    sidebar:SetPoint("TOPLEFT", bar, "BOTTOMLEFT", 0, -1)
+    sidebar:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 0, 18)
+    sidebar:SetWidth(24)
+    for i = 1, 4 do
+        local pip = Rect(f, "ARTWORK", 2, i == 1 and def.accent or def.edge2, i == 1 and 1 or 0.7)
+        pip:SetSize(10, 10)
+        pip:SetPoint("TOP", sidebar, "TOP", 0, -8 - (i - 1) * 18)
+    end
+
+    local footer = Rect(f, "ARTWORK", 0, def.bar, 0.96 * barA)
+    footer:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 0, 0)
+    footer:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", 0, 0)
+    footer:SetHeight(18)
+    local coin = Rect(f, "OVERLAY", 1, { 1, 0.82, 0.30 }, 1)
+    coin:SetSize(7, 7)
+    coin:SetPoint("LEFT", footer, "LEFT", 32, 0)
+    local money = Rect(f, "OVERLAY", 1, def.muted, 0.8)
+    money:SetSize(34, 3)
+    money:SetPoint("LEFT", coin, "RIGHT", 4, 0)
+    local count = Rect(f, "OVERLAY", 1, def.dim, 0.9)
+    count:SetSize(24, 3)
+    count:SetPoint("RIGHT", footer, "RIGHT", -10, 0)
+
+    local size, gap = 22, 3
+    local cols = math.floor((w - 24 - 20) / (size + gap))
+    local rows = math.floor((h - 24 - 18 - 14) / (size + gap))
+    local x0 = 24 + 10
+    for i = 0, cols * rows - 1 do
+        local col, row = i % cols, math.floor(i / cols)
+        -- A sparse scatter of items over empty slots reads as a real bag.
+        local item = (i * 7 + 3) % 5 <= 1 and MOCK_ICONS[(i * 5) % #MOCK_ICONS + 1] or nil
+        MockSlot(f, x0 + col * (size + gap), -(24 + 9 + row * (size + gap)), size, def, item and item[1], item and item[2])
+    end
+    MockCrest(f, def)
+    return f
+end
+
+-- Theme tiles built from ns.THEME_ORDER, so a theme added there appears here without any change.
+local function BuildThemeTiles(p)
+    local order = ns.THEME_ORDER
+    local gap = 14
+    local tw = math.floor((INNER_W - (#order - 1) * gap) / #order)
+    local mh, th = 168, 168 + 70
+    local tiles = {}
+    for i, id in ipairs(order) do
+        local t = Dialog.Tile(p, tw, th, function()
+            Theme.SetTheme(id)
+            if ns.Panel and ns.Panel.RefreshAllUI then ns.Panel.RefreshAllUI() end
+            Repaint(p)
+        end)
+        t:SetPoint("TOPLEFT", p, "TOPLEFT", PAD + (i - 1) * (tw + gap), p.y)
+        local mock = MockWindow(t, id, tw - 16, mh)
+        mock:SetPoint("TOP", t, "TOP", 0, -14)
+        mock:SetFrameLevel(t:GetFrameLevel() + 1)
+        local name = Dialog.Text(t, 14, "text")
+        name:SetPoint("BOTTOMLEFT", t, "BOTTOMLEFT", 14, 28)
+        name:SetText(L("theme_" .. id))
+        local swatchX = 14
+        for _, role in ipairs({ "bg", "bar", "edge2", "accent" }) do
+            local sw = Rect(t, "ARTWORK", 1, ns.THEMES[id][role], 1)
+            sw:SetSize(14, 6)
+            sw:SetPoint("BOTTOMLEFT", t, "BOTTOMLEFT", swatchX, 14)
+            swatchX = swatchX + 16
+        end
+        t.badge = ChosenBadge(t)
+        t.badge:ClearAllPoints()
+        t.badge:SetPoint("BOTTOMRIGHT", t, "BOTTOMRIGHT", -10, 10)
+        t.badge:SetSize(22, 22)
+        tiles[id] = t
+    end
+    p.paints[#p.paints + 1] = function()
+        local theme = Data.GetSetting("theme")
+        for id, t in pairs(tiles) do
+            t:SetChosen(id == theme)
+            t.badge:SetShown(id == theme)
+        end
+    end
+    p.y = p.y - th - 16
+end
+
+---------------------------------------------------------------------------
+-- Layout drawings: tiny bag windows laid out the way each view lays out the bag
+---------------------------------------------------------------------------
+local DRAW_W, DRAW_H = 100, 96
+
+local function ViewFrame(tile)
+    local d = tile:CreateTexture(nil, "ARTWORK", nil, 0)
+    d:SetPoint("TOPLEFT", tile, "TOPLEFT", 8, -8)
+    d:SetSize(tile:GetWidth() - 16, DRAW_H)
+    Theme.Paint(d, "bg", 0.9)
+    local bar = tile:CreateTexture(nil, "ARTWORK", nil, 1)
+    bar:SetPoint("TOPLEFT", d, "TOPLEFT", 0, 0)
+    bar:SetPoint("TOPRIGHT", d, "TOPRIGHT", 0, 0)
+    bar:SetHeight(8)
+    Theme.Paint(bar, "bar", 1)
+    return d
+end
+
+local function MiniSlots(parent, anchor, x, y, count, cols, size, alpha)
     for i = 1, count do
         local col, row = (i - 1) % cols, math.floor((i - 1) / cols)
-        local t = parent:CreateTexture(nil, "ARTWORK")
+        local t = parent:CreateTexture(nil, "ARTWORK", nil, 2)
         t:SetSize(size, size)
-        t:SetPoint("TOPLEFT", parent, "TOPLEFT", x + col * (size + 2), y - row * (size + 2))
+        t:SetPoint("TOPLEFT", anchor, "TOPLEFT", x + col * (size + 2), y - row * (size + 2))
         Theme.Paint(t, "edge2", alpha or 0.9)
     end
     return y - math.ceil(count / cols) * (size + 2)
 end
 
-local function MiniCaption(parent, x, y, w)
-    local t = parent:CreateTexture(nil, "ARTWORK")
+local function MiniCaption(parent, anchor, x, y, w)
+    local t = parent:CreateTexture(nil, "ARTWORK", nil, 2)
     t:SetSize(w, 2)
-    t:SetPoint("TOPLEFT", parent, "TOPLEFT", x, y - 2)
-    Theme.Paint(t, "muted", 0.7)
+    t:SetPoint("TOPLEFT", anchor, "TOPLEFT", x, y - 2)
+    t:SetTexture(TEX_FLAT)
+    parent.caps = parent.caps or {}
+    parent.caps[#parent.caps + 1] = t
     return y - 7
 end
 
 local VIEW_DRAWINGS = {
-    all = function(t)
-        local y = MiniCaption(t, 10, -10, 30)
-        y = MiniSlots(t, 10, y, 5, 8, 9)
-        y = MiniCaption(t, 10, y - 4, 24)
-        y = MiniSlots(t, 10, y, 11, 8, 9)
-        MiniSlots(t, 10, y - 3, 8, 8, 9, 0.35)
+    all = function(t, a)
+        local y = MiniCaption(t, a, 7, -14, 30)
+        y = MiniSlots(t, a, 7, y, 5, 8, 8)
+        y = MiniCaption(t, a, 7, y - 3, 24)
+        y = MiniSlots(t, a, 7, y, 11, 8, 8)
+        MiniSlots(t, a, 7, y - 3, 8, 8, 8, 0.35)
     end,
-    onebag = function(t)
-        local y = MiniSlots(t, 10, -10, 24, 8, 9)
-        y = MiniCaption(t, 10, y - 4, 26)
-        MiniSlots(t, 10, y, 6, 8, 9, 0.55)
+    onebag = function(t, a)
+        local y = MiniSlots(t, a, 7, -14, 24, 8, 8)
+        y = MiniCaption(t, a, 7, y - 3, 26)
+        MiniSlots(t, a, 7, y, 6, 8, 8, 0.55)
     end,
-    plain = function(t)
-        MiniSlots(t, 10, -10, 40, 8, 9)
+    plain = function(t, a)
+        MiniSlots(t, a, 7, -14, 40, 8, 8)
     end,
-    multibag = function(t)
-        local y = MiniCaption(t, 10, -10, 20)
-        y = MiniSlots(t, 10, y, 8, 8, 9)
-        y = MiniCaption(t, 10, y - 4, 26)
-        y = MiniSlots(t, 10, y, 8, 8, 9)
-        y = MiniCaption(t, 10, y - 4, 22)
-        MiniSlots(t, 10, y, 6, 8, 9)
+    multibag = function(t, a)
+        local y = MiniCaption(t, a, 7, -14, 20)
+        y = MiniSlots(t, a, 7, y, 8, 8, 8)
+        y = MiniCaption(t, a, 7, y - 3, 26)
+        y = MiniSlots(t, a, 7, y, 8, 8, 8)
+        y = MiniCaption(t, a, 7, y - 3, 22)
+        MiniSlots(t, a, 7, y, 6, 8, 8)
     end,
 }
 
@@ -152,51 +397,63 @@ end
 local Pages = {}
 
 function Pages.welcome(p)
-    local hero = Dialog.Card(p, INNER_W, 62)
+    local hero = Dialog.Card(p, INNER_W, 74)
     hero:SetPoint("TOPLEFT", p, "TOPLEFT", PAD, p.y)
-    local logo = Icon(hero, LOGO, 42)
-    logo:SetPoint("LEFT", hero, "LEFT", 12, 0)
+    local logo = Icon(hero, LOGO, 52)
+    logo:SetPoint("LEFT", hero, "LEFT", 14, 0)
     local title = hero:CreateFontString(nil, "OVERLAY")
-    Theme.SetTitleFont(title, 20)
+    Theme.SetTitleFont(title, 22)
     Theme.PaintText(title, "text", 1)
-    title:SetPoint("TOPLEFT", logo, "TOPRIGHT", 12, -2)
+    title:SetPoint("TOPLEFT", logo, "TOPRIGHT", 14, -4)
     title:SetText(L("addon_name"))
     local note = Dialog.Text(hero, 11, "muted")
-    note:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -4)
-    note:SetPoint("RIGHT", hero, "RIGHT", -12, 0)
+    note:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -5)
+    note:SetPoint("RIGHT", hero, "RIGHT", -14, 0)
     note:SetText(L("su_welcome_note"))
-    p.y = p.y - 74
+    p.y = p.y - 88
 
     local cards = {
         { icon = "Interface\\Icons\\INV_Misc_Bag_08", title = "su_card_all", sub = "su_card_all_sub" },
         { icon = "Interface\\Icons\\INV_Misc_Coin_01", title = "su_card_junk", sub = "su_card_junk_sub" },
         { icon = "Interface\\Icons\\INV_Box_02", title = "su_card_bank", sub = "su_card_bank_sub" },
     }
-    local gap = 10
+    local gap = 12
     local cw = math.floor((INNER_W - 2 * gap) / 3)
-    local ch = 128
+    local ch = 140
     for i, c in ipairs(cards) do
         local card = Dialog.Card(p, cw, ch)
         card:SetPoint("TOPLEFT", p, "TOPLEFT", PAD + (i - 1) * (cw + gap), p.y)
-        local ico = Icon(card, c.icon, 32)
-        ico:SetPoint("TOPLEFT", card, "TOPLEFT", 12, -12)
+        local plate = Dialog.ItemIcon(card, 38)
+        plate:SetPoint("TOPLEFT", card, "TOPLEFT", 12, -12)
+        plate:SetItem(c.icon, 3, nil)
         local head = Dialog.Text(card, 13, "text")
-        head:SetPoint("LEFT", ico, "RIGHT", 10, 0)
+        head:SetPoint("LEFT", plate, "RIGHT", 10, 0)
         head:SetPoint("RIGHT", card, "RIGHT", -8, 0)
         head:SetText(L(c.title))
         local sub = Dialog.Text(card, 11, "muted")
-        sub:SetPoint("TOPLEFT", ico, "BOTTOMLEFT", 0, -10)
+        sub:SetPoint("TOPLEFT", plate, "BOTTOMLEFT", 0, -12)
         sub:SetWidth(cw - 24)
         sub:SetWordWrap(true)
         sub:SetText(L(c.sub))
     end
-    p.y = p.y - ch - 8
+    p.y = p.y - ch - 12
+
+    local live = Dialog.Text(p, 11, "muted")
+    live:SetPoint("TOPLEFT", p, "TOPLEFT", PAD, p.y)
+    live:SetWidth(INNER_W)
+    live:SetJustifyH("CENTER")
+    live:SetText(L("su_live_note"))
+    p.y = p.y - 16
+end
+
+function Pages.theme(p)
+    BuildThemeTiles(p)
 end
 
 function Pages.layout(p)
-    local gap = 10
+    local gap = 12
     local tw = math.floor((INNER_W - 3 * gap) / 4)
-    local th = 156
+    local th = 184
     local tiles = {}
     for i, v in ipairs(VIEWS) do
         local t = Dialog.Tile(p, tw, th, function()
@@ -206,237 +463,144 @@ function Pages.layout(p)
             Repaint(p)
         end)
         t:SetPoint("TOPLEFT", p, "TOPLEFT", PAD + (i - 1) * (tw + gap), p.y)
-        VIEW_DRAWINGS[v.id](t)
+        local frame = ViewFrame(t)
+        VIEW_DRAWINGS[v.id](t, frame)
         local label = Dialog.Text(t, 13, "text")
-        label:SetPoint("TOPLEFT", t, "TOPLEFT", 10, -80)
+        label:SetPoint("TOPLEFT", t, "TOPLEFT", 10, -112)
         label:SetText(L(v.label))
         local sub = Dialog.Text(t, 10, "muted")
         sub:SetPoint("TOPLEFT", label, "BOTTOMLEFT", 0, -4)
         sub:SetWidth(tw - 18)
         sub:SetWordWrap(true)
         sub:SetText(L(v.sub))
+        t.badge = ChosenBadge(t)
         tiles[v.id] = t
     end
     p.paints[#p.paints + 1] = function()
         local chosen = ChosenView()
-        for id, t in pairs(tiles) do t:SetChosen(id == chosen) end
+        local ar, ag, ab = Theme.Accent()
+        for id, t in pairs(tiles) do
+            t:SetChosen(id == chosen)
+            t.badge:SetShown(id == chosen)
+            for _, cap in ipairs(t.caps or {}) do cap:SetVertexColor(ar, ag, ab, 0.9) end
+        end
     end
-    p.y = p.y - th - 14
-    Checks(p, {
-        { "showPinnedItems", "show_pinned", "show_pinned_tip" },
-        { "hideEmptyCategories", "hide_empty_cats", "hide_empty_cats_tip" },
-        { "mergeDuplicates", "merge_duplicates", "merge_duplicates_tip" },
-        { "showRecentItems", "show_recent", "show_recent_tip" },
-    })
+    p.y = p.y - th - 16
 end
 
--- Theme and window texture tiles; picking one restyles every window, this guide included.
-function Pages.look(p)
-    Heading(p, L("theme"))
-    local gap = 8
-    local order = ns.THEME_ORDER
-    local tw = math.floor((INNER_W - (#order - 1) * gap) / #order)
-    local themeTiles = {}
-    for i, id in ipairs(order) do
-        local def = ns.THEMES[id]
-        local t = Dialog.Tile(p, tw, 52, function()
-            Theme.SetTheme(id)
-            if ns.Panel and ns.Panel.RefreshAllUI then ns.Panel.RefreshAllUI() end
-            Repaint(p)
-        end)
-        t:SetPoint("TOPLEFT", p, "TOPLEFT", PAD + (i - 1) * (tw + gap), p.y)
-        local swatch = t:CreateTexture(nil, "ARTWORK")
-        swatch:SetPoint("TOPLEFT", t, "TOPLEFT", 5, -5)
-        swatch:SetPoint("TOPRIGHT", t, "TOPRIGHT", -5, -5)
-        swatch:SetHeight(20)
-        swatch:SetColorTexture(def.bg[1] * 1.6, def.bg[2] * 1.6, def.bg[3] * 1.6, 1)
-        local stripe = t:CreateTexture(nil, "OVERLAY")
-        stripe:SetPoint("BOTTOMLEFT", swatch, "BOTTOMLEFT", 0, 0)
-        stripe:SetPoint("BOTTOMRIGHT", swatch, "BOTTOMRIGHT", 0, 0)
-        stripe:SetHeight(4)
-        stripe:SetColorTexture(def.accent[1], def.accent[2], def.accent[3], 1)
-        local label = Dialog.Text(t, 10, "text")
-        label:SetPoint("BOTTOM", t, "BOTTOM", 0, 7)
-        label:SetJustifyH("CENTER")
-        label:SetText(L("theme_" .. id))
-        themeTiles[id] = t
-    end
-    p.y = p.y - 52 - 14
-
-    Heading(p, L("window_texture"))
-    local backs = ns.BACKDROP_ORDER
-    local bw = math.floor((INNER_W - (#backs - 1) * gap) / #backs)
-    local backTiles = {}
-    for i, id in ipairs(backs) do
-        local def = ns.BACKDROPS[id]
-        local t = Dialog.Tile(p, bw, 52, function()
-            Set("windowTexture", id)
-            Repaint(p)
-        end)
-        t:SetPoint("TOPLEFT", p, "TOPLEFT", PAD + (i - 1) * (bw + gap), p.y)
-        local sample = t:CreateTexture(nil, "ARTWORK")
-        sample:SetPoint("TOPLEFT", t, "TOPLEFT", 4, -4)
-        sample:SetPoint("TOPRIGHT", t, "TOPRIGHT", -4, -4)
-        sample:SetHeight(24)
-        if def then
-            sample:SetTexture(def.file, "REPEAT", "REPEAT")
-            sample:SetHorizTile(true)
-            sample:SetVertTile(true)
-        else
-            Theme.Paint(sample, "bg", 1)
-        end
-        local label = Dialog.Text(t, 9, "text")
-        label:SetPoint("TOP", sample, "BOTTOM", 0, -3)
-        label:SetWidth(bw - 6)
-        label:SetJustifyH("CENTER")
-        label:SetWordWrap(true)
-        label:SetText(L("backdrop_" .. id))
-        backTiles[id] = t
-    end
-    p.y = p.y - 52 - 14
-
-    p.paints[#p.paints + 1] = function()
-        local theme = Data.GetSetting("theme")
-        for id, t in pairs(themeTiles) do t:SetChosen(id == theme) end
-        local back = Data.GetSetting("windowTexture")
-        for id, t in pairs(backTiles) do t:SetChosen(id == back) end
-    end
-    Checks(p, {
-        { "showEmblems", "show_emblems", "show_emblems_tip" },
-        { "ornateTitles", "ornate_titles", "ornate_titles_tip" },
-        { "windowVignette", "window_vignette", "window_vignette_tip" },
-    })
-end
-
--- A row of sample slots that follows the switches below it.
-local SAMPLE_ITEMS = {
-    { icon = "Interface\\Icons\\INV_Sword_39", quality = 4, ilvl = 70 },
-    { icon = "Interface\\Icons\\INV_Chest_Plate06", quality = 3, ilvl = 64, new = true },
-    { icon = "Interface\\Icons\\INV_Jewelry_Ring_03", quality = 2, ilvl = 58 },
-    { icon = "Interface\\Icons\\INV_Potion_51", quality = 1, count = 20 },
-    { icon = "Interface\\Icons\\INV_Fabric_Linen_01", quality = 1, count = 12, material = true },
-    { icon = "Interface\\Icons\\INV_Misc_Bone_02", quality = 0, junk = true },
-}
-
-function Pages.items(p)
-    local size, gap = 46, 10
-    local rowW = #SAMPLE_ITEMS * size + (#SAMPLE_ITEMS - 1) * gap
-    local card = Dialog.Card(p, INNER_W, size + 28)
-    card:SetPoint("TOPLEFT", p, "TOPLEFT", PAD, p.y)
-    local x0 = math.floor((INNER_W - rowW) / 2)
-    for i, it in ipairs(SAMPLE_ITEMS) do
-        local s = Dialog.ItemIcon(card, size)
-        s:SetPoint("TOPLEFT", card, "TOPLEFT", x0 + (i - 1) * (size + gap), -14)
-        s:SetItem(it.icon, it.quality, it.count)
-        local ilvl = s:CreateFontString(nil, "OVERLAY")
-        Theme.SetFont(ilvl, 11, "OUTLINE")
-        ilvl:SetPoint("BOTTOMRIGHT", s, "BOTTOMRIGHT", -3, 3)
-        ilvl:SetText(it.ilvl and tostring(it.ilvl) or "")
-        local glow
-        if it.new then
-            glow = s:CreateTexture(nil, "OVERLAY")
-            glow:SetTexture(TEX_GLOW)
-            glow:SetBlendMode("ADD")
-            glow:SetSize(size * 1.8, size * 1.8)
-            glow:SetPoint("CENTER")
-            glow:SetVertexColor(1, 0.82, 0.30, 0.9)
-        end
-        local star
-        if it.new then
-            star = s:CreateTexture(nil, "OVERLAY", nil, 2)
-            star:SetSize(14, 14)
-            star:SetPoint("TOPLEFT", s, "TOPLEFT", 2, -2)
-            if star.SetAtlas and C_Texture and C_Texture.GetAtlasInfo and C_Texture.GetAtlasInfo(ATLAS_STAR) then
-                star:SetAtlas(ATLAS_STAR)
-            else
-                star:SetColorTexture(1.00, 0.82, 0.35, 0.95)
-                star:SetSize(6, 6)
-            end
-        end
-        p.paints[#p.paints + 1] = function()
-            local q = Data.GetSetting("qualityBorder") ~= false and it.quality >= 1
-            if it.material and Data.GetSetting("materialBorder") ~= false then
-                ns.SetInsetBorderColor(s._border, 0.80, 0.55, 0.28, 1)
-            elseif q then
-                local r, g, b = ns.QualityColor(it.quality)
-                ns.SetInsetBorderColor(s._border, r, g, b, 1)
-            else
-                ns.SetInsetBorderColor(s._border, 0.25, 0.25, 0.28, 1)
-            end
-            ilvl:SetShown(Data.GetSetting("showItemLevel") ~= false)
-            if glow then
-                local on = Data.GetSetting("showNewItemGlow") ~= false
-                glow:SetShown(on)
-                if star then star:SetShown(on) end
-            end
-            if it.junk then
-                s.icon:SetDesaturated(Data.GetSetting("desaturateJunk") ~= false)
-            end
-        end
-    end
-    p.y = p.y - size - 28 - 14
-    Checks(p, {
-        { "qualityBorder", "quality_border", "quality_border_tip" },
-        { "showItemLevel", "show_ilvl", "show_ilvl_tip" },
-        { "showNewItemGlow", "show_new_glow", "show_new_glow_tip" },
-        { "materialBorder", "material_border", "material_border_tip" },
-        { "showUncollected", "show_uncollected", "show_uncollected_tip" },
-        { "desaturateJunk", "desaturate_junk", "desaturate_junk_tip" },
-        { "showJunkIcon", "show_junk_icon", "show_junk_icon_tip" },
-        { "colorEmptySlots", "color_empty_slots", "color_empty_slots_tip" },
-    })
-end
-
--- Merchant chores and bag space, with a small picture of the full-bag prompt.
+-- Merchant chores, opening the bags on their own, and a small picture of the full-bag prompt.
 function Pages.vendor(p)
-    local card = Dialog.Card(p, INNER_W, 64)
+    local card = Dialog.Card(p, INNER_W, 72)
     card:SetPoint("TOPLEFT", p, "TOPLEFT", PAD, p.y)
-    local s = Dialog.ItemIcon(card, 40)
-    s:SetPoint("LEFT", card, "LEFT", 12, 0)
+    local s = Dialog.ItemIcon(card, 42)
+    s:SetPoint("LEFT", card, "LEFT", 14, 0)
     s:SetItem("Interface\\Icons\\INV_Misc_Bone_02", 0, 1)
     local head = Dialog.Text(card, 13, "text")
     head:SetPoint("TOPLEFT", s, "TOPRIGHT", 12, -2)
     head:SetText(L("fb_title"))
     local sub = Dialog.Text(card, 11, "muted")
     sub:SetPoint("TOPLEFT", head, "BOTTOMLEFT", 0, -4)
-    sub:SetWidth(INNER_W - 170)
+    sub:SetWidth(INNER_W - 190)
     sub:SetWordWrap(true)
     sub:SetText(L("su_full_note"))
-    local no = Icon(card, TEX_NO, 26)
-    no:SetPoint("RIGHT", card, "RIGHT", -14, 0)
-    local yes = Icon(card, TEX_YES, 26)
+    local no = Icon(card, TEX_NO, 28)
+    no:SetPoint("RIGHT", card, "RIGHT", -16, 0)
+    local yes = Icon(card, TEX_YES, 28)
     yes:SetPoint("RIGHT", no, "LEFT", -10, 0)
-    p.paints[#p.paints + 1] = function()
-        card:SetAlpha(Data.GetSetting("fullBagPrompt") ~= false and 1 or 0.4)
-    end
-    p.y = p.y - 64 - 14
+    p.y = p.y - 72 - 16
     Checks(p, {
-        { "fullBagPrompt", "full_prompt", "full_prompt_tip" },
         { "autoSellJunk", "auto_sell_junk", "auto_sell_junk_tip" },
         { "autoRepair", "auto_repair", "auto_repair_tip" },
-        { "autoRepairGuild", "auto_repair_guild", "auto_repair_guild_tip" },
-        { "autoSortFirstOpen", "auto_sort_first_open", "auto_sort_first_open_tip" },
-        { "routeToSpecialBags", "route_special_bags", "route_special_bags_tip" },
+        { "autoOpen", "auto_open", "auto_open_tip", "common", "off" },
     })
 end
 
-function Pages.auto(p)
-    Heading(p, L("su_auto_open"))
-    Checks(p, {
-        { "autoOpenMerchant", "auto_open_merchant", "auto_open_merchant_tip" },
-        { "autoOpenMail", "auto_open_mail", "auto_open_mail_tip" },
-        { "autoOpenAH", "auto_open_ah", "auto_open_ah_tip" },
-        { "autoOpenGuildBank", "auto_open_guild", "auto_open_guild_tip" },
-        { "autoOpenCrafting", "auto_open_crafting", "auto_open_crafting_tip" },
-        { "autoOpenSocketing", "auto_open_socketing", "auto_open_socketing_tip" },
-        { "autoOpenCharacter", "auto_open_character", "auto_open_character_tip" },
-    })
-    Heading(p, L("su_auto_close"))
-    Checks(p, {
-        { "autoCloseCombat", "auto_close_combat", "auto_close_combat_tip" },
-        { "autoCloseVehicle", "auto_close_vehicle", "auto_close_vehicle_tip" },
-        { "autoCloseMap", "auto_close_map", "auto_close_map_tip" },
-    })
+-- Companion addons: whether each is detected, what it adds here, and a link to its page.
+local CURSE = "https://www.curseforge.com/wow/addons/"
+local COMPANIONS = {
+    { name = "Quest Tracker Pro", folder = "QuestTrackerPro", url = CURSE .. "qtp", sub = "su_comp_qtp",
+        icon = "Interface\\GossipFrame\\AvailableQuestIcon", has = function(c) return c.HasQTP() end },
+    { name = "Who Won That", folder = "WhoWonThat", url = CURSE .. "who-won-that", sub = "su_comp_wwt",
+        icon = "Interface\\Icons\\INV_Misc_Dice_02", has = function(c) return c.HasWWT() end },
+}
+local COMP_H = 74
+
+-- The game cannot open a browser, so a link opens a box with the address selected for Ctrl+C.
+local function ShowLink(name, url)
+    if not (StaticPopupDialogs and StaticPopup_Show) then return end
+    local function EditBoxOf(dialog)
+        return dialog.editBox or (dialog.GetEditBox and dialog:GetEditBox())
+    end
+    local function Fill(dialog)
+        local box = EditBoxOf(dialog)
+        if not box then return end
+        box:SetText(url)
+        box:HighlightText()
+        box:SetFocus()
+    end
+    StaticPopupDialogs["MONRABAGSYSTEM_LINK"] = StaticPopupDialogs["MONRABAGSYSTEM_LINK"] or {
+        text = "%s\n\n" .. L("su_comp_copy"),
+        button1 = _G.CLOSE or _G.OKAY or "Close",
+        hasEditBox = 1, editBoxWidth = 340, timeout = 0, whileDead = 1, hideOnEscape = 1,
+        OnShow = function(self) self.mbsFill(self) end,
+        EditBoxOnTextChanged = function(box)
+            local parent = box:GetParent()
+            if parent.mbsUrl and box:GetText() ~= parent.mbsUrl then parent.mbsFill(parent) end
+        end,
+        EditBoxOnEnterPressed = function(box) box:GetParent():Hide() end,
+        EditBoxOnEscapePressed = function(box) box:GetParent():Hide() end,
+    }
+    local dialog = StaticPopup_Show("MONRABAGSYSTEM_LINK", name)
+    if not dialog then return end
+    dialog.mbsUrl, dialog.mbsFill = url, Fill
+    Fill(dialog)
+end
+
+Setup.ShowLink = ShowLink
+
+local function CompanionIcon(c)
+    local getMeta = (C_AddOns and C_AddOns.GetAddOnMetadata) or GetAddOnMetadata
+    if getMeta then
+        local ok, icon = pcall(getMeta, c.folder, "IconTexture")
+        if ok and type(icon) == "string" and icon ~= "" then return icon end
+    end
+    return c.icon
+end
+
+local function CompanionCards(p)
+    local head = Dialog.Text(p, 13, "text")
+    head:SetPoint("TOPLEFT", p, "TOPLEFT", PAD, p.y)
+    head:SetText(L("su_comp_title"))
+    p.y = p.y - 24
+    for _, c in ipairs(COMPANIONS) do
+        local card = Dialog.Card(p, INNER_W, COMP_H)
+        card:SetPoint("TOPLEFT", p, "TOPLEFT", PAD, p.y)
+        local icon = Icon(card, CompanionIcon(c), 34)
+        icon:SetPoint("LEFT", card, "LEFT", 14, 0)
+        local button = Dialog.Button(card, "CurseForge", 104, function() ShowLink(c.name, c.url) end)
+        button:SetPoint("RIGHT", card, "RIGHT", -12, 0)
+        local name = Dialog.Text(card, 13, "text")
+        name:SetPoint("TOPLEFT", icon, "TOPRIGHT", 12, 2)
+        name:SetText(c.name)
+        local status = Dialog.Text(card, 11, "muted")
+        status:SetPoint("LEFT", name, "RIGHT", 10, 0)
+        local sub = Dialog.Text(card, 11, "muted")
+        sub:SetPoint("TOPLEFT", name, "BOTTOMLEFT", 0, -4)
+        sub:SetWidth(INNER_W - 34 - 14 - 12 - 104 - 28)
+        sub:SetWordWrap(true)
+        sub:SetText(L(c.sub))
+        p.paints[#p.paints + 1] = function()
+            local companions = ns.Companions
+            local found = companions ~= nil and c.has(companions) == true
+            status:SetText(L(found and "su_comp_on" or "su_comp_off"))
+            if found then
+                status:SetTextColor(0.35, 0.85, 0.45, 1)
+            else
+                Theme.PaintText(status, "muted", 1)
+            end
+        end
+        p.y = p.y - COMP_H - 8
+    end
 end
 
 function Pages.done(p)
@@ -448,70 +612,122 @@ function Pages.done(p)
         { icon = "Interface\\Icons\\INV_Misc_Note_01", title = "su_done_pin_title", sub = "su_done_pin" },
         { icon = "Interface\\Icons\\INV_Misc_Book_09", title = "/mbs setup", sub = "su_done_setup" },
     }
-    local gap = 10
+    local gap = 12
     local cw = math.floor((INNER_W - gap) / 2)
-    local ch = 62
+    local ch = 78
     local startY = p.y
     for i, s in ipairs(shortcuts) do
         local col, row = (i - 1) % 2, math.floor((i - 1) / 2)
         local c = Dialog.Card(p, cw, ch)
         c:SetPoint("TOPLEFT", p, "TOPLEFT", PAD + col * (cw + gap), startY - row * (ch + gap))
-        local ico = Icon(c, s.icon, 30)
-        ico:SetPoint("LEFT", c, "LEFT", 12, 0)
+        local plate = Dialog.ItemIcon(c, 36)
+        plate:SetPoint("LEFT", c, "LEFT", 12, 0)
+        plate:SetItem(s.icon, 3, nil)
         local title = Dialog.Text(c, 13, "text")
-        title:SetPoint("TOPLEFT", ico, "TOPRIGHT", 12, 0)
+        title:SetPoint("TOPLEFT", c, "TOPLEFT", 60, -14)
         title:SetText(s.title:sub(1, 1) == "/" and s.title or L(s.title))
         local r, g, b = Theme.Accent()
         title:SetTextColor(r, g, b, 1)
+        p.paints[#p.paints + 1] = function()
+            local ar, ag, ab = Theme.Accent()
+            title:SetTextColor(ar, ag, ab, 1)
+        end
         local sub = Dialog.Text(c, 11, "muted")
         sub:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -4)
-        sub:SetWidth(cw - 64)
+        sub:SetWidth(cw - 68)
         sub:SetWordWrap(true)
         sub:SetText(L(s.sub))
     end
     p.y = startY - 3 * (ch + gap) - 4
+    CompanionCards(p)
 end
 
 -- page, title, one-line intro
 local STEPS = {
     { "welcome", "su_welcome_title", "su_welcome_intro" },
+    { "theme", "theme", "su_theme_intro" },
     { "layout", "su_layout_title", "su_layout_intro" },
-    { "look", "su_look_title", "su_look_intro" },
-    { "items", "su_items_title", "su_items_intro" },
     { "vendor", "su_vendor_title", "su_vendor_intro" },
-    { "auto", "su_auto_title", "su_auto_intro" },
     { "done", "su_done_title", "su_done_intro" },
 }
 
 ---------------------------------------------------------------------------
 -- The window
 ---------------------------------------------------------------------------
-local function MakeDots(f)
-    local size, span = 20, 300
-    local first = -span / 2
-    local spacing = span / (#STEPS - 1)
+local NODE, NODE_NOW = 12, 18
+local RAIL_Y = -56
+local RAIL_SPAN = 400
+
+-- A progress rail: one node per step joined by a line that fills with the accent up to the step shown.
+local function MakeRail(f)
+    local first = -RAIL_SPAN / 2
+    local spacing = RAIL_SPAN / (#STEPS - 1)
     local line = f:CreateTexture(nil, "ARTWORK")
-    line:SetHeight(1)
-    line:SetPoint("LEFT", f, "TOP", first, -62)
-    line:SetPoint("RIGHT", f, "TOP", first + span, -62)
+    line:SetHeight(2)
+    line:SetPoint("LEFT", f, "TOP", first, RAIL_Y)
+    line:SetPoint("RIGHT", f, "TOP", first + RAIL_SPAN, RAIL_Y)
     Theme.Paint(line, "sep", 1)
-    f.dots = {}
+    f.railFill = f:CreateTexture(nil, "ARTWORK", nil, 1)
+    f.railFill:SetHeight(2)
+    f.railFill:SetPoint("LEFT", line, "LEFT", 0, 0)
+    f.railFill:SetTexture(TEX_FLAT)
+    f.nodes = {}
     for i, s in ipairs(STEPS) do
-        local d = Dialog.Tile(f, size, size, function() f:Go(i) end)
-        d:SetFrameLevel(f:GetFrameLevel() + 5)
-        d:SetPoint("CENTER", f, "TOP", first + (i - 1) * spacing, -62)
-        local under = d:CreateTexture(nil, "BACKGROUND", nil, -1)
-        under:SetAllPoints(d)
-        Theme.Paint(under, "bg", 1)
-        d.num = Dialog.Text(d, 10, "text")
-        d.num:SetPoint("CENTER")
-        d.num:SetText(tostring(i))
-        d:SetScript("OnEnter", function(self)
-            ns.ShowWidgetTooltip(self, L(s[2]))
-        end)
-        d:SetScript("OnLeave", ns.HideWidgetTooltip)
-        f.dots[i] = d
+        local n = CreateFrame("Button", nil, f)
+        n:SetSize(NODE_NOW + 8, NODE_NOW + 8)
+        n:SetFrameLevel(f:GetFrameLevel() + 5)
+        n:SetPoint("CENTER", f, "TOP", first + (i - 1) * spacing, RAIL_Y)
+        n.under = n:CreateTexture(nil, "BACKGROUND")
+        n.under:SetPoint("CENTER")
+        Theme.Paint(n.under, "bg", 1)
+        n.box = n:CreateTexture(nil, "ARTWORK")
+        n.box:SetPoint("CENTER")
+        n.box:SetTexture(TEX_FLAT)
+        n.core = n:CreateTexture(nil, "OVERLAY")
+        n.core:SetPoint("CENTER")
+        n.core:SetTexture(TEX_FLAT)
+        n:SetScript("OnClick", function() f:Go(i) end)
+        n:SetScript("OnEnter", function(self) ns.ShowWidgetTooltip(self, L(s[2])) end)
+        n:SetScript("OnLeave", ns.HideWidgetTooltip)
+        f.nodes[i] = n
     end
+    f.railSpacing, f.railFirst = spacing, first
+end
+
+local function PaintRail(f)
+    local ar, ag, ab = Theme.Accent()
+    f.railFill:SetVertexColor(ar, ag, ab, 1)
+    f.railFill:SetWidth(math.max(0.01, (_step - 1) * f.railSpacing))
+    local er, eg, eb = Theme.Role("edge2")
+    local br, bg, bb = Theme.Role("bg")
+    for i, n in ipairs(f.nodes) do
+        local now = i == _step
+        local size = now and NODE_NOW or NODE
+        n.under:SetSize(NODE_NOW + 4, NODE_NOW + 4)
+        n.under:SetVertexColor(br, bg, bb, 1)
+        n.box:SetSize(size, size)
+        if i <= _step then
+            n.box:SetVertexColor(ar, ag, ab, 1)
+        else
+            n.box:SetVertexColor(er, eg, eb, 0.9)
+        end
+        -- Done and future nodes are solid; the current one is a ring round a dark core.
+        n.core:SetSize(size - 4, size - 4)
+        n.core:SetVertexColor(br, bg, bb, now and 1 or (i < _step and 0 or 1))
+        n.core:SetShown(now or i > _step)
+    end
+end
+
+-- A new page eases in; the one short fade is the only motion in the guide.
+local function FadeIn(f, page)
+    local t = 0
+    page:SetAlpha(0)
+    f:SetScript("OnUpdate", function(self, elapsed)
+        t = t + (elapsed or 0)
+        local k = math.min(1, t / FADE_SECONDS)
+        page:SetAlpha(1 - (1 - k) * (1 - k))
+        if k >= 1 then self:SetScript("OnUpdate", nil) end
+    end)
 end
 
 local function MakePage(f, s)
@@ -519,10 +735,10 @@ local function MakePage(f, s)
     p:SetPoint("TOPLEFT", f, "TOPLEFT", 0, -TOP)
     p:SetSize(W, 10)
     p.paints, p.y = {}, 0
-    local title = Para(p, L(s[2]), 16, "text", 4)
-    Theme.SetTitleFont(title, 16)
+    local title = Para(p, L(s[2]), 20, "text", 4)
+    Theme.SetTitleFont(title, 20)
     title:SetJustifyH("CENTER")
-    Para(p, L(s[3]), 11, "muted", 14):SetJustifyH("CENTER")
+    Para(p, L(s[3]), 11, "muted", 16):SetJustifyH("CENTER")
     Pages[s[1]](p)
     p:SetHeight(-p.y)
     p:Hide()
@@ -534,39 +750,57 @@ local function Build()
     f:SetPoint("CENTER", UIParent, "CENTER", 0, 40)
 
     f.count = Dialog.Text(f, 11, "muted")
-    f.count:SetPoint("TOP", f, "TOP", 0, -36)
+    f.count:SetPoint("TOP", f, "TOP", 0, -72)
     f.count:SetJustifyH("CENTER")
-    MakeDots(f)
+    MakeRail(f)
 
     local sep = Theme.CreateFadeLine(f, "sep", 0.8)
     sep:SetHeight(1)
-    sep:SetPoint("TOPLEFT", f, "TOPLEFT", PAD, -84)
-    sep:SetPoint("TOPRIGHT", f, "TOPRIGHT", -PAD, -84)
+    sep:SetPoint("TOPLEFT", f, "TOPLEFT", PAD, -90)
+    sep:SetPoint("TOPRIGHT", f, "TOPRIGHT", -PAD, -90)
 
     f.pages = {}
-    local tallest = 0
     for i, s in ipairs(STEPS) do
         f.pages[i] = MakePage(f, s)
-        tallest = math.max(tallest, f.pages[i]:GetHeight())
     end
-    f:SetHeight(TOP + tallest + FOOT)
 
-    f.back = Dialog.Button(f, L("setup_back"), 100, function() f:Go(_step - 1) end)
-    f.back:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", PAD, 18)
-    f.next = Dialog.Button(f, L("setup_next"), 120, function()
+    f.back = Dialog.Button(f, L("setup_back"), 110, function() f:Go(_step - 1) end)
+    f.back:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", PAD, 20)
+    f.next = Dialog.Button(f, L("setup_next"), 130, function()
         if _step < #STEPS then f:Go(_step + 1) else f:Hide() end
     end)
-    f.next:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -PAD, 18)
-    f.skip = Dialog.Button(f, L("setup_skip"), 100, function() f:Hide() end)
+    f.next:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -PAD, 20)
+    f.skip = Dialog.Button(f, L("setup_skip"), 110, function() f:Hide() end)
     f.skip:SetPoint("RIGHT", f.next, "LEFT", -8, 0)
 
-    function f:Go(n)
+    -- Each page gets the height it needs (never below a calm minimum); the top edge stays where it is.
+    function f:FitToPage()
+        local height = math.max(MIN_HEIGHT, TOP + self.pages[_step]:GetHeight() + FOOT)
+        local left, top = self:GetLeft(), self:GetTop()
+        self:SetHeight(height)
+        if left and top then
+            self:ClearAllPoints()
+            self:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", left, top)
+        end
+    end
+
+    function f:Go(n, animate)
+        local previous = _step
+        self:SetScript("OnUpdate", nil)
         _step = math.max(1, math.min(#STEPS, n))
         for i, p in ipairs(self.pages) do
             p:SetShown(i == _step)
-            if i == _step then Repaint(p) end
+            if i == _step then
+                Repaint(p)
+                if animate ~= false and previous ~= _step then
+                    FadeIn(self, p)
+                else
+                    p:SetAlpha(1)
+                end
+            end
         end
-        for i, d in ipairs(self.dots) do d:SetChosen(i <= _step) end
+        self:FitToPage()
+        PaintRail(self)
         self.count:SetText(L("setup_step", _step, #STEPS))
         self.back:SetEnabled(_step > 1)
         self.skip:SetShown(_step < #STEPS)
@@ -578,11 +812,21 @@ local function Build()
         if _leaving or not ns.accountDB then return end
         ns.accountDB.setupDone = true
     end)
-    -- Theme picks restyle the guide too; tile frames keep their chosen look.
-    Theme.OnRestyle(function()
-        if f:IsShown() then f:Go(_step) end
+    -- Any restyle (a theme pick here or in /mbs) repaints the shown page and the rail at once.
+    Theme.OnRestyle("setup", function()
+        if f:IsShown() then f:Go(_step, false) end
     end)
     return f
+end
+
+-- The guide sits left of the bag window when the screen has room, so every choice is visible as it is made.
+local function PlaceBesideBag(win)
+    local bag = ns.BagWindow and ns.BagWindow.GetFrame and ns.BagWindow.GetFrame()
+    if not (bag and bag:IsShown() and bag:GetLeft()) then return end
+    local scale = bag:GetEffectiveScale() / win:GetEffectiveScale()
+    if bag:GetLeft() * scale < win:GetWidth() + 24 then return end
+    win:ClearAllPoints()
+    win:SetPoint("RIGHT", bag, "LEFT", -14 / scale, 0)
 end
 
 function Setup.Show()
@@ -591,9 +835,11 @@ function Setup.Show()
     if panel and panel:IsShown() and HideUIPanel and not InCombatLockdown() then
         pcall(HideUIPanel, panel)
     end
+    if ns.BagWindow and ns.BagWindow.Show then ns.BagWindow.Show() end
     _win = _win or Build()
-    _win:Go(1)
+    _win:Go(1, false)
     _win:Show()
+    PlaceBesideBag(_win)
     _win:Raise()
 end
 

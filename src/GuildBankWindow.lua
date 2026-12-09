@@ -130,7 +130,8 @@ local function EnsureEditPopup()
     p:SetFrameStrata("DIALOG")
     p:SetFrameLevel((_frame:GetFrameLevel() or 20) + 30)
     p:EnableMouse(true)
-    Theme.ApplyWindowBackground(p, 0.98)
+    -- Solid, so the tiles behind never ghost through the form.
+    Theme.ApplyWindowBackground(p, 1)
     CreateInsetBorder(p, 1, Theme.Accent())
 
     local title = p:CreateFontString(nil, "OVERLAY")
@@ -145,10 +146,19 @@ local function EnsureEditPopup()
     nameLbl:SetText(NAME or "Name")
     Theme.PaintText(nameLbl, "muted", 1)
 
-    local nameBox = CreateFrame("EditBox", nil, p)
-    nameBox:SetSize(242, 22)
-    nameBox:SetPoint("TOPLEFT", 14, -46)
+    local nameWrap = CreateFrame("Frame", nil, p)
+    nameWrap:SetSize(246, 24)
+    nameWrap:SetPoint("TOPLEFT", 12, -46)
+    local nameBg = nameWrap:CreateTexture(nil, "BACKGROUND")
+    nameBg:SetAllPoints(nameWrap)
+    Theme.Paint(nameBg, "field", 0.9)
+    Theme.PaintBorder(CreateInsetBorder(nameWrap, 1), "edge", 0.85)
+
+    local nameBox = CreateFrame("EditBox", nil, nameWrap)
+    nameBox:SetPoint("TOPLEFT", 6, -2)
+    nameBox:SetPoint("BOTTOMRIGHT", -6, 2)
     nameBox:SetAutoFocus(false)
+    nameBox:SetJustifyH("LEFT")
     Theme.SetFont(nameBox, 11, "")
     Theme.PaintText(nameBox, "text", 1)
     if nameBox.SetMaxLetters then nameBox:SetMaxLetters(24) end
@@ -196,7 +206,7 @@ local function EnsureEditPopup()
     descWrap:SetPoint("TOPLEFT", 12, -182)
     local descBg = descWrap:CreateTexture(nil, "BACKGROUND")
     descBg:SetAllPoints(descWrap)
-    Theme.Paint(descBg, "bar", 0.9)
+    Theme.Paint(descBg, "field", 0.9)
     Theme.PaintBorder(CreateInsetBorder(descWrap, 1), "edge", 0.85)
 
     local descBox = CreateFrame("EditBox", nil, descWrap)
@@ -204,6 +214,8 @@ local function EnsureEditPopup()
     descBox:SetPoint("BOTTOMRIGHT", -6, 6)
     if descBox.SetMultiLine then descBox:SetMultiLine(true) end
     descBox:SetAutoFocus(false)
+    descBox:SetJustifyH("LEFT")
+    descBox:SetJustifyV("TOP")
     if descBox.SetMaxLetters then descBox:SetMaxLetters(500) end
     Theme.SetFont(descBox, 11, "")
     Theme.PaintText(descBox, "text", 1)
@@ -478,7 +490,10 @@ local function ScanCurrentTab()
     local slotByNum = {}
 
     if _liveOpen and GetGuildBankItemInfo then
-        local name, _, isViewable = GetGuildBankTabInfo and GetGuildBankTabInfo(_currentTab)
+        local name, isViewable
+        if GetGuildBankTabInfo then
+            name, _, isViewable = GetGuildBankTabInfo(_currentTab)
+        end
         if not name or not isViewable then
             return { items = items, slotByNum = slotByNum, locked = true }
         end
@@ -871,7 +886,7 @@ local function EnsureFrame()
     end)
     f:Hide()
 
-    Theme.ApplyWindowBackground(f, Data.GetSetting("bgOpacity"))
+    Theme.ApplyWindowBackground(f)
     Theme.CreateWindowSeam(f)
 
     _header = Header.Create(f, {
@@ -996,7 +1011,7 @@ local function EnsureFrame()
         hideCurrencies = true,
         resize = {
             minCols = MIN_COLS, maxCols = MAX_COLS, minH = 300,
-            step = function() return (Data.GetSetting("slotSize") or 36) + (Data.GetSetting("slotSpacing") or 4) end,
+            step = function() return (Data.SLOT_SIZE) + (Data.SLOT_SPACING) end,
             getCols = function() return Data.GetSetting("guildColumns") or 14 end,
             getHeight = function() return math.floor(f:GetHeight() + 0.5) end,
             maxHeight = function() return 760 end,
@@ -1076,7 +1091,7 @@ local function EnsureFrame()
 
     RegisterEscapeClose(f)
     Theme.OnRestyle(function()
-        Theme.ApplyWindowBackground(f, Data.GetSetting("bgOpacity"))
+        Theme.ApplyWindowBackground(f)
     end)
 
     _frame = f
@@ -1099,8 +1114,8 @@ function GuildBankWindow.Refresh()
     UpdateFooterControls()
 
     local cols = math.max(MIN_COLS, math.min(MAX_COLS, Data.GetSetting("guildColumns") or 14))
-    local slotSize = Data.GetSetting("slotSize") or 36
-    local spacing = Data.GetSetting("slotSpacing") or 4
+    local slotSize = Data.SLOT_SIZE
+    local spacing = Data.SLOT_SPACING
     local gridW = cols * slotSize + (cols - 1) * spacing
     local winW = math.max(440, TAB_RAIL_W + 24 + gridW + 16)
     local winH = math.max(300, math.min(760, Data.GetSetting("guildHeight") or 480))
@@ -1194,12 +1209,27 @@ function GuildBankWindow.OnGuildBankOpened()
     f:Show()
 end
 
-function GuildBankWindow.OnGuildBankUpdated(tabChanged)
-    if _liveOpen then StashBlizzardGuildBank() end
+local _updateQueued = false
+
+local function SyncGuildBank(tabChanged)
+    _updateQueued = false
     if _liveOpen and Offline.CaptureGuildSnapshot then
         Offline.CaptureGuildSnapshot(tabChanged)
     end
     GuildBankWindow.RefreshIfShown()
+end
+
+-- Opening the guild bank or switching tabs sends several guild bank events in a row, and each one
+-- would rescan all tabs (up to 6 x 98 slots) and redraw the window: one pass per frame is enough.
+function GuildBankWindow.OnGuildBankUpdated(tabChanged)
+    if _liveOpen then StashBlizzardGuildBank() end
+    if _updateQueued then return end
+    if not (C_Timer and C_Timer.After) then
+        SyncGuildBank(tabChanged)
+        return
+    end
+    _updateQueued = true
+    C_Timer.After(0, function() SyncGuildBank(tabChanged) end)
 end
 
 function GuildBankWindow.OnGuildBankClosed()

@@ -72,6 +72,12 @@ function Slash.HandleCommand(msg)
         ns.Setup.Show()
     elseif cmd == "reset" then
         Slash.ResetPositions()
+    elseif cmd == "reset categories" then
+        ns.CategoryManager:ResetCategories()
+        Print(L("cats_reset_done"))
+        ns.Panel.RefreshAllUI()
+    elseif cmd == "clear" then
+        ns.Offline.ClearSnapshot()
     elseif cmd == "conflicts" then
         ns.Conflicts.OpenCenter()
     elseif cmd == "conflicts list" then
@@ -87,6 +93,8 @@ function Slash.HandleCommand(msg)
         Print("  " .. L("slash_help_sell"))
         Print("  " .. L("slash_help_setup"))
         Print("  " .. L("slash_help_reset"))
+        Print("  " .. L("slash_help_reset_cats"))
+        Print("  " .. L("slash_help_clear"))
         Print("  " .. L("slash_help_conflicts"))
         Print("  " .. L("slash_help_help"))
     end

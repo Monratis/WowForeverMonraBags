@@ -29,7 +29,6 @@ local _queued = false
 local _explicitRun = nil
 
 local function CanMoveNow()
-    if Data.GetSetting("routeToSpecialBags") == false then return false end
     if InCombatLockdown and InCombatLockdown() then return false end
     if CursorHasItem and CursorHasItem() then return false end
     if Data.IsAnyItemPanelOpen() then return false end

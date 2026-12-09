@@ -125,12 +125,9 @@ end)
 assert(c.client_secret_ok, "Tooltip post-call must not error on secret values")
 c.env.issecretvalue = nil
 
--- 5. Panel percent sliders & bgOpacity default/get/set consistency
+-- 5. Panel percent slider default/get/set consistency
 for _, pair in ipairs({
-    { var = "MONRABAG_bgOpacity", expected = 60, key = "bgOpacity", stored = 60 },
     { var = "MONRABAG_bagScale", expected = 100, key = "bagScale", stored = 1.0 },
-    { var = "MONRABAG_barOpacity", expected = 100, key = "barOpacity", stored = 1.0 },
-    { var = "MONRABAG_junkDesaturation", expected = 70, key = "junkDesaturation", stored = 0.70 },
 }) do
     local s = c.settingsList[pair.var]
     assert(s, "Missing setting " .. pair.var)
@@ -196,15 +193,15 @@ end
 c.atMerchant = false
 c.fire("MERCHANT_CLOSED")
 
--- 9. Ungroup format arg, holdLayout, pinnedInOneBag, splitSetGear live toggle, autoOpenMerchant=false + OpenAllBags
+-- 9. Ungroup format arg, holdLayout, autoOpen "off" + OpenAllBags
 assert(not ns.L("ungroup", "Armory"):find("%s", 1, true), "L('ungroup', name) must format group name")
 
-ns.db.autoOpenMerchant = false
+ns.db.autoOpen = "off"
 ns.BagWindow.Hide()
 c.atMerchant = true
 c.fire("MERCHANT_SHOW")
 c.env.OpenAllBags()
-assert(not ns.BagWindow.IsShown(), "OpenAllBags hook must not open bags when autoOpenMerchant is false")
+assert(not ns.BagWindow.IsShown(), "OpenAllBags hook must not open bags when automatic opening is off")
 c.atMerchant = false
 c.fire("MERCHANT_CLOSED")
 

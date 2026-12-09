@@ -99,7 +99,7 @@ local function EnsureFrame()
     f:Hide()
     ns.RegisterBagCompanion(f, function(self) SaveWindowPos(self, "bankSnapshotPos") end)
 
-    Theme.ApplyWindowBackground(f, Data.GetSetting("bgOpacity"))
+    Theme.ApplyWindowBackground(f)
     Theme.CreateWindowSeam(f)
 
     -- Header bar
@@ -126,7 +126,7 @@ local function EnsureFrame()
     _ageText = hdr:CreateFontString(nil, "OVERLAY")
     Theme.SetFont(_ageText, 10, "")
     _ageText:SetPoint("TOPLEFT", _titleText, "BOTTOMLEFT", 0, -3)
-    _ageText:SetTextColor(0.58, 0.62, 0.68, 1)
+    Theme.PaintText(_ageText, "muted", 1)
 
     -- Close button
     local closeBtn = CreateFrame("Button", nil, hdr)
@@ -154,7 +154,7 @@ local function EnsureFrame()
     _modeLabel = _modeBtn:CreateFontString(nil, "OVERLAY")
     Theme.SetFont(_modeLabel, 10, "")
     _modeLabel:SetPoint("CENTER")
-    _modeLabel:SetTextColor(0.86, 0.90, 0.95, 1)
+    Theme.PaintText(_modeLabel, "text", 1)
     _modeBtn:SetScript("OnClick", function()
         if ns.db then
             ns.db.bankGroupByCategory = Data.GetSetting("bankGroupByCategory") == false
@@ -230,7 +230,7 @@ local function EnsureFrame()
     _footerText = ftr:CreateFontString(nil, "OVERLAY")
     Theme.SetFont(_footerText, 11, "")
     _footerText:SetPoint("LEFT", 12, 0)
-    _footerText:SetTextColor(0.65, 0.70, 0.76, 1)
+    Theme.PaintText(_footerText, "muted", 1)
 
     -- On the window, not in the scroll child: the clipped scroll area is only as tall as its rows.
     local emptyNotice = f:CreateFontString(nil, "OVERLAY")
@@ -239,7 +239,7 @@ local function EnsureFrame()
     emptyNotice:SetWidth(340)
     emptyNotice:SetJustifyH("CENTER")
     emptyNotice:SetText(L("snapshot_never"))
-    emptyNotice:SetTextColor(0.60, 0.65, 0.72, 1)
+    Theme.PaintText(emptyNotice, "muted", 1)
     emptyNotice:Hide()
     f._emptyNotice = emptyNotice
 
@@ -256,7 +256,7 @@ local function EnsureFrame()
 
     RegisterEscapeClose(f)
     Theme.OnRestyle(function()
-        Theme.ApplyWindowBackground(f, Data.GetSetting("bgOpacity"))
+        Theme.ApplyWindowBackground(f)
     end)
 
     _frame = f
@@ -272,8 +272,8 @@ function OfflineView.Refresh()
     _frame:SetScale(scale)
 
     local snap = Offline.GetSnapshot()
-    local slotSize = Data.GetSetting("slotSize") or 36
-    local spacing = Data.GetSetting("slotSpacing") or 4
+    local slotSize = Data.SLOT_SIZE
+    local spacing = Data.SLOT_SPACING
     local cols = math.max(6, Data.GetSetting("bankColumns") or 12)
     local gridW = cols * slotSize + (cols - 1) * spacing
     local winW = gridW + 24

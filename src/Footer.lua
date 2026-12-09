@@ -500,7 +500,7 @@ function Footer.Create(parent, opts)
     function ftr:UpdateValue()
         if not valueBtn then return end
         local companions = ns.Companions
-        local total = Data.GetSetting("wwtBagValue") ~= false and companions
+        local total = companions
             and companions.ContainerValue(opts.showValue)
         if not total then
             valueBtn:Hide()
@@ -568,19 +568,8 @@ function Footer.Create(parent, opts)
             ShowCount(extraLabel)
             return
         end
-        local fmt = Data.GetSetting("slotCountFormat") or "free_total"
-        if fmt == "none" then
-            ShowCount("")
-            return
-        end
-
         local function FmtPair(free, total)
-            if fmt == "used_total" then
-                return string.format("%d / %d", math.max(0, total - free), total)
-            elseif fmt == "free" then
-                return tostring(free)
-            end
-            return string.format("%d / %d", free, total)
+            return string.format("%d / %d", math.max(0, total - free), total)
         end
 
         local text = FmtPair(mainFree or 0, mainTotal or 0)

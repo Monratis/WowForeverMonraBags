@@ -109,14 +109,6 @@ do
     AssertGlow(c, ns, 19013, false, "Healthstone in Mage bag must not highlight")
     AssertGlow(c, ns, 8008, false, "Bound Mana Ruby must not highlight")
 
-    -- Setting toggle turns it off and back on immediately.
-    local setting = c.settingsList["MONRABAG_tradeDungeonHighlight"]
-    assert(setting and setting.get() == true, "tradeDungeonHighlight setting must default to true")
-    setting.set(false)
-    AssertGlow(c, ns, 8079, false, "Disabling setting must turn off trade highlight")
-    setting.set(true)
-    AssertGlow(c, ns, 8079, true, "Re-enabling setting must restore trade highlight")
-
     -- Closing trade clears the highlight.
     c.fire("TRADE_CLOSED"); c.advance(0)
     AssertGlow(c, ns, 8079, false, "TRADE_CLOSED must clear water highlight")

@@ -19,6 +19,7 @@ ns.Sidebar = Sidebar
 local ADDON_MEDIA = "Interface\\AddOns\\MonraBagSystem\\media\\"
 local TEX_BAG_BTN = ADDON_MEDIA .. "bag-btn"
 local TEX_ARROW_L = ADDON_MEDIA .. "arrow-left"
+local TEX_CLOSE = ADDON_MEDIA .. "close"
 -- The game's sharp settings gear (40px, 80px at high resolution); the old 16px button art is the
 -- fallback for a client without the atlas.
 local ATLAS_SETTINGS = "GM-icon-settings"
@@ -97,12 +98,61 @@ local function EnsureContextMenu()
     return menu
 end
 
+-- Check box in front of a toggle entry: an empty outlined square, or the accent filled with a
+-- check mark. Every entry of a menu with toggles leaves the same column free, so labels align.
+local TEX_CHECK = "Interface\\Buttons\\UI-CheckBox-Check"
+local BOX_SIZE, BOX_COLUMN = 12, 22
+
+local function CreateCheckBox(row)
+    local box = CreateFrame("Frame", nil, row)
+    box:SetSize(BOX_SIZE, BOX_SIZE)
+    box:SetPoint("LEFT", row, "LEFT", 7, 0)
+    box._fill = box:CreateTexture(nil, "BACKGROUND")
+    box._fill:SetAllPoints(box)
+    box._border = CreateInsetBorder(box, 1)
+    box._mark = box:CreateTexture(nil, "OVERLAY")
+    box._mark:SetPoint("CENTER", 0, 0)
+    box._mark:SetSize(BOX_SIZE + 4, BOX_SIZE + 4)
+    box._mark:SetTexture(TEX_CHECK)
+    box._mark:SetDesaturated(true)
+    return box
+end
+
+-- state: checked, hover, pressed. Unchecked boxes outline in the text color so they hold 3:1 on any
+-- window background; checked ones fill with the accent and draw the mark in black or white, whichever reads.
+local function PaintCheckBox(box, checked, hover, pressed)
+    local ar, ag, ab = Theme.Accent()
+    local dim = pressed and 0.7 or 1
+    if checked then
+        box._fill:SetColorTexture(ar * dim, ag * dim, ab * dim, 1)
+        local ir, ig, ib = Theme.InkOn(ar, ag, ab)
+        box._mark:SetVertexColor(ir, ig, ib, 1)
+        box._mark:Show()
+        local br, bgc, bb = Theme.Role(hover and "text" or "muted")
+        SetInsetBorderColor(box._border, br, bgc, bb, 1)
+    else
+        local fr, fg, fb = Theme.Role("field")
+        box._fill:SetColorTexture(fr, fg, fb, pressed and 1 or 0.6)
+        box._mark:Hide()
+        if hover then
+            SetInsetBorderColor(box._border, ar, ag, ab, 1)
+        else
+            local tr, tg, tb = Theme.Role("muted")
+            SetInsetBorderColor(box._border, tr, tg, tb, 1)
+        end
+    end
+end
+
 local function ShowContextMenu(anchorFrame, items)
     CloseMenus()
     local menu = EnsureContextMenu()
     local rowH = 22
     local pad = 6
     local width = 168
+    local labelLeft = 8
+    for _, spec in ipairs(items) do
+        if spec.checked ~= nil then labelLeft = 8 + BOX_COLUMN end
+    end
 
     for _, row in ipairs(menu._rows) do row:Hide() end
 
@@ -114,7 +164,7 @@ local function ShowContextMenu(anchorFrame, items)
             row:SetHeight(rowH)
             local hl = row:CreateTexture(nil, "HIGHLIGHT")
             hl:SetAllPoints(row)
-            hl:SetColorTexture(1, 1, 1, 0.08)
+            Theme.Paint(hl, "text", 0.10)
             local lbl = row:CreateFontString(nil, "OVERLAY")
             lbl:SetPoint("LEFT", 8, 0)
             lbl:SetPoint("RIGHT", -8, 0)
@@ -124,23 +174,49 @@ local function ShowContextMenu(anchorFrame, items)
             menu._rows[i] = row
         end
 
+        if row._box then row._box:Hide() end
+        row._lbl:ClearAllPoints()
+        row._lbl:SetPoint("LEFT", labelLeft, 0)
+        row._lbl:SetPoint("RIGHT", -8, 0)
         if spec.separator then
             row:SetHeight(6)
             row:EnableMouse(false)
             row._lbl:SetText("")
+            row:SetScript("OnEnter", nil)
+            row:SetScript("OnLeave", nil)
+            row:SetScript("OnMouseDown", nil)
+            row:SetScript("OnMouseUp", nil)
         else
             row:SetHeight(rowH)
             row:EnableMouse(true)
             Theme.SetFont(row._lbl, 11, "")
-            local labelText = spec.text or ""
-            if spec.checked ~= nil then
-                labelText = (spec.checked and "[x] " or "[ ] ") .. labelText
-            end
-            row._lbl:SetText(labelText)
+            row._lbl:SetText(spec.text or "")
             local sw = row._lbl.GetStringWidth and row._lbl:GetStringWidth() or 0
-            if sw + 22 > width then width = math.ceil(sw + 22) end
+            if sw + labelLeft + 8 > width then width = math.ceil(sw + labelLeft + 8) end
+            if spec.checked ~= nil then
+                local box = row._box or CreateCheckBox(row)
+                row._box = box
+                local checked = spec.checked == true
+                PaintCheckBox(box, checked, false, false)
+                box:Show()
+                row:SetScript("OnEnter", function() PaintCheckBox(box, checked, true, false) end)
+                row:SetScript("OnLeave", function() PaintCheckBox(box, checked, false, false) end)
+                row:SetScript("OnMouseDown", function() PaintCheckBox(box, checked, true, true) end)
+                row:SetScript("OnMouseUp", function() PaintCheckBox(box, checked, true, false) end)
+            else
+                row:SetScript("OnEnter", nil)
+                row:SetScript("OnLeave", nil)
+                row:SetScript("OnMouseDown", nil)
+                row:SetScript("OnMouseUp", nil)
+            end
             if spec.danger then
-                row._lbl:SetTextColor(0.95, 0.36, 0.36, 1)
+                -- Bright red on dark windows, deep red when the background is light.
+                local br, bg, bb = Theme.Role("bg")
+                if Theme.Luminance(br, bg, bb) > 0.3 then
+                    row._lbl:SetTextColor(0.62, 0.08, 0.08, 1)
+                else
+                    row._lbl:SetTextColor(0.95, 0.36, 0.36, 1)
+                end
             elseif spec.dim then
                 Theme.PaintText(row._lbl, "muted", 1)
             else
@@ -188,15 +264,8 @@ local function ShowIconPicker(catIndex, onChosen)
         title:SetText(L("pick_icon"))
         Theme.PaintText(title, "text", 1)
 
-        local closeBtn = CreateFrame("Button", nil, f)
-        closeBtn:SetSize(20, 20)
-        closeBtn:SetPoint("TOPRIGHT", -8, -8)
-        local cTxt = closeBtn:CreateFontString(nil, "OVERLAY")
-        Theme.SetFont(cTxt, 13, "")
-        cTxt:SetPoint("CENTER")
-        cTxt:SetText("x")
-        Theme.PaintText(cTxt, "muted", 1)
-        closeBtn:SetScript("OnClick", function() f:Hide() end)
+        local closeBtn = ns.Header.MakeIconButton(f, TEX_CLOSE, 20, function() f:Hide() end, _G.CLOSE)
+        closeBtn:SetPoint("TOPRIGHT", -6, -6)
 
         f._tiles = {}
         local cols = 8
@@ -249,7 +318,7 @@ local function ShowIconPicker(catIndex, onChosen)
         Theme.SetFont(aTxt, 11, "")
         aTxt:SetPoint("CENTER")
         aTxt:SetText(L("apply"))
-        aTxt:SetTextColor(0.05, 0.07, 0.08, 1)
+        aTxt:SetTextColor(Theme.InkOn(Theme.Accent()))
         local function ApplyCustomIcon()
             local raw = eb:GetText()
             local num = tonumber(raw)
@@ -269,6 +338,7 @@ local function ShowIconPicker(catIndex, onChosen)
             Theme.ApplyWindowBackground(f, 0.97)
             SetInsetBorderColor(f._border, Theme.Accent())
             applyBtn._bg:SetColorTexture(Theme.Accent())
+            aTxt:SetTextColor(Theme.InkOn(Theme.Accent()))
         end)
 
         _iconPicker = f
@@ -508,6 +578,12 @@ function Sidebar.Create(parent, opts)
         icon:SetSize(Data.SIDEBAR_ICON_SIZE, Data.SIDEBAR_ICON_SIZE)
         icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
         row._icon = icon
+
+        -- Group rows only: a real arrow instead of a letter in the label.
+        local chevron = Theme.CreateChevron(row, 9)
+        chevron:SetPoint("LEFT", row, "LEFT", 6, 0)
+        chevron:Hide()
+        row._chevron = chevron
 
         local text = row:CreateFontString(nil, "OVERLAY")
         Theme.SetFont(text, 11, "")
@@ -764,7 +840,7 @@ function Sidebar.Create(parent, opts)
             else
                 row._icon:SetSize(Data.SIDEBAR_ICON_SIZE, Data.SIDEBAR_ICON_SIZE)
                 row._icon:ClearAllPoints()
-                row._icon:SetPoint("LEFT", row, "LEFT", 6, 0)
+                row._icon:SetPoint("LEFT", row, "LEFT", spec.isGroup and 19 or 6, 0)
                 row._text:ClearAllPoints()
                 row._text:SetPoint("LEFT", row._icon, "RIGHT", 6, 0)
                 row._text:SetPoint("RIGHT", row._count, "LEFT", -4, 0)
@@ -775,6 +851,11 @@ function Sidebar.Create(parent, opts)
             end
 
             row._icon:SetTexture(spec.icon or 134400)
+            row._chevron:SetShown(spec.isGroup == true and not collapsed)
+            if spec.isGroup then
+                row._chevron:SetCollapsed(spec.groupCollapsed == true)
+                row._chevron:SetVertexColor(ar, ag, ab, 0.95)
+            end
 
             row._text:SetText(spec.label or "")
             if spec.active then
@@ -956,11 +1037,8 @@ function Sidebar.Create(parent, opts)
 
         local function IsCatVisible(cat, ci)
             local cnt = (sb._lastCounts and sb._lastCounts[ci]) or 0
-            local hideEmpty = Data.GetSetting("hideEmptyCategories") ~= false
             if Categories:IsCategoryOff(cat, dc) then return false end
-            if cat.isPinned and Data.GetSetting("showPinnedItems") == false then return false end
-            if cat.isRecent and Data.GetSetting("showRecentItems") == false then return false end
-            if hideEmpty and cnt == 0 and not cat.isPinned and not cat.isRecent and not cat.isUserCreated then
+            if cnt == 0 and not cat.isPinned and not cat.isRecent and not cat.isUserCreated then
                 return false
             end
             return true
@@ -975,19 +1053,12 @@ function Sidebar.Create(parent, opts)
                 countText = tostring(cnt),
                 indent = (gn and not collapsed) and Data.SIDEBAR_INDENT or 0,
                 movable = not cat.noMove,
-                tooltip = (cat.isEquipSet and cat.equipSetID and L("equip_set_shift_tip"))
-                    or (cat.isUserCreated and cat.rule and cat.rule ~= "" and (cat.name .. " [" .. cat.rule .. "]"))
+                tooltip = (cat.isUserCreated and cat.rule and cat.rule ~= "" and (cat.name .. " [" .. cat.rule .. "]"))
                     or nil,
                 active = (sb._activeView == Data.VIEW_ALL and sb._selectedCat == ci),
                 onClick = function(self, btn)
                     if CursorHasItem and CursorHasItem() then
                         if Select.HandleCursorDropOnCategory(ci) then return end
-                    end
-                    if btn == "LeftButton" and cat.isEquipSet and cat.equipSetID and IsShiftKeyDown and IsShiftKeyDown() then
-                        if not (InCombatLockdown and InCombatLockdown()) and C_EquipmentSet and C_EquipmentSet.UseEquipmentSet then
-                            C_EquipmentSet.UseEquipmentSet(cat.equipSetID)
-                        end
-                        return
                     end
                     if btn == "RightButton" then
                         OpenCategoryContextMenu(self, ci, cat)
@@ -1020,7 +1091,8 @@ function Sidebar.Create(parent, opts)
                         end
                     end
                     AddRow({
-                        label = (isGrpCollapsed and "> " or "v ") .. Categories:GroupDisplayName(gn),
+                        label = Categories:GroupDisplayName(gn),
+                        groupCollapsed = isGrpCollapsed,
                         icon = 132596,
                         countText = tostring(grpCount),
                         isGroup = true,

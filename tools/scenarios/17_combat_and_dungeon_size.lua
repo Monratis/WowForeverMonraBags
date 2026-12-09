@@ -99,7 +99,7 @@ assert(#sec2 == 5, "PLAYER_REGEN_ENABLED must swap to 5 secure grid buttons, got
 assert(#prev4 == 0, "No preview buttons after combat, got " .. #prev4)
 
 -- A few small sections: the window narrows to its 8-column floor instead of the full 12-column grid.
-local expectedExpandedW = ns.Data.SIDEBAR_W_EXPANDED + (8 * ns.Data.GetSetting("slotSize") + 7 * ns.Data.GetSetting("slotSpacing")) + 24
+local expectedExpandedW = ns.Data.SIDEBAR_W_EXPANDED + (8 * ns.Data.SLOT_SIZE + 7 * ns.Data.SLOT_SPACING) + 24
 assert(bf:GetWidth() == expectedExpandedW, "BagWindow width mismatch after combat: " .. bf:GetWidth())
 
 -- 2. Entering combat with protected buttons already active: close + reopen + sidebar toggle + consumed item.
@@ -112,7 +112,7 @@ assert(#sec3 == deckSize and ItemCount(sec3, ns) == 5, "The deck must stay intac
 -- Collapsing sidebar in combat must resize BagWindow width cleanly.
 ns.db.sidebarCollapsed = true
 ns.BagWindow.Refresh()
-local expectedCollapsedW = ns.Data.SIDEBAR_W_COLLAPSED + (8 * ns.Data.GetSetting("slotSize") + 7 * ns.Data.GetSetting("slotSpacing")) + 24
+local expectedCollapsedW = ns.Data.SIDEBAR_W_COLLAPSED + (8 * ns.Data.SLOT_SIZE + 7 * ns.Data.SLOT_SPACING) + 24
 assert(bf:GetWidth() == expectedCollapsedW,
     "Collapsing sidebar in combat must update BagWindow width to " .. expectedCollapsedW .. ", got " .. bf:GetWidth())
 
@@ -170,7 +170,7 @@ for _, f in ipairs(c.frames) do
     end
 end
 assert(grip, "Footer resize grip must exist")
-local pitch = ns.Data.GetSetting("slotSize") + 4
+local pitch = ns.Data.SLOT_SIZE + 4
 c.cursorX, c.cursorY, c.mouseDown = 500, 500, true
 grip._scripts.OnMouseDown(grip, "LeftButton")
 assert(bf._resizing == true, "Grip drag must mark the window as resizing")

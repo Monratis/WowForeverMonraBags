@@ -13,7 +13,7 @@ local ITEMS = {
 
 local function NewClient(opts)
     local calls = { info = 0, obsolete = 0, obsoleteIDs = {}, value = 0 }
-    local c = Wow.new({ items = ITEMS, money = 50000 })
+    local c = Wow.new({ items = ITEMS, money = 50000, accountDB = { setupDone = true } })
     local qtp, wwt
     if opts.qtp then
         qtp = { needs = { [5001] = true }, obsolete = { [5005] = true }, accent = { 0.1, 0.2, 0.3, 1 } }
@@ -160,26 +160,6 @@ do
 end
 
 -------------------------------------------------------------------------------
--- Shared accent: a companion theme notice redraws only when its accent changed
--------------------------------------------------------------------------------
-do
-    local c, ns, qtp, wwt, calls = NewClient({ qtp = true, wwt = true })
-    ns.db.accent = "qtp"
-    ns.Theme.Restyle()
-    ns.BagWindow.Show()
-    assert(ns.Theme.Accent() == 0.1, "follows Quest Tracker Pro")
-    local before = calls.refresh
-    qtp.onTheme()
-    assert(calls.refresh == before, "a notice without a new accent does not redraw")
-    qtp.accent = { 0.4, 0.5, 0.6, 1 }
-    qtp.onTheme()
-    assert(calls.refresh == before + 1 and ns.Theme.Accent() == 0.4, "a new accent redraws once")
-    wwt.onTheme()
-    assert(calls.refresh == before + 1, "a notice from an addon we do not follow is ignored")
-    c.advance(1)
-end
-
--------------------------------------------------------------------------------
 -- Who Won That: values asked once per item, the sum throttled
 -------------------------------------------------------------------------------
 do
@@ -222,9 +202,6 @@ do
     local api = c.env.MonraBagSystemAPI
     ns.Offline.InitTooltipHook()
     assert(api.ShowsBankCountTooltip() == true, "on by default once the hook is installed")
-    ns.db.bankTooltipCount = false
-    assert(api.ShowsBankCountTooltip() == false, "the tooltip option turned off")
-    ns.db.bankTooltipCount = nil
     ns.db.bankSnapshotEnabled = false
     assert(api.ShowsBankCountTooltip() == false, "no bank snapshot, no line")
     ns.db.bankSnapshotEnabled = nil

@@ -3,7 +3,6 @@
 local _, ns = ...
 
 local Theme = ns.Theme
-local Data = ns.Data
 local CreateInsetBorder = ns.CreateInsetBorder
 local SetInsetBorderColor = ns.SetInsetBorderColor
 local RegisterEscapeClose = ns.RegisterEscapeClose
@@ -13,14 +12,8 @@ local Dialog = {}
 ns.Dialog = Dialog
 
 local TEX_CLOSE = "Interface\\AddOns\\MonraBagSystem\\media\\close"
--- Dialogs sit over the game world and carry text: never as see-through as the bag window may be.
+-- Dialogs sit over the game world and carry text: far less see-through than the bag window.
 local MIN_OPACITY = 92
-
-local function Opacity()
-    local v = tonumber(Data.GetSetting("bgOpacity")) or MIN_OPACITY
-    if v <= 1 then v = v * 100 end
-    return math.max(MIN_OPACITY, v)
-end
 
 function Dialog.Text(parent, size, role, layer)
     local fs = parent:CreateFontString(nil, layer or "OVERLAY")
@@ -43,7 +36,7 @@ function Dialog.NewWindow(name, width, height, title)
     f:SetScript("OnDragStop", f.StopMovingOrSizing)
     f:Hide()
 
-    Theme.ApplyWindowBackground(f, Opacity())
+    Theme.ApplyWindowBackground(f, MIN_OPACITY)
     Theme.CreateWindowSeam(f)
 
     f.title = f:CreateFontString(nil, "OVERLAY")
@@ -58,7 +51,7 @@ function Dialog.NewWindow(name, width, height, title)
 
     RegisterEscapeClose(f)
     Theme.OnRestyle(function()
-        Theme.ApplyWindowBackground(f, Opacity())
+        Theme.ApplyWindowBackground(f, MIN_OPACITY)
     end)
     return f
 end

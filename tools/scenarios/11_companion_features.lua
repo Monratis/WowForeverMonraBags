@@ -1,6 +1,5 @@
 -- Companion-addon features: quest badges, the Quest Items category, bank glow and clean-up (Quest Tracker Pro),
--- the bag value and suggested junk (Who Won That), the shared accent, MonraBagSystemAPI v2 and the Integrations
--- page. Each one with the companion, without it, and with a companion whose API raises errors.
+-- the bag value and suggested junk (Who Won That) and MonraBagSystemAPI v2. Each one with the companion, without it, and with a companion whose API raises errors.
 local Wow = require("wow")
 
 local ITEMS = {
@@ -188,7 +187,7 @@ do
     -- obsolete quest items count as junk and carry the RP badge instead of the quest badge
     _, ov = SlotFor(c, 5005)
     assert(ov.obsoleteTag:IsShown() and ov.obsoleteTag:GetText() == "RP", "obsolete quest item gets the RP badge")
-    assert(not ov.questTag:IsShown() and not ov.junkCoin:IsShown(), "RP badge replaces the quest badge and coin")
+    assert(not ov.questTag:IsShown(), "RP badge replaces the quest badge")
     assert(ns.CategoryManager:IsJunk(5005, 1), "obsolete quest item counts as junk")
     assert(ns.CategoryManager:GetCategories()[CategoryOf(ns, 5005)].isJunk, "obsolete quest item sits in Junk")
     _, ov = SlotFor(c, 5004)
@@ -210,28 +209,10 @@ do
     qtp.needs[5005] = nil
     ns.Companions.ForgetQuests()
 
-    -- settings switch each look off
-    ns.db.qtpQuestBadges = false
-    _, ov = SlotFor(c, 5001)
-    assert(not ov.questTag:IsShown(), "badges follow their setting")
-    ns.db.qtpQuestBadges = true
-    ns.db.qtpBankGlow = false
-    _, ov = SlotFor(c, 5001, { isBank = true })
-    assert(not ov.useGlow:IsShown(), "bank glow follows its setting")
-    ns.db.qtpBankGlow = true
-    ns.db.qtpCleanup = false
-    _, ov = SlotFor(c, 5005)
-    assert(not ov.obsoleteTag:IsShown(), "RP badge follows the clean-up setting")
-    assert(not ns.CategoryManager:IsJunk(5005, 1), "junk status follows the clean-up setting")
-    ns.db.qtpCleanup = true
-
     -- 2. Quest Items category for needed items, and back when the quest no longer needs them
     local questIdx = QuestCatIndex(ns)
     assert(CategoryOf(ns, 5001) == questIdx, "needed trade good sits in Quest Items")
     assert(CategoryOf(ns, 5004) ~= questIdx, "plain trade good stays out of Quest Items")
-    ns.db.qtpQuestCategory = false
-    assert(CategoryOf(ns, 5001) ~= questIdx, "the category option can be turned off")
-    ns.db.qtpQuestCategory = true
     qtp.needs[5001] = nil
     assert(type(qtp.onLog) == "function", "listens to quest log changes")
     qtp.onLog()
@@ -248,14 +229,6 @@ do
         if f._cleanBtn and f._cleanBtn:IsShown() then f._cleanBtn:GetScript("OnClick")(f._cleanBtn) end
     end
     assert(calls.cleanup == 1, "the button opens the QTP clean-up window")
-    ns.db.qtpCleanup = false
-    ns.BagWindow.Refresh()
-    assert(CleanupButtonsShown(c) == 0, "the clean-up button follows its setting")
-    ns.db.qtpCleanup = true
-
-    -- settings exist only with the companion
-    assert(c.settingsList.MONRABAG_qtpQuestBadges, "QTP options are listed with QTP")
-    assert(c.settingsList.MONRABAG_wwtBagValue == nil, "WWT options are hidden without WWT")
 end
 
 -- Without Quest Tracker Pro nothing changes.
@@ -270,7 +243,6 @@ do
     assert(not ns.CategoryManager:IsJunk(5005, 1), "no junk quest items without QTP")
     ns.BagWindow.Show()
     assert(CleanupButtonsShown(c) == 0, "no clean-up button without QTP")
-    assert(c.settingsList.MONRABAG_qtpQuestBadges == nil, "no QTP options without QTP")
     assert(BagFooter(c)._valueBtn:IsShown() == false, "no bag value without WWT")
 end
 
@@ -299,11 +271,6 @@ do
     assert(not select(2, SlotFor(c, 5005)).obsoleteTag:IsShown(), "erroring QTP: no RP badge")
     ns.BagWindow.Show()
     assert(ns.Companions.OpenCleanup() == false, "erroring OpenCleanup is caught")
-    ns.db.accent = "qtp"
-    ns.Theme.Restyle()
-    local r, g, b = ns.Theme.Accent()
-    assert(r == ns.COLORS.emerald[1] and g == ns.COLORS.emerald[2] and b == ns.COLORS.emerald[3],
-        "erroring GetTheme falls back to the default accent")
 end
 
 -------------------------------------------------------------------------------
@@ -360,22 +327,10 @@ do
     assert(not ov.suggest:IsShown(), "item already marked as junk is not suggested")
     _, ov = SlotFor(c, 5004, { isBank = true, isReadOnly = true })
     assert(not ov.suggest:IsShown(), "the read-only snapshot gets no suggestions")
-    ns.db.wwtJunkThreshold = 0
-    _, ov = SlotFor(c, 5004)
-    assert(not ov.suggest:IsShown(), "the threshold is honoured")
-    ns.db.wwtJunkThreshold = 50
-    ns.db.wwtSuggestJunk = false
-    _, ov = SlotFor(c, 5004)
-    assert(not ov.suggest:IsShown(), "suggestions follow their setting")
-    ns.db.wwtSuggestJunk = true
     ns.Select.ExitMode()
     _, ov = SlotFor(c, 5004)
     assert(not ov.suggest:IsShown(), "suggestion gone after leaving Junk Mark Mode")
 
-    ns.db.wwtBagValue = false
-    ns.BagWindow.Refresh()
-    assert(not footer._valueBtn:IsShown(), "bag value follows its setting")
-    assert(c.settingsList.MONRABAG_wwtJunkThreshold, "WWT options are listed with WWT")
 end
 
 -- Without Who Won That / with an erroring one: no value, no suggestions, no errors.
@@ -397,70 +352,30 @@ do
     ns2.Select.EnterJunkMarkMode()
     _, ov = SlotFor(c2, 5004)
     assert(not ov.suggest:IsShown(), "erroring WWT: no suggestions")
-    ns2.db.accent = "wwt"
-    ns2.Theme.Restyle()
-    assert(ns2.Theme.Accent() == ns2.COLORS.emerald[1], "erroring WWT theme falls back to the default accent")
 end
 
 -------------------------------------------------------------------------------
--- 9. Shared accent, live updates, recursion guard; MonraBagSystemAPI v2 theme
+-- 9. MonraBagSystemAPI v2 theme: the accent always follows our theme
 -------------------------------------------------------------------------------
 do
-    local c, ns, qtp, wwt = NewClient({ qtp = true, wwt = true })
-    local accentChoices = {}
-    for _, o in ipairs(c.settingsList.MONRABAG_accent._opts()) do accentChoices[o.value] = true end
-    assert(accentChoices.qtp and accentChoices.wwt, "both match choices are listed with both addons")
-
+    local c, ns = NewClient({ qtp = true, wwt = true })
     local api = c.env.MonraBagSystemAPI
     local heard = 0
     api.OnThemeChanged(function() heard = heard + 1 end)
     api.OnThemeChanged(function() error("listener boom") end)
 
-    ns.db.accent = "qtp"
-    ns.Theme.Restyle()
+    local rustic = ns.THEMES.rustic.accent
     local r, g, b = ns.Theme.Accent()
-    assert(r == 0.10 and g == 0.20 and b == 0.30, "accent follows Quest Tracker Pro")
+    assert(r == rustic[1] and g == rustic[2] and b == rustic[3], "the accent is the theme accent, whatever other addons say")
+    ns.Theme.SetTheme("dark")
+    local dark = ns.THEMES.dark.accent
+    r, g, b = ns.Theme.Accent()
+    assert(r == dark[1] and g == dark[2] and b == dark[3], "a new theme brings its own accent")
     assert(heard == 1, "our listeners hear the accent change (a broken one is skipped)")
     ns.Theme.Restyle()
     assert(heard == 1, "no notice when nothing changed")
     local t = api.GetTheme()
-    assert(t.accent[1] == 0.10 and t.accent[4] == 1, "GetTheme reports the resolved accent")
-
-    -- live: QTP changes its theme and tells us
-    qtp.accent = { 0.40, 0.50, 0.60, 1 }
-    qtp.onTheme()
-    r = ns.Theme.Accent()
-    assert(r == 0.40, "a QTP theme change is followed live")
-    assert(heard == 2, "and passed on to our listeners")
-
-    -- not followed while another accent is chosen
-    ns.db.accent = "wwt"
-    ns.Theme.Restyle()
-    r, g, b = ns.Theme.Accent()
-    assert(r == 0.90 and g == 0.50 and b == 0.10, "accent follows Who Won That")
-    qtp.accent = { 0.70, 0.70, 0.70, 1 }
-    qtp.onTheme()
-    assert(ns.Theme.Accent() == 0.90, "a QTP change is ignored while following WWT")
-
-    -- recursion: WWT follows us while we follow WWT -> both settle on the default accent
-    wwt.followMBS = true
-    wwt.onTheme()
-    r, g, b = ns.Theme.Accent()
-    assert(r == ns.COLORS.emerald[1] and g == ns.COLORS.emerald[2] and b == ns.COLORS.emerald[3],
-        "a follow loop falls back to the default accent")
-    qtp.followMBS = true
-    ns.db.accent = "qtp"
-    ns.Theme.Restyle()
-    assert(ns.Theme.Accent() == ns.COLORS.emerald[1], "the same guard works for QTP")
-
-    -- the choices are listed only with their addon
-    local c2 = NewClient({})
-    local choices = {}
-    for _, o in ipairs(c2.settingsList.MONRABAG_accent._opts()) do choices[o.value] = true end
-    assert(not choices.qtp and not choices.wwt, "no match choices without the addons")
-    c2.ns.db.accent = "qtp"
-    c2.ns.Theme.Restyle()
-    assert(c2.ns.Theme.Accent() == c2.ns.COLORS.emerald[1], "a saved match choice without its addon uses the default")
+    assert(t.accent[1] == dark[1] and t.accent[4] == 1, "GetTheme reports the accent")
 end
 
 -------------------------------------------------------------------------------
@@ -487,47 +402,3 @@ do
     assert(select(2, api.GetItemCounts(5004)) == nil, "no bank count while the snapshot is off")
 end
 
--------------------------------------------------------------------------------
--- 10. Integrations settings page
--------------------------------------------------------------------------------
-do
-    local c, ns = NewClient({ qtp = true })
-    local page = c.integrationsPage
-    assert(page and page.frame and page.name == "Integrations", "the page is registered as a subcategory")
-    page.frame:Show()
-    local Integrations = ns.Integrations
-    local byName = {}
-    for _, group in ipairs(Integrations.GROUPS) do
-        for _, entry in ipairs(group.entries) do byName[entry.name] = entry end
-    end
-    for _, name in ipairs({ "Quest Tracker Pro", "Who Won That", "Pawn", "EllesmereUI", "TradeSkillMaster", "Auctionator" }) do
-        assert(byName[name], name .. " is listed")
-    end
-    assert(byName["Quest Tracker Pro"].url:find("addons/qtp", 1, true), "CurseForge slug for QTP")
-    assert(byName["Who Won That"].url:find("who-won-that", 1, true), "CurseForge slug for WWT")
-    assert(Integrations.Status(byName["Quest Tracker Pro"]) == "active", "QTP active")
-    assert(Integrations.Status(byName["Who Won That"]) == "missing", "WWT missing")
-    c.env.C_AddOns.GetAddOnInfo = function(folder)
-        if folder == "WhoWonThat" then return folder, "Who Won That", "", false, "DISABLED" end
-        return nil, nil, nil, false, "MISSING"
-    end
-    assert(Integrations.Status(byName["Who Won That"]) == "off", "installed but turned off")
-    page.frame:Hide(); page.frame:Show() -- statuses are re-read on every show
-
-    -- a link opens a copy box with the address
-    local shown
-    c.env.StaticPopupDialogs = {}
-    c.env.StaticPopup_Show = function(which, text, _, data)
-        local box = { SetText = function(self, v) self.text = v end, HighlightText = function() end,
-            SetFocus = function() end }
-        shown = { which = which, text = text, data = data, editBox = box }
-        return shown
-    end
-    for _, f in ipairs(c.frames) do
-        if f._template == "UIPanelButtonTemplate" and f:GetText() == "CurseForge" and not shown then
-            f:GetScript("OnClick")(f)
-        end
-    end
-    assert(shown and shown.which == "MONRABAG_LINK" and shown.editBox.text:find("curseforge.com", 1, true),
-        "the link box holds the address")
-end

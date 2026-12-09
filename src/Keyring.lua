@@ -11,6 +11,8 @@ local KeepClearOfBag = ns.KeepClearOfBag
 local Keyring = {}
 ns.Keyring = Keyring
 
+local TEX_CLOSE = "Interface\\AddOns\\MonraBagSystem\\media\\close"
+
 local KEYRING_BAG_ID = (Enum and Enum.BagIndex and Enum.BagIndex.Keyring) or -2
 local GetSlotsFn = C_Container.GetContainerNumSlots
 local GetContainerItemInfoFn = C_Container and C_Container.GetContainerItemInfo
@@ -60,7 +62,7 @@ local function EnsureFrame()
     f:Hide()
     ns.RegisterBagCompanion(f)
 
-    Theme.ApplyWindowBackground(f, Data.GetSetting("bgOpacity"))
+    Theme.ApplyWindowBackground(f)
     Theme.CreateWindowSeam(f)
 
     local title = f:CreateFontString(nil, "OVERLAY")
@@ -69,15 +71,8 @@ local function EnsureFrame()
     title:SetText(L("keyring"))
     Theme.PaintText(title, "text", 1)
 
-    local closeBtn = CreateFrame("Button", nil, f)
-    closeBtn:SetSize(20, 20)
-    closeBtn:SetPoint("TOPRIGHT", -8, -8)
-    local cTxt = closeBtn:CreateFontString(nil, "OVERLAY")
-    Theme.SetFont(cTxt, 12, "")
-    cTxt:SetPoint("CENTER")
-    cTxt:SetText("x")
-    Theme.PaintText(cTxt, "muted", 1)
-    closeBtn:SetScript("OnClick", function() f:Hide() end)
+    local closeBtn = ns.Header.MakeIconButton(f, TEX_CLOSE, 20, function() f:Hide() end, _G.CLOSE)
+    closeBtn:SetPoint("TOPRIGHT", -6, -6)
 
     _bagCarrier = CreateFrame("Frame", nil, f)
     _bagCarrier:SetID(KEYRING_BAG_ID)
@@ -94,7 +89,7 @@ local function EnsureFrame()
 
     RegisterEscapeClose(f)
     Theme.OnRestyle(function()
-        Theme.ApplyWindowBackground(f, Data.GetSetting("bgOpacity"))
+        Theme.ApplyWindowBackground(f)
     end)
 
     _frame = f
@@ -129,8 +124,8 @@ function Keyring.Refresh()
     ReleaseButtons()
 
     local numSlots = GetSlotsFn and GetSlotsFn(KEYRING_BAG_ID) or 0
-    local slotSize = Data.GetSetting("slotSize") or 36
-    local spacing = Data.GetSetting("slotSpacing") or 4
+    local slotSize = Data.SLOT_SIZE
+    local spacing = Data.SLOT_SPACING
     local cols = 4
     local pad = 12
     local topY = 36

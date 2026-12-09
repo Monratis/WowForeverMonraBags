@@ -33,6 +33,3 @@ end
 assert(glowShown(3001) == true, "quest item with a Use effect should glow")
 assert(glowShown(3002) == false, "quest item without a Use effect should not glow")
 assert(glowShown(3003) == false, "non-quest item should not glow even with a Use effect")
-
-ns.db.usableQuestGlow = false
-assert(glowShown(3001) == false, "glow should respect the usableQuestGlow setting")

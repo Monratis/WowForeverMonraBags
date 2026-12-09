@@ -261,7 +261,6 @@ local function IsInventoryFullError(errorType, message)
 end
 
 local function OnInventoryFull()
-    if Data.GetSetting("fullBagPrompt") == false then return end
     if _win and _win:IsShown() then return end
     if GetTime() < _mutedUntil then return end
     CollectCandidates()

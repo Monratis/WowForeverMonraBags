@@ -439,13 +439,11 @@ local function ScanBank()
     local counts, totalItems = Categories:ClassifyAll(items, false)
     local byCategory = {}
     local pinnedItems = {}
-    local showPinned = Data.GetSetting("showPinnedItems") ~= false
-    local hidePinnedInCats = Data.GetSetting("hidePinnedInCategories") == true
     for _, d in ipairs(items) do
-        if showPinned and d.pinned then
+        if d.pinned then
             pinnedItems[#pinnedItems + 1] = d
         end
-        local skipCat = showPinned and d.pinned and hidePinnedInCats
+        local skipCat = showPinned and d.pinned
         local ci = d.categoryIndex
         if ci and not skipCat then
             if not byCategory[ci] then byCategory[ci] = {} end
@@ -478,7 +476,6 @@ local function RenderAllItemsView(scan, cols, slotSize, spacing)
     local selectedCat = _sidebar and _sidebar:GetSelectedCategory()
     -- A category turned off in Settings while selected: show everything instead of nothing.
     if selectedCat and Categories:IsCategoryOff(cats[selectedCat], dc) then selectedCat = nil end
-    local hideEmpty = Data.GetSetting("hideEmptyCategories") ~= false
     local y = 0
     local hdrIdx = 0
 
@@ -487,10 +484,8 @@ local function RenderAllItemsView(scan, cols, slotSize, spacing)
         local isOff = Categories:IsCategoryOff(cat, dc)
         local matchSel = (selectedCat == nil) or (selectedCat == ci)
         local skip = not matchSel or cat.isReagentBag or cat.isSpecialBag
-        if cat.isPinned and Data.GetSetting("showPinnedItems") == false then skip = true end
-        if cat.isRecent and Data.GetSetting("showRecentItems") == false then skip = true end
         if isOff then skip = true end
-        if #list == 0 and hideEmpty and selectedCat ~= ci then skip = true end
+        if #list == 0 and selectedCat ~= ci then skip = true end
         if not skip then
             local work = {}
             for i, d in ipairs(list) do work[i] = d end
@@ -520,25 +515,9 @@ local function RenderAllItemsView(scan, cols, slotSize, spacing)
                     if Header and Header.ClearActiveSearchFocus then
                         Header.ClearActiveSearchFocus(false)
                     end
-                    if button == "LeftButton" and cat.isEquipSet and cat.equipSetID
-                        and IsShiftKeyDown and IsShiftKeyDown()
-                        and C_EquipmentSet and C_EquipmentSet.UseEquipmentSet
-                        and not (InCombatLockdown and InCombatLockdown()) then
-                        C_EquipmentSet.UseEquipmentSet(cat.equipSetID)
-                        return
-                    end
                     _collapsedSections[ci] = not isCol
                     BankWindow.Refresh()
                 end)
-                if cat.isEquipSet and cat.equipSetID then
-                    hdr:SetScript("OnEnter", function(self)
-                        ShowWidgetTooltip(self, cat.name, L("equip_set_shift_tip"))
-                    end)
-                    hdr:SetScript("OnLeave", HideWidgetTooltip)
-                else
-                    hdr:SetScript("OnEnter", nil)
-                    hdr:SetScript("OnLeave", nil)
-                end
                 hdr:Show()
                 _snap:Mark(y)
                 y = y - Data.SECTION_STEP
@@ -593,8 +572,6 @@ local function RenderTabsView(scan, cols, slotSize, spacing)
             local isCol = _collapsedSections["tab_" .. t.bagID] == true
             hdr._chevron:SetCollapsed(isCol)
             hdr._label:SetText(string.format("%s (%d / %d)", t.name, t.freeSlots or 0, t.numSlots))
-            hdr:SetScript("OnEnter", nil)
-            hdr:SetScript("OnLeave", nil)
             hdr:ClearAllPoints()
             hdr:SetPoint("TOPLEFT", _content, "TOPLEFT", 0, y)
             hdr:SetPoint("TOPRIGHT", _content, "TOPRIGHT", 0, y)
@@ -671,7 +648,7 @@ local function EnsureFrame()
     end)
     f:Hide()
 
-    Theme.ApplyWindowBackground(f, Data.GetSetting("bgOpacity"))
+    Theme.ApplyWindowBackground(f)
     Theme.CreateWindowSeam(f)
 
     _header = Header.Create(f, {
@@ -714,7 +691,7 @@ local function EnsureFrame()
         showValue = "bank",
         resize = {
             minCols = MIN_COLS, maxCols = MAX_COLS, minH = 280,
-            step = function() return (Data.GetSetting("slotSize") or 36) + (Data.GetSetting("slotSpacing") or 4) end,
+            step = function() return (Data.SLOT_SIZE) + (Data.SLOT_SPACING) end,
             getCols = function() return Data.GetSetting("bankColumns") or 14 end,
             getHeight = function() return math.floor(f:GetHeight() + 0.5) end,
             maxHeight = function() return 720 end,
@@ -773,7 +750,7 @@ local function EnsureFrame()
 
     RegisterEscapeClose(f)
     Theme.OnRestyle(function()
-        Theme.ApplyWindowBackground(f, Data.GetSetting("bgOpacity"))
+        Theme.ApplyWindowBackground(f)
     end)
 
     _frame = f
@@ -829,8 +806,8 @@ function BankWindow.Refresh()
     _frame:SetScale(scale)
 
     local cols = math.max(MIN_COLS, math.min(MAX_COLS, Data.GetSetting("bankColumns") or 14))
-    local slotSize = Data.GetSetting("slotSize") or 36
-    local spacing = Data.GetSetting("slotSpacing") or 4
+    local slotSize = Data.SLOT_SIZE
+    local spacing = Data.SLOT_SPACING
     local gridW = cols * slotSize + (cols - 1) * spacing
 
     -- A grip drag only re-lays out the same items: skip the bank scan so it stays smooth.
@@ -902,6 +879,31 @@ function BankWindow.RefreshIfShown()
     end
 end
 
+local _syncQueued = false
+
+local function SyncBank()
+    _syncQueued = false
+    if not _bankOpen then return end
+    if _frame and _frame:IsShown() then
+        -- Refreshing the window also saves the snapshot.
+        BankWindow.Refresh()
+    else
+        Offline.CaptureBankSnapshot()
+    end
+end
+
+-- The game sends one bank event per changed slot (a bank sort or a stack split sends dozens in one
+-- frame) and BAG_UPDATE_DELAYED on top: one refresh and one snapshot per frame is enough.
+function BankWindow.QueueSync()
+    if not _bankOpen or _syncQueued then return end
+    if not (C_Timer and C_Timer.After) then
+        SyncBank()
+        return
+    end
+    _syncQueued = true
+    C_Timer.After(0, SyncBank)
+end
+
 function BankWindow.IsOpen()
     return _bankOpen
 end
@@ -938,7 +940,7 @@ function BankWindow.OnBankOpened()
         f:Show()
     end
 
-    if Data.GetSetting("bankAutoBags") ~= false and BagWindow and BagWindow.Show then
+    if BagWindow and BagWindow.Show then
         if not (BagWindow.IsShown and BagWindow.IsShown()) then
             Data.MarkAutoOpened("bank")
         end
@@ -952,7 +954,7 @@ function BankWindow.OnBankClosed()
     end
     _bankOpen = false
     Data.SetItemPanelOpen("bank", false)
-    local shouldCloseBags = Data.ConsumeAutoOpened("bank") and Data.GetSetting("bankAutoBags") ~= false
+    local shouldCloseBags = Data.ConsumeAutoOpened("bank")
 
     if BankFrame and _origBankParent then
         BankFrame:SetParent(_origBankParent)

@@ -98,13 +98,8 @@ c.setItem(0, 7, 13446, { stackCount = 1 })
 Bags(c)
 assert(ns.Data.IsNewItem(13446), "an item used up and looted again is new")
 
--- Setting off: no marks drawn.
-ns.db.showNewItemGlow = false
 ns.BagWindow.Show()
-assert(not GlowOn(c, ns, 13446), "setting off hides the marks")
-ns.db.showNewItemGlow = true
-ns.BagWindow.Refresh()
-assert(GlowOn(c, ns, 13446), "setting on shows them again")
+assert(GlowOn(c, ns, 13446), "the mark is drawn")
 
 -- Bank tiles never show the mark.
 local bankData = { bag = 6, slot = 1, itemLink = "item:13446", info = { itemID = 13446, quality = 1, stackCount = 1 } }

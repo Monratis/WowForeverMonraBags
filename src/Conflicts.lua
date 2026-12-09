@@ -107,7 +107,7 @@ local FEATURES = {
     ["vendor.autoSell"] = { label = "conf_feat_sell", on = function() return Data.GetSetting("autoSellJunk") == true end },
     ["vendor.autoRepair"] = { label = "conf_feat_repair", on = function() return Data.GetSetting("autoRepair") == true end },
     ["tooltip.bankCount"] = { label = "conf_feat_bank_tip", on = function()
-        return Data.GetSetting("bankTooltipCount") ~= false and Data.GetSetting("bankSnapshotEnabled") ~= false
+        return Data.GetSetting("bankSnapshotEnabled") ~= false
     end },
     ["bags.window"] = { label = "conf_feat_bags", core = true, on = function() return true end },
 }
@@ -416,14 +416,6 @@ end
 function Conflicts.OpenCenter()
     local center = Center()
     if center and center.Open then center:Open() end
-end
-
--- How many conflicts of all our addons are settled automatically, chosen by the player and still waiting.
-function Conflicts.Counts()
-    local center = Center()
-    if not (center and center.Collect) then return 0, 0, 0 end
-    local ask, chosen, auto = center:Collect()
-    return #auto, #chosen, #ask
 end
 
 -- Forgets this character's answers (their settings get their old values back); the window asks again.

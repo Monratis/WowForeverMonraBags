@@ -131,6 +131,7 @@ do
     local savedTab1 = guildItems[1]
     guildItems[1] = {}
     c.fire("GUILDBANKBAGSLOTS_CHANGED")
+    c.advance(0) -- guild bank events are settled once per frame
     guildItems[1] = savedTab1
     assert(Offline.GetGuildBankItemCount(80001) == 12, "Switching to tab 2 must NOT clobber cached tab 1 snapshot")
     assert(Offline.GetGuildBankItemCount(80002) == 40, "Tab 2 snapshot captured")
@@ -166,10 +167,7 @@ do
     assert(preSellCallback ~= nil, "TooltipDataProcessor SellPrice pre-call registered")
     c.env.GameTooltip:ClearLines()
     local handled = preSellCallback(c.env.GameTooltip, { price = 2500 })
-    assert(handled == true and #c.env.GameTooltip._lines == 1, "antiMoneyTaint replaces SellPrice MoneyFrame cleanly")
-    ns.db.antiMoneyTaint = false
-    assert(preSellCallback(c.env.GameTooltip, { price = 2500 }) == nil, "Disabling antiMoneyTaint yields to default handler")
-    ns.db.antiMoneyTaint = true
+    assert(handled == true and #c.env.GameTooltip._lines == 1, "SellPrice pre-call replaces the MoneyFrame cleanly")
 
     -- 4. Footer up to 12 currencies + click actions
     BagWindow.Show()
@@ -194,27 +192,22 @@ do
 
     -- 5. Extended Auto-Open & Auto-Close + Bindings + API
     BagWindow.Hide()
-    ns.db.autoOpenCharacter = true
     charFrame:Show()
-    assert(BagWindow.IsShown(), "autoOpenCharacter opens BagWindow when CharacterFrame shows")
+    assert(not BagWindow.IsShown(), "the everyday auto-open level leaves the character panel alone")
+    charFrame:Hide()
+    ns.db.autoOpen = "all"
+    charFrame:Show()
+    assert(BagWindow.IsShown(), "auto-open at level all opens BagWindow when CharacterFrame shows")
     assert(not ns.Data.IsAnyItemPanelOpen(), "CharacterFrame must NOT break stack merging via IsAnyItemPanelOpen")
     charFrame:Hide()
     assert(not BagWindow.IsShown(), "Auto-opened bags close when CharacterFrame hides")
 
     BagWindow.Show()
-    ns.db.autoCloseMap = true
     mapFrame:Show()
-    assert(not BagWindow.IsShown(), "autoCloseMap hides bags on WorldMapFrame show")
-
-    BagWindow.Show()
-    ns.db.autoCloseCombat = true
+    assert(BagWindow.IsShown(), "bags stay open with the map")
+    mapFrame:Hide()
     c.fire("PLAYER_REGEN_DISABLED")
-    assert(not BagWindow.IsShown(), "autoCloseCombat hides bags on combat entry")
-
-    BagWindow.Show()
-    ns.db.autoCloseVehicle = true
-    c.fire("UNIT_ENTERED_VEHICLE", "player")
-    assert(not BagWindow.IsShown(), "autoCloseVehicle hides bags on vehicle entry")
+    assert(BagWindow.IsShown(), "bags stay open on combat entry")
 
     assert(c.env.MonraBagSystemAPI.ToggleGuildBank ~= nil, "API exposes ToggleGuildBank")
     assert(c.env.MonraBagSystemAPI.ToggleBank ~= nil, "API exposes ToggleBank")

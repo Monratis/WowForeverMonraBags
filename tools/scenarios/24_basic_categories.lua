@@ -21,7 +21,7 @@ local ITEMS = {
 
 local DEFAULT_OFF = {
     "Totems", "Food & Drink", "Potions", "Elixirs & Flasks", "Gear Enhancements",
-    "Camp Items", "Class Reagents", "Professions",
+    "Camp Items", "Class Reagents", "Professions", "Recent Items",
 }
 
 local function CatNameFor(ns, itemID)
@@ -103,8 +103,11 @@ do
     end
 
     -- Settings > Categories: a subpage with one checkbox per category that can be turned off.
-    assert(c.settingsSubCats[1] and c.settingsSubCats[1]._parent == c.settingsCats[1]
-        and c.settingsSubCats[1]._name == ns.L("cats_page_title"), "Categories subpage registered")
+    local catsPage
+    for _, sub in ipairs(c.settingsSubCats) do
+        if sub._name == ns.L("cats_page_title") then catsPage = sub end
+    end
+    assert(catsPage and catsPage._parent == c.settingsCats[1], "Categories subpage registered")
     local potions = c.settingsList["MONRABAG_cat_Potions"]
     assert(potions and potions._ui == "checkbox" and potions.def == false and potions.get() == false, "Potions checkbox, off")
     assert(c.settingsList["MONRABAG_cat_Consumables"].def == true, "Consumables checkbox defaults to on")

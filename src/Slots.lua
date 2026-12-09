@@ -16,8 +16,9 @@ ns.Slots = Slots
 
 local ADDON_MEDIA = "Interface\\AddOns\\MonraBagSystem\\media\\"
 local TEX_SLOT_BG    = ADDON_MEDIA .. "slot-bg"
-local TEX_COIN       = ADDON_MEDIA .. "coin"
 local TEX_TOTEM_RUNE = ADDON_MEDIA .. "totem-rune-border"
+-- How much color junk icons lose.
+local JUNK_DESATURATION = 0.70
 
 -------------------------------------------------------------------------------
 --  Weak metadata table (never attach addon fields onto Blizzard item buttons)
@@ -144,27 +145,16 @@ local function EnsureOverlay(btn)
     local matCorners = CreateMaterialCorners(ov)
 
     -- Corners: stack count top-right, status badges top-left, item level bottom-right,
-    -- bind text and the sort lock bottom-left.
+    -- and the sort lock bottom-left.
     local ilvl = ov:CreateFontString(nil, "OVERLAY")
     ilvl:SetPoint("BOTTOMRIGHT", -2, 2)
     ilvl:SetJustifyH("RIGHT")
     ilvl:Hide()
 
-    local bind = ov:CreateFontString(nil, "OVERLAY")
-    bind:SetPoint("BOTTOMLEFT", 3, 3)
-    bind:SetJustifyH("LEFT")
-    bind:Hide()
-
     local count = ov:CreateFontString(nil, "OVERLAY")
     count:SetPoint("TOPRIGHT", -2, -2)
     count:SetJustifyH("RIGHT")
     count:Hide()
-
-    local junkCoin = ov:CreateTexture(nil, "OVERLAY", nil, 4)
-    junkCoin:SetSize(13, 13)
-    junkCoin:SetPoint("TOPLEFT", 2, -2)
-    junkCoin:SetTexture(TEX_COIN)
-    junkCoin:Hide()
 
     local pinDot = ov:CreateTexture(nil, "OVERLAY", nil, 5)
     pinDot:SetSize(7, 7)
@@ -367,9 +357,7 @@ local function EnsureOverlay(btn)
         totemBorder = totemBorder,
         matCorners  = matCorners,
         ilvl        = ilvl,
-        bind        = bind,
         count       = count,
-        junkCoin    = junkCoin,
         pinDot      = pinDot,
         questTag    = questTag,
         obsoleteTag = obsoleteTag,
@@ -400,9 +388,7 @@ function Slots.ApplyOverlayFonts(ov, slotSize)
     ov._fontSize = slotSize
     ov._fontEpoch = _fontEpoch
     local small = math.max(9, math.floor(slotSize * 0.27 + 0.5))
-    local tiny  = math.max(8, math.floor(slotSize * 0.24 + 0.5))
     Theme.SetFont(ov.ilvl, small, "OUTLINE")
-    Theme.SetFont(ov.bind, tiny, "OUTLINE")
     Theme.SetFont(ov.count, small, "OUTLINE")
     Theme.SetFont(ov.obsoleteTag, small, "OUTLINE")
     ov.obsoleteTag:SetText("RP")
@@ -460,7 +446,6 @@ local function SkinBlizzardItemButton(btn)
         end
         local itemID = meta.data and meta.data.info and meta.data.info.itemID
         if mouseBtn == "LeftButton" and IsAltKeyDown and IsAltKeyDown()
-            and Data.GetSetting("flashFind") ~= false
             and not (CursorHasItem and CursorHasItem()) and itemID then
             Slots.BroadcastFlashFind(itemID)
             return
@@ -580,9 +565,7 @@ local function HideOverlayBadges(m)
     if m.overlay then
         m.overlay.selectHl:Hide()
         m.overlay.ilvl:Hide()
-        m.overlay.bind:Hide()
         m.overlay.count:Hide()
-        m.overlay.junkCoin:Hide()
         m.overlay.pinDot:Hide()
         m.overlay.questTag:Hide()
         m.overlay.obsoleteTag:Hide()
@@ -745,7 +728,7 @@ end
 
 -- Free slots are translucent plates with a faint light outline: the window shows through them
 -- and they still read as a grid.
--- The base plate in the theme's button color keeps them visible on near-black themes (Dark, Midnight),
+-- The base plate in the theme's button color keeps them visible on near-black themes (Dark),
 -- where the translucent texture and outline alone sank into the window and read as a hole.
 local EMPTY_FILL_ALPHA, EMPTY_BORDER_ALPHA, EMPTY_SHADE_ALPHA = 0.45, 0.60, 0.25
 local EMPTY_BASE_ALPHA = 0.55
@@ -801,7 +784,7 @@ function Slots.StyleEmptySlot(f, family)
     if not f then return end
     local m = Meta(f)
     local r, g, b
-    if Data.GetSetting("colorEmptySlots") ~= false and family then
+    if family then
         r, g, b = Data.GetSlotFamilyColor(family)
     end
     if r and m.emptyBg and m.emptyBorder then
@@ -879,7 +862,6 @@ function Slots.AcquireDisplayButton(parent, size)
             end
             local itemID = m.data and m.data.info and m.data.info.itemID
             if mouseBtn == "LeftButton" and IsAltKeyDown and IsAltKeyDown()
-                and Data.GetSetting("flashFind") ~= false
                 and not (CursorHasItem and CursorHasItem()) and itemID then
                 Slots.BroadcastFlashFind(itemID)
                 return
@@ -947,7 +929,7 @@ end
 -- "needed" / "starts" from Quest Tracker Pro (nil without it or when badges are off).
 local function CompanionQuestKind(itemID)
     local companions = ns.Companions
-    if not companions or Data.GetSetting("qtpQuestBadges") == false then return nil end
+    if not companions then return nil end
     return companions.QuestState(itemID)
 end
 
@@ -1034,8 +1016,7 @@ function Slots.UpdateItemSlot(btn, data, opts)
     local isJunk = Categories:IsJunk(itemID, quality, liveBag, slot)
     m.isJunk = isJunk
     local isObsolete = isJunk and Categories:IsObsoleteQuestItem(itemID, liveBag, slot)
-    local showJunkIcon = isJunk and not isObsolete and Data.GetSetting("showJunkCoin") ~= false
-    local desatJunk = isJunk and Data.GetSetting("desaturateJunk") ~= false
+    local desatJunk = isJunk
 
     -- Desaturate / locked state
     if iconTex then
@@ -1044,7 +1025,7 @@ function Slots.UpdateItemSlot(btn, data, opts)
         if locked then
             amount = 1
         elseif desatJunk then
-            amount = tonumber(Data.GetSetting("junkDesaturation")) or 0.70
+            amount = JUNK_DESATURATION
         end
         if iconTex.SetDesaturation then
             iconTex:SetDesaturation(amount)
@@ -1055,14 +1036,14 @@ function Slots.UpdateItemSlot(btn, data, opts)
 
     -- Unusable red tint
     local unusable = false
-    if Data.GetSetting("unusableTint") ~= false and link then
+    if link then
         if isReadOnly then
             unusable = Data.IsItemUnusable(nil, nil, link)
         else
             unusable = Data.IsItemUnusable(bag, slot, link)
         end
     end
-    -- Tint the icon itself (not an overlay) so ilvl/bind/count text stays untouched.
+    -- Tint the icon itself (not an overlay) so ilvl/count text stays untouched.
     if iconTex then
         if unusable and not isJunk then
             iconTex:SetVertexColor(1, 0.62, 0.62)
@@ -1083,23 +1064,17 @@ function Slots.UpdateItemSlot(btn, data, opts)
 
     -- Border color: every item gets a frame tinted by its quality, and the slot
     -- background picks up a faint wash of the same color.
-    local minQuality = tonumber(Data.GetSetting("qualityBorderMin")) or 2
-    local hasQualityBorder = Data.GetSetting("qualityBorder") ~= false and quality >= minQuality
+    -- Quality colors, plus the quest / set / material extras.
+    local hasQualityBorder = quality >= 2
     local qr, qg, qb
-    if quality >= 2 then
-        qr, qg, qb = QualityColor(quality)
-    elseif quality == 0 then
-        qr, qg, qb = 0.50, 0.50, 0.52
-    else
-        qr, qg, qb = 0.72, 0.74, 0.78
-    end
+    if hasQualityBorder then qr, qg, qb = QualityColor(quality) end
     local totemR, totemG, totemB
-    if not isJunk and Data.GetSetting("totemRuneBorder") ~= false and Categories and Categories.GetTotemBorderColor then
+    if not isJunk and Categories and Categories.GetTotemBorderColor then
         totemR, totemG, totemB = Categories:GetTotemBorderColor(data)
     end
-    local setID = (not isJunk and Data.GetSetting("setBorder") ~= false and Categories and Categories.GetSlotSetID)
+    local setID = (not isJunk and Categories and Categories.GetSlotSetID)
         and Categories:GetSlotSetID(bag, slot, itemID, isReadOnly) or nil
-    local isMaterial = not isJunk and Data.GetSetting("materialBorder") ~= false
+    local isMaterial = not isJunk
         and Categories and Categories.IsMaterial and Categories:IsMaterial(data)
     if ov.totemBorder then
         if totemR then
@@ -1111,23 +1086,21 @@ function Slots.UpdateItemSlot(btn, data, opts)
     end
 
     local showMaterialBorder = false
-    if unusable and not isJunk and Data.GetSetting("unusableBorder") ~= false then
+    if unusable and not isJunk then
         SetInsetBorderColor(ov.border, 0.70, 0.30, 0.30, 0.65)
     elseif isJunk then
         SetInsetBorderColor(ov.border, 0.36, 0.36, 0.38, 0.85)
-    elseif isQuest and Data.GetSetting("questBorder") ~= false then
+    elseif isQuest then
         SetInsetBorderColor(ov.border, 0.85, 0.70, 0.15, 0.75)
     elseif totemR then
         SetInsetBorderColor(ov.border, totemR * 0.55, totemG * 0.55, totemB * 0.55, 0.95)
     elseif setID then
         SetInsetBorderColor(ov.border, 0.20, 0.90, 0.78, 0.85)
-    elseif hasQualityBorder and quality >= 2 then
+    elseif hasQualityBorder then
         SetInsetBorderColor(ov.border, qr, qg, qb, 1)
     elseif isMaterial then
         SetInsetBorderColor(ov.border, 0.68, 0.52, 0.34, 0.92)
         showMaterialBorder = true
-    elseif hasQualityBorder then
-        SetInsetBorderColor(ov.border, qr, qg, qb, 1)
     elseif data.pinned then
         local ar, ag, ab = Theme.Accent()
         SetInsetBorderColor(ov.border, ar, ag, ab, 0.85)
@@ -1164,8 +1137,7 @@ function Slots.UpdateItemSlot(btn, data, opts)
     end
 
     -- Item level (equipment only)
-    local showILvl = Data.GetSetting("showItemLevel") ~= false
-    if showILvl and data._isGear and (data._sortILvl or 0) > 1 then
+    if data._isGear and (data._sortILvl or 0) > 1 then
         ov.ilvl:SetText(tostring(data._sortILvl))
         local r, g, b = QualityColor(quality)
         ov.ilvl:SetTextColor(r, g, b, 1)
@@ -1174,31 +1146,12 @@ function Slots.UpdateItemSlot(btn, data, opts)
         ov.ilvl:Hide()
     end
 
-    -- Bind text (only if not junk and not covered by coin)
-    local showBind = Data.GetSetting("showBindType") ~= false
-    local bindTxt = (showBind and not isJunk and link) and
-        Data.GetBindTypeText(not isReadOnly and bag or nil, not isReadOnly and slot or nil, link, info.isBound)
-    if bindTxt and bindTxt ~= "" then
-        ov.bind:SetText(bindTxt)
-        if bindTxt == L("bind_boa") then
-            ov.bind:SetTextColor(0.35, 0.82, 1, 1)
-        elseif bindTxt == L("bind_boe") then
-            ov.bind:SetTextColor(0.45, 0.95, 0.55, 1)
-        else
-            ov.bind:SetTextColor(0.85, 0.85, 0.88, 1)
-        end
-        ov.bind:Show()
-    else
-        ov.bind:Hide()
-    end
-
     -- Junk coin, Quest indicator, Uncollected transmog, Set dot, Lock & New item glow
     local isNew = (not isReadOnly) and not opts.isBank and itemID ~= nil
-        and Data.GetSetting("showNewItemGlow") ~= false and Data.IsNewItem(itemID)
+        and Data.IsNewItem(itemID)
     -- Top-left badge priority: junk / quest, then the new-item star, then transmog, then the pin dot.
-    local showNewStar = isNew and not showJunkIcon and not isQuest and not isObsolete
-    ov.junkCoin:SetShown(showJunkIcon)
-    ov.pinDot:SetShown(data.pinned == true and not showJunkIcon and not isQuest and not isObsolete and not showNewStar)
+    local showNewStar = isNew and not isQuest and not isObsolete
+    ov.pinDot:SetShown(data.pinned == true and not isQuest and not isObsolete and not showNewStar)
     if ov.setDot then
         ov.setDot:SetShown(setID ~= nil and not ov.ilvl:IsShown())
     end
@@ -1209,8 +1162,8 @@ function Slots.UpdateItemSlot(btn, data, opts)
     ov.obsoleteTag:SetShown(isObsolete)
 
     if ov.tmogTag then
-        local showTmog = Data.GetSetting("showUncollected") ~= false and not isJunk and not isQuest and not isObsolete
-            and not showJunkIcon and not showNewStar and link and itemID
+        local showTmog = not isJunk and not isQuest and not isObsolete
+            and not showNewStar and link and itemID
             and Data.IsItemUncollected(not isReadOnly and bag or nil, not isReadOnly and slot or nil, link, itemID)
         ov.tmogTag:SetShown(showTmog == true)
     end
@@ -1236,9 +1189,8 @@ function Slots.UpdateItemSlot(btn, data, opts)
     end
 
     -- The same pulse marks, in the bank, the items a quest in your log needs.
-    local showUseGlow = isQuest == true and Data.GetSetting("usableQuestGlow") ~= false
-        and Slots.HasUseEffect(itemID, link)
-    if not showUseGlow and opts.isBank and Data.GetSetting("qtpBankGlow") ~= false and ns.Companions then
+    local showUseGlow = isQuest == true and Slots.HasUseEffect(itemID, link)
+    if not showUseGlow and opts.isBank and ns.Companions then
         showUseGlow = ns.Companions.QuestState(itemID) == "needed"
     end
     ov.useGlow:SetShown(showUseGlow)
@@ -1273,7 +1225,13 @@ function Slots.UpdateItemSlot(btn, data, opts)
 
     -- Search dim, select highlight, suggested junk & dungeon/raid trade glow
     btn:SetAlpha(opts.matchesSearch == false and 0.22 or 1)
-    ov.selectHl:SetShown(opts.highlight == true)
+    if opts.highlight == true then
+        local hr, hg, hb = Theme.Accent()
+        ov.selectHl:SetColorTexture(hr, hg, hb, 0.26)
+        ov.selectHl:Show()
+    else
+        ov.selectHl:Hide()
+    end
     ov.suggest:SetShown(IsSuggestedJunk(data, link, isJunk, isQuest, opts))
     ApplyTradeGlow(ov, data, opts.isBank == true, isReadOnly)
 end
@@ -1292,8 +1250,8 @@ local function ApplyLockDesaturation(btn, m)
     local amount = 0
     if info.isLocked then
         amount = 1
-    elseif isJunk and Data.GetSetting("desaturateJunk") ~= false then
-        amount = tonumber(Data.GetSetting("junkDesaturation")) or 0.70
+    elseif isJunk then
+        amount = JUNK_DESATURATION
     end
     if iconTex.SetDesaturation then
         iconTex:SetDesaturation(amount)

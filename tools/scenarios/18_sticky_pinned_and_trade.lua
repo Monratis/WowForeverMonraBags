@@ -34,7 +34,7 @@ c.setItem(0, 3, 8079, { stackCount = 20 })
 ns.Data.TogglePin(c.env.C_Container.GetContainerItemLink(0, 1), 211001)
 ns.BagWindow.Show()
 
-local slotSize = ns.Data.GetSetting("slotSize")
+local slotSize = ns.Data.SLOT_SIZE
 
 -- Pinned item sits in the fixed strip, not in the scrolling grid.
 local pinRel = Anchor(ButtonFor(c, ns, 211001))

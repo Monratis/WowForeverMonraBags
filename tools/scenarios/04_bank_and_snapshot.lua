@@ -34,6 +34,7 @@ assert(Offline.GetBankItemCount(50002) == 1, "Bank Relic Sword count should be 1
 -- Add more ore while bank is open -> PLAYERBANKSLOTS_CHANGED updates live & snapshot
 c.setItem(101, 2, 50001, { stackCount = 25 })
 c.fire("PLAYERBANKSLOTS_CHANGED")
+c.advance(0) -- bank events are settled once per frame
 assert(Offline.GetBankItemCount(50001) == 75, "Updated Bismuth Ore count should be 75")
 
 -- Close bank

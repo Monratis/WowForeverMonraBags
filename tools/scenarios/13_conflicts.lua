@@ -11,7 +11,7 @@ local ITEMS = {
 -- Runs past the center's login question (PLAYER_LOGIN + 6 s).
 local function NewClient(opts)
     local c = Wow.new({ money = 10000, items = ITEMS, loadedAddOns = opts.loaded, charDB = opts.charDB,
-        accountDB = opts.accountDB })
+        accountDB = opts.accountDB or { setupDone = true } })
     for k, v in pairs(opts.globals or {}) do c.env[k] = v end
     c.inCombat = opts.inCombat == true
     c.load(".")
@@ -127,9 +127,7 @@ do
     -- yield off: our option off means QTP does it again, so the entry goes away
     ns.db.autoSellJunk = false
     assert(Find(api.GetHandledConflicts(), "vendor.autoSell", "QuestTrackerPro") == nil, "no entry with our option off")
-    ns.db.bankTooltipCount = false
-    assert(Find(api.GetHandledConflicts(), "tooltip.bankCount", "WhoWonThat") == nil, "no tooltip entry when ours is off")
-    ns.db.autoSellJunk, ns.db.bankTooltipCount = true, true
+    ns.db.autoSellJunk = true
 
     -- the window lists them as settled, with no buttons
     c.slash("conflicts")
@@ -320,24 +318,6 @@ do
     c.advance(1)
     c.env.ToggleAllBags()
     assert(ns.BagWindow.IsShown() == true, "ours back until the player answers again")
-end
-
--- Integrations page: a summary line and a button to the window.
-do
-    local c, ns, center = NewClient({ loaded = { QuestTrackerPro = true, Bagnon = true } })
-    center.frame:Hide()
-    local page = ns.Integrations.BuildPage()
-    page:GetScript("OnShow")(page)
-    assert(#ns.Conflicts.Rows() == 3, "two automatic rows and one question")
-    local summary, button
-    for _, f in ipairs(c.frames) do
-        if f._parent == page and f._text == "Settled automatically: 2   Your choices: 0   Waiting for you: 1" then summary = f end
-        if f._parent == page and f._text == "Who does what..." then button = f end
-    end
-    assert(summary, "summary counts: auto-settled, choices, waiting")
-    assert(button, "the page has a Who does what... button")
-    button:GetScript("OnClick")(button)
-    assert(WindowShown(center), "the button opens the window")
 end
 
 -- Two copies of the shared file (each addon ships one): the same MINOR again returns early and keeps everything;

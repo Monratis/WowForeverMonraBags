@@ -8,9 +8,8 @@ ns.BagBar = BagBar
 
 -- The backpack button is deliberately not listed: it stays as the single entry point.
 local GROUPS = {
-    { setting = "hideBagSlots", frames = { "CharacterBag0Slot", "CharacterBag1Slot", "CharacterBag2Slot", "CharacterBag3Slot" } },
-    { setting = "hideReagentSlot", frames = { "CharacterReagentBag0Slot" } },
-    { setting = "hideBagBarToggle", frames = { "BagBarExpandToggle" } },
+    { setting = "hideBagSlots", frames = { "CharacterBag0Slot", "CharacterBag1Slot", "CharacterBag2Slot", "CharacterBag3Slot",
+        "CharacterReagentBag0Slot", "BagBarExpandToggle" } },
 }
 
 local hooked = {}

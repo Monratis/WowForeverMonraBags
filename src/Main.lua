@@ -35,6 +35,50 @@ local CHAR_ONLY_KEYS = {
     newItemsSeen      = true, -- bag counts at the last close, for the new-item marks
 }
 
+-- Settings that no longer exist; Rev 7, Rev 8, Rev 9 and Rev 10 below clear them from saved profiles.
+local REMOVED_KEYS = {
+    "barOpacity", "hideReagentSlot", "hideBagBarToggle", "anchorCorner", "usableQuestGlow", "tradeDungeonHighlight",
+    "totemRuneBorder", "unusableBorder", "showBagsIcon", "showSortIcon", "showKeyringIcon", "pinnedInOneBag",
+    "junkDesaturation", "antiMoneyTaint", "slotCountFormat",
+}
+
+-- Rev 8: settings folded into one choice or hard-wired to their default.
+local MERGED_KEYS = {
+    "qualityBorder", "qualityBorderMin", "questBorder", "setBorder", "materialBorder", "desaturateJunk", "showJunkCoin",
+    "autoOpenMerchant", "autoOpenMail", "autoOpenAH", "autoOpenGuildBank", "autoOpenSocketing", "autoOpenCrafting",
+    "autoOpenCharacter", "autoCloseCombat", "autoCloseVehicle", "autoCloseMap", "autoSellReport", "autoRepairReport",
+    "textureStrength", "windowVignette", "ornateTitles", "slotSpacing", "unusableTint", "colorEmptySlots", "flashFind",
+    "hidePinnedInCategories", "pinsPerCharacter", "tooltipExtraCounts",
+}
+
+-- Rev 9: settings hard-wired to what suits most players (their saved values are dropped).
+local HARDWIRED_KEYS = {
+    "holdLayout", "showUncollected", "showNewItemGlow", "separateFifthSlot", "showJunkIcon", "autoSortFirstOpen",
+    "routeToSpecialBags", "showPinnedItems", "showRecentItems", "hideEmptyCategories", "mergeDuplicates", "junkLook",
+    "autoRepairGuild", "vendorReport", "bankAutoBags", "bankTooltipCount", "qtpQuestBadges", "qtpQuestCategory",
+    "qtpBankGlow", "qtpCleanup", "wwtBagValue", "wwtSuggestJunk", "wwtJunkThreshold",
+}
+
+-- Rev 10: settings fixed to one value (their saved choice is dropped). The accent now always follows the theme,
+-- the window texture belongs to the theme, the item borders, emblems and item level are always on and the
+-- BoE / WuE tag is never drawn on the tile (it was off by default and crowded the item level).
+local FIXED_KEYS = {
+    "accent", "accentCustom", "windowTexture", "showEmblems", "slotSize", "bgOpacity", "itemBorders", "showItemLevel",
+    "showBindType", "splitSetGear", "fullBagPrompt", "autoCloseBags",
+}
+
+-- Maps the old switches in one settings table onto the merged settings (an unset old key counts as its old default),
+-- then drops them. Used on the profile and on the template new characters start from.
+local function MergeSettings(t)
+    local everyday = false
+    for _, key in ipairs({ "autoOpenMerchant", "autoOpenMail", "autoOpenAH", "autoOpenGuildBank", "autoOpenSocketing" }) do
+        everyday = everyday or t[key] ~= false
+    end
+    local more = t.autoOpenCrafting == true or t.autoOpenCharacter == true
+    t.autoOpen = (more and "all") or (everyday and "common") or "off"
+    for _, key in ipairs(MERGED_KEYS) do t[key] = nil end
+end
+
 local function ApplyMissingDefaults(dst, src)
     if type(dst) ~= "table" or type(src) ~= "table" then return end
     for k, v in pairs(src) do
@@ -75,11 +119,6 @@ local function InitDatabases()
         cdb.desaturateJunk = true
         cdb.settingsRev = 1
     end
-    -- Rev 2: larger default tiles; only profiles still on the old default 34 follow.
-    if (cdb.settingsRev or 0) < 2 then
-        if cdb.slotSize == 34 then cdb.slotSize = DEFAULTS.slotSize end
-        cdb.settingsRev = 2
-    end
     -- Rev 3: the textured Rustic look with a narrow icon sidebar is the new default; profiles
     -- still on the previous default theme move over (any other theme was a deliberate choice).
     if (cdb.settingsRev or 0) < 3 then
@@ -88,23 +127,45 @@ local function InitDatabases()
         cdb.bankSidebarCollapsed = true
         cdb.settingsRev = 3
     end
-    -- Rev 4: windows are translucent by default; only profiles still on the old default 95%
-    -- (or its legacy 0-1 form) follow, any other opacity was picked by the player.
-    if (cdb.settingsRev or 0) < 4 then
-        if cdb.bgOpacity == 95 or cdb.bgOpacity == 0.95 then cdb.bgOpacity = DEFAULTS.bgOpacity end
-        cdb.settingsRev = 4
+    -- Rev 7: settings that were removed (hard-wired to their sensible value or merged into another) are
+    -- dropped from profiles and the character template; hiding any bag-bar button now hides the whole bar.
+    if (cdb.settingsRev or 0) < 7 then
+        if cdb.hideReagentSlot == true or cdb.hideBagBarToggle == true then cdb.hideBagSlots = true end
+        for _, key in ipairs(REMOVED_KEYS) do
+            cdb[key] = nil
+            if type(adb.charTemplate) == "table" then adb.charTemplate[key] = nil end
+        end
+        cdb.settingsRev = 7
     end
-    -- Rev 5: the window texture shows more by default; only profiles still on the old default 50.
-    if (cdb.settingsRev or 0) < 5 then
-        if cdb.textureStrength == 50 then cdb.textureStrength = DEFAULTS.textureStrength end
-        cdb.settingsRev = 5
+    -- Rev 8: the settings were pruned: switches that belonged together became one choice (item borders, junk look,
+    -- auto-open, auto-close, vendor chat reports), the rest went back to their defaults.
+    if (cdb.settingsRev or 0) < 8 then
+        MergeSettings(cdb)
+        if type(adb.charTemplate) == "table" then MergeSettings(adb.charTemplate) end
+        cdb.settingsRev = 8
     end
-    -- Rev 6: tighter rows and a more see-through window; only profiles still on the old
-    -- defaults (spacing 4, opacity 80) follow, any other value was picked by the player.
-    if (cdb.settingsRev or 0) < 6 then
-        if cdb.slotSpacing == 4 then cdb.slotSpacing = DEFAULTS.slotSpacing end
-        if cdb.bgOpacity == 80 then cdb.bgOpacity = DEFAULTS.bgOpacity end
-        cdb.settingsRev = 6
+    -- Rev 9: the settings were cut to what players actually change. Recent Items became an ordinary category on
+    -- the Categories page (a profile that had it switched off turns the category off); the other removed switches fall back to
+    -- one fixed value and are dropped. Hiding the Blizzard bag bar is now on for new profiles, existing ones keep
+    -- what they have.
+    if (cdb.settingsRev or 0) < 9 then
+        if adb.basicCategoriesMigrated and type(adb.disabledCategories) == "table" and cdb.showRecentItems == false then
+            adb.disabledCategories["Recent Items"] = true
+        end
+        for _, key in ipairs(HARDWIRED_KEYS) do
+            cdb[key] = nil
+            if type(adb.charTemplate) == "table" then adb.charTemplate[key] = nil end
+        end
+        cdb.settingsRev = 9
+    end
+    -- Rev 10: the settings were cut a third time: the choices in FIXED_KEYS are fixed to their best value
+    -- (a saved choice is dropped), also from the character template new characters start from.
+    if (cdb.settingsRev or 0) < 10 then
+        for _, key in ipairs(FIXED_KEYS) do
+            cdb[key] = nil
+            if type(adb.charTemplate) == "table" then adb.charTemplate[key] = nil end
+        end
+        cdb.settingsRev = 10
     end
 
     if type(adb.categoryOrder) ~= "table" then adb.categoryOrder = {} end
@@ -173,7 +234,6 @@ eventFrame:RegisterEvent("SPELLS_CHANGED")
 eventFrame:RegisterEvent("PLAYER_LEVEL_UP")
 eventFrame:RegisterEvent("PLAYER_REGEN_ENABLED")
 pcall(eventFrame.RegisterEvent, eventFrame, "PLAYER_REGEN_DISABLED")
-pcall(eventFrame.RegisterEvent, eventFrame, "UNIT_ENTERED_VEHICLE")
 eventFrame:RegisterEvent("MERCHANT_SHOW")
 eventFrame:RegisterEvent("MERCHANT_CLOSED")
 eventFrame:RegisterEvent("BANKFRAME_OPENED")
@@ -236,10 +296,7 @@ local function OnEvent(_, event, arg1, arg2)
         Integrations.ForgetBagCounts()
         BagWindow.OnBagsUpdated()
         ns.BagRouter.Queue()
-        if BankWindow.IsOpen() then
-            BankWindow.RefreshIfShown()
-            Offline.CaptureBankSnapshot()
-        end
+        BankWindow.QueueSync()
     elseif event == "BAG_UPDATE_COOLDOWN" then
         if BagWindow.UpdateButtonStates then
             BagWindow.UpdateButtonStates()
@@ -264,16 +321,12 @@ local function OnEvent(_, event, arg1, arg2)
         end
     elseif event == "PLAYERBANKSLOTS_CHANGED" or event == "BANK_TABS_CHANGED"
         or event == "BANK_TAB_SETTINGS_UPDATED" then
-        if BankWindow.IsOpen() then
-            BankWindow.RefreshIfShown()
-            Offline.CaptureBankSnapshot()
-        end
+        BankWindow.QueueSync()
     elseif event == "PLAYER_MONEY" then
         BagWindow.UpdateMoney()
     elseif event == "CURRENCY_DISPLAY_UPDATE" then
         BagWindow.UpdateCurrencies()
     elseif event == "EQUIPMENT_SETS_CHANGED" then
-        Categories:OnEquipmentSetsChanged()
         BagWindow.RefreshIfShown()
         BankWindow.RefreshIfShown()
     elseif event == "SPELLS_CHANGED" or event == "PLAYER_LEVEL_UP" then
@@ -293,16 +346,7 @@ local function OnEvent(_, event, arg1, arg2)
             ns.Header.ClearActiveSearchFocus(false)
         end
         if ns.BagSorter and ns.BagSorter.Stop then ns.BagSorter.Stop() end
-        if Data.GetSetting("autoCloseCombat") == true and BagWindow.Hide then
-            BagWindow.Hide()
-        end
         if BagWindow.OnCombatStarted then BagWindow.OnCombatStarted() end
-    elseif event == "UNIT_ENTERED_VEHICLE" then
-        if not IsSecret(arg1) and arg1 == "player"
-            and Data.GetSetting("autoCloseVehicle") == true
-            and BagWindow.Hide and not (InCombatLockdown and InCombatLockdown()) then
-            BagWindow.Hide()
-        end
     elseif event == "TRANSMOG_COLLECTION_UPDATED" then
         if Data.ClearTransmogCache then Data.ClearTransmogCache() end
         BagWindow.RefreshIfShown()

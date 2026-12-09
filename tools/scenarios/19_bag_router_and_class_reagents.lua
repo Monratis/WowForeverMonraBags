@@ -74,14 +74,8 @@ do
     found = CategoryOf(17020)
     assert(found and found._defaultName == "Class Reagents", "Arcane Powder must be in Class Reagents")
 
-    -- Setting off: nothing moves.
-    ns.db.routeToSpecialBags = false
-    c.setItem(0, 6, 2447, { stackCount = 3 })
-    Run(c)
-    assert(ItemAt(c, 0, 6) == 2447, "Routing disabled must leave items in place")
-    ns.db.routeToSpecialBags = true
-
     -- Never in combat.
+    c.setItem(0, 6, 2447, { stackCount = 3 })
     c.inCombat = true
     Run(c)
     assert(ItemAt(c, 0, 6) == 2447, "No moves in combat")

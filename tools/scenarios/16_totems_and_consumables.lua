@@ -111,14 +111,6 @@ do
     assert(ac[2] > 0.85 and ac[3] > 0.85, "Air Totem border must be bright cyan")
     assert(rc[3] > rc[1], "Relic Totem border must be Shamanic blue")
 
-    -- Toggle off disables totem borders cleanly
-    ns.db.totemRuneBorder = false
-    ns.BagWindow.Refresh()
-    local _, mEarthOff = ButtonFor(c, ns, 5175)
-    assert(mEarthOff and not mEarthOff.overlay.totemBorder:IsShown(), "Disabling totemRuneBorder hides border")
-    ns.db.totemRuneBorder = true
-    ns.BagWindow.Refresh()
-
     -- Marking a totem as Junk hides its runic border and classifies to Junk
     ns.CategoryManager:AssignItem(5175, "Junk")
     ns.BagWindow.Refresh()

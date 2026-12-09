@@ -48,6 +48,10 @@ Data.VIEW_ONEBAG        = "onebag"
 Data.VIEW_MULTIBAG      = "multibag"
 Data.VIEW_BANK_SNAPSHOT = "bank"
 
+-- Item slot size and the gap between slots, in pixels.
+Data.SLOT_SIZE = 38
+Data.SLOT_SPACING = 3
+
 -------------------------------------------------------------------------------
 --  DB access helper (returns active SavedVariables or DEFAULTS pre-init)
 -------------------------------------------------------------------------------
@@ -125,14 +129,14 @@ local _unmergedLinks = {}
 local _paintedPanelOpen = false
 local _paintedUnmerged = false
 
-local PANEL_SETTING = {
-    merchant  = "autoOpenMerchant",
-    mail      = "autoOpenMail",
-    ah        = "autoOpenAH",
-    bank      = "bankAutoBags",
-    guildbank = "autoOpenGuildBank",
-    socketing = "autoOpenSocketing",
-}
+-- "Open bags automatically" levels: which panels each one covers (1 = the everyday ones, 2 adds the rest).
+local AUTO_OPEN_LEVEL = { merchant = 1, mail = 1, ah = 1, guildbank = 1, socketing = 1, crafting = 2, character = 2 }
+local AUTO_OPEN_MODES = { off = 0, common = 1, all = 2 }
+
+function Data.AutoOpenEnabled(panelKey)
+    local need = AUTO_OPEN_LEVEL[panelKey]
+    return need ~= nil and (AUTO_OPEN_MODES[GetSetting("autoOpen")] or 0) >= need
+end
 
 function Data.SetItemPanelOpen(panelKey, isOpen)
     if isOpen then
@@ -189,8 +193,8 @@ end
 
 function Data.IsOpenAllBagsAllowed()
     for panelKey in pairs(_openItemPanels) do
-        local sk = PANEL_SETTING[panelKey]
-        if sk and GetSetting(sk) == false then
+        -- The bank always opens the bags with it; the other panels follow the auto-open choice.
+        if panelKey ~= "bank" and AUTO_OPEN_LEVEL[panelKey] and not Data.AutoOpenEnabled(panelKey) then
             return false
         end
     end
@@ -256,13 +260,8 @@ local function NormalizePinKey(itemLink, itemID)
 end
 
 local function PinnedItems(create)
-    local perChar = GetSetting("pinsPerCharacter")
     local adb = AccountDB()
     local db = DB()
-    if not perChar then
-        if create and not adb.pinnedItems then adb.pinnedItems = {} end
-        return adb.pinnedItems or {}
-    end
     if db.pinnedItems then
         return db.pinnedItems
     end
@@ -980,7 +979,6 @@ do
     -- Returns r, g, b for the pulsing trade highlight frame when active, or nil.
     function Data.GetTradeHighlightColor(data, isBank, isReadOnly)
         if not IsLiveTradeOpen() then return nil end
-        if GetSetting("tradeDungeonHighlight") == false then return nil end
         if isBank == true or isReadOnly == true then return nil end
         if not data or type(data.bag) ~= "number" or data.bag < 0 or data.bag > 5 then return nil end
 
@@ -1179,7 +1177,7 @@ function Data.MergeDuplicates(items, scope)
     _paintedPanelOpen = _anyItemPanelOpen
     local curUnmerged = next(_unmergedLinks) ~= nil
     _paintedUnmerged = curUnmerged
-    if _anyItemPanelOpen or GetSetting("mergeDuplicates") == false then
+    if _anyItemPanelOpen then
         return items
     end
     local seen = {}
@@ -1416,7 +1414,6 @@ local function ScanBags(opts)
     opts = opts or {}
     local onlyReagent = opts.onlyReagent
     local hasFifthReagent = (FifthSlotFamily() or 0) ~= 0
-    local separateFifth = GetSetting("separateFifthSlot") == true and hasFifthReagent
     local specialSet = SpecialBags() or {}
 
     ReleaseAllSlotTables("bags")
@@ -1475,22 +1472,19 @@ local function ScanBags(opts)
 
     Data.PreCacheSortFields(allItems)
 
-    local counts, total = Categories:ClassifyAll(allItems, separateFifth)
+    local counts, total = Categories:ClassifyAll(allItems, false)
     local byCategory = {}
     local pinnedItems = {}
     local recentItems = {}
-    local hidePinnedInCats = GetSetting("hidePinnedInCategories") == true
-    local showPinned = GetSetting("showPinnedItems") ~= false
-    local showRecent = GetSetting("showRecentItems") ~= false
 
     for _, d in ipairs(allItems) do
-        if showPinned and d.pinned then
+        if d.pinned then
             pinnedItems[#pinnedItems + 1] = d
         end
-        if showRecent and d.isRecent then
+        if d.isRecent then
             recentItems[#recentItems + 1] = d
         end
-        local skipCat = showPinned and d.pinned and hidePinnedInCats
+        local skipCat = d.pinned
         local ci = d.categoryIndex
         if ci and not skipCat then
             if not byCategory[ci] then byCategory[ci] = {} end
@@ -1503,7 +1497,7 @@ local function ScanBags(opts)
         if cat.isPinned then
             byCategory[ci] = showPinned and pinnedItems or {}
         elseif cat.isRecent then
-            byCategory[ci] = showRecent and recentItems or {}
+            byCategory[ci] = recentItems
         end
     end
 

@@ -1,7 +1,7 @@
--- MonraBagSystem: themes, textured window backdrops, accent resolution, optional UI integration, and CJK/Cyrillic font support.
+-- MonraBagSystem: themes, textured window backdrops, the theme accent, optional UI integration, and CJK/Cyrillic font support.
 local _, ns = ...
 
-local ACCENTS, COLORS, ParseHex = ns.ACCENTS, ns.COLORS, ns.ParseHex
+local ParseHex = ns.ParseHex
 local THEMES = ns.THEMES
 local BACKDROPS, BACKDROP_WARM, TITLE_FONT = ns.BACKDROPS, ns.BACKDROP_WARM, ns.TITLE_FONT
 local SetInsetBorderColor = ns.SetInsetBorderColor
@@ -30,11 +30,8 @@ local fontProbe
 local euiSkin
 local restyleHooks = {}
 local restyling = false
--- Accents borrowed from a companion addon ("qtp", "wwt"): asked once per restyle, not on every hover or frame.
--- `resolving` stops a loop when that addon in turn follows our accent: the inner call falls back to the default.
-local COMPANION_THEME_API = { qtp = "QuestTrackerProAPI", wwt = "WhoWonThatAPI" }
-local companionAccent = {}
-local resolving = {}
+-- How opaque the window body is: the world shows through a little.
+local WINDOW_OPACITY = 0.6
 
 -- Everything painted through Paint*/ or SetFont is remembered here so a theme/font switch re-applies it.
 local painted = setmetatable({}, { __mode = "k" })
@@ -42,7 +39,6 @@ local styledFonts = setmetatable({}, { __mode = "k" })
 local Repaint
 
 local function RunRestyleHooks()
-    wipe(companionAccent)
     if restyling then return end
     restyling = true
     Repaint()
@@ -87,67 +83,6 @@ local function Kind()
     return "standalone"
 end
 
-local function ColorOf(c)
-    if type(c) ~= "table" then return nil end
-    local r, g, b = c.r or c[1], c.g or c[2], c.b or c[3]
-    if type(r) == "number" and type(g) == "number" and type(b) == "number" then
-        return r, g, b
-    end
-    return nil
-end
-
-local function UIAccent()
-    local kind = Kind()
-    if kind == "eui" and type(euiSkin.GetAccentColor) == "function" then
-        local ok, r, g, b = pcall(euiSkin.GetAccentColor)
-        if ok and type(r) == "number" and type(g) == "number" and type(b) == "number" then
-            return r, g, b
-        end
-    elseif type(EllesmereUI) == "table" and type(EllesmereUI.GetAccentColor) == "function" then
-        local ok, r, g, b = pcall(EllesmereUI.GetAccentColor)
-        if ok and type(r) == "number" and type(g) == "number" and type(b) == "number" then
-            return r, g, b
-        end
-    elseif kind == "elvui" then
-        local E = ElvEngine()
-        local r, g, b = ColorOf(type(E.media) == "table" and E.media.rgbvaluecolor)
-        if r then return r, g, b end
-    end
-    return nil
-end
-
--- r, g, b of the companion addon's accent, or nil when it is missing, broken or already being resolved.
-local function CompanionAccent(id)
-    local known = companionAccent[id]
-    if known then
-        if known.r then return known.r, known.g, known.b end
-        return nil
-    end
-    if resolving[id] then return nil end
-    local api = _G[COMPANION_THEME_API[id]]
-    local found = {}
-    if type(api) == "table" and type(api.GetTheme) == "function" then
-        resolving[id] = true
-        local ok, theme = pcall(api.GetTheme)
-        resolving[id] = nil
-        local a = ok and type(theme) == "table" and theme.accent
-        if type(a) == "table" and type(a[1]) == "number" and type(a[2]) == "number" and type(a[3]) == "number" then
-            found.r, found.g, found.b = a[1], a[2], a[3]
-        end
-    end
-    companionAccent[id] = found
-    return found.r, found.g, found.b
-end
-
--- Forgets the cached accent of a companion; true when its accent now differs from the cached one (or none was cached).
-local function CompanionAccentChanged(id)
-    local known = companionAccent[id]
-    companionAccent[id] = nil
-    if not known then return true end
-    local r, g, b = CompanionAccent(id)
-    return r ~= known.r or g ~= known.g or b ~= known.b
-end
-
 local function CurrentTheme()
     return THEMES[ns.db and ns.db.theme] or THEMES.dark
 end
@@ -169,6 +104,9 @@ local ORNAMENTS = { metal = true, ribbon = true }
 -- A tinted ribbon is darker than the bare parchment, so dark ink would sink into it: its caption
 -- is light instead (this much white mixed into the ribbon color), with a dark shadow under it.
 local LIGHT_INK_WHITE = 0.8
+-- The ribbon art is about this much darker than the tint laid over it (measured on the rendered
+-- Dark ribbon); above this luminance of the seen color dark ink reads better than light ink.
+local RIBBON_ART_SHADE, DARK_INK_ABOVE = 0.72, 0.18
 
 local function PickedColor(part)
     if part == "bg" then return ParseHex(ns.db and ns.db.bgCustom) end
@@ -182,6 +120,71 @@ local function Scaled(r, g, b, factor)
     return math.min(1, r * factor + lift), math.min(1, g * factor + lift), math.min(1, b * factor + lift)
 end
 
+local Role -- defined below; Legible reads the background through it
+
+-- WCAG relative luminance and contrast ratio of sRGB colors (0-1 channels).
+local function Luminance(r, g, b)
+    local function lin(c)
+        return c <= 0.03928 and c / 12.92 or ((c + 0.055) / 1.055) ^ 2.4
+    end
+    return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b)
+end
+
+local function Contrast(r1, g1, b1, r2, g2, b2)
+    local a, b = Luminance(r1, g1, b1), Luminance(r2, g2, b2)
+    if a < b then a, b = b, a end
+    return (a + 0.05) / (b + 0.05)
+end
+
+-- Black or white, whichever reads better on the given color (for marks and captions drawn on it).
+local function InkOn(r, g, b)
+    if Luminance(r, g, b) > 0.179 then return 0.04, 0.05, 0.06 end
+    return 1, 1, 1
+end
+
+-- Contrast the roles must keep against the window once the player has picked a background, bar,
+-- text or edge color; the theme's own colors are never touched. Text must stay readable, edges
+-- only visible.
+local READABLE = { text = 4.5, muted = 3.5, dim = 2.5, edge = 1.6, edge2 = 2, sep = 1.4 }
+local EDGE_ROLES = { edge = true, edge2 = true, sep = true }
+
+-- The background the player really sees: a translucent window lets the (assumed dark) world through.
+local function SeenBackground()
+    local r, g, b = Role("bg")
+    local a = WINDOW_OPACITY
+    return r * a, g * a, b * a
+end
+
+local function WorstContrast(r, g, b, refs)
+    local worst = 99
+    for i = 1, #refs, 3 do
+        worst = math.min(worst, Contrast(r, g, b, refs[i], refs[i + 1], refs[i + 2]))
+    end
+    return worst
+end
+
+-- Moves a color toward black or white, whichever the background contrasts with more, until it
+-- keeps its contrast with the background (and the picked bar, which carries text too).
+local function Legible(role, r, g, b)
+    local need = READABLE[role]
+    if not need then return r, g, b end
+    local picked = PickedColor("bg") or PickedColor("text") or PickedColor("bar") or PickedColor("edge")
+    if not picked then return r, g, b end
+    local refs = { SeenBackground() }
+    if not EDGE_ROLES[role] and PickedColor("bar") then
+        local br, bg, bb = Role("bar")
+        refs[4], refs[5], refs[6] = br, bg, bb
+    end
+    if WorstContrast(r, g, b, refs) >= need then return r, g, b end
+    local tone = Luminance(refs[1], refs[2], refs[3]) > 0.179 and 0 or 1
+    for step = 1, 10 do
+        local m = step / 10
+        local nr, ng, nb = r + (tone - r) * m, g + (tone - g) * m, b + (tone - b) * m
+        if m == 1 or WorstContrast(nr, ng, nb, refs) >= need then return nr, ng, nb end
+    end
+    return tone, tone, tone
+end
+
 -- r, g, b of a crest ornament ("metal" or "ribbon"), or nil for the game's own untinted art.
 local function Ornament(part)
     local r, g, b = PickedColor(part)
@@ -191,13 +194,18 @@ local function Ornament(part)
     return nil
 end
 
-local function Role(role)
+function Role(role)
     if role == "bg" then
         local r, g, b = PickedColor("bg")
         if r then return r, g, b end
     elseif role == "ink" then
         local r, g, b = Ornament("ribbon")
         if r then
+            -- The ribbon art shades the tint darker, so judge the color the player really sees:
+            -- a light or silver ribbon gets dark ink, a dark one light ink.
+            if Luminance(r * RIBBON_ART_SHADE, g * RIBBON_ART_SHADE, b * RIBBON_ART_SHADE) > DARK_INK_ABOVE then
+                return 0.07, 0.08, 0.10
+            end
             local w = LIGHT_INK_WHITE
             return w + (1 - w) * r, w + (1 - w) * g, w + (1 - w) * b
         end
@@ -205,10 +213,10 @@ local function Role(role)
     elseif PART_OF_ROLE[role] then
         local from = PART_OF_ROLE[role]
         local r, g, b = PickedColor(from.part)
-        if r then return Scaled(r, g, b, from.factor) end
+        if r then return Legible(role, Scaled(r, g, b, from.factor)) end
     end
     local c = CurrentTheme()[role] or THEMES.dark[role]
-    return c[1], c[2], c[3]
+    return Legible(role, c[1], c[2], c[3])
 end
 
 -- The color the player sees for a part right now (picked or from the theme), for the color picker.
@@ -236,7 +244,7 @@ local function HasPickedColors()
     return (ns.db and ns.db.bgCustom ~= nil) or (type(colors) == "table" and next(colors) ~= nil)
 end
 
--- Back to the theme's own colors for every part (the accent has its own setting).
+-- Back to the theme's own colors for every part.
 local function ResetPartColors()
     if not ns.db then return end
     ns.db.bgCustom = nil
@@ -244,26 +252,7 @@ local function ResetPartColors()
 end
 
 local function Accent()
-    local choice = ns.db and ns.db.accent
-    if choice == "theme" then
-        return Role("accent")
-    elseif choice == "ui" then
-        local r, g, b = UIAccent()
-        if r then return r, g, b end
-    elseif choice == "custom" then
-        local r, g, b = ParseHex(ns.db and ns.db.accentCustom)
-        if r then return r, g, b end
-    elseif COMPANION_THEME_API[choice] then
-        local r, g, b = CompanionAccent(choice)
-        if r then return r, g, b end
-    else
-        for _, a in ipairs(ACCENTS) do
-            if a.id == choice and a.rgb then
-                return a.rgb[1], a.rgb[2], a.rgb[3]
-            end
-        end
-    end
-    return COLORS.emerald[1], COLORS.emerald[2], COLORS.emerald[3]
+    return Role("accent")
 end
 
 local function FontInfo()
@@ -360,7 +349,6 @@ local function GetFontFamily(path, size, flags)
 end
 
 local function TitleFontPath()
-    if not (ns.db and ns.db.ornateTitles ~= false) then return nil end
     if CLIENT_NON_LATIN and type(CreateFontFamily) ~= "function" then return nil end
     return TITLE_FONT
 end
@@ -401,11 +389,9 @@ local function SetTitleFont(obj, size)
     return SetFont(obj, size, "", true)
 end
 
--- Callers pass either a 0-1 fraction or a 0-100 percentage; nil uses the saved setting.
+-- Callers pass either a 0-1 fraction or a 0-100 percentage; nil uses the bag windows' own opacity.
 local function NormalizeOpacity(value)
-    if type(value) ~= "number" then
-        value = (ns.db and ns.db.bgOpacity) or ns.DEFAULTS.bgOpacity
-    end
+    if type(value) ~= "number" then value = WINDOW_OPACITY end
     if value > 1 then value = value / 100 end
     return math.max(0.1, math.min(1, value))
 end
@@ -534,14 +520,10 @@ local function EnsureShadow(frame)
     frame._shadow = CreateShadow(frame)
 end
 
--- The chosen game texture tiled over the flat background color; strength = its opacity.
+-- The theme's game texture tiled over the flat background color; strength = its opacity.
 local function ApplyBackdropTexture(frame, alpha)
-    local def = BACKDROPS[ns.db and ns.db.windowTexture or "rock"]
-    local strength = math.max(0, math.min(100, (ns.db and ns.db.textureStrength) or ns.DEFAULTS.textureStrength)) / 100
-    if not def or strength <= 0 then
-        if frame._backdrop then frame._backdrop:Hide() end
-        return
-    end
+    local def = BACKDROPS[CurrentTheme().backdrop]
+    local strength = ns.TEXTURE_STRENGTH
     local tex = frame._backdrop
     if not tex then
         tex = frame:CreateTexture(nil, "BACKGROUND", nil, -7)
@@ -557,7 +539,7 @@ local function ApplyBackdropTexture(frame, alpha)
         r, g, b = 1, 1, 1
         if def.warm then r, g, b = BACKDROP_WARM[1], BACKDROP_WARM[2], BACKDROP_WARM[3] end
     end
-    tex:SetVertexColor(r, g, b, strength * (def.gain or 1) * alpha)
+    tex:SetVertexColor(r, g, b, strength * (def.gain or 1) * (CurrentTheme().textureGain or 1) * alpha)
     tex:Show()
 end
 
@@ -573,7 +555,7 @@ local function ApplyWindowBackground(frame, opacity)
     local alpha = NormalizeOpacity(opacity)
     frame._bg:SetVertexColor(r, g, b, alpha)
     ApplyBackdropTexture(frame, alpha)
-    SetVignette(frame, not (ns.db and ns.db.windowVignette == false), alpha)
+    SetVignette(frame, true, alpha)
     if frame._brdT then
         r, g, b = Role("border")
         SetInsetBorderColor(frame, r, g, b, frame._seamAlpha or 1)
@@ -606,8 +588,7 @@ local function Apply(obj, kind, role, alpha)
     end
     local r, g, b = Role(role)
     if role == "bar" then
-        alpha = alpha * math.max(0.2, math.min(1, (ns.db and ns.db.barOpacity) or 1))
-            * (CurrentTheme().barAlpha or 1)
+        alpha = alpha * (CurrentTheme().barAlpha or 1)
     end
     if kind == "tex" then
         obj:SetColorTexture(r, g, b, alpha)
@@ -792,10 +773,12 @@ ns.Theme = {
     CreateSectionCaption = CreateSectionCaption,
     Shade = Shade,
     Role = Role,
+    Luminance = Luminance,
+    Contrast = Contrast,
+    InkOn = InkOn,
     SetTheme = SetTheme,
     Kind = Kind,
     Accent = Accent,
-    CompanionAccentChanged = CompanionAccentChanged,
     FontInfo = FontInfoTable,
     SetFont = SetFont,
     SetTitleFont = SetTitleFont,

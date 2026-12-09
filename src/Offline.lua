@@ -205,7 +205,7 @@ function Offline.GetMailSnapshot()
 end
 
 function Offline.GetMailItemCount(itemID)
-    if not itemID or Data.GetSetting("tooltipExtraCounts") == false then return 0 end
+    if not itemID then return 0 end
     local snap = Offline.GetMailSnapshot()
     local counts = snap and snap.itemCounts
     return (counts and counts[itemID]) or 0
@@ -300,7 +300,7 @@ function Offline.GetGuildSnapshot()
 end
 
 function Offline.GetGuildBankItemCount(itemID)
-    if not itemID or Data.GetSetting("tooltipExtraCounts") == false then return 0 end
+    if not itemID then return 0 end
     local snap = Offline.GetGuildSnapshot()
     local counts = snap and snap.itemCounts
     return (counts and counts[itemID]) or 0
@@ -350,8 +350,7 @@ local function AppendBankCountToTooltip(tooltip, itemLink, itemID)
     if not itemID or IsSecret(itemID) then return end
 
     local lines = {}
-    if Data.GetSetting("bankTooltipCount") ~= false
-        and Data.GetSetting("bankSnapshotEnabled") ~= false
+    if Data.GetSetting("bankSnapshotEnabled") ~= false
         and not YieldsTooltip() then
         local bankCount = Offline.GetBankItemCount(itemID)
         if bankCount > 0 then
@@ -359,19 +358,17 @@ local function AppendBankCountToTooltip(tooltip, itemLink, itemID)
         end
     end
 
-    if Data.GetSetting("tooltipExtraCounts") ~= false then
-        local eqCount = Offline.GetEquippedItemCount(itemID)
-        if eqCount > 0 then
-            lines[#lines + 1] = L("in_equipped_count", eqCount)
-        end
-        local mailCount = Offline.GetMailItemCount(itemID)
-        if mailCount > 0 then
-            lines[#lines + 1] = L("in_mail_count", mailCount)
-        end
-        local guildCount = Offline.GetGuildBankItemCount(itemID)
-        if guildCount > 0 then
-            lines[#lines + 1] = L("in_guild_count", guildCount)
-        end
+    local eqCount = Offline.GetEquippedItemCount(itemID)
+    if eqCount > 0 then
+        lines[#lines + 1] = L("in_equipped_count", eqCount)
+    end
+    local mailCount = Offline.GetMailItemCount(itemID)
+    if mailCount > 0 then
+        lines[#lines + 1] = L("in_mail_count", mailCount)
+    end
+    local guildCount = Offline.GetGuildBankItemCount(itemID)
+    if guildCount > 0 then
+        lines[#lines + 1] = L("in_guild_count", guildCount)
     end
 
     if #lines == 0 then return end
@@ -387,8 +384,7 @@ end
 -- True while item tooltips already carry a bank count line: ours, or the addon the player gave it to.
 function Offline.ShowsBankCountTooltip()
     if YieldsTooltip() then return true end
-    return _tooltipHooked and Data.GetSetting("bankTooltipCount") ~= false
-        and Data.GetSetting("bankSnapshotEnabled") ~= false
+    return _tooltipHooked and Data.GetSetting("bankSnapshotEnabled") ~= false
 end
 
 function Offline.InitTooltipHook()
@@ -399,7 +395,6 @@ function Offline.InitTooltipHook()
         and Enum and Enum.TooltipDataLineType and Enum.TooltipDataLineType.SellPrice then
         -- Replaces Blizzard's MoneyFrame embedding on SellPrice tooltip lines to avoid tainting action bars/bags.
         TooltipDataProcessor.AddLinePreCall(Enum.TooltipDataLineType.SellPrice, function(tip, data)
-            if Data.GetSetting("antiMoneyTaint") == false then return end
             if not tip or (tip.IsForbidden and tip:IsForbidden()) or tip.isShopping then return end
             if data and data.price and tip.AddLine then
                 local sellLbl = SELL_PRICE or "Sell Price"

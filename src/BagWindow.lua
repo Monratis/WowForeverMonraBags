@@ -449,12 +449,7 @@ local function FinishSort(token)
     local needRefresh = _sort.pendingRefresh
     _sort.pendingRefresh = false
     if not (needRefresh and _frame and _frame:IsShown()) then return end
-    if Data.GetSetting("holdLayout") == true and Data.Hold.active then
-        Data.Hold.Set("bags")
-        BagWindow.UpdateButtonStates()
-    else
-        BagWindow.Refresh()
-    end
+    BagWindow.Refresh()
 end
 
 local function ScheduleSortSettle(delay)
@@ -498,7 +493,7 @@ end
 -- is the one routine that moves ammo into quivers, herbs into herb bags and
 -- reagents into the reagent bag, and it costs a single call.
 local function MaybeAutoSort()
-    if _sort.autoDone or Data.GetSetting("autoSortFirstOpen") == false then return end
+    if _sort.autoDone then return end
     if not CanAutoSortNow() then return end
     _sort.autoDone = true
     local function RunDeferredAutoSort()
@@ -614,7 +609,7 @@ end
 --  Render views (All Items / OneBag / MultiBag)
 -------------------------------------------------------------------------------
 
--- The free slots of the shown bags as one block of empty plates, so the All Items view
+-- The free slots of the general bags as one block of empty plates, so the All Items view
 -- reads as one full inventory grid; dropping an item on a plate puts it in that slot.
 local function DrawFreeSlots(scan, cols, slotSize, spacing, y)
     local taken = {}
@@ -624,7 +619,9 @@ local function DrawFreeSlots(scan, cols, slotSize, spacing, y)
     local n = 0
     for bag = 0, 5 do
         if not (Data.IsBagHidden and Data.IsBagHidden(bag)) then
-            for slot = 1, scan.capPerBag[bag] or 0 do
+            -- Bags made for one kind of item are summarised in their section header instead.
+            local general = bag == 0 or BagFamily(bag) == 0
+            for slot = 1, general and scan.capPerBag[bag] or 0 do
                 if not taken[bag * 1000 + slot] then
                     local col, row = n % cols, math.floor(n / cols)
                     PlaceEmptyTile(bag, slot, col * (slotSize + spacing), y - row * (slotSize + spacing), slotSize)
@@ -639,13 +636,28 @@ local function DrawFreeSlots(scan, cols, slotSize, spacing, y)
     return y - math.ceil(n / cols) * (slotSize + spacing) - Data.SECTION_GAP
 end
 
+-- Free slots of the bags a section stands for (special bags, reagent bag), or nil for
+-- every other section.
+local function SectionFreeSlots(scan, cat)
+    local free
+    if cat.isSpecialBag then
+        for bag = 1, 4 do
+            if scan.specialBags and scan.specialBags[bag] and not (Data.IsBagHidden and Data.IsBagHidden(bag)) then
+                free = (free or 0) + (scan.freePerBag[bag] or 0)
+            end
+        end
+    elseif cat.isReagentBag and (scan.capPerBag[5] or 0) > 0 and not (Data.IsBagHidden and Data.IsBagHidden(5)) then
+        free = scan.freePerBag[5] or 0
+    end
+    return free
+end
+
 local function RenderAllItemsView(scan, cols, slotSize, spacing, tradeKeys)
     local cats = Categories:GetCategories()
     local dc = ns.accountDB and ns.accountDB.disabledCategories
     local selectedCat = _sidebar and _sidebar:GetSelectedCategory()
     -- A category turned off in Settings while selected: show everything instead of nothing.
     if selectedCat and Categories:IsCategoryOff(cats[selectedCat], dc) then selectedCat = nil end
-    local hideEmpty = Data.GetSetting("hideEmptyCategories") ~= false
     local y = 0
     local hdrIdx = 0
 
@@ -654,13 +666,11 @@ local function RenderAllItemsView(scan, cols, slotSize, spacing, tradeKeys)
         local list = scan.byCategory[ci] or {}
         local isOff = Categories:IsCategoryOff(cat, dc)
         local isPinnedCat = cat.isPinned == true
-        local isRecentCat = cat.isRecent == true
 
         -- Pinned items live in the fixed strip above the grid.
         local skip = not matchesSelected or isPinnedCat
-        if isRecentCat and Data.GetSetting("showRecentItems") == false then skip = true end
         if isOff then skip = true end
-        if #list == 0 and hideEmpty and not isPinnedCat and not cat.isUserCreated and selectedCat ~= ci then skip = true end
+        if #list == 0 and not isPinnedCat and not cat.isUserCreated and selectedCat ~= ci then skip = true end
 
         if not skip then
             local work = {}
@@ -688,14 +698,15 @@ local function RenderAllItemsView(scan, cols, slotSize, spacing, tradeKeys)
                 local isCol = _collapsedSections[ci] == true
                 hdr._catIsPin = false
                 hdr._chevron:SetCollapsed(isCol)
-                hdr._label:SetText(cat.name .. " (" .. tostring(#work) .. ")")
+                local free = SectionFreeSlots(scan, cat)
+                hdr._label:SetText(cat.name .. " (" .. tostring(#displayList) .. ")"
+                    .. (free and (" - " .. L("free_slots", free)) or ""))
                 hdr:ClearAllPoints()
                 hdr:SetPoint("TOPLEFT", _content, "TOPLEFT", 0, y)
                 hdr:SetPoint("TOPRIGHT", _content, "TOPRIGHT", 0, y)
 
                 -- Junk too: quest items no quest needs any more are sorted there.
                 hdr:SetCleanupShown((cat._defaultName == "Quest Items" or cat.isJunk)
-                    and Data.GetSetting("qtpCleanup") ~= false
                     and ns.Companions ~= nil and ns.Companions.CanOpenCleanup())
 
                 local canPlus = cat.isJunk or Categories:CanAssignToCategory(ci)
@@ -710,28 +721,12 @@ local function RenderAllItemsView(scan, cols, slotSize, spacing, tradeKeys)
                     if Header and Header.ClearActiveSearchFocus then
                         Header.ClearActiveSearchFocus(false)
                     end
-                    if button == "LeftButton" and cat.isEquipSet and cat.equipSetID
-                        and IsShiftKeyDown and IsShiftKeyDown()
-                        and C_EquipmentSet and C_EquipmentSet.UseEquipmentSet
-                        and not (InCombatLockdown and InCombatLockdown()) then
-                        C_EquipmentSet.UseEquipmentSet(cat.equipSetID)
-                        return
-                    end
                     if CursorHasItem and CursorHasItem() then
                         if Select.HandleCursorDropOnCategory(ci) then return end
                     end
                     _collapsedSections[ci] = not isCol
                     BagWindow.Refresh()
                 end)
-                if cat.isEquipSet and cat.equipSetID then
-                    hdr:SetScript("OnEnter", function(self)
-                        ShowWidgetTooltip(self, cat.name, L("equip_set_shift_tip"))
-                    end)
-                    hdr:SetScript("OnLeave", HideWidgetTooltip)
-                else
-                    hdr:SetScript("OnEnter", nil)
-                    hdr:SetScript("OnLeave", nil)
-                end
                 hdr:SetScript("OnReceiveDrag", function()
                     Select.HandleCursorDropOnCategory(ci)
                 end)
@@ -855,9 +850,7 @@ local function RenderStickyStrip(scan, view, gridW, slotSize, spacing, tradeList
     end
 
     local plainOneBag = view == Data.VIEW_ONEBAG and Data.GetSetting("oneBagPlain") == true
-    local showPinned = Data.GetSetting("showPinnedItems") ~= false and not plainOneBag
-        and (view == Data.VIEW_ALL or Data.GetSetting("pinnedInOneBag") ~= false)
-    if showPinned then
+    if not plainOneBag then
         local work = {}
         for _, d in ipairs(scan.pinnedItems or {}) do
             if not tradeKeys[d.bag * 1000 + d.slot] then work[#work + 1] = d end
@@ -877,7 +870,6 @@ local function RenderStickyStrip(scan, view, gridW, slotSize, spacing, tradeList
 end
 
 local function RenderOneBagView(scan, cols, slotSize, spacing)
-    local sepFifth = Data.GetSetting("separateFifthSlot") == true and (FifthSlotFamily() or 0) ~= 0
     local slotByKey = {}
     for _, d in ipairs(scan.allItems) do
         slotByKey[d.bag * 1000 + d.slot] = d
@@ -945,8 +937,6 @@ local function RenderOneBagView(scan, cols, slotSize, spacing)
             hdr._plusBtn:Hide()
             -- Headers are pooled; drop the collapse handlers of other views.
             hdr:SetScript("OnClick", nil)
-            hdr:SetScript("OnEnter", nil)
-            hdr:SetScript("OnLeave", nil)
             hdr:SetScript("OnReceiveDrag", nil)
             hdr:ClearAllPoints()
             hdr:SetPoint("TOPLEFT", _content, "TOPLEFT", 0, y)
@@ -980,7 +970,7 @@ local function RenderOneBagView(scan, cols, slotSize, spacing)
             main[#main + 1] = bag
         end
     end
-    if not sepFifth and not (Data.IsBagHidden and Data.IsBagHidden(5)) then
+    if not (Data.IsBagHidden and Data.IsBagHidden(5)) then
         main[#main + 1] = 5
     end
     if #main > 0 then
@@ -992,10 +982,6 @@ local function RenderOneBagView(scan, cols, slotSize, spacing)
             and not (Data.IsBagHidden and Data.IsBagHidden(bag)) then
             DrawSection({ bag }, Data.BagDisplayName(bag))
         end
-    end
-    if sepFifth and (scan.capPerBag[5] or 0) > 0
-        and not (Data.IsBagHidden and Data.IsBagHidden(5)) then
-        DrawSection({ 5 }, Data.BagDisplayName(5))
     end
     return math.abs(y)
 end
@@ -1018,8 +1004,6 @@ local function RenderMultiBagView(scan, cols, slotSize, spacing)
             hdr._chevron:SetCollapsed(isCol)
             hdr._label:SetText(string.format("%s  (%d / %d)", Data.BagDisplayName(bag), free, num))
             hdr._plusBtn:Hide()
-            hdr:SetScript("OnEnter", nil)
-            hdr:SetScript("OnLeave", nil)
             hdr:SetScript("OnReceiveDrag", nil)
             hdr:ClearAllPoints()
             hdr:SetPoint("TOPLEFT", _content, "TOPLEFT", 0, y)
@@ -1098,8 +1082,8 @@ local function LayoutCombatDeck()
         d.frame:SetPoint("BOTTOMRIGHT", _frame, "BOTTOMRIGHT", -10, Data.FOOTER_H + 8)
         d.frame:Hide()
     end
-    local slotSize = Data.GetSetting("slotSize") or 36
-    local spacing = Data.GetSetting("slotSpacing") or 4
+    local slotSize = Data.SLOT_SIZE
+    local spacing = Data.SLOT_SPACING
     local cols = math.max(MIN_COLS, math.min(MAX_COLS, Data.GetSetting("bagColumns") or 12))
     local areaW = _lastGridW or (cols * (slotSize + spacing) - spacing)
     local areaH = (_lastWinH or 520) - Data.HEADER_H - Data.FOOTER_H - Data.GridTopInset() - 8
@@ -1189,7 +1173,7 @@ local function EnsureFrame()
     end)
     f:Hide()
 
-    Theme.ApplyWindowBackground(f, Data.GetSetting("bgOpacity"))
+    Theme.ApplyWindowBackground(f)
     Theme.CreateWindowSeam(f)
 
     -- Create secure bag parent ID carriers
@@ -1221,11 +1205,11 @@ local function EnsureFrame()
         showValue = "bags",
         resize = {
             minCols = MIN_COLS, maxCols = MAX_COLS, minH = 280,
-            step = function() return (Data.GetSetting("slotSize") or 36) + (Data.GetSetting("slotSpacing") or 4) end,
+            step = function() return (Data.SLOT_SIZE) + (Data.SLOT_SPACING) end,
             -- The fitted window can show fewer columns than saved: start from what is on screen.
             getCols = function()
-                local spacing = Data.GetSetting("slotSpacing") or 4
-                local pitch = (Data.GetSetting("slotSize") or 36) + spacing
+                local spacing = Data.SLOT_SPACING
+                local pitch = (Data.SLOT_SIZE) + spacing
                 return math.floor(((_lastGridW or 0) + spacing) / pitch + 0.5)
             end,
             getHeight = function() return math.floor(f:GetHeight() + 0.5) end,
@@ -1336,7 +1320,7 @@ local function EnsureFrame()
 
     RegisterEscapeClose(f)
     Theme.OnRestyle(function()
-        Theme.ApplyWindowBackground(f, Data.GetSetting("bgOpacity"))
+        Theme.ApplyWindowBackground(f)
     end)
 
     _frame = f
@@ -1403,8 +1387,8 @@ function BagWindow.Refresh()
     _frame:SetScale(scale)
 
     local cols = math.max(MIN_COLS, math.min(MAX_COLS, Data.GetSetting("bagColumns") or 12))
-    local slotSize = Data.GetSetting("slotSize") or 36
-    local spacing = Data.GetSetting("slotSpacing") or 4
+    local slotSize = Data.SLOT_SIZE
+    local spacing = Data.SLOT_SPACING
     local gridW = cols * slotSize + (cols - 1) * spacing
 
     -- A grip drag only re-lays out the same items: skip the bag scan so it stays smooth.
@@ -1664,7 +1648,7 @@ local function InstallBagHooks()
     end
     if OpenAllBags then
         hooksecurefunc("OpenAllBags", function()
-            -- Respect autoOpen* settings when Blizzard panels invoke OpenAllBags.
+            -- Respect the "open bags automatically" setting when Blizzard panels invoke OpenAllBags.
             if not BagWindow.IsShown() and _lastToggleTime ~= GetTime() and Data.IsOpenAllBagsAllowed() then
                 BagWindow.Show()
             end
@@ -1715,24 +1699,6 @@ function BagWindow.OnBagsUpdated()
             else
                 FinishSort(_sort.token)
             end
-        elseif Data.GetSetting("holdLayout") == true and Data.Hold.active then
-            Data.Hold.Set("bags")
-            local function HideEmptyHeldButtons(list)
-                for _, btn in ipairs(list) do
-                    local m = Slots.Meta(btn)
-                    if m and m.bag and m.slot and GetContainerItemInfoFn then
-                        local info = GetContainerItemInfoFn(m.bag, m.slot)
-                        if not info or not info.itemID then
-                            if not (InCombatLockdown and InCombatLockdown() and btn.IsProtected and btn:IsProtected()) then
-                                btn:Hide()
-                            end
-                        end
-                    end
-                end
-            end
-            HideEmptyHeldButtons(_buttons)
-            HideEmptyHeldButtons(_previewButtons)
-            BagWindow.UpdateButtonStates()
         else
             BagWindow.Refresh()
         end

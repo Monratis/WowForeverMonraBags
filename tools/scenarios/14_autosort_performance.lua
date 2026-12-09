@@ -217,7 +217,4 @@ do
     end
     ns.BagWindow.Refresh()
     assert(layouts == 0, "A refresh at the same width must not lay out the crests again")
-    ns.db.showEmblems = false
-    ns.BagWindow.Refresh()
-    assert(layouts == 1, "Turning the crests off must lay them out again")
 end

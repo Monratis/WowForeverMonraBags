@@ -17,6 +17,7 @@ local GetItemInfoInstantFn = C_Item.GetItemInfoInstant
 local QUEST_CLASS = Enum and Enum.ItemClass and Enum.ItemClass.Questitem or 12
 
 local QTP, WWT = "QuestTrackerProAPI", "WhoWonThatAPI"
+local SUGGEST_JUNK_BELOW = 50 * 100   -- copper: Junk Mark Mode suggests items worth less than 50 silver
 local VALUE_KEEP = 300   -- seconds a known item value is reused
 local VALUE_RETRY = 10   -- seconds before an item without a value (often still loading) is asked again
 local VALUE_MAX = 2000   -- cached values before the cache starts over
@@ -336,24 +337,8 @@ end
 
 -- In Junk Mark Mode: a cheap item that is not junk yet, worth less than the threshold (silver) per piece.
 function Companions.IsSuggestedJunk(link)
-    if Data.GetSetting("wwtSuggestJunk") == false then return false end
     local value = Companions.ItemValue(link)
-    local threshold = (tonumber(Data.GetSetting("wwtJunkThreshold")) or 0) * 100
-    return value ~= nil and value < threshold
-end
-
--------------------------------------------------------------------------------
---  Shared accent: follow a companion's theme changes
--------------------------------------------------------------------------------
-
--- A companion also reports changes of its font, background or look; only a new accent needs a restyle and a redraw.
-local function FollowTheme(accentID)
-    return function()
-        if ns.db and ns.db.accent == accentID and ns.Theme.CompanionAccentChanged(accentID) then
-            ns.Theme.Restyle()
-            RefreshWindows()
-        end
-    end
+    return value ~= nil and value < SUGGEST_JUNK_BELOW
 end
 
 -- PLAYER_LOGIN: every addon is loaded by now, whatever the load order.
@@ -362,11 +347,5 @@ function Companions.Init()
     _initialized = true
     if Api(QTP, "OnQuestLogChanged") then
         Call(QTP, "OnQuestLogChanged", OnQuestLogChanged)
-    end
-    if Api(QTP, "OnThemeChanged") then
-        Call(QTP, "OnThemeChanged", FollowTheme("qtp"))
-    end
-    if Api(WWT, "OnThemeChanged") then
-        Call(WWT, "OnThemeChanged", FollowTheme("wwt"))
     end
 end

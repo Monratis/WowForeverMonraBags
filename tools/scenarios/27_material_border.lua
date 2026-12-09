@@ -41,21 +41,9 @@ assert(mReag and mReag.overlay.matCorners:IsShown(), "Common Reagent should show
 assert(mGold and not mGold.overlay.matCorners:IsShown(), "Uncommon material keeps quality border without matCorners")
 assert(mFood and not mFood.overlay.matCorners:IsShown(), "Consumable should not show material corners")
 
--- Even with qualityBorderMin = "1", Common materials keep the distinct bronze border.
-ns.db.qualityBorderMin = "1"
-ns.BagWindow.Refresh()
-_, mCloth = ButtonFor(c, ns, 2589)
-assert(mCloth and mCloth.overlay.matCorners:IsShown(), "Common material keeps bronze border over white quality")
-
 -- Marking a material as junk disables the material border.
 ns.CategoryManager:ToggleJunk(2589)
 ns.BagWindow.Refresh()
 _, mCloth = ButtonFor(c, ns, 2589)
 assert(mCloth and not mCloth.overlay.matCorners:IsShown(), "Junk material should not show material corners")
 ns.CategoryManager:ToggleJunk(2589)
-
--- Turning off the setting falls back to plain/quality border.
-ns.db.materialBorder = false
-ns.BagWindow.Refresh()
-_, mCloth = ButtonFor(c, ns, 2589)
-assert(mCloth and not mCloth.overlay.matCorners:IsShown(), "Disabling materialBorder hides material corners")
