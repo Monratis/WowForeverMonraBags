@@ -4,6 +4,8 @@
 
 - **Faster special bag routing**: Moving herbs, ammo, shards and crafting reagents into their bags checked every item in the general bags against every slot of a full special bag after each bag change. Each special bag is now read once per check, every item is looked at once per check, and an item's bag family and reagent flag are remembered for the session.
 - **Lighter sidebar refresh**: The category sidebar no longer makes new click, tooltip and drag handlers for every row on each bag refresh; the rows reuse one set made when they are created.
+- **Faster category sorting**: While the bags are sorted into categories, items of the same type or ID reuse the category found for the first one instead of walking the whole category list again, and custom categories with a search rule are collected once per refresh.
+- **Less memory churn**: A bag or bank refresh no longer makes a new options table for every tile, a new selection entry for every tile, or a new drop handler for every empty plate; they are reused, so the game has less garbage to clean up while looting.
 
 ## 0.2.1.12
 

@@ -355,6 +355,9 @@ local function MatchesSearch(data, q, catName)
     return Search and Search.Matches(data, q, catName) or false
 end
 
+-- One options table for every tile: UpdateItemSlot reads it right away and keeps none of it.
+local _tileOpts = { isBank = true }
+
 local function PlaceItemTile(data, x, y, slotSize, catName)
     local parent = GetOrCreateCarrierParent(data.bag)
     local isPreview = (InCombatLockdown and InCombatLockdown()) == true
@@ -368,10 +371,8 @@ local function PlaceItemTile(data, x, y, slotSize, catName)
     end
     if not btn then return end
     Slots.PlaceButton(btn, _content, x, y)
-    Slots.UpdateItemSlot(btn, data, {
-        isBank = true,
-        matchesSearch = MatchesSearch(data, _searchQuery, catName),
-    })
+    _tileOpts.matchesSearch = MatchesSearch(data, _searchQuery, catName)
+    Slots.UpdateItemSlot(btn, data, _tileOpts)
     Select.RegisterSlot(btn, data, true)
     if isPreview then
         _previewButtons[#_previewButtons + 1] = btn
@@ -391,11 +392,7 @@ local function PlaceEmptyTile(bag, slot, x, y, slotSize)
     if Slots.StyleEmptySlot then
         Slots.StyleEmptySlot(empty, BankBagFamily(bag))
     end
-    Slots.Meta(empty).onDrop = function()
-        if CursorHasItem and CursorHasItem() and PickupItemFn then
-            PickupItemFn(bag, slot)
-        end
-    end
+    Slots.SetEmptySlotTarget(empty, bag, slot)
     _emptySlots[#_emptySlots + 1] = empty
 end
 

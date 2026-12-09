@@ -31,27 +31,36 @@ local function NotifyRefresh()
     end
 end
 
+-- Every window refresh registers each tile again: the entry tables are reused, not remade.
+local _freeEntries = {}
+
+local function ReleaseEntries(list)
+    if not list then return end
+    for i = #list, 1, -1 do
+        local entry = list[i]
+        entry.btn, entry.data = nil, nil
+        _freeEntries[#_freeEntries + 1] = entry
+        list[i] = nil
+    end
+end
+
 function Selector.ClearRegisteredSlots(scope)
     if scope then
-        local list = _registeredSlots[scope]
-        if list then
-            for i = #list, 1, -1 do list[i] = nil end
-        end
+        ReleaseEntries(_registeredSlots[scope])
         return
     end
     for _, list in pairs(_registeredSlots) do
-        for i = #list, 1, -1 do list[i] = nil end
+        ReleaseEntries(list)
     end
 end
 
 function Selector.RegisterSlot(btn, data, isBank)
     if not btn or not data or not data.info then return end
     local list = _registeredSlots[isBank and "bank" or "bags"]
-    list[#list + 1] = {
-        btn = btn,
-        data = data,
-        isBank = isBank == true,
-    }
+    local entry = _freeEntries[#_freeEntries] or {}
+    _freeEntries[#_freeEntries] = nil
+    entry.btn, entry.data, entry.isBank = btn, data, isBank == true
+    list[#list + 1] = entry
 end
 
 function Selector.GetMode()

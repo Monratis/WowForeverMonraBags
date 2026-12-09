@@ -571,6 +571,11 @@ local _classifySpecial
 local _claCounts = {}
 local _offIdx = {}       -- category index -> true while that category is turned off
 local _offBatch = false -- ClassifyAll already filled _offIdx for the items it sorts
+-- Within one ClassifyAll the categories and their on/off state are fixed, so items of the same
+-- type or ID land in the same category: the answers are kept for the rest of that pass.
+local _typeMemo = {} -- ["class:sub:slot"] = category index or false
+local _idMemo = {}   -- [itemID] = category index or false
+local _ruleCats = {} -- indices of the turned-on custom categories with a search rule, in order
 
 function CategoryManager:CanDisableCategory(cat)
     if not cat then return false end
@@ -693,6 +698,16 @@ local function FillOffIndex(manager, cats)
     end
 end
 
+-- Fills `list` with the indices of the turned-on custom categories that have a search rule.
+local function FillRuleCats(list, cats)
+    for i, cat in ipairs(cats) do
+        if cat.isUserCreated and cat.rule and cat.rule ~= "" and not _offIdx[i] then
+            list[#list + 1] = i
+        end
+    end
+    return list
+end
+
 -- With Quest Tracker Pro: an item a quest in the log needs belongs with the quest items, whatever its item class.
 local function NeededByQuestLog(itemID)
     local companions = ns.Companions
@@ -774,7 +789,16 @@ function CategoryManager:ClassifyItem(itemLink, itemID, bag, slot, quality, sepa
     end
 
     if itemID and self._hasItemIDCats then
-        local ii = ItemIDCategoryIndex(cats, itemID)
+        local ii
+        if _offBatch then
+            ii = _idMemo[itemID]
+            if ii == nil then
+                ii = ItemIDCategoryIndex(cats, itemID) or false
+                _idMemo[itemID] = ii
+            end
+        else
+            ii = ItemIDCategoryIndex(cats, itemID)
+        end
         if ii then return ii end
     end
 
@@ -788,11 +812,11 @@ function CategoryManager:ClassifyItem(itemLink, itemID, bag, slot, quality, sepa
     end
 
     if itemData and ns.Search and ns.Search.Matches then
-        for i, cat in ipairs(cats) do
-            if cat.isUserCreated and cat.rule and cat.rule ~= "" and not _offIdx[i] then
-                if ns.Search.Matches(itemData, cat.rule, cat.name, { isReadOnly = skipQuestContainerQuery == true }) then
-                    return i
-                end
+        local ruleCats = _offBatch and _ruleCats or FillRuleCats({}, cats)
+        for _, i in ipairs(ruleCats) do
+            local cat = cats[i]
+            if ns.Search.Matches(itemData, cat.rule, cat.name, { isReadOnly = skipQuestContainerQuery == true }) then
+                return i
             end
         end
     end
@@ -842,8 +866,16 @@ function CategoryManager:ClassifyItem(itemLink, itemID, bag, slot, quality, sepa
 
     -- First the categories' own rules; then, for items whose narrower category is off,
     -- the broader category that would otherwise hold them.
-    local ti = classID and (TypeCategoryIndex(cats, classID, subClassID, equipSlot, false)
-        or TypeCategoryIndex(cats, classID, subClassID, equipSlot, true))
+    local ti
+    if classID then
+        local key = _offBatch and (classID .. ":" .. tostring(subClassID) .. ":" .. tostring(equipSlot))
+        if key then ti = _typeMemo[key] end
+        if ti == nil then
+            ti = TypeCategoryIndex(cats, classID, subClassID, equipSlot, false)
+                or TypeCategoryIndex(cats, classID, subClassID, equipSlot, true) or false
+            if key then _typeMemo[key] = ti end
+        end
+    end
     if ti then return ti end
 
     return FirstOnWith(cats, "isCatchAll") or #cats
@@ -860,6 +892,10 @@ function CategoryManager:ClassifyAll(items, separateReagentBag, skipQuestContain
     for i = 1, #cats do _claCounts[i] = 0 end
     self._junkCatIdx = FirstOnWith(cats, "isJunk")
 
+    wipe(_typeMemo)
+    wipe(_idMemo)
+    wipe(_ruleCats)
+    FillRuleCats(_ruleCats, cats)
     _offBatch = true
     local total = 0
     for _, data in ipairs(items) do

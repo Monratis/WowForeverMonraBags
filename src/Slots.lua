@@ -777,6 +777,19 @@ function Slots.StyleEmptySlot(f, family)
     end
 end
 
+-- Dropping the item on the cursor onto an empty plate puts it in that bag slot. One shared
+-- handler reads the slot from the plate, so a refresh makes no new function per plate.
+local function DropOnContainerSlot(_, meta)
+    if CursorHasItem and CursorHasItem() and C_Container and C_Container.PickupContainerItem then
+        C_Container.PickupContainerItem(meta.dropBag, meta.dropSlot)
+    end
+end
+
+function Slots.SetEmptySlotTarget(f, bag, slot)
+    local m = Meta(f)
+    m.dropBag, m.dropSlot, m.onDrop = bag, slot, DropOnContainerSlot
+end
+
 function Slots.ReleaseEmptySlot(f)
     if not f then return end
     local m = Meta(f)

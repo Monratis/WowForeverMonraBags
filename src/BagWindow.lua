@@ -31,7 +31,6 @@ local GetSlotsFn = C_Container.GetContainerNumSlots
 local GetFreeSlotsFn = C_Container.GetContainerNumFreeSlots
 local GetContainerItemInfoFn = C_Container and C_Container.GetContainerItemInfo
 local GetLinkFn = C_Container.GetContainerItemLink
-local PickupItemFn = C_Container.PickupContainerItem
 local SortBagsFn = C_Container.SortBags
 local SpecialBags = ns.SpecialBags
 
@@ -547,6 +546,9 @@ end
 --  Grid Layout Helpers
 -------------------------------------------------------------------------------
 
+-- One options table for every tile: UpdateItemSlot reads it right away and keeps none of it.
+local _tileOpts = { isBank = false }
+
 -- inSticky places the tile in the fixed strip above the scrolling grid.
 local function PlaceItemTile(data, x, y, slotSize, catName, inSticky)
     local host = inSticky and _sticky or _content
@@ -561,10 +563,8 @@ local function PlaceItemTile(data, x, y, slotSize, catName, inSticky)
     end
     if not btn then return end
     Slots.PlaceButton(btn, host, x, y)
-    Slots.UpdateItemSlot(btn, data, {
-        isBank = false,
-        matchesSearch = MatchesSearch(data, _searchQuery, catName),
-    })
+    _tileOpts.matchesSearch = MatchesSearch(data, _searchQuery, catName)
+    Slots.UpdateItemSlot(btn, data, _tileOpts)
     Select.RegisterSlot(btn, data, false)
     if isPreview then
         _previewButtons[#_previewButtons + 1] = btn
@@ -589,11 +589,7 @@ local function PlaceEmptyTile(bag, slot, x, y, slotSize)
     if Slots.StyleEmptySlot then
         Slots.StyleEmptySlot(empty, BagFamily(bag))
     end
-    Slots.Meta(empty).onDrop = function()
-        if CursorHasItem and CursorHasItem() and PickupItemFn then
-            PickupItemFn(bag, slot)
-        end
-    end
+    Slots.SetEmptySlotTarget(empty, bag, slot)
     _emptySlots[#_emptySlots + 1] = empty
 end
 
