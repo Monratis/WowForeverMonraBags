@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.1.13
+
+- **Faster special bag routing**: Moving herbs, ammo, shards and crafting reagents into their bags checked every item in the general bags against every slot of a full special bag after each bag change. Each special bag is now read once per check, every item is looked at once per check, and an item's bag family and reagent flag are remembered for the session.
+- **Lighter sidebar refresh**: The category sidebar no longer makes new click, tooltip and drag handlers for every row on each bag refresh; the rows reuse one set made when they are created.
+
 ## 0.2.1.12
 
 - **Smoother after combat**: An open bag window no longer rebuilds its whole layout after every fight; it only does so when the bags changed during combat or combat tiles have to be swapped back. With the bank open, the bank window was rebuilt twice after each fight; it is now rebuilt at most once.

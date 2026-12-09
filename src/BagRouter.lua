@@ -14,7 +14,6 @@ ns.BagRouter = BagRouter
 local GetSlotsFn = C_Container.GetContainerNumSlots
 local GetFreeSlotsFn = C_Container.GetContainerNumFreeSlots
 local GetContainerItemInfoFn = C_Container and C_Container.GetContainerItemInfo
-local GetLinkFn = C_Container.GetContainerItemLink
 local PickupItemFn = C_Container.PickupContainerItem
 local GetItemFamilyFn = C_Item.GetItemFamily
 local GetItemInfoFn = C_Item.GetItemInfo
@@ -38,6 +37,59 @@ local function CanMoveNow()
     return PickupItemFn ~= nil and GetContainerItemInfoFn ~= nil
 end
 
+-- Item family and the crafting-reagent flag never change for an item ID, and every bag change
+-- asks again for each item in the bags: the answers are kept for the session (only once the
+-- game has the item's data, so an item still loading is asked again later).
+local _familyOf = {}   -- [itemID] = bag family bits
+local _isReagent = {}  -- [itemID] = true / false
+local _maxStackOf = {} -- [itemID] = stack size
+
+local function ItemFamily(itemID)
+    local family = _familyOf[itemID]
+    if family ~= nil or not GetItemFamilyFn then return family end
+    family = GetItemFamilyFn(itemID)
+    -- "No family" is only trusted once the item has loaded; a herb still loading may answer 0.
+    if family ~= nil and (family ~= 0 or (GetItemInfoFn and GetItemInfoFn(itemID) ~= nil)) then
+        _familyOf[itemID] = family
+    end
+    return family
+end
+
+local function IsCraftingReagent(itemID)
+    local known = _isReagent[itemID]
+    if known ~= nil then return known end
+    if not GetItemInfoFn then return false end
+    local name, _, _, _, _, _, _, maxStack, _, _, _, _, _, _, _, _, isReagent = GetItemInfoFn(itemID)
+    if not name then return false end
+    _isReagent[itemID] = isReagent == true
+    _maxStackOf[itemID] = maxStack or 1
+    return isReagent == true
+end
+
+local function MaxStack(itemID)
+    local size = _maxStackOf[itemID]
+    if size then return size end
+    size = GetItemInfoFn and select(8, GetItemInfoFn(itemID))
+    if size then _maxStackOf[itemID] = size end
+    return size or 1
+end
+
+-- One read of a target bag: its first empty slot and, per item ID, a stack that still has room.
+-- Every item in the general bags is then matched against this instead of reading the bag again.
+local function ReadTargetSlots(target)
+    local partial = {}
+    for slot = 1, (GetSlotsFn and GetSlotsFn(target.bag) or 0) do
+        local info = GetContainerItemInfoFn(target.bag, slot)
+        local id = info and info.itemID
+        if not id then
+            target.empty = target.empty or slot
+        elseif not partial[id] and not info.isLocked and (info.stackCount or 1) < MaxStack(id) then
+            partial[id] = slot
+        end
+    end
+    target.partial = partial
+end
+
 -- Bags that take only some items: profession/soul/ammo bags and an equipped reagent bag.
 local function TargetBags()
     local targets = {}
@@ -58,49 +110,41 @@ local function TargetBags()
     return targets
 end
 
-local function Accepts(target, itemID, link)
-    local family = GetItemFamilyFn and GetItemFamilyFn(link or itemID)
-    if HasBitOverlap(family, target.family) then return true end
+local function Accepts(target, itemID)
+    if HasBitOverlap(ItemFamily(itemID), target.family) then return true end
     if not target.isReagentBag then return false end
     if _refused[itemID] then return false end
-    local isReagent = GetItemInfoFn and select(17, GetItemInfoFn(link or itemID))
-    return isReagent == true
+    return IsCraftingReagent(itemID)
 end
 
 -- A partial stack of the same item first, otherwise the first empty slot.
 local function FindSlot(target, itemID)
-    local num = GetSlotsFn and GetSlotsFn(target.bag) or 0
-    local maxStack = GetItemInfoFn and select(8, GetItemInfoFn(itemID)) or 1
-    local empty
-    for slot = 1, num do
-        local info = GetContainerItemInfoFn(target.bag, slot)
-        if not info or not info.itemID then
-            empty = empty or slot
-        elseif info.itemID == itemID and not info.isLocked and (info.stackCount or 1) < (maxStack or 1) then
-            return slot, true
-        end
-    end
-    return empty, false
+    if not target.partial then ReadTargetSlots(target) end
+    local stackSlot = target.partial[itemID]
+    if stackSlot then return stackSlot, true end
+    return target.empty, false
 end
 
 local function NextMove()
     local targets = TargetBags()
     if #targets == 0 then return nil end
     local special = SpecialBags() or {}
+    local checked = {} -- item IDs already found to have no place, so their other stacks are skipped
     for bag = 0, 4 do
         if not special[bag] then
             for slot = 1, (GetSlotsFn and GetSlotsFn(bag) or 0) do
                 local info = GetContainerItemInfoFn(bag, slot)
-                if info and info.itemID and not info.isLocked then
-                    local link = info.hyperlink or (GetLinkFn and GetLinkFn(bag, slot))
+                local itemID = info and info.itemID
+                if itemID and not info.isLocked and not checked[itemID] then
                     for _, target in ipairs(targets) do
-                        if Accepts(target, info.itemID, link) then
-                            local dstSlot, isStack = FindSlot(target, info.itemID)
+                        if Accepts(target, itemID) then
+                            local dstSlot, isStack = FindSlot(target, itemID)
                             if dstSlot then
-                                return bag, slot, target, dstSlot, isStack, info.itemID
+                                return bag, slot, target, dstSlot, isStack, itemID
                             end
                         end
                     end
+                    checked[itemID] = true
                 end
             end
         end

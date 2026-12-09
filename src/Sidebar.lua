@@ -549,6 +549,108 @@ function Sidebar.Create(parent, opts)
     end)
     toggleBtn:SetScript("OnLeave", HideWidgetTooltip)
 
+    -- Row scripts are made once and read the row's current spec, so a rebuild (every bag
+    -- refresh) creates no new functions for the rows.
+    local function RowOnClick(self, btn)
+        if ns.Header and ns.Header.ClearActiveSearchFocus then
+            ns.Header.ClearActiveSearchFocus(false)
+        end
+        local spec = self._spec
+        if spec and spec.onClick then spec.onClick(self, btn) end
+    end
+
+    local function RowOnEnter(self)
+        local spec = self._spec
+        if spec and (self._collapsed or spec.tooltip) then
+            ShowWidgetTooltip(self, spec.tooltip or spec.label)
+        end
+    end
+
+    local function RowDragUpdate(self)
+        if not sb._draggingIdx then
+            self:SetScript("OnUpdate", nil)
+            dropLine:Hide()
+            return
+        end
+        local _, cy = GetCursorPosition()
+        local scale = self:GetEffectiveScale() or 1
+        cy = cy / scale
+        local bestRow, bestDist, lowestRow, lowestBot
+        for _, r in ipairs(sb._rows) do
+            if r:IsVisible() and r._catIndex and r._catIndex ~= sb._draggingIdx then
+                local top, bot = r:GetTop(), r:GetBottom()
+                if top then
+                    local dist = math.abs(cy - top)
+                    if not bestDist or dist < bestDist then
+                        bestDist = dist
+                        bestRow = r
+                    end
+                end
+                if bot and (not lowestBot or bot < lowestBot) then
+                    lowestBot = bot
+                    lowestRow = r
+                end
+            end
+        end
+        dropLine:ClearAllPoints()
+        if lowestBot and cy < lowestBot and lowestRow then
+            dropLine:SetPoint("TOPLEFT", lowestRow, "BOTTOMLEFT", 0, 0)
+            dropLine:SetPoint("TOPRIGHT", lowestRow, "BOTTOMRIGHT", 0, 0)
+            dropLine:Show()
+        elseif bestRow then
+            dropLine:SetPoint("BOTTOMLEFT", bestRow, "TOPLEFT", 0, 0)
+            dropLine:SetPoint("BOTTOMRIGHT", bestRow, "TOPRIGHT", 0, 0)
+            dropLine:Show()
+        else
+            dropLine:Hide()
+        end
+    end
+
+    local function RowOnDragStart(self)
+        sb._draggingIdx = self._catIndex
+        dropLine:SetColorTexture(Theme.Accent())
+        self:SetScript("OnUpdate", RowDragUpdate)
+    end
+
+    local function RowOnDragStop(self)
+        self:SetScript("OnUpdate", nil)
+        local fromIdx = sb._draggingIdx
+        sb._draggingIdx = nil
+        dropLine:Hide()
+        if not fromIdx then return end
+        local _, cy = GetCursorPosition()
+        local scale = self:GetEffectiveScale() or 1
+        cy = cy / scale
+        local bestIdx, bestDist
+        for _, r in ipairs(sb._rows) do
+            if r:IsVisible() and r._catIndex and r._catIndex ~= fromIdx then
+                local top = r:GetTop()
+                if top then
+                    local dist = math.abs(cy - top)
+                    if not bestDist or dist < bestDist then
+                        bestDist = dist
+                        bestIdx = r._catIndex
+                    end
+                end
+            end
+        end
+        -- Dropping below the last row moves the section to the very end.
+        local lowest
+        for _, r in ipairs(sb._rows) do
+            if r:IsVisible() and r._catIndex and r._catIndex ~= fromIdx then
+                local bottom = r:GetBottom()
+                if bottom and (not lowest or bottom < lowest) then lowest = bottom end
+            end
+        end
+        if lowest and cy < lowest then
+            bestIdx = #Categories:GetCategories() + 1
+        end
+        if bestIdx then
+            Categories:ReorderCategory(fromIdx, bestIdx)
+            if onRefresh then onRefresh() end
+        end
+    end
+
     local function AcquireRow(idx)
         local row = sb._rows[idx]
         if row then return row end
@@ -556,6 +658,9 @@ function Sidebar.Create(parent, opts)
         row = CreateFrame("Button", nil, content)
         row:SetHeight(Data.SIDEBAR_BTN_H)
         row:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+        row:SetScript("OnClick", RowOnClick)
+        row:SetScript("OnEnter", RowOnEnter)
+        row:SetScript("OnLeave", HideWidgetTooltip)
 
         local bar = row:CreateTexture(nil, "OVERLAY")
         bar:SetWidth(3)
@@ -873,104 +978,14 @@ function Sidebar.Create(parent, opts)
                 row._count:SetText("")
             end
 
-            row:SetScript("OnClick", function(self, btn)
-                if ns.Header and ns.Header.ClearActiveSearchFocus then
-                    ns.Header.ClearActiveSearchFocus(false)
-                end
-                if spec.onClick then spec.onClick(self, btn) end
-            end)
+            row._spec = spec
+            row._collapsed = collapsed
             row:SetScript("OnReceiveDrag", spec.onReceiveDrag)
-            row:SetScript("OnEnter", function(self)
-                if collapsed or spec.tooltip then
-                    ShowWidgetTooltip(self, spec.tooltip or spec.label)
-                end
-            end)
-            row:SetScript("OnLeave", HideWidgetTooltip)
-
             row._catIndex = spec.catIndex
             if spec.movable then
                 row:RegisterForDrag("LeftButton")
-                row:SetScript("OnDragStart", function(self)
-                    sb._draggingIdx = self._catIndex
-                    dropLine:SetColorTexture(Theme.Accent())
-                    self:SetScript("OnUpdate", function()
-                        if not sb._draggingIdx then
-                            self:SetScript("OnUpdate", nil)
-                            dropLine:Hide()
-                            return
-                        end
-                        local _, cy = GetCursorPosition()
-                        local scale = self:GetEffectiveScale() or 1
-                        cy = cy / scale
-                        local bestRow, bestDist, lowestRow, lowestBot
-                        for _, r in ipairs(sb._rows) do
-                            if r:IsVisible() and r._catIndex and r._catIndex ~= sb._draggingIdx then
-                                local top, bot = r:GetTop(), r:GetBottom()
-                                if top then
-                                    local dist = math.abs(cy - top)
-                                    if not bestDist or dist < bestDist then
-                                        bestDist = dist
-                                        bestRow = r
-                                    end
-                                end
-                                if bot and (not lowestBot or bot < lowestBot) then
-                                    lowestBot = bot
-                                    lowestRow = r
-                                end
-                            end
-                        end
-                        dropLine:ClearAllPoints()
-                        if lowestBot and cy < lowestBot and lowestRow then
-                            dropLine:SetPoint("TOPLEFT", lowestRow, "BOTTOMLEFT", 0, 0)
-                            dropLine:SetPoint("TOPRIGHT", lowestRow, "BOTTOMRIGHT", 0, 0)
-                            dropLine:Show()
-                        elseif bestRow then
-                            dropLine:SetPoint("BOTTOMLEFT", bestRow, "TOPLEFT", 0, 0)
-                            dropLine:SetPoint("BOTTOMRIGHT", bestRow, "TOPRIGHT", 0, 0)
-                            dropLine:Show()
-                        else
-                            dropLine:Hide()
-                        end
-                    end)
-                end)
-                row:SetScript("OnDragStop", function(self)
-                    self:SetScript("OnUpdate", nil)
-                    local fromIdx = sb._draggingIdx
-                    sb._draggingIdx = nil
-                    dropLine:Hide()
-                    if not fromIdx then return end
-                    local _, cy = GetCursorPosition()
-                    local scale = row:GetEffectiveScale() or 1
-                    cy = cy / scale
-                    local bestIdx, bestDist
-                    for _, r in ipairs(sb._rows) do
-                        if r:IsVisible() and r._catIndex and r._catIndex ~= fromIdx then
-                            local top = r:GetTop()
-                            if top then
-                                local dist = math.abs(cy - top)
-                                if not bestDist or dist < bestDist then
-                                    bestDist = dist
-                                    bestIdx = r._catIndex
-                                end
-                            end
-                        end
-                    end
-                    -- Dropping below the last row moves the section to the very end.
-                    local lowest
-                    for _, r in ipairs(sb._rows) do
-                        if r:IsVisible() and r._catIndex and r._catIndex ~= fromIdx then
-                            local bottom = r:GetBottom()
-                            if bottom and (not lowest or bottom < lowest) then lowest = bottom end
-                        end
-                    end
-                    if lowest and cy < lowest then
-                        bestIdx = #Categories:GetCategories() + 1
-                    end
-                    if bestIdx then
-                        Categories:ReorderCategory(fromIdx, bestIdx)
-                        if onRefresh then onRefresh() end
-                    end
-                end)
+                row:SetScript("OnDragStart", RowOnDragStart)
+                row:SetScript("OnDragStop", RowOnDragStop)
             else
                 row:RegisterForDrag()
                 row:SetScript("OnUpdate", nil)
