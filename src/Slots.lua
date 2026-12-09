@@ -575,21 +575,8 @@ local function ApplySlotSizeAndLevels(btn, m, parent, size)
     Slots.ApplyOverlayFonts(m.overlay, size)
 end
 
-local function ResetReleasedButton(m, btn)
-    m.inPool = true
-    m.data = nil
-    m.link = nil
-    m.bag = nil
-    m.slot = nil
-    m.isBank = nil
-    m.isReadOnly = nil
-    m.isJunk = nil
-    m.matchesSearch = nil
-    m.onSelectClick = nil
-    m.customOnEnter = nil
-    m.customOnClick = nil
-    m.customOnDrag = nil
-    m.customOnReceiveDrag = nil
+-- Clears every badge and glow of a slot; shared by pooled buttons and combat-safe fixed buttons.
+local function HideOverlayBadges(m)
     if m.overlay then
         m.overlay.selectHl:Hide()
         m.overlay.ilvl:Hide()
@@ -620,6 +607,24 @@ local function ResetReleasedButton(m, btn)
         m.overlay.tradeGlow:Hide()
         m.overlay.suggest:Hide()
     end
+end
+
+local function ResetReleasedButton(m, btn)
+    m.inPool = true
+    m.data = nil
+    m.link = nil
+    m.bag = nil
+    m.slot = nil
+    m.isBank = nil
+    m.isReadOnly = nil
+    m.isJunk = nil
+    m.matchesSearch = nil
+    m.onSelectClick = nil
+    m.customOnEnter = nil
+    m.customOnClick = nil
+    m.customOnDrag = nil
+    m.customOnReceiveDrag = nil
+    HideOverlayBadges(m)
     btn:SetAlpha(1)
     btn:Hide()
     btn:ClearAllPoints()
@@ -664,6 +669,47 @@ function Slots.AcquireItemButton(bagParent, bagID, slotID, size)
     ApplySlotSizeAndLevels(btn, m, bagParent, size)
     btn:Show()
     return btn
+end
+
+-- Combat cannot create, move or hide secure buttons, so the combat deck owns one button per
+-- bag slot for good. It sits under a carrier whose ID is the bag, like Blizzard's own bag frames.
+function Slots.AcquireFixedItemButton(carrier, slotID, size)
+    local btn = CreateSecureItemButton(carrier)
+    btn:SetID(slotID)
+    local m = Meta(btn)
+    m.bag = carrier:GetID()
+    m.slot = slotID
+    m.inPool = false
+    ApplySlotSizeAndLevels(btn, m, carrier, size)
+    btn:Show()
+    return btn
+end
+
+function Slots.ResizeFixedItemButton(btn, size)
+    ApplySlotSizeAndLevels(btn, Meta(btn), btn:GetParent(), size)
+end
+
+-- Safe in combat: only changes what the button shows. An empty slot is dimmed because a
+-- protected button cannot be hidden.
+function Slots.UpdateFixedItemButton(btn, data, matchesSearch)
+    local m = Meta(btn)
+    if data then
+        Slots.UpdateItemSlot(btn, data, { isBank = false, matchesSearch = matchesSearch })
+        -- Items with a "Use:" effect (potions, food, trinkets) stay bright so they stand out in a fight.
+        local usable = Slots.HasUseEffect(data.info and data.info.itemID, m.link)
+        local alpha = usable and 1 or 0.5
+        btn:SetAlpha(matchesSearch == false and 0.22 or alpha)
+        return
+    end
+    m.data = nil
+    m.link = nil
+    m.isJunk = nil
+    if btn.SetItemButtonTexture then
+        btn:SetItemButtonTexture(nil)
+        if btn.SetItemButtonCount then btn:SetItemButtonCount(0) end
+    end
+    HideOverlayBadges(m)
+    btn:SetAlpha(0.18)
 end
 
 function Slots.ReleaseItemButton(btn, stashParent)

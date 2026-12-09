@@ -457,9 +457,15 @@ local function LayoutCrests(hdr, title, closeBtn)
     local reach = CREST_INNER + ribbonW + 4
     local leftRoom = factionW and reach or TITLE_ROOM_PLAIN
     local rightRoom = info and reach or TITLE_ROOM_PLAIN
-    FitTitle(hdr, title, math.max(leftRoom, rightRoom) + CLOSE_SIZE + CLOSE_GAP)
     closeBtn:ClearAllPoints()
-    closeBtn:SetPoint("LEFT", title, "RIGHT", CLOSE_GAP, 0)
+    if show then
+        FitTitle(hdr, title, math.max(leftRoom, rightRoom) + CLOSE_SIZE + CLOSE_GAP)
+        closeBtn:SetPoint("LEFT", title, "RIGHT", CLOSE_GAP, 0)
+    else
+        -- No crests: the close button sits in the window's top right corner, where players expect it.
+        FitTitle(hdr, title, TITLE_ROOM_PLAIN + CLOSE_SIZE + CLOSE_GAP)
+        closeBtn:SetPoint("TOPRIGHT", hdr, "TOPRIGHT", -TITLE_ROOM_PLAIN, -(TITLE_ROW_H - CLOSE_SIZE) / 2)
+    end
     -- Keep the crests on screen when the window is pushed against the top edge.
     local parent = hdr:GetParent()
     if parent and parent.SetClampRectInsets then

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.1.9
+
+- **Usable bags in combat**: Combat blocks the game from creating, moving or hiding bag slots, so the bag used to show a read-only preview you could not click. The bag now keeps a ready button for every bag slot and, when combat starts, switches to a plain grid in bag order where items can be used (potions, food, trinkets), also when the window is opened in the middle of a fight. Loot, used items and search keep updating inside the fight, and the category grid returns when combat ends.
+- **Usable items stand out in combat**: In that combat grid, items without a "Use:" effect are dimmed a little so potions, food and other usable items are easy to find.
+- **Close button in the corner without emblems**: With **Show emblems** off, the window's close button sits in the top right corner instead of beside the title.
+
 ## 0.2.1.8
 
 - **Setup guide for new players**: The first login with MonraBagSystem opens a short guide in the addon's own look: pick the layout (All Items, OneBag, Plain bag or MultiBag, each with a small drawing), the theme and window texture, what the slots show (with a sample row that follows the switches), vendor chores and when the bags open and close. Every choice applies at once; Skip or the close button end it. Players who already use the addon do not see it, but anyone can open it again with `/mbs setup` or the **Open setup guide** button in `/mbs`.

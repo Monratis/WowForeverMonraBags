@@ -157,7 +157,9 @@ do
     -- Verify the locked icon got desaturated while untouched slot remained normal
     local btn1, btn2
     for _, f in ipairs(c.frames) do
-        if f._name and f._name:find("MonraBagItemBtn") and f._shown then
+        -- The combat deck owns its own hidden buttons for the same slots: only the grid's count here.
+        local onDeck = f._parent and f._parent._parent and f._parent._parent._parent == ns.BagWindow.GetFrame()
+        if f._name and f._name:find("MonraBagItemBtn") and f._shown and not onDeck then
             local m = ns.Slots.Meta(f)
             if m and m.bag == 0 and m.slot == 1 then btn1 = f end
             if m and m.bag == 1 and m.slot == 1 then btn2 = f end

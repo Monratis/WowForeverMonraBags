@@ -296,6 +296,7 @@ local function OnEvent(_, event, arg1, arg2)
         if Data.GetSetting("autoCloseCombat") == true and BagWindow.Hide then
             BagWindow.Hide()
         end
+        if BagWindow.OnCombatStarted then BagWindow.OnCombatStarted() end
     elseif event == "UNIT_ENTERED_VEHICLE" then
         if not IsSecret(arg1) and arg1 == "player"
             and Data.GetSetting("autoCloseVehicle") == true

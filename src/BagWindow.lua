@@ -1059,6 +1059,108 @@ local function RenderMultiBagView(scan, cols, slotSize, spacing)
 end
 
 -------------------------------------------------------------------------------
+--  Combat deck
+--  Combat blocks creating, moving and hiding secure item buttons, which is how the category
+--  grid works. Like Blizzard's bags, the deck owns one button per bag slot in a fixed bag-order
+--  grid, built outside combat; in combat the window swaps to it and only the contents change.
+-------------------------------------------------------------------------------
+
+local _deck = { carriers = {}, buttons = {}, built = false, active = false }
+
+local function InCombat()
+    return InCombatLockdown and InCombatLockdown() == true
+end
+
+local function DeckSlotCount(bagID)
+    return (C_Container and C_Container.GetContainerNumSlots and C_Container.GetContainerNumSlots(bagID)) or 0
+end
+
+-- The largest tile size (down from the configured one) at which every slot fits the area.
+local function FitDeckLayout(total, areaW, areaH, slotSize, spacing)
+    local size = slotSize
+    while true do
+        local pitch = size + spacing
+        local cols = math.max(1, math.floor((areaW + spacing) / pitch))
+        local rows = math.ceil(total / cols)
+        if rows * pitch - spacing <= areaH or size <= 18 then
+            return size, cols
+        end
+        size = size - 2
+    end
+end
+
+local function LayoutCombatDeck()
+    if InCombat() or not _frame then return end
+    local d = _deck
+    if not d.frame then
+        d.frame = CreateFrame("Frame", nil, _frame)
+        d.frame:SetPoint("TOPLEFT", _sidebar, "TOPRIGHT", 10, -Data.GridTopInset())
+        d.frame:SetPoint("BOTTOMRIGHT", _frame, "BOTTOMRIGHT", -10, Data.FOOTER_H + 8)
+        d.frame:Hide()
+    end
+    local slotSize = Data.GetSetting("slotSize") or 36
+    local spacing = Data.GetSetting("slotSpacing") or 4
+    local cols = math.max(MIN_COLS, math.min(MAX_COLS, Data.GetSetting("bagColumns") or 12))
+    local areaW = _lastGridW or (cols * (slotSize + spacing) - spacing)
+    local areaH = (_lastWinH or 520) - Data.HEADER_H - Data.FOOTER_H - Data.GridTopInset() - 8
+    local total = 0
+    for bagID = 0, 5 do total = total + DeckSlotCount(bagID) end
+    local size, cols = FitDeckLayout(math.max(total, 1), areaW, areaH, slotSize, spacing)
+    local sig = table.concat({ total, size, cols, spacing }, ":")
+    if d.sig == sig then return end
+
+    local index = 0
+    for bagID = 0, 5 do
+        local carrier = d.carriers[bagID]
+        if not carrier then
+            carrier = CreateFrame("Frame", nil, d.frame)
+            carrier:SetID(bagID)
+            carrier:SetAllPoints(d.frame)
+            d.carriers[bagID] = carrier
+            d.buttons[bagID] = {}
+        end
+        for slot = 1, DeckSlotCount(bagID) do
+            local btn = d.buttons[bagID][slot]
+            if not btn then
+                btn = Slots.AcquireFixedItemButton(carrier, slot, size)
+                d.buttons[bagID][slot] = btn
+            else
+                Slots.ResizeFixedItemButton(btn, size)
+            end
+            btn:ClearAllPoints()
+            btn:SetPoint("TOPLEFT", d.frame, "TOPLEFT",
+                (index % cols) * (size + spacing), -math.floor(index / cols) * (size + spacing))
+            index = index + 1
+        end
+    end
+    d.built = true
+    d.sig = sig
+end
+
+local function UpdateCombatDeck(scan)
+    local slotByKey = {}
+    for _, data in ipairs(scan.allItems) do
+        slotByKey[data.bag * 1000 + data.slot] = data
+    end
+    for bagID, list in pairs(_deck.buttons) do
+        for slot, btn in pairs(list) do
+            local data = slotByKey[bagID * 1000 + slot]
+            Slots.UpdateFixedItemButton(btn, data, data and MatchesSearch(data, _searchQuery, nil) or nil)
+        end
+    end
+end
+
+-- Showing or hiding unprotected frames is allowed in combat; the secure buttons just ride along.
+local function SetCombatDeckActive(on)
+    local d = _deck
+    if not d.frame or d.active == on then return end
+    d.active = on
+    d.frame:SetShown(on)
+    _snap.viewport:SetShown(not on)
+    if on then _sticky:Hide() end
+end
+
+-------------------------------------------------------------------------------
 --  Ensure main Bag frame & layout
 -------------------------------------------------------------------------------
 
@@ -1262,7 +1364,12 @@ function BagWindow.UpdateButtonLock(bag, slot)
     end
 end
 
+function BagWindow.OnCombatStarted()
+    if _frame and _frame:IsShown() then BagWindow.Refresh() end
+end
+
 function BagWindow.OnCombatEnded()
+    SetCombatDeckActive(false)
     if _frame and not _frame:IsShown() and (#_buttons > 0 or #_previewButtons > 0) then
         ReleaseGridWidgets(_frame)
     end
@@ -1304,7 +1411,15 @@ function BagWindow.Refresh()
     local scan = (_frame._resizing and _lastScan) or Data.ScanBags({ onlyReagent = false })
     _lastScan = scan
 
-    if HasLockedButtons() then
+    local deckMode = InCombat() and _deck.built
+    if deckMode then
+        SetCombatDeckActive(true)
+        UpdateCombatDeck(scan)
+    elseif _deck.active and not InCombat() then
+        SetCombatDeckActive(false)
+    end
+
+    if deckMode or HasLockedButtons() then
         _dirty = true
         _sidebar:Rebuild(scan.counts, scan.totalItems)
         local sbW = _sidebar:GetWidthPx()
@@ -1397,6 +1512,7 @@ function BagWindow.Refresh()
     _footer:UpdateSlotCounts(scan.mainFree, scan.mainTotal, scan.reagFree, scan.reagTotal)
     _footer:UpdateValue()
     UpdateBagsBar()
+    LayoutCombatDeck()
 end
 
 -- A bag value summed later than the last refresh (the sum is throttled) lands here.
@@ -1576,6 +1692,7 @@ function BagWindow.Init()
 
     EnsureFrame()
     Slots.PreWarmItemButtons(140, _frame)
+    LayoutCombatDeck()
     Data.TakeRecentBaseline()
 
     Data.Hold.OnRelease(function(dirtyBags)
