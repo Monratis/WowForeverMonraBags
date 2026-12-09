@@ -84,9 +84,11 @@ local function IsPointInFrame(frame, ux, uy)
     return ux >= l and ux <= r and uy >= b and uy <= t
 end
 
+local SLOT_SCOPES = { "bags", "bank" }
+
 local function FindSlotUnderCursor()
     local ux, uy = GetScaledCursorPos()
-    for _, scope in ipairs({ "bags", "bank" }) do
+    for _, scope in ipairs(SLOT_SCOPES) do
         for _, entry in ipairs(_registeredSlots[scope]) do
             if IsPointInFrame(entry.btn, ux, uy) then
                 return entry.btn, entry.data, entry.isBank
@@ -206,9 +208,15 @@ local function EnsureOverlay()
         end
     end)
 
+    -- Runs every frame while the mode is on: only re-anchor and repaint when the hovered tile or the mode changes.
+    local hoveredBtn, hoveredMode
+    ov:SetScript("OnHide", function() hoveredBtn, hoveredMode = nil, nil end)
     ov:SetScript("OnUpdate", function()
         local btn, data = FindSlotUnderCursor()
-        if btn and data then
+        if not (btn and data) then btn = nil end
+        if btn == hoveredBtn and _mode == hoveredMode then return end
+        hoveredBtn, hoveredMode = btn, _mode
+        if btn then
             hover:ClearAllPoints()
             hover:SetAllPoints(btn)
             if _mode == "junk" then
@@ -229,6 +237,7 @@ local function EnsureOverlay()
     end)
 
     Theme.OnRestyle(function()
+        hoveredBtn = nil -- repaint the hover box in the new accent on the next frame
         if _mode == "junk" then
             SetInsetBorderColor(bBorder, 0.95, 0.78, 0.22, 0.95)
         elseif _mode == "sortlock" then

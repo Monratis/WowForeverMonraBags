@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.1.12
+
+- **Smoother after combat**: An open bag window no longer rebuilds its whole layout after every fight; it only does so when the bags changed during combat or combat tiles have to be swapped back. With the bank open, the bank window was rebuilt twice after each fight; it is now rebuilt at most once.
+- **Fewer full refreshes**: Events the game often sends several times in one frame (transmog collection updates when looting or logging in, spell changes, equipment set changes, level up) now cause one window refresh on the next frame instead of one per event. Item cooldowns are also updated once per frame.
+- **Cheaper spell changes**: A spell change (which the game sends often, for example on shapeshift or talent changes) now only re-checks which items your character can use, instead of throwing away the cached item names, item levels and tooltip text and scanning every item again.
+- **Selection modes**: In Pin, Junk and Sort Lock mode the hover box is only moved and repainted when the item under the cursor changes, instead of every frame.
+
 ## 0.2.1.11
 
 - **Same bag layout in combat**: The separate combat grid from 0.2.1.9 is gone. In a fight the bag keeps your normal layout (categories, pinned strip, OneBag, MultiBag, columns and tile size) and every item stays usable. Each item button now sits in its own plain frame, and combat can move and show that frame, so the window re-sorts as items are looted or used. The buttons are all made before combat (one per bag slot, topped up when a bigger bag is equipped), because a button made during combat would be blocked from using items.

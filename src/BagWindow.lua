@@ -1234,8 +1234,13 @@ function BagWindow.UpdateButtonLock(bag, slot)
     end
 end
 
+-- An open window only needs a new layout when combat left it dirty (bags changed, or read-only
+-- preview tiles stand in for secure buttons); a fight with nothing changed costs no rebuild.
 function BagWindow.OnCombatEnded()
-    if _frame and not _frame:IsShown() and (#_buttons > 0 or #_previewButtons > 0) then
+    if not _frame then return end
+    if _frame:IsShown() then
+        if _dirty or #_previewButtons > 0 then BagWindow.Refresh() end
+    elseif #_buttons > 0 or #_previewButtons > 0 then
         ReleaseGridWidgets(_frame)
     end
 end

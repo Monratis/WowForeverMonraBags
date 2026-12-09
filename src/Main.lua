@@ -218,6 +218,34 @@ local function RegisterAddonCompartment()
     })
 end
 
+-- Events such as TRANSMOG_COLLECTION_UPDATED, SPELLS_CHANGED and BAG_UPDATE_COOLDOWN often come several
+-- times in one frame (loot, login, a spell cast): the windows are updated once, on the next frame.
+local _refreshQueued, _cooldownsQueued = false, false
+
+local function RefreshWindows()
+    _refreshQueued = false
+    BagWindow.RefreshIfShown()
+    BankWindow.RefreshIfShown()
+end
+
+local function QueueWindowRefresh()
+    if _refreshQueued then return end
+    _refreshQueued = true
+    C_Timer.After(0, RefreshWindows)
+end
+
+local function UpdateCooldowns()
+    _cooldownsQueued = false
+    BagWindow.UpdateButtonStates()
+    if BankWindow.IsOpen() then BankWindow.UpdateButtonStates() end
+end
+
+local function QueueCooldownUpdate()
+    if _cooldownsQueued then return end
+    _cooldownsQueued = true
+    C_Timer.After(0, UpdateCooldowns)
+end
+
 local eventFrame = CreateFrame("Frame")
 ns.eventFrame = eventFrame
 
@@ -298,12 +326,7 @@ local function OnEvent(_, event, arg1, arg2)
         ns.BagRouter.Queue()
         BankWindow.QueueSync()
     elseif event == "BAG_UPDATE_COOLDOWN" then
-        if BagWindow.UpdateButtonStates then
-            BagWindow.UpdateButtonStates()
-        end
-        if BankWindow.IsOpen() and BankWindow.UpdateButtonStates then
-            BankWindow.UpdateButtonStates()
-        end
+        QueueCooldownUpdate()
     elseif event == "ITEM_LOCK_CHANGED" then
         local bagArg = not IsSecret(arg1) and type(arg1) == "number" and arg1 or nil
         local slotArg = not IsSecret(arg2) and type(arg2) == "number" and arg2 or nil
@@ -327,18 +350,17 @@ local function OnEvent(_, event, arg1, arg2)
     elseif event == "CURRENCY_DISPLAY_UPDATE" then
         BagWindow.UpdateCurrencies()
     elseif event == "EQUIPMENT_SETS_CHANGED" then
-        BagWindow.RefreshIfShown()
-        BankWindow.RefreshIfShown()
-    elseif event == "SPELLS_CHANGED" or event == "PLAYER_LEVEL_UP" then
+        QueueWindowRefresh()
+    elseif event == "SPELLS_CHANGED" then
+        Data.ClearProficiencyCache()
+        QueueWindowRefresh()
+    elseif event == "PLAYER_LEVEL_UP" then
         Data.ClearUnusableCache()
-        BagWindow.RefreshIfShown()
-        BankWindow.RefreshIfShown()
+        QueueWindowRefresh()
     elseif event == "PLAYER_REGEN_ENABLED" then
         Slots.FlushPendingPreWarm(BagWindow.GetFrame())
-        if BagWindow.OnCombatEnded then BagWindow.OnCombatEnded() end
-        BagWindow.RefreshIfShown()
-        if BankWindow.OnCombatEnded then BankWindow.OnCombatEnded() end
-        if BankWindow.IsOpen() then BankWindow.RefreshIfShown() end
+        BagWindow.OnCombatEnded()
+        BankWindow.OnCombatEnded()
         if ns.Keyring and ns.Keyring.OnCombatEnded then ns.Keyring.OnCombatEnded() end
         ns.BagRouter.Queue()
     elseif event == "PLAYER_REGEN_DISABLED" then
@@ -347,9 +369,8 @@ local function OnEvent(_, event, arg1, arg2)
         end
         if ns.BagSorter and ns.BagSorter.Stop then ns.BagSorter.Stop() end
     elseif event == "TRANSMOG_COLLECTION_UPDATED" then
-        if Data.ClearTransmogCache then Data.ClearTransmogCache() end
-        BagWindow.RefreshIfShown()
-        BankWindow.RefreshIfShown()
+        Data.ClearTransmogCache()
+        QueueWindowRefresh()
     elseif event == "MERCHANT_SHOW" then
         Merchant.OnMerchantShow()
     elseif event == "MERCHANT_CLOSED" then

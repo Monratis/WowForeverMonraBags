@@ -691,6 +691,12 @@ end
 local _sortCache = { entries = {}, count = 0 }
 local ITEM_SORT_CACHE_MAX = 2000
 
+-- A newly learned skill (weapon or armor proficiency) can make an item usable. Names, item levels and tooltip
+-- text do not change with spells, so SPELLS_CHANGED, which the game sends often, keeps those caches.
+function Data.ClearProficiencyCache()
+    _unusableCache = {}
+end
+
 function Data.ClearUnusableCache()
     _unusableCache = {}
     _uncollectedCache = {}
