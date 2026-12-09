@@ -19,8 +19,13 @@ local function ButtonFor(c, ns, itemID)
     end
 end
 
-local function Anchor(btn)
-    local _, rel, _, x, y = btn:GetPoint(1)
+-- A secure button fills a wrapper frame; the window places the wrapper.
+local function Placed(ns, btn)
+    return ns.Slots.Meta(btn).wrapper or btn
+end
+
+local function Anchor(ns, btn)
+    local _, rel, _, x, y = Placed(ns, btn):GetPoint(1)
     return rel, x, y
 end
 
@@ -37,22 +42,22 @@ ns.BagWindow.Show()
 local slotSize = ns.Data.SLOT_SIZE
 
 -- Pinned item sits in the fixed strip, not in the scrolling grid.
-local pinRel = Anchor(ButtonFor(c, ns, 211001))
-local hearthRel = Anchor(ButtonFor(c, ns, 6948))
+local pinRel = Anchor(ns, ButtonFor(c, ns, 211001))
+local hearthRel = Anchor(ns, ButtonFor(c, ns, 6948))
 assert(pinRel ~= hearthRel, "Pinned item must be in the fixed strip, apart from the scrolling grid")
-assert(ButtonFor(c, ns, 211001):GetWidth() > slotSize, "Fixed strip tiles must be larger than grid tiles")
-assert(ButtonFor(c, ns, 6948):GetWidth() == slotSize, "Grid tiles keep the configured slot size")
+assert(Placed(ns, ButtonFor(c, ns, 211001)):GetWidth() > slotSize, "Fixed strip tiles must be larger than grid tiles")
+assert(Placed(ns, ButtonFor(c, ns, 6948)):GetWidth() == slotSize, "Grid tiles keep the configured slot size")
 
 -- Trading in a dungeon: conjured water moves to the top of the fixed strip, above pinned items.
 c.fire("TRADE_SHOW"); c.advance(0)
-local waterRel, _, waterY = Anchor(ButtonFor(c, ns, 8079))
-local pinRel2, _, pinY = Anchor(ButtonFor(c, ns, 211001))
+local waterRel, _, waterY = Anchor(ns, ButtonFor(c, ns, 8079))
+local pinRel2, _, pinY = Anchor(ns, ButtonFor(c, ns, 211001))
 assert(waterRel == pinRel2, "Trade offer must be in the fixed strip")
 assert(waterY > pinY, "Trade offer must be above pinned items")
 
 -- After trade the water goes back to its category in the scrolling grid.
 c.fire("TRADE_CLOSED"); c.advance(0)
-local waterRel2 = Anchor(ButtonFor(c, ns, 8079))
+local waterRel2 = Anchor(ns, ButtonFor(c, ns, 8079))
 assert(waterRel2 ~= pinRel2, "Water must return to the scrolling grid after trade")
 
 print("18 ok")

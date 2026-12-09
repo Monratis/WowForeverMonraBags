@@ -1520,3 +1520,13 @@ local function ScanBags(opts)
 end
 
 Data.ScanBags = ScanBags
+
+-- How many secure item buttons the bag window keeps ready. Combat forbids making new ones, so
+-- there must be one per bag slot plus spare for items shown twice (pinned strip, trade offers).
+function Data.ButtonPoolTarget()
+    local total = 0
+    for bag = 0, 5 do
+        total = total + ((C_Container and C_Container.GetContainerNumSlots(bag)) or 0)
+    end
+    return math.max(140, total + 40)
+end

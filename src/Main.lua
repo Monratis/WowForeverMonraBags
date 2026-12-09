@@ -346,7 +346,6 @@ local function OnEvent(_, event, arg1, arg2)
             ns.Header.ClearActiveSearchFocus(false)
         end
         if ns.BagSorter and ns.BagSorter.Stop then ns.BagSorter.Stop() end
-        if BagWindow.OnCombatStarted then BagWindow.OnCombatStarted() end
     elseif event == "TRANSMOG_COLLECTION_UPDATED" then
         if Data.ClearTransmogCache then Data.ClearTransmogCache() end
         BagWindow.RefreshIfShown()

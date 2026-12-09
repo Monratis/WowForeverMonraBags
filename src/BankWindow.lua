@@ -367,8 +367,7 @@ local function PlaceItemTile(data, x, y, slotSize, catName)
         isPreview = true
     end
     if not btn then return end
-    btn:ClearAllPoints()
-    btn:SetPoint("TOPLEFT", _content, "TOPLEFT", x, y)
+    Slots.PlaceButton(btn, _content, x, y)
     Slots.UpdateItemSlot(btn, data, {
         isBank = true,
         matchesSearch = MatchesSearch(data, _searchQuery, catName),

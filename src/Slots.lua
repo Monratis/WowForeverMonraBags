@@ -500,6 +500,7 @@ end
 
 local _itemPoolByParent = setmetatable({}, { __mode = "k" })
 local _pooledCount = 0
+local _createdCount = 0
 local _emptyPool = {}
 local _displayPool = {}
 local _pendingPreWarm = 0
@@ -514,15 +515,31 @@ local function PoolBucket(parent)
     return bucket
 end
 
+-- The secure button lives for good inside a plain wrapper frame and only fills it. Combat
+-- forbids moving, hiding and re-parenting the secure button itself, but not its wrapper, so the
+-- window moves, shows and hides the wrapper and the full layout keeps working in a fight.
+-- The wrapper's ID is the bag (the template reads it from its parent), the button's is the slot.
 local function CreateSecureItemButton(parent)
     _uniqueSeq = _uniqueSeq + 1
     local name = "MonraBagItemBtn" .. _uniqueSeq
-    local btn = CreateFrame("ItemButton", name, parent, "ContainerFrameItemButtonTemplate")
-    btn:Hide()
+    local wrapper = CreateFrame("Frame", nil, parent)
+    wrapper:Hide()
+    local btn = CreateFrame("ItemButton", name, wrapper, "ContainerFrameItemButtonTemplate")
+    btn:SetAllPoints(wrapper)
+    btn:Show()
+    Meta(btn).wrapper = wrapper
     SkinBlizzardItemButton(btn)
+    _createdCount = _createdCount + 1
     return btn
 end
 
+-- The frame a window places, shows and hides: the wrapper of a secure button, else the button.
+local function Outer(btn)
+    return _meta[btn] and _meta[btn].wrapper or btn
+end
+
+-- Builds secure buttons until `targetCount` exist. Creating one in combat would taint it, so a
+-- request made in combat waits for the end of the fight.
 function Slots.PreWarmItemButtons(targetCount, defaultParent)
     if InCombatLockdown and InCombatLockdown() then
         _pendingPreWarm = math.max(_pendingPreWarm, targetCount)
@@ -530,7 +547,7 @@ function Slots.PreWarmItemButtons(targetCount, defaultParent)
     end
     local parent = defaultParent or UIParent
     local bucket = PoolBucket(parent)
-    while _pooledCount < targetCount do
+    while _createdCount < targetCount do
         bucket[#bucket + 1] = CreateSecureItemButton(parent)
         _pooledCount = _pooledCount + 1
     end
@@ -543,15 +560,28 @@ function Slots.FlushPendingPreWarm(defaultParent)
     end
 end
 
+-- Places a slot of any kind at an offset of its host; secure buttons move through the wrapper.
+function Slots.PlaceButton(btn, host, x, y)
+    local f = Outer(btn)
+    f:ClearAllPoints()
+    f:SetPoint("TOPLEFT", host, "TOPLEFT", x, y)
+end
+
 local function ApplySlotSizeAndLevels(btn, m, parent, size)
     if m._size ~= size then
         m._size = size
-        btn:SetSize(size, size)
+        Outer(btn):SetSize(size, size)
         local badge = math.max(12, math.floor(size * 0.4 + 0.5))
         m.overlay.questTag:SetSize(badge, badge)
     end
     local targetLevel = (parent and parent.GetFrameLevel and parent:GetFrameLevel() or 1) + 2
-    if btn:GetFrameLevel() ~= targetLevel then
+    local wrapper = m.wrapper
+    if wrapper and wrapper:GetFrameLevel() ~= targetLevel - 1 then
+        wrapper:SetFrameLevel(targetLevel - 1)
+    end
+    -- The secure button's own level cannot change in combat; it follows its wrapper at the old value.
+    local inCombat = InCombatLockdown and InCombatLockdown()
+    if not (wrapper and inCombat) and btn:GetFrameLevel() ~= targetLevel then
         PinItemButtonLevel(btn, targetLevel)
     end
     m.overlay.frame:SetFrameLevel(targetLevel + 2)
@@ -560,7 +590,7 @@ local function ApplySlotSizeAndLevels(btn, m, parent, size)
     Slots.ApplyOverlayFonts(m.overlay, size)
 end
 
--- Clears every badge and glow of a slot; shared by pooled buttons and combat-safe fixed buttons.
+-- Clears every badge and glow of a slot.
 local function HideOverlayBadges(m)
     if m.overlay then
         m.overlay.selectHl:Hide()
@@ -609,8 +639,9 @@ local function ResetReleasedButton(m, btn)
     m.customOnReceiveDrag = nil
     HideOverlayBadges(m)
     btn:SetAlpha(1)
-    btn:Hide()
-    btn:ClearAllPoints()
+    local f = Outer(btn)
+    f:Hide()
+    f:ClearAllPoints()
 end
 
 function Slots.AcquireItemButton(bagParent, bagID, slotID, size)
@@ -628,101 +659,52 @@ function Slots.AcquireItemButton(bagParent, bagID, slotID, size)
     if btn then
         _pooledCount = math.max(0, _pooledCount - 1)
     else
+        -- A button made in combat would be tainted: the slot waits for the end of the fight.
         if InCombatLockdown and InCombatLockdown() then
+            _pendingPreWarm = math.max(_pendingPreWarm, _createdCount + 1)
             return nil
         end
         btn = CreateSecureItemButton(bagParent)
     end
-    if InCombatLockdown and InCombatLockdown() and btn.IsProtected and btn:IsProtected() then
-        local curBucket = PoolBucket((btn.GetParent and btn:GetParent()) or bagParent)
-        curBucket[#curBucket + 1] = btn
-        _pooledCount = _pooledCount + 1
-        return nil
+    local m = Meta(btn)
+    local wrapper = m.wrapper
+    if wrapper:GetParent() ~= bagParent then
+        wrapper:SetParent(bagParent)
     end
-    if btn:GetParent() ~= bagParent then
-        btn:SetParent(bagParent)
+    if wrapper:GetID() ~= bagID then
+        wrapper:SetID(bagID)
     end
     if btn:GetID() ~= slotID then
         btn:SetID(slotID)
     end
-    local m = Meta(btn)
     m.bag = bagID
     m.slot = slotID
     m.inPool = false
     ApplySlotSizeAndLevels(btn, m, bagParent, size)
-    btn:Show()
+    wrapper:Show()
     return btn
-end
-
--- Combat cannot create, move or hide secure buttons, so the combat deck owns one button per
--- bag slot for good. It sits under a carrier whose ID is the bag, like Blizzard's own bag frames.
-function Slots.AcquireFixedItemButton(carrier, slotID, size)
-    local btn = CreateSecureItemButton(carrier)
-    btn:SetID(slotID)
-    local m = Meta(btn)
-    m.bag = carrier:GetID()
-    m.slot = slotID
-    m.inPool = false
-    ApplySlotSizeAndLevels(btn, m, carrier, size)
-    btn:Show()
-    return btn
-end
-
-function Slots.ResizeFixedItemButton(btn, size)
-    ApplySlotSizeAndLevels(btn, Meta(btn), btn:GetParent(), size)
-end
-
--- Safe in combat: only changes what the button shows. An empty slot is dimmed because a
--- protected button cannot be hidden.
-function Slots.UpdateFixedItemButton(btn, data, matchesSearch)
-    local m = Meta(btn)
-    if data then
-        Slots.UpdateItemSlot(btn, data, { isBank = false, matchesSearch = matchesSearch })
-        -- Items with a "Use:" effect (potions, food, trinkets) stay bright so they stand out in a fight.
-        local usable = Slots.HasUseEffect(data.info and data.info.itemID, m.link)
-        local alpha = usable and 1 or 0.5
-        btn:SetAlpha(matchesSearch == false and 0.22 or alpha)
-        return
-    end
-    m.data = nil
-    m.link = nil
-    m.isJunk = nil
-    if btn.SetItemButtonTexture then
-        btn:SetItemButtonTexture(nil)
-        if btn.SetItemButtonCount then btn:SetItemButtonCount(0) end
-    end
-    HideOverlayBadges(m)
-    btn:SetAlpha(0.18)
 end
 
 function Slots.ReleaseItemButton(btn, stashParent)
     if not btn then return true end
     local m = Meta(btn)
     if m.inPool then return true end
-    -- A protected button cannot be hidden or re-parented in combat: the caller keeps it.
-    if InCombatLockdown and InCombatLockdown() and btn.IsProtected and btn:IsProtected() then
-        return false
-    end
     ResetReleasedButton(m, btn)
-    if stashParent and btn:GetParent() ~= stashParent and not (InCombatLockdown and InCombatLockdown()) then
-        btn:SetParent(stashParent)
+    local wrapper = m.wrapper
+    if stashParent and wrapper:GetParent() ~= stashParent then
+        wrapper:SetParent(stashParent)
     end
-    local bucket = PoolBucket((btn.GetParent and btn:GetParent()) or stashParent or UIParent)
+    local bucket = PoolBucket(wrapper:GetParent() or stashParent or UIParent)
     bucket[#bucket + 1] = btn
     _pooledCount = _pooledCount + 1
     return true
 end
 
--- Releases every button of `list`; buttons that must stay (combat) are kept, in order.
+-- Releases every button of `list`.
 function Slots.ReleaseItemButtons(list, stashParent)
-    local kept = 0
-    for i = 1, #list do
-        local btn = list[i]
+    for i = #list, 1, -1 do
+        Slots.ReleaseItemButton(list[i], stashParent)
         list[i] = nil
-        if not Slots.ReleaseItemButton(btn, stashParent) then
-            kept = kept + 1
-            list[kept] = btn
-        end
     end
 end
 

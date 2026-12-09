@@ -156,8 +156,7 @@ function Keyring.Refresh()
                 isPreview = true
             end
             if btn then
-                btn:ClearAllPoints()
-                btn:SetPoint("TOPLEFT", _frame, "TOPLEFT", x, y)
+                Slots.PlaceButton(btn, _frame, x, y)
                 local link = info.hyperlink or (GetLinkFn and GetLinkFn(KEYRING_BAG_ID, slot))
                 Slots.UpdateItemSlot(btn, {
                     bag = KEYRING_BAG_ID,

@@ -9,27 +9,18 @@ local ITEMS = {
     [22446] = { itemID = 22446, name = "Dungeon Quest Item",   quality = 1, classID = 12, subClassID = 0 },
 }
 
--- The combat deck owns its own buttons (carrier < deck frame < bag window); the category grid's
--- buttons are covered while the deck is shown.
+-- Secure item buttons that show an item, read-only preview tiles and category headers.
+-- A secure button is shown through its wrapper frame, which the window shows and hides.
 local function VisibleButtons(c, ns)
-    local bagFrame = ns.BagWindow.GetFrame()
-    local function onDeck(f)
-        return f._parent and f._parent._parent and f._parent._parent._parent == bagFrame
-    end
-    local deckShown = false
-    for _, f in ipairs(c.frames) do
-        if f._name and f._name:find("MonraBagItemBtn", 1, true) and onDeck(f) and f._parent._parent._shown then
-            deckShown = true
-        end
-    end
     local secureBtns, previewBtns, headers = {}, {}, {}
     for _, f in ipairs(c.frames) do
-        if f._shown then
-            if f._name and f._name:find("MonraBagItemBtn", 1, true) then
-                if onDeck(f) == deckShown and (onDeck(f) or not deckShown) then
-                    secureBtns[#secureBtns + 1] = f
-                end
-            elseif f._kind == "Button" and f._icon and not f._name and ns.Slots.Meta(f).data then
+        if f._name and f._name:find("MonraBagItemBtn", 1, true) then
+            local m = ns.Slots.Meta(f)
+            if m.wrapper and m.wrapper._shown and m.data then
+                secureBtns[#secureBtns + 1] = f
+            end
+        elseif f._shown then
+            if f._kind == "Button" and f._icon and not f._name and ns.Slots.Meta(f).data then
                 previewBtns[#previewBtns + 1] = f
             elseif f._chevron and f._label then
                 headers[#headers + 1] = f
@@ -37,15 +28,6 @@ local function VisibleButtons(c, ns)
         end
     end
     return secureBtns, previewBtns, headers
-end
-
--- Items the combat deck currently shows (it owns one button per bag slot, empty ones dimmed).
-local function ItemCount(buttons, ns)
-    local n = 0
-    for _, b in ipairs(buttons) do
-        if ns.Slots.Meta(b).data then n = n + 1 end
-    end
-    return n
 end
 
 local c = Wow.new({
@@ -65,49 +47,57 @@ c.setItem(0, 3, 2589, { stackCount = 10 })
 
 local bf = ns.BagWindow.GetFrame()
 
--- 1. Opening bags for the FIRST time while already in combat shows the combat deck: one ready
--- secure button per bag slot, never preview tiles.
+-- 1. Opening bags while already in combat shows the normal category layout on ready buttons,
+-- never preview tiles: the buttons were made before the fight.
 c.inCombat = true
 ns.BagWindow.Show()
 assert(bf:IsShown(), "BagWindow must open in combat")
-local sec1, prev1 = VisibleButtons(c, ns)
-assert(#prev1 == 0, "The combat deck replaces preview tiles, got " .. #prev1)
-assert(#sec1 > 0 and ItemCount(sec1, ns) == 3, "Deck must show the 3 items, got " .. ItemCount(sec1, ns))
-local deckSize = #sec1
+local sec1, prev1, hdr1 = VisibleButtons(c, ns)
+assert(#prev1 == 0, "Combat must use ready secure buttons, not preview tiles, got " .. #prev1)
+assert(#sec1 == 3, "Combat layout must show the 3 items, got " .. #sec1)
+assert(#hdr1 > 0, "Combat keeps the category sections")
 
--- Looting a new quest item in combat updates the deck without changing the window height.
+-- Looting a new quest item in combat adds it without changing the window height or making a secure button.
 assert(bf:GetHeight() == 520, "Default BagWindow height must be 520, got " .. bf:GetHeight())
+local function SecureCount()
+    local n = 0
+    for _, f in ipairs(c.frames) do
+        if f._name and f._name:find("MonraBagItemBtn", 1, true) then n = n + 1 end
+    end
+    return n
+end
+local createdBefore = SecureCount()
 c.setItem(0, 4, 22446)
 c.fire("BAG_UPDATE_DELAYED")
 local sec2d = VisibleButtons(c, ns)
-assert(#sec2d == deckSize, "The deck never creates buttons in combat")
-assert(ItemCount(sec2d, ns) == 4, "Deck must include the newly looted item, got " .. ItemCount(sec2d, ns))
+assert(#sec2d == 4, "Combat layout must include the newly looted item, got " .. #sec2d)
+assert(SecureCount() == createdBefore, "Combat must never create a secure button")
 assert(bf:GetHeight() == 520, "Looting items must not auto-stretch window height, got " .. bf:GetHeight())
 
--- Closing and reopening in combat keeps the same buttons.
+-- Closing and reopening in combat keeps the layout.
 ns.BagWindow.Hide()
 c.setItem(0, 5, 8079, { stackCount = 20 })
 ns.BagWindow.Show()
-local sec3d = VisibleButtons(c, ns)
-assert(#sec3d == deckSize and ItemCount(sec3d, ns) == 5, "Reopening in combat must show all 5 items")
+local sec3d, prev3d = VisibleButtons(c, ns)
+assert(#sec3d == 5 and #prev3d == 0, "Reopening in combat must show all 5 items")
 
--- Leaving combat swaps the deck for the category grid.
+-- Leaving combat keeps the same layout.
 c.inCombat = false
 c.fire("PLAYER_REGEN_ENABLED")
 local sec2, prev4 = VisibleButtons(c, ns)
-assert(#sec2 == 5, "PLAYER_REGEN_ENABLED must swap to 5 secure grid buttons, got " .. #sec2)
+assert(#sec2 == 5, "After combat the grid must show 5 secure buttons, got " .. #sec2)
 assert(#prev4 == 0, "No preview buttons after combat, got " .. #prev4)
 
 -- A few small sections: the window narrows to its 8-column floor instead of the full 12-column grid.
 local expectedExpandedW = ns.Data.SIDEBAR_W_EXPANDED + (8 * ns.Data.SLOT_SIZE + 7 * ns.Data.SLOT_SPACING) + 24
 assert(bf:GetWidth() == expectedExpandedW, "BagWindow width mismatch after combat: " .. bf:GetWidth())
 
--- 2. Entering combat with protected buttons already active: close + reopen + sidebar toggle + consumed item.
+-- 2. Entering combat with buttons already active: close + reopen + sidebar toggle + consumed item.
 c.inCombat = true
 ns.BagWindow.Hide()
 ns.BagWindow.Show()
 local sec3 = VisibleButtons(c, ns)
-assert(#sec3 == deckSize and ItemCount(sec3, ns) == 5, "The deck must stay intact when closed and reopened in combat")
+assert(#sec3 == 5, "The layout must stay intact when closed and reopened in combat")
 
 -- Collapsing sidebar in combat must resize BagWindow width cleanly.
 ns.db.sidebarCollapsed = true
@@ -116,22 +106,18 @@ local expectedCollapsedW = ns.Data.SIDEBAR_W_COLLAPSED + (8 * ns.Data.SLOT_SIZE 
 assert(bf:GetWidth() == expectedCollapsedW,
     "Collapsing sidebar in combat must update BagWindow width to " .. expectedCollapsedW .. ", got " .. bf:GetWidth())
 
--- Consuming a potion down to empty in combat dims the protected slot instead of keeping full opacity.
+-- Consuming a potion in combat takes its tile out of the layout.
 c.setItem(0, 2, nil)
 c.fire("BAG_UPDATE_DELAYED")
-local potBtn
-for _, b in ipairs(sec3) do
-    local m = ns.Slots.Meta(b)
-    if m and m.bag == 0 and m.slot == 2 then potBtn = b; break end
-end
-assert(potBtn and potBtn:GetAlpha() < 0.5, "Consumed slot in combat must be dimmed")
+local secUsed, prevUsed = VisibleButtons(c, ns)
+assert(#secUsed == 4 and #prevUsed == 0, "A consumed item must leave the combat layout, got " .. #secUsed)
 
--- Closing in combat and then leaving combat releases protected buttons cleanly.
+-- Closing in combat and then leaving combat releases the buttons cleanly.
 ns.BagWindow.Hide()
 c.inCombat = false
 c.fire("PLAYER_REGEN_ENABLED")
 local secAfter = VisibleButtons(c, ns)
-assert(#secAfter == 0, "Hidden BagWindow must release protected buttons on PLAYER_REGEN_ENABLED")
+assert(#secAfter == 0, "Hidden BagWindow must release its buttons on PLAYER_REGEN_ENABLED")
 
 -- 3. Default size (520) and user-chosen size (via resize grip or bagHeight) persist across views/categories.
 ns.db.sidebarCollapsed = false
