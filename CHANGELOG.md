@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.1.14
+
+- **Cheaper item cooldowns**: The game reports a bag cooldown change on nearly every spell cast. The bag and bank windows now only update the cooldown timers then (locks have their own event, and opening a trade redraws the window), and leave the timer of an item with no cooldown alone instead of clearing it again on every cast: less than half the work per cast, and far fewer calls into the game's UI.
+- **Lighter bag refresh**: When the bag window lays out again, the item buttons it takes straight back stay on screen instead of being hidden with all their badges and glows and shown again a moment later; only the buttons the new layout does not use are hidden.
+
 ## 0.2.1.13
 
 - **Faster special bag routing**: Moving herbs, ammo, shards and crafting reagents into their bags checked every item in the general bags against every slot of a full special bag after each bag change. Each special bag is now read once per check, every item is looked at once per check, and an item's bag family and reagent flag are remembered for the session.

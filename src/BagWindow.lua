@@ -93,9 +93,11 @@ end
 --  Cleanup pooled widgets before re-layout
 -------------------------------------------------------------------------------
 
+-- With no stashParent the window lays out again at once: the item buttons stay shown until it is
+-- done (see Slots.HideStaleButtons), which Refresh calls after the views are drawn.
 local function ReleaseGridWidgets(stashParent)
     Select.ClearRegisteredSlots("bags")
-    Slots.ReleaseItemButtons(_buttons, stashParent)
+    Slots.ReleaseItemButtons(_buttons, stashParent, stashParent == nil)
     for i = #_previewButtons, 1, -1 do
         Slots.ReleaseDisplayButton(_previewButtons[i])
         _previewButtons[i] = nil
@@ -1216,10 +1218,10 @@ end
 function BagWindow.UpdateButtonStates()
     if not (_frame and _frame:IsShown()) then return end
     for _, btn in ipairs(_buttons) do
-        Slots.UpdateButtonCooldownAndLock(btn)
+        Slots.UpdateButtonCooldown(btn)
     end
     for _, btn in ipairs(_previewButtons) do
-        Slots.UpdateButtonCooldownAndLock(btn)
+        Slots.UpdateButtonCooldown(btn)
     end
 end
 
@@ -1348,6 +1350,7 @@ function BagWindow.Refresh()
     -- Keeps the view on a whole row inside the new content after sections collapse, items
     -- leave, or the window changes height.
     _snap:Finish(contentH, ScrollSnap.GridViewHeight(winH, stickyH))
+    Slots.HideStaleButtons()
 
     _header:UpdateButtons()
     _footer:UpdateMoney()

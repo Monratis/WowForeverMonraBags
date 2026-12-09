@@ -622,7 +622,7 @@ local function HideOverlayBadges(m)
     end
 end
 
-local function ResetReleasedButton(m, btn)
+local function ClearSlotState(m)
     m.inPool = true
     m.data = nil
     m.link = nil
@@ -637,11 +637,43 @@ local function ResetReleasedButton(m, btn)
     m.customOnClick = nil
     m.customOnDrag = nil
     m.customOnReceiveDrag = nil
+end
+
+local function HideReleasedButton(m, btn)
     HideOverlayBadges(m)
     btn:SetAlpha(1)
     local f = Outer(btn)
     f:Hide()
     f:ClearAllPoints()
+end
+
+-- A window re-laying out releases every button and takes most of them straight back. Those stay
+-- on screen in the meantime: UpdateItemSlot repaints every badge anyway, so hiding ~20 overlay
+-- parts per button only to show them again a moment later is wasted work. HideStaleButtons()
+-- hides what the new layout did not take.
+local _stale = {}
+
+function Slots.HideStaleButtons()
+    for i = #_stale, 1, -1 do
+        local btn = _stale[i]
+        local m = _meta[btn]
+        if m.stale then
+            m.stale = nil
+            HideReleasedButton(m, btn)
+        end
+        _stale[i] = nil
+    end
+end
+
+-- The only parts UpdateItemSlot does not set: a running find flash and the bag-bar hover mark.
+local function StopTransientGlows(m)
+    local ov = m.overlay
+    if not ov then return end
+    if ov.flashGlow and ov.flashGlow:IsShown() then
+        if ov.flashGlow._pulse then ov.flashGlow._pulse:Stop() end
+        ov.flashGlow:Hide()
+    end
+    if ov.bagFocusHl and ov.bagFocusHl:IsShown() then ov.bagFocusHl:Hide() end
 end
 
 function Slots.AcquireItemButton(bagParent, bagID, slotID, size)
@@ -677,6 +709,10 @@ function Slots.AcquireItemButton(bagParent, bagID, slotID, size)
     if btn:GetID() ~= slotID then
         btn:SetID(slotID)
     end
+    if m.stale then
+        m.stale = nil
+        StopTransientGlows(m)
+    end
     m.bag = bagID
     m.slot = slotID
     m.inPool = false
@@ -685,11 +721,18 @@ function Slots.AcquireItemButton(bagParent, bagID, slotID, size)
     return btn
 end
 
-function Slots.ReleaseItemButton(btn, stashParent)
+-- `keepShown`: the caller lays out again right away and calls Slots.HideStaleButtons() after.
+function Slots.ReleaseItemButton(btn, stashParent, keepShown)
     if not btn then return true end
     local m = Meta(btn)
     if m.inPool then return true end
-    ResetReleasedButton(m, btn)
+    ClearSlotState(m)
+    if keepShown and not stashParent then
+        m.stale = true
+        _stale[#_stale + 1] = btn
+    else
+        HideReleasedButton(m, btn)
+    end
     local wrapper = m.wrapper
     if stashParent and wrapper:GetParent() ~= stashParent then
         wrapper:SetParent(stashParent)
@@ -701,9 +744,9 @@ function Slots.ReleaseItemButton(btn, stashParent)
 end
 
 -- Releases every button of `list`.
-function Slots.ReleaseItemButtons(list, stashParent)
+function Slots.ReleaseItemButtons(list, stashParent, keepShown)
     for i = #list, 1, -1 do
-        Slots.ReleaseItemButton(list[i], stashParent)
+        Slots.ReleaseItemButton(list[i], stashParent, keepShown)
         list[i] = nil
     end
 end
@@ -893,7 +936,8 @@ function Slots.ReleaseDisplayButton(btn)
     if not btn then return end
     local m = Meta(btn)
     if m.inPool then return end
-    ResetReleasedButton(m, btn)
+    ClearSlotState(m)
+    HideReleasedButton(m, btn)
     _displayPool[#_displayPool + 1] = btn
 end
 
@@ -957,6 +1001,33 @@ local function ApplyTradeGlow(ov, data, isBank, isReadOnly)
         end
         tradeGlow:SetAlpha(1)
         tradeGlow:Hide()
+    end
+end
+
+-- Shows the bag slot's cooldown on the button. The game sends BAG_UPDATE_COOLDOWN on nearly every
+-- spell cast, and most items have no cooldown: a timer that is already idle is left alone instead
+-- of being cleared again for every tile on every cast. m.cooldownShown = nil forces an update.
+local function ApplyCooldown(btn, m)
+    local cd = btn.Cooldown
+    if not (cd and C_Container and C_Container.GetContainerItemCooldown) then return end
+    local start, duration, enable = C_Container.GetContainerItemCooldown(m.bag, m.slot)
+    if IsSecret(start) or IsSecret(duration) or IsSecret(enable) then
+        if cd.SetCooldown then cd:SetCooldown(start, duration) end
+        m.cooldownShown = true
+        return
+    end
+    local active = (duration or 0) > 0
+    if not active and m.cooldownShown == false then return end
+    m.cooldownShown = active
+    if CooldownFrame_Set then
+        CooldownFrame_Set(cd, start, duration, enable)
+    elseif cd.SetCooldown then
+        if active then
+            cd:SetCooldown(start, duration)
+            cd:Show()
+        else
+            cd:Hide()
+        end
     end
 end
 
@@ -1198,22 +1269,9 @@ function Slots.UpdateItemSlot(btn, data, opts)
     end
 
     -- Cooldown (live containers only; handle secret cooldown values safely)
-    if not isReadOnly and btn.Cooldown and C_Container and C_Container.GetContainerItemCooldown then
-        local start, duration, enable = C_Container.GetContainerItemCooldown(bag, slot)
-        if IsSecret(start) or IsSecret(duration) or IsSecret(enable) then
-            if btn.Cooldown.SetCooldown then
-                btn.Cooldown:SetCooldown(start, duration)
-            end
-        elseif CooldownFrame_Set then
-            CooldownFrame_Set(btn.Cooldown, start, duration, enable)
-        elseif btn.Cooldown.SetCooldown then
-            if start and duration and duration > 0 then
-                btn.Cooldown:SetCooldown(start, duration)
-                btn.Cooldown:Show()
-            else
-                btn.Cooldown:Hide()
-            end
-        end
+    if not isReadOnly and bag and slot then
+        m.cooldownShown = nil -- the button may have shown another item's cooldown
+        ApplyCooldown(btn, m)
     elseif btn.Cooldown then
         btn.Cooldown:Hide()
     end
@@ -1280,22 +1338,24 @@ function Slots.UpdateButtonLocks(buttons, bag, slot)
     end
 end
 
-function Slots.UpdateButtonCooldownAndLock(btn)
-    if not btn or not btn:IsShown() then return end
+local function LiveMeta(btn)
+    if not btn or not btn:IsShown() then return nil end
     local m = _meta[btn]
-    if not m or m.inPool or not m.bag or not m.slot then return end
+    if not m or m.inPool or not m.bag or not m.slot then return nil end
+    return m
+end
 
-    if btn.Cooldown and C_Container and C_Container.GetContainerItemCooldown then
-        local start, duration, enable = C_Container.GetContainerItemCooldown(m.bag, m.slot)
-        if IsSecret(start) or IsSecret(duration) or IsSecret(enable) then
-            if btn.Cooldown.SetCooldown then
-                btn.Cooldown:SetCooldown(start, duration)
-            end
-        elseif CooldownFrame_Set then
-            CooldownFrame_Set(btn.Cooldown, start, duration, enable)
-        end
-    end
+-- BAG_UPDATE_COOLDOWN: only the timer. Locks have ITEM_LOCK_CHANGED, and opening or closing a
+-- trade redraws the window, which repaints the trade glow.
+function Slots.UpdateButtonCooldown(btn)
+    local m = LiveMeta(btn)
+    if m then ApplyCooldown(btn, m) end
+end
 
+function Slots.UpdateButtonCooldownAndLock(btn)
+    local m = LiveMeta(btn)
+    if not m then return end
+    ApplyCooldown(btn, m)
     ApplyLockDesaturation(btn, m)
     if m.data and m.overlay then
         ApplyTradeGlow(m.overlay, m.data, m.isBank == true, m.isReadOnly == true)

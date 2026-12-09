@@ -760,10 +760,10 @@ end
 function BankWindow.UpdateButtonStates()
     if not (_frame and _frame:IsShown() and _bankOpen) then return end
     for _, btn in ipairs(_buttons) do
-        Slots.UpdateButtonCooldownAndLock(btn)
+        Slots.UpdateButtonCooldown(btn)
     end
     for _, btn in ipairs(_previewButtons) do
-        Slots.UpdateButtonCooldownAndLock(btn)
+        Slots.UpdateButtonCooldown(btn)
     end
 end
 
