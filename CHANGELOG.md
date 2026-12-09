@@ -1,8 +1,11 @@
 # Changelog
 
-## 0.2.1.10
+## 0.2.1.11
 
 - **Same bag layout in combat**: The separate combat grid from 0.2.1.9 is gone. In a fight the bag keeps your normal layout (categories, pinned strip, OneBag, MultiBag, columns and tile size) and every item stays usable. Each item button now sits in its own plain frame, and combat can move and show that frame, so the window re-sorts as items are looted or used. The buttons are all made before combat (one per bag slot, topped up when a bigger bag is equipped), because a button made during combat would be blocked from using items.
+
+## 0.2.1.10
+
 - **Two themes**: The theme list is down to **Monra Bag System** (the textured default, formerly "Rustic") and **Dark**, so both can be polished fully. Midnight, Graphite, Forest, Crimson and Violet are gone; a window saved with one of them opens in Dark.
 - **Theme polish**: Borders, dividers and the empty-slot tile are easier to see in both themes (stronger edge colors). Dark's window texture is dimmer, so it reads as near-black instead of grey. The bank snapshot window now uses the theme's text colors instead of fixed blue-grey ones, and highlighted (search or selected) slots use the accent color.
 - **Guild bank fixes**: The live guild bank always showed "Locked" because the tab's view flag was dropped when read; tabs now open and show their items. The tab edit popup is solid (the tiles behind no longer ghost through) and its name and description boxes have a proper field background and left-aligned text.
