@@ -114,6 +114,8 @@ local FEATURES = {
 
 -- External addons that do one of our features too. option.read: true/false from their own setting, nil when it
 -- cannot be read (then being loaded counts as on). option.write: only where their code reads the value live.
+-- whole: the addon is made for this job alone, so picking us turns it off for this character (the shared window
+-- does that and offers the reload).
 local EXTERNAL = {
     { feature = "vendor.autoSell", folder = "EllesmereUIQoL", name = "EllesmereUI",
         option = EllesmereSwitch("autoSellJunk", "notFalse") },
@@ -122,8 +124,8 @@ local EXTERNAL = {
     { feature = "vendor.autoSell", folder = "Scrap", name = "Scrap",
         option = Option(function() return OnUnlessOff(Read("Scrap_Sets", "sell")) end) },
     { feature = "vendor.autoSell", folder = "Vendor", name = "Vendor" },
-    { feature = "vendor.autoSell", folder = "Dejunk", name = "Dejunk" },
-    { feature = "vendor.autoSell", folder = "Peddler", name = "Peddler" },
+    { feature = "vendor.autoSell", folder = "Dejunk", name = "Dejunk", whole = true },
+    { feature = "vendor.autoSell", folder = "Peddler", name = "Peddler", whole = true },
     { feature = "vendor.autoRepair", folder = "EllesmereUIQoL", name = "EllesmereUI",
         option = EllesmereSwitch("autoRepair", "notFalse") },
     { feature = "vendor.autoRepair", folder = "Leatrix_Plus", name = "Leatrix Plus", option = Option(LeatrixOn("AutoRepairGear")) },
@@ -135,13 +137,13 @@ local EXTERNAL = {
     { feature = "tooltip.bankCount", folder = "Syndicator", name = "Syndicator", option = Option(SyndicatorTooltips) },
     { feature = "tooltip.bankCount", folder = "BagSync", name = "BagSync" },
     { feature = "tooltip.bankCount", folder = "Altoholic", name = "Altoholic" },
-    { feature = "bags.window", folder = "EllesmereUIBags", name = "EllesmereUI Bags" },
-    { feature = "bags.window", folder = "Baganator", name = "Baganator" },
-    { feature = "bags.window", folder = "Bagnon", name = "Bagnon" },
-    { feature = "bags.window", folder = "Combuctor", name = "Combuctor" },
-    { feature = "bags.window", folder = "AdiBags", name = "AdiBags" },
-    { feature = "bags.window", folder = "ArkInventory", name = "ArkInventory" },
-    { feature = "bags.window", folder = "BetterBags", name = "BetterBags" },
+    { feature = "bags.window", folder = "EllesmereUIBags", name = "EllesmereUI Bags", whole = true },
+    { feature = "bags.window", folder = "Baganator", name = "Baganator", whole = true },
+    { feature = "bags.window", folder = "Bagnon", name = "Bagnon", whole = true },
+    { feature = "bags.window", folder = "Combuctor", name = "Combuctor", whole = true },
+    { feature = "bags.window", folder = "AdiBags", name = "AdiBags", whole = true },
+    { feature = "bags.window", folder = "ArkInventory", name = "ArkInventory", whole = true },
+    { feature = "bags.window", folder = "BetterBags", name = "BetterBags", whole = true },
     { feature = "bags.window", folder = "ElvUI", name = "ElvUI",
         option = Option(function() return Bool(Read("ElvUI", 1, "private", "bags", "enable")) end) },
     { feature = "bags.window", folder = "Tukui", name = "Tukui",
@@ -321,6 +323,7 @@ end
 -- A sibling settlement as a window row: our id is the same key the chat signature uses.
 local function AutoRow(row)
     return { id = row.feature .. ">" .. row.off, label = Conflicts.FeatureLabel(row.feature), auto = true,
+        feature = row.feature, owner = NameOf(row.owner), off = NameOf(row.off),
         note = L("conf_note_auto", NameOf(row.off), NameOf(row.owner)) }
 end
 
@@ -328,11 +331,13 @@ local function ExternalRow(row, asked)
     local ext = row.ext
     local out = { id = ext.id, label = Conflicts.FeatureLabel(ext.feature), us = TITLE, them = ext.name,
         choice = Choices()[ext.id], asked = asked[ext.id] == true }
+    -- a whole addon made for this job: picking us turns it off for this character (the shared window does it)
+    if ext.whole then out.offFolder = ext.folder end
     if row.state == "them" then
         out.note = L("conf_note_off", TITLE)
     elseif row.state == "us" then
         out.note = L("conf_note_off", ext.name)
-    elseif row.state == "both" then
+    elseif row.state == "both" and not ext.whole then
         out.hint = L("conf_hint_both", ext.name)
     elseif FEATURES[ext.feature].core then
         out.note = L("conf_note_core", ext.name)
@@ -409,6 +414,12 @@ do
             Choose = Conflicts.Choose,
             MarkAsked = Conflicts.MarkAsked,
             NewNotes = Conflicts.NewNotes,
+            -- the window's own questions (an EllesmereUI module against a whole addon) remember here, per character
+            Store = function()
+                if not ns.db then return nil end
+                if type(ns.db.centerStore) ~= "table" then ns.db.centerStore = {} end
+                return ns.db.centerStore
+            end,
         })
     end
 end

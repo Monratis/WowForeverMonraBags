@@ -449,6 +449,25 @@ local function FitTitle(hdr, title, room)
     title:SetPoint("CENTER", hdr, "TOP", 0, -TITLE_ROW_H / 2)
 end
 
+-- Whether the title fits the room at its smallest size. Measured on a hidden copy that is never
+-- given a width, so the title's own width (set by the last layout) cannot skew the answer.
+local function TitleFits(hdr, title, room)
+    local probe = hdr._titleProbe
+    if not probe then
+        probe = hdr:CreateFontString(nil, "OVERLAY")
+        probe:Hide()
+        hdr._titleProbe = probe
+    end
+    Theme.SetTitleFont(probe, TITLE_SIZES[#TITLE_SIZES])
+    probe:SetText(title:GetText() or "")
+    return (probe:GetStringWidth() or 0) <= (hdr:GetWidth() or 0) - 2 * room
+end
+
+local function HideCaption(crest)
+    crest._ribbon:Hide()
+    crest._caption:Hide()
+end
+
 -- Places the faction crest, the guild crest, the title and the close button for the current state.
 local function LayoutCrests(hdr, title, closeBtn)
     local faction, guild = hdr._factionCrest, hdr._guildCrest
@@ -460,12 +479,21 @@ local function LayoutCrests(hdr, title, closeBtn)
     local ribbonW = math.max(factionW or 0, guildW or 0)
     SetRibbonWidth(faction, ribbonW)
     SetRibbonWidth(guild, ribbonW)
-    -- Each side's reach into the title row, from the window edge to the ribbon's inner end.
-    local reach = CREST_INNER + ribbonW + 4
-    local leftRoom = factionW and reach or TITLE_ROOM_PLAIN
-    local rightRoom = info and reach or TITLE_ROOM_PLAIN
+    -- Each side's reach into the title row, from the window edge to the ribbon's (or crest's) inner end.
+    local function TitleRoom(reach)
+        local leftRoom = factionW and reach or TITLE_ROOM_PLAIN
+        local rightRoom = info and reach or TITLE_ROOM_PLAIN
+        return math.max(leftRoom, rightRoom) + CLOSE_SIZE + CLOSE_GAP
+    end
+    local room = TitleRoom(CREST_INNER + ribbonW + 4)
+    -- A narrow window cannot hold the title between two ribbons: the ribbons go, the crests stay.
+    if (factionW or info) and not TitleFits(hdr, title, room) then
+        HideCaption(faction)
+        HideCaption(guild)
+        room = TitleRoom(CREST_INNER + 4)
+    end
     closeBtn:ClearAllPoints()
-    FitTitle(hdr, title, math.max(leftRoom, rightRoom) + CLOSE_SIZE + CLOSE_GAP)
+    FitTitle(hdr, title, room)
     closeBtn:SetPoint("LEFT", title, "RIGHT", CLOSE_GAP, 0)
     -- Keep the crests on screen when the window is pushed against the top edge.
     local parent = hdr:GetParent()

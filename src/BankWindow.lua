@@ -567,7 +567,8 @@ local function RenderTabsView(scan, cols, slotSize, spacing)
             local hdr = AcquireSectionHeader(hdrIdx)
             local isCol = _collapsedSections["tab_" .. t.bagID] == true
             hdr._chevron:SetCollapsed(isCol)
-            hdr._label:SetText(string.format("%s (%d / %d)", t.name, t.freeSlots or 0, t.numSlots))
+            -- Used / total, the same way round as the count above the grid and the bank snapshot.
+            hdr._label:SetText(string.format("%s (%d / %d)", t.name, t.numSlots - (t.freeSlots or 0), t.numSlots))
             hdr:ClearAllPoints()
             hdr:SetPoint("TOPLEFT", _content, "TOPLEFT", 0, y)
             hdr:SetPoint("TOPRIGHT", _content, "TOPRIGHT", 0, y)

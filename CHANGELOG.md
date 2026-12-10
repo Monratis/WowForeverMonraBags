@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.2.1.15
+
+- **"Who does what" window reworked** (shared by Monra Bag System, Quest Tracker Pro and Who Won That): each feature is one line, even when two of the addons report the same hand-over, so nothing is listed twice. Every question has a two-sided switch naming both addons; with several questions open, "All: ours" and "All: theirs" answer them at once. An answer stays where you clicked it instead of jumping to another section. Automatic hand-overs are short lines: who does it, and instead of whom. The window fits its content and the screen, and longer lists get a scroll bar.
+- **Whole addons and EllesmereUI modules are turned off properly**: when an EllesmereUI module and an addon made for the same job are both on (EllesmereUI Nameplates and Plater, Damage Meters and Details!, Unit or Raid Frames and Cell / Grid2 / VuhDo, Action Bars and Bartender4 / Dominos, Chat, Minimap, Quest Tracker and Kaliel's Tracker, Bags and Bagnon / Baganator, Group Finder), the window asks which one you want. The one you do not pick is turned off for this character, the way EllesmereUI's own module switch does it, and the window offers the UI reload. "Ask again" before the reload turns it back on.
+- Picking Monra Bag System over a whole bag addon (EllesmereUI Bags, Bagnon, Baganator, AdiBags, ArkInventory, BetterBags, Combuctor) or a junk seller (Dejunk, Peddler) now turns that addon off for this character. Before, both kept running and you were only told to switch it off yourself.
+- **No duplicate Bank entry**: The Bank row in the bag sidebar is gone; it did the same thing as the Bank button at the bottom of the bag window, which stays.
+- **One '+' per section**: Pinned Items and custom categories showed a '+' in the section caption next to their '+' tile, and both did the same. Only the tile is left there (it also takes a dragged item); built-in categories keep the caption '+', as they have no tile.
+- **Menus fit their text**: Right-click menus (category, sort) measured their longest entry against the width left over from the last menu and left out their own padding, so long entries such as "Assign an item to this category" or "Use custom client sorter" were cut off. They now grow to fit.
+- **Labels keep their alignment**: Giving a label its font also reset it to centred, so menu entries drifted away from their check boxes, and a theme change could re-centre left-aligned text. The alignment is now kept.
+- **Same slot count everywhere**: Bag sections in MultiBag and the tab sections of the live bank showed free / total, while the count above the grid and the bank snapshot show used / total. All of them show used / total now.
+- **Translations**: Theme and color settings, Deposit Reagents and Open Bank Slots were still in English in nine languages; they are translated now. The setup guide no longer points to the removed sidebar Bank entry, and 16 unused texts were removed.
+- **Title in a narrow window**: With the faction and guild ribbons on both sides, a narrow bag window squeezed its title into a column of single letters. When the title does not fit, the ribbons are left out and only the crests stay.
+
 ## 0.2.1.14
 
 - **Cheaper item cooldowns**: The game reports a bag cooldown change on nearly every spell cast. The bag and bank windows now only update the cooldown timers then (locks have their own event, and opening a trade redraws the window), and leave the timer of an item with no cooldown alone instead of clearing it again on every cast: less than half the work per cast, and far fewer calls into the game's UI.

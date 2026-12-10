@@ -360,7 +360,13 @@ local function ApplyFont(obj, size, flagsOverride, isTitle)
     if isTitle then path = TitleFontPath() or path end
     local fam = GetFontFamily(path, size, flags)
     if fam and obj.SetFontObject then
+        -- A font object brings its own (centred) alignment: keep the one the label already had,
+        -- or a theme change would re-centre every left-aligned label.
+        local jh = obj.GetJustifyH and obj:GetJustifyH()
+        local jv = obj.GetJustifyV and obj:GetJustifyV()
         obj:SetFontObject(fam)
+        if jh and obj.SetJustifyH then obj:SetJustifyH(jh) end
+        if jv and obj.SetJustifyV then obj:SetJustifyV(jv) end
     elseif obj.SetFont then
         if not FontPathLoads(path) then path = FallbackFont() end
         pcall(obj.SetFont, obj, path, size or 12, flags)

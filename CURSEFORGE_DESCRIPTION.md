@@ -27,7 +27,7 @@ Monra Bag System is a standalone replacement for the default bag and bank window
 ### Bank
 - A matching bank window with All Items categories, OneBank and per-tab views.
 - A row of **bank bag slots** that shows which bag sits in each slot, lets you swap bags, and lets you buy the next slot.
-- **Bank Snapshot**: your last bank contents are saved per character and can be viewed anywhere from the Bank entry in the sidebar or with /mbs bank. Item tooltips show how many you have in the bank.
+- **Bank Snapshot**: your last bank contents are saved per character and can be viewed anywhere from the Bank button at the bottom of the bag window or with /mbs bank. Item tooltips show how many you have in the bank.
 
 ## Commands
 

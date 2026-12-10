@@ -175,9 +175,10 @@ local function ShowContextMenu(anchorFrame, items)
         end
 
         if row._box then row._box:Hide() end
+        -- Only the left edge for now: a label still bound to the last menu's width would measure
+        -- its text cut short, and the menu would not grow to fit it.
         row._lbl:ClearAllPoints()
         row._lbl:SetPoint("LEFT", labelLeft, 0)
-        row._lbl:SetPoint("RIGHT", -8, 0)
         if spec.separator then
             row:SetHeight(6)
             row:EnableMouse(false)
@@ -192,7 +193,9 @@ local function ShowContextMenu(anchorFrame, items)
             Theme.SetFont(row._lbl, 11, "")
             row._lbl:SetText(spec.text or "")
             local sw = row._lbl.GetStringWidth and row._lbl:GetStringWidth() or 0
-            if sw + labelLeft + 8 > width then width = math.ceil(sw + labelLeft + 8) end
+            -- Rows sit inside the menu's padding on both sides.
+            local need = sw + labelLeft + 8 + 2 * pad
+            if need > width then width = math.ceil(need) end
             if spec.checked ~= nil then
                 local box = row._box or CreateCheckBox(row)
                 row._box = box
@@ -230,6 +233,7 @@ local function ShowContextMenu(anchorFrame, items)
 
         row:ClearAllPoints()
         row:SetPoint("TOPLEFT", menu, "TOPLEFT", pad, y)
+        row._lbl:SetPoint("RIGHT", -8, 0)
         row:SetPoint("TOPRIGHT", menu, "TOPRIGHT", -pad, y)
         row:Show()
         y = y - row:GetHeight()
@@ -361,7 +365,6 @@ function Sidebar.Create(parent, opts)
     local collapsedKey = opts.collapsedKey or "sidebarCollapsed"
     local onViewChanged = opts.onViewChanged
     local onSelectCategory = opts.onSelectCategory
-    local onToggleBank = opts.onToggleBank
     local onRefresh = opts.onRefresh
     local isBankSidebar = opts.isBank == true
 
@@ -1031,17 +1034,6 @@ function Sidebar.Create(parent, opts)
                 if onViewChanged then onViewChanged(Data.VIEW_MULTIBAG) end
             end,
         })
-
-        if not isBankSidebar then
-            AddRow({
-                label = L("bank"),
-                icon = 133784,
-                active = (sb._activeView == Data.VIEW_BANK_SNAPSHOT),
-                onClick = function()
-                    if onToggleBank then onToggleBank() end
-                end,
-            })
-        end
 
         y = y - 6 -- small divider space before categories
 

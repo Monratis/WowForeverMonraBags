@@ -53,11 +53,11 @@ local function WindowShown(center)
     return center.frame ~= nil and center.frame:IsShown()
 end
 
--- The shown row widget of the window whose feature label and addon column match.
+-- The shown row widget of the window whose feature label (and, for an automatic row, the addon doing it) match.
 local function WindowRow(center, label, addon)
     for key, w in pairs(center.frame.pool) do
         if key:sub(1, 1) == "r" and w:IsShown() and w.label:GetText() == label
-            and (addon == nil or w.addon:GetText() == addon) then
+            and (addon == nil or (w.owner:IsShown() and w.owner:GetText() == addon)) then
             return w
         end
     end
@@ -79,8 +79,8 @@ do
     assert(type(api.GetHandledConflicts) == "function", "GetHandledConflicts is published")
     local a, b = api.GetHandledConflicts(), api.GetHandledConflicts()
     assert(type(a) == "table" and #a == 0 and a ~= b, "a new empty array when there is no conflict")
-    assert(type(center) == "table" and center.minor == 1, "the shared window is loaded")
-    assert(#center.providers == 1, "one provider")
+    assert(type(center) == "table" and center.minor == 3, "the shared window is loaded")
+    assert(#center.providers == 2 and center.providers[2].folder == "~Modules", "ours and the window's own")
     local p = center.providers[1]
     assert(p.folder == "MonraBagSystem" and p.title == "Monra Bag System" and p.command == "/mbs conflicts",
         "provider names")
@@ -133,7 +133,7 @@ do
     c.slash("conflicts")
     assert(ShownHeaders(center)["Settled automatically between our addons"], "automatic section")
     local w = WindowRow(center, "Auto-repair", "Monra Bag System")
-    assert(w and not w.us:IsShown() and not w.them:IsShown(), "automatic rows have no choice buttons")
+    assert(w and (w.us == nil or not (w.us:IsShown() or w.them:IsShown())), "automatic rows have no choice buttons")
     siblingCharDB = ns.db
 end
 
@@ -170,12 +170,14 @@ do
     local w = WindowRow(center, "Auto-sell junk")
     assert(w and w.us.label:GetText() == "Monra Bag System" and w.them.label:GetText() == "EllesmereUI",
         "the row's buttons name both addons")
-    assert(w.note:GetText():find("Monra Bag System or EllesmereUI?", 1, true), "the row asks who does it")
+    assert(not w.us.selected and not w.them.selected and w.mark:IsShown(), "the row asks who does it")
 
     -- them: ours is off, the entry is the player's choice
     w.them:GetScript("OnClick")(w.them)
     assert(ns.db.conflictChoices["vendor.autoSell@EllesmereUIQoL"] == "them", "the window's button answers")
-    assert(ShownHeaders(center)["Your choices"], "the answer moves to Your choices")
+    assert(not ShownHeaders(center)["Your choices"], "the answer stays in place while the window is open")
+    center:Open()
+    assert(ShownHeaders(center)["Your choices"], "opened again, the answer is under Your choices")
     w = WindowRow(center, "Auto-sell junk")
     assert(w.them.selected and not w.us.selected and w.again:IsShown(), "their button is selected, ask again shown")
     assert(not center.needReload, "auto-sell needs no reload")
@@ -282,6 +284,45 @@ do
     assert(eui.bagTooltipCounts == false and HasBankLine(), "theirs off, ours on after choosing us")
 end
 
+-- A whole bag addon: picking us turns it off for this character (after a reload); "Ask again" turns it back on.
+do
+    local c, ns, center = NewClient({ loaded = { Bagnon = true } })
+    local calls = {}
+    c.env.C_AddOns.DisableAddOn = function(name, who) calls[#calls + 1] = "off " .. name .. "@" .. tostring(who) end
+    c.env.C_AddOns.EnableAddOn = function(name, who) calls[#calls + 1] = "on " .. name .. "@" .. tostring(who) end
+    local row = RowById(ns.Conflicts.CenterRows(), "bags.window@Bagnon")
+    assert(row.offFolder == "Bagnon", "the row names the addon that stops")
+    assert(WindowShown(center), "the window asks")
+    local w = WindowRow(center, "Bag and bank window")
+    assert(w.note:GetText():find("Picking Monra Bag System turns Bagnon off for this character", 1, true),
+        "the question says what picking us does")
+    w.us:GetScript("OnClick")(w.us)
+    assert(calls[1] and calls[1]:find("^off Bagnon@") and calls[1] ~= "off Bagnon@nil", "Bagnon off for this character")
+    assert(center.needReload == true and center.frame.reload:IsShown(), "a reload is offered")
+    w = WindowRow(center, "Bag and bank window")
+    assert(w.hint:IsShown() and w.hint:GetText() == "Bagnon is off for this character after a UI reload.",
+        "the row says Bagnon stops after the reload")
+    w.again:GetScript("OnClick")(w.again)
+    assert(calls[2] and calls[2]:find("^on Bagnon@"), "ask again turns it back on")
+end
+
+-- An EllesmereUI module and a whole addon for the same job (Nameplates and Plater): the window asks by itself.
+do
+    local c, ns, center = NewClient({ loaded = { EllesmereUINameplates = true, Plater = true } })
+    local calls = {}
+    c.env.C_AddOns.DisableAddOn = function(name) calls[#calls + 1] = name end
+    c.advance(8)
+    assert(WindowShown(center), "the window asks about the nameplates")
+    local w = WindowRow(center, "Nameplates")
+    assert(w and w.them.label:GetText() == "Plater", "both named")
+    assert(ns.db.centerStore and ns.db.centerStore.pairsAsked["nameplates:Plater"] == true, "shown: remembered here")
+    w.them:GetScript("OnClick")(w.them)
+    assert(calls[1] == "EllesmereUINameplates", "picking Plater turns the EllesmereUI module off")
+    w = WindowRow(center, "Nameplates")
+    assert(w.them.selected and w.hint:GetText():find("is off for this character after a UI reload", 1, true),
+        "the pick shows until the reload")
+end
+
 -- Bag window: a core feature, never off without the player's answer; /mbs still opens it by hand.
 do
     local c, ns, center = NewClient({ loaded = { Bagnon = true } })
@@ -332,18 +373,44 @@ do
     assert(load(src, "=QuestTrackerPro/libs/MonraConflictCenter.lua", "t", c.env))()
     assert(c.env.MonraConflictCenter == center and center.Register == nil, "the same MINOR returns early")
     center.Register = register
-    assert(#center.providers == 1 and center.providers[1].folder == "MonraBagSystem", "providers kept")
+    assert(#center.providers == 2 and center.providers[1].folder == "MonraBagSystem", "providers kept")
 
     center:Register({ folder = "QuestTrackerPro", title = "Quest Tracker Pro", command = "/qtp conflicts",
         Rows = function()
-            return { { id = "x", label = "Party quest progress", auto = true, note = "Who Won That leaves it." } }
+            return { { id = "x", label = "Party quest progress", auto = true, note = "Who Won That leaves it." },
+                { id = "vendor.autoSell", label = "Sell junk at vendors automatically", auto = true,
+                    feature = "vendor.autoSell", owner = "Monra Bag System", off = "Quest Tracker Pro" } }
         end })
-    local newer = src:gsub("local MINOR = 1", "local MINOR = 2", 1)
+    local newer = src:gsub("local MINOR = 3", "local MINOR = 4", 1)
     assert(load(newer, "=WhoWonThat/libs/MonraConflictCenter.lua", "t", c.env))()
-    assert(c.env.MonraConflictCenter == center and center.minor == 2, "a newer copy takes over the same table")
-    assert(#center.providers == 2 and center.providers[1].folder == "MonraBagSystem", "providers kept, sorted")
+    assert(c.env.MonraConflictCenter == center and center.minor == 4, "a newer copy takes over the same table")
+    assert(#center.providers == 3 and center.providers[1].folder == "MonraBagSystem", "providers kept, sorted")
     assert(center.frame == frame and center.events == events, "one window and one event frame")
     center:Open()
     assert(WindowRow(center, "Party quest progress", "Quest Tracker Pro"), "another addon's row in the same window")
     assert(WindowRow(center, "Auto-sell junk", "Monra Bag System"), "our row next to it")
+    -- the same hand-over told by both addons is one line, with the owner's label and whom it replaces
+    assert(not WindowRow(center, "Sell junk at vendors automatically"), "no second line for the same hand-over")
+    local w = WindowRow(center, "Auto-sell junk", "Monra Bag System")
+    assert(w.offs:IsShown() and w.offs:GetText() == "instead of Quest Tracker Pro", "instead of whom")
+    local _, _, auto = center:Collect()
+    local sells = 0
+    for _, item in ipairs(auto) do
+        if item.key == "auto:vendor.autoSell>Monra Bag System" then sells = sells + 1 end
+    end
+    assert(sells == 1, "one automatic item for the hand-over")
+
+    -- "All: ours" answers every open question at once
+    local picked = {}
+    center:Register({ folder = "ZDemo", title = "Demo",
+        Rows = function()
+            return { { id = "a", label = "A", us = "Demo", them = "X", choice = picked.a },
+                { id = "b", label = "B", us = "Demo", them = "Y", choice = picked.b } }
+        end,
+        Choose = function(id, choice) picked[id] = choice end })
+    center:Open()
+    local h = center.frame.pool.h1
+    assert(h.text:GetText() == "Needs your answer" and h.allUs:IsShown(), "two open questions: the All buttons show")
+    h.allUs:GetScript("OnClick")(h.allUs)
+    assert(picked.a == "us" and picked.b == "us", "both answered with ours")
 end

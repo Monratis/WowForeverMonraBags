@@ -14,8 +14,6 @@ ns.locales.enUS = {
     backpack = "Backpack",
     reagent_bag = "Reagent Bag",
     bag_n = "Bag %d",
-    main_bags_cap = "Main Bags (%d / %d)",
-    reagent_bag_cap = "Reagent Bag (%d / %d)",
     bank_tab_n = "Bank Tab %d",
 
     -- categories
@@ -52,7 +50,6 @@ ns.locales.enUS = {
     rename = "Rename",
     change_icon = "Change Icon",
     delete = "Delete",
-    hide = "Hide",
     clear = "Clear",
     cat_turn_off = "Turn off category",
     create_group_with = "Create Group With",
@@ -61,18 +58,12 @@ ns.locales.enUS = {
     disband_group = "Disband Group",
     rename_group = "Rename Group",
     enter_new_name = "Enter a new name:",
-    delete_cat_confirm = "Disable category \"%s\"? Its items will move to Miscellaneous.",
     delete_custom_confirm = "Delete custom category \"%s\" and unassign its items?",
-    unknown = "Unknown",
 
     -- interactions & hints
     pin_plus_tip = "Pin an item (click to pick or drag here)",
     assign_plus_tip = "Assign an item to this category",
     pin_hint = "Left-click an item to pin or unpin · Right-click or Esc to exit",
-    recent_hint = "Recently looted or received items",
-    hide_pinned_tip = "Hides Pinned Items. Re-enable in settings.",
-    hide_recent_tip = "Hides Recent Items. Re-enable in settings.",
-    clear_recent_tip = "Clears the Recent Items list.",
     junk_coin_tip = "Junk Marker: click to toggle mark mode, or click with an item on cursor.",
     junk_mode_active = "Junk Mark Mode: click items to mark/unmark as junk (Right-Click or Esc to exit).",
     sell_junk = "Sell Junk",
@@ -85,8 +76,6 @@ ns.locales.enUS = {
     custom_icon_id = "Custom Icon ID:",
     apply = "Apply",
     confirm = "Confirm",
-    confirm_sort_title = "Physical Bag Sort",
-    dont_show_again = "Don't show me again",
 
     -- bank & snapshot
     snapshot_saved_ago = "Saved %s ago",
@@ -105,7 +94,6 @@ ns.locales.enUS = {
 
     -- merchant & repair
     sold_junk_summary = "Sold %d junk item(s) for %s",
-    sold_junk_count = "Sold %d junk item(s).",
     unsold_junk_count = "%d junk item(s) could not be sold.",
     repaired_for = "Repaired all items for %s",
     repaired_guild_suffix = " (guild bank)",
@@ -153,8 +141,6 @@ ns.locales.enUS = {
     default_view_tip = "Which view opens by default when opening your bags.",
     bag_scale = "Window scale (%)",
     bag_scale_tip = "Overall scale of the bag and bank windows.",
-    auto_size = "Auto-size to fit",
-    auto_size_tip = "Automatically adjusts window columns and height to fit the active view.",
     trade_offers = "For Trade",
     cat_class_reagents = "Class Reagents",
 
@@ -190,7 +176,6 @@ ns.locales.enUS = {
     bind_boe = "BoE",
     bind_boa = "BoA",
     off = "Off",
-    on = "On",
     -- companion addons (Quest Tracker Pro, Who Won That)
     qtp_cleanup_btn = "Clean up",
     qtp_cleanup_btn_tip = "Open Quest Tracker Pro's window for deleting quest items you no longer need.",
@@ -245,7 +230,6 @@ ns.locales.enUS = {
     guild_bank = "Guild Bank",
     guild_bank_snapshot = "Guild Bank (Snapshot)",
     guild_tab_n = "Tab %d",
-    guild_view_grid = "Tab Grid",
     guild_view_cats = "Categories",
     guild_item_log = "Item Log",
     guild_money_log = "Money Log",
@@ -298,7 +282,7 @@ ns.locales.enUS = {
     su_card_junk = "Junk and vendor",
     su_card_junk_sub = "Mark junk with the coin button; it sells itself at any merchant and repairs come out of the guild bank first.",
     su_card_bank = "Bank anywhere",
-    su_card_bank_sub = "A snapshot of your bank opens from the sidebar or /mbs bank, even far from a banker.",
+    su_card_bank_sub = "Your bank, even far from a banker: the Bank button under the bags or /mbs bank.",
     su_layout_title = "Layout",
     su_layout_intro = "How should the bag window lay out your items?",
     view_plain = "Plain bag",

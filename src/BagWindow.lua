@@ -141,7 +141,7 @@ local function AcquireHeaderFrom(pool, parent, idx)
     plusBtn:SetScript("OnEnter", function(self)
         local ar, ag, ab = Theme.Accent()
         pTxt:SetTextColor(ar, ag, ab, 1)
-        ShowWidgetTooltip(self, h._catIsPin and L("pin_plus_tip") or L("assign_plus_tip"))
+        ShowWidgetTooltip(self, L("assign_plus_tip"))
     end)
     plusBtn:SetScript("OnLeave", function()
         Theme.PaintText(pTxt, "muted", 1)
@@ -686,7 +686,6 @@ local function RenderAllItemsView(scan, cols, slotSize, spacing, tradeKeys)
                 hdrIdx = hdrIdx + 1
                 local hdr = AcquireSectionHeader(hdrIdx)
                 local isCol = _collapsedSections[ci] == true
-                hdr._catIsPin = false
                 hdr._chevron:SetCollapsed(isCol)
                 local free = SectionFreeSlots(scan, cat)
                 hdr._label:SetText(cat.name .. " (" .. tostring(#displayList) .. ")"
@@ -699,7 +698,8 @@ local function RenderAllItemsView(scan, cols, slotSize, spacing, tradeKeys)
                 hdr:SetCleanupShown((cat._defaultName == "Quest Items" or cat.isJunk)
                     and ns.Companions ~= nil and ns.Companions.CanOpenCleanup())
 
-                local canPlus = cat.isJunk or Categories:CanAssignToCategory(ci)
+                -- Custom categories get a '+' tile in their grid instead, so the caption skips it.
+                local canPlus = (cat.isJunk or Categories:CanAssignToCategory(ci)) and not cat.isUserCreated
                 hdr._plusBtn:SetShown(canPlus and not isCol)
                 if canPlus then
                     hdr._plusBtn:SetScript("OnClick", function()
@@ -784,13 +784,10 @@ end
 -- One section of the fixed strip. Never collapses: the strip exists so these stay in view.
 local function DrawStickySection(hdrIdx, y, title, items, tileSize, cols, spacing, pinCi, withPlus)
     local hdr = AcquireStickyHeader(hdrIdx)
-    hdr._catIsPin = pinCi ~= nil
     hdr._chevron:SetCollapsed(false)
     hdr._label:SetText(title .. " (" .. tostring(#items) .. ")")
-    hdr._plusBtn:SetShown(withPlus == true)
-    if pinCi then
-        hdr._plusBtn:SetScript("OnClick", function() Select.EnterAssignSelectMode(pinCi) end)
-    end
+    -- The '+' tile below already starts pinning; a second '+' in the caption would only repeat it.
+    hdr._plusBtn:Hide()
     local function DropOnPinned()
         if pinCi and CursorHasItem and CursorHasItem() then Select.HandleCursorDropOnCategory(pinCi) end
     end
@@ -992,7 +989,8 @@ local function RenderMultiBagView(scan, cols, slotSize, spacing)
             local isCol = _collapsedSections["bag_" .. bag] == true
             local free = scan.freePerBag[bag] or 0
             hdr._chevron:SetCollapsed(isCol)
-            hdr._label:SetText(string.format("%s  (%d / %d)", Data.BagDisplayName(bag), free, num))
+            -- Used / total, the same way round as the count above the grid.
+            hdr._label:SetText(string.format("%s (%d / %d)", Data.BagDisplayName(bag), num - free, num))
             hdr._plusBtn:Hide()
             hdr:SetScript("OnReceiveDrag", nil)
             hdr:ClearAllPoints()
@@ -1121,7 +1119,6 @@ local function EnsureFrame()
         isBank = false,
         onViewChanged = function() BagWindow.Refresh() end,
         onSelectCategory = function() BagWindow.Refresh() end,
-        onToggleBank = ToggleBankView,
         onRefresh = function() BagWindow.Refresh() end,
     })
 
