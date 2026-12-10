@@ -79,7 +79,7 @@ do
     assert(type(api.GetHandledConflicts) == "function", "GetHandledConflicts is published")
     local a, b = api.GetHandledConflicts(), api.GetHandledConflicts()
     assert(type(a) == "table" and #a == 0 and a ~= b, "a new empty array when there is no conflict")
-    assert(type(center) == "table" and center.minor == 3, "the shared window is loaded")
+    assert(type(center) == "table" and center.minor == 4, "the shared window is loaded")
     assert(#center.providers == 2 and center.providers[2].folder == "~Modules", "ours and the window's own")
     local p = center.providers[1]
     assert(p.folder == "MonraBagSystem" and p.title == "Monra Bag System" and p.command == "/mbs conflicts",
@@ -131,7 +131,7 @@ do
 
     -- the window lists them as settled, with no buttons
     c.slash("conflicts")
-    assert(ShownHeaders(center)["Settled automatically between our addons"], "automatic section")
+    assert(ShownHeaders(center)["Settled automatically"], "automatic section")
     local w = WindowRow(center, "Auto-repair", "Monra Bag System")
     assert(w and (w.us == nil or not (w.us:IsShown() or w.them:IsShown())), "automatic rows have no choice buttons")
     siblingCharDB = ns.db
@@ -156,7 +156,7 @@ do
     local c, ns, center = NewClient({ loaded = { EllesmereUIQoL = true }, globals = { EllesmereUIDB = eui } })
     local api = c.env.MonraBagSystemAPI
     assert(WindowShown(center), "the window opens for a new question")
-    assert(ShownHeaders(center)["Needs your answer"], "question section")
+    assert(ShownHeaders(center)["Monra Bag System"], "a section for our addon")
     local rows = ns.Conflicts.CenterRows()
     local sell = RowById(rows, "vendor.autoSell@EllesmereUIQoL")
     assert(sell and sell.us == "Monra Bag System" and sell.them == "EllesmereUI" and sell.choice == nil
@@ -175,9 +175,8 @@ do
     -- them: ours is off, the entry is the player's choice
     w.them:GetScript("OnClick")(w.them)
     assert(ns.db.conflictChoices["vendor.autoSell@EllesmereUIQoL"] == "them", "the window's button answers")
-    assert(not ShownHeaders(center)["Your choices"], "the answer stays in place while the window is open")
     center:Open()
-    assert(ShownHeaders(center)["Your choices"], "opened again, the answer is under Your choices")
+    assert(ShownHeaders(center)["Monra Bag System"], "opened again, the answer stays in our section")
     w = WindowRow(center, "Auto-sell junk")
     assert(w.them.selected and not w.us.selected and w.again:IsShown(), "their button is selected, ask again shown")
     assert(not center.needReload, "auto-sell needs no reload")
@@ -290,6 +289,7 @@ do
     local calls = {}
     c.env.C_AddOns.DisableAddOn = function(name, who) calls[#calls + 1] = "off " .. name .. "@" .. tostring(who) end
     c.env.C_AddOns.EnableAddOn = function(name, who) calls[#calls + 1] = "on " .. name .. "@" .. tostring(who) end
+    c.env.UnitGUID = function(u) if u == "player" then return "Player-1-00000001" end end
     local row = RowById(ns.Conflicts.CenterRows(), "bags.window@Bagnon")
     assert(row.offFolder == "Bagnon", "the row names the addon that stops")
     assert(WindowShown(center), "the window asks")
@@ -297,13 +297,24 @@ do
     assert(w.note:GetText():find("Picking Monra Bag System turns Bagnon off for this character", 1, true),
         "the question says what picking us does")
     w.us:GetScript("OnClick")(w.us)
-    assert(calls[1] and calls[1]:find("^off Bagnon@") and calls[1] ~= "off Bagnon@nil", "Bagnon off for this character")
+    assert(calls[1] == "off Bagnon@Player-1-00000001", "Bagnon off for this character, named by GUID as the game's list does")
     assert(center.needReload == true and center.frame.reload:IsShown(), "a reload is offered")
     w = WindowRow(center, "Bag and bank window")
     assert(w.hint:IsShown() and w.hint:GetText() == "Bagnon is off for this character after a UI reload.",
         "the row says Bagnon stops after the reload")
     w.again:GetScript("OnClick")(w.again)
-    assert(calls[2] and calls[2]:find("^on Bagnon@"), "ask again turns it back on")
+    assert(calls[2] == "on Bagnon@Player-1-00000001", "ask again turns it back on")
+
+    -- a pick saved earlier whose addon still runs (older versions named the character, which the game ignores):
+    -- turned off again once at login
+    w = WindowRow(center, "Bag and bank window")
+    w.us:GetScript("OnClick")(w.us)
+    center.pendingOff.Bagnon = nil
+    center:Store().picksFixed = nil
+    for k in pairs(calls) do calls[k] = nil end
+    assert(center:RepairPicks() == 1 and calls[1] == "off Bagnon@Player-1-00000001", "the old pick takes effect")
+    center.pendingOff.Bagnon = nil
+    assert(center:RepairPicks() == 0, "only once per character")
 end
 
 -- An EllesmereUI module and a whole addon for the same job (Nameplates and Plater): the window asks by itself.
@@ -381,9 +392,9 @@ do
                 { id = "vendor.autoSell", label = "Sell junk at vendors automatically", auto = true,
                     feature = "vendor.autoSell", owner = "Monra Bag System", off = "Quest Tracker Pro" } }
         end })
-    local newer = src:gsub("local MINOR = 3", "local MINOR = 4", 1)
+    local newer = src:gsub("local MINOR = 4", "local MINOR = 5", 1)
     assert(load(newer, "=WhoWonThat/libs/MonraConflictCenter.lua", "t", c.env))()
-    assert(c.env.MonraConflictCenter == center and center.minor == 4, "a newer copy takes over the same table")
+    assert(c.env.MonraConflictCenter == center and center.minor == 5, "a newer copy takes over the same table")
     assert(#center.providers == 3 and center.providers[1].folder == "MonraBagSystem", "providers kept, sorted")
     assert(center.frame == frame and center.events == events, "one window and one event frame")
     center:Open()
@@ -400,17 +411,50 @@ do
     end
     assert(sells == 1, "one automatic item for the hand-over")
 
-    -- "All: ours" answers every open question at once
-    local picked = {}
-    center:Register({ folder = "ZDemo", title = "Demo",
+    -- one section per addon; its "<addon> for all" button gives that addon every one of its jobs
+    local picked = { b = "them" }
+    local demo = { folder = "ZDemo", title = "Demo",
         Rows = function()
             return { { id = "a", label = "A", us = "Demo", them = "X", choice = picked.a },
                 { id = "b", label = "B", us = "Demo", them = "Y", choice = picked.b } }
         end,
-        Choose = function(id, choice) picked[id] = choice end })
+        Choose = function(id, choice) picked[id] = choice end }
+    center:Register(demo)
     center:Open()
-    local h = center.frame.pool.h1
-    assert(h.text:GetText() == "Needs your answer" and h.allUs:IsShown(), "two open questions: the All buttons show")
-    h.allUs:GetScript("OnClick")(h.allUs)
-    assert(picked.a == "us" and picked.b == "us", "both answered with ours")
+    local h
+    for k, w in pairs(center.frame.pool) do
+        if k:sub(1, 1) == "h" and w:IsShown() and w.text:GetText() == "Demo" then h = w end
+    end
+    assert(h and h.all:IsShown() and h.all.label:GetText() == "Demo for all", "the addon's section has its button")
+    h.all:GetScript("OnClick")(h.all)
+    assert(picked.a == "us" and picked.b == "us", "every job of that addon, answered or not, goes to it")
+    assert(not h.all:IsShown(), "nothing left to give it: the button hides")
+
+    -- at login: a question shown before stays quiet, but one that went away and came back opens the window again
+    local present = true
+    center:Register({ folder = "ZOnce", title = "Once",
+        Rows = function()
+            return present and { { id = "q", label = "Q", us = "Once", them = "Z", asked = true } } or {}
+        end,
+        Choose = function() end })
+    center:Store().openNow = nil
+    assert(center:Announce() >= 1, "first login with the list: open questions count as new")
+    local before = center:Announce()
+    present = false
+    center:Announce()
+    present = true
+    assert(center:Announce() == before + 1, "gone at one login, back at the next: new again")
+    assert(center:Announce() == before, "still there at the login after: not new any more")
+
+    -- during play: a conflict that shows up later opens the window by itself
+    center.frame:Hide()
+    center.ready = true
+    present = false
+    center:Recheck()
+    assert(not center.frame:IsShown(), "nothing new: the window stays closed")
+    present = true
+    center:Recheck()
+    assert(center.frame:IsShown(), "a new conflict during play opens the window")
+    center:Recheck()
+    assert(center.frame:IsShown(), "an open window just refreshes")
 end
