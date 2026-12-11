@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.1.18
+
+- **White items as junk**: Common-quality weapons, armor, and `Miscellaneous > Junk` items are now sorted into the Junk category and automatically sold at merchants, while keeping consumables, trade goods, reagents, recipes, bags, profession tools, fishing poles, shirts, tabards, totems, and camp items out of Junk.
+- **Safety rules**: white and grey junk detection fails closed on uncached or higher-quality item data and skips reagent and special bags, quest items, battle pets, equipment sets, pinned items, items manually assigned to another category, zero-value or openable items, and refundable vendor purchases. Uncached items refresh and retry briefly at merchants once their data loads.
+
 ## 0.2.1.17
 
 - **Upgrade arrows on gear**: with Pawn, its green upgrade arrow now shows in the top-right corner of gear that beats what you wear, in the bags, the bank, the bank snapshot and the guild bank. Pawn's own bag arrows were already switched off for our windows, so until now none were shown at all.

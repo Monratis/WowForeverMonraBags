@@ -65,7 +65,7 @@ ns.locales.plPL = {
     junk_coin_tip = "Znacznik śmieci: kliknij aby oznaczać, lub kliknij z przedmiotem na kursorze.",
     junk_mode_active = "Tryb oznaczania trashu: klikaj przedmioty aby oznaczyć/odznaczyć (PPM lub Esc kończy).",
     sell_junk = "Sprzedaj śmieci",
-    sell_junk_tip = "Sprzedaje szare oraz oznaczone jako trash (omija przypięte i zestawy).",
+    sell_junk_tip = "Sprzedaje szare, białe śmieci oraz oznaczone jako trash (omija przypięte i zestawy).",
     sort_items = "Sortuj",
     show_bags = "Pokaż torby",
     keyring = "Pęk kluczy",
@@ -150,7 +150,7 @@ ns.locales.plPL = {
     reset_pos_done = "Zresetowano pozycję okien.",
 
     auto_sell_junk = "Auto-sell trashu u kupca",
-    auto_sell_junk_tip = "Automatycznie sprzedaje szare i oznaczone jako trash przy otwarciu kupca.",
+    auto_sell_junk_tip = "Automatycznie sprzedaje szare, białe śmieci i oznaczone jako trash przy otwarciu kupca.",
     auto_repair = "Auto-repair u kupca",
     auto_repair_tip = "Automatycznie naprawia ekwipunek przy rozmowie z kupcem naprawiającym.",
 

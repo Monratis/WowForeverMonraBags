@@ -65,7 +65,7 @@ ns.locales.esES = {
     junk_coin_tip = "Marcador de chatarra: clic para marcar o clic con objeto en cursor.",
     junk_mode_active = "Modo chatarra: haz clic en objetos (Clic derecho o Esc para salir).",
     sell_junk = "Vender chatarra",
-    sell_junk_tip = "Vende objetos grises y marcados como chatarra.",
+    sell_junk_tip = "Vende objetos grises, blancos inútiles y marcados como chatarra.",
     sort_items = "Ordenar",
     show_bags = "Mostrar bolsas",
     keyring = "Llavero",
@@ -150,7 +150,7 @@ ns.locales.esES = {
     reset_pos_done = "Posiciones restablecidas.",
 
     auto_sell_junk = "Venta automática de chatarra",
-    auto_sell_junk_tip = "Vende automáticamente objetos grises y marcados.",
+    auto_sell_junk_tip = "Vende automáticamente objetos grises, blancos inútiles y marcados.",
     auto_repair = "Reparación automática",
     auto_repair_tip = "Repara el equipo automáticamente.",
 

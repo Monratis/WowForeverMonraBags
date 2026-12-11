@@ -4,6 +4,7 @@ local L = ns.L
 local Print = ns.Print
 local FormatMoney = ns.FormatMoney
 local SpecialBags = ns.SpecialBags
+local FifthSlotFamily = ns.FifthSlotFamily
 local Categories = ns.CategoryManager
 local Data = ns.Data
 
@@ -59,15 +60,17 @@ function Merchant.SellJunk(silent)
     local soldCopper = 0
     local unsoldCount = 0
 
+    local isFifthReagent = FifthSlotFamily and (FifthSlotFamily() or 0) ~= 0
+
     for bag = 0, 5 do
-        if not specialSet[bag] then
+        if not specialSet[bag] and not (bag == 5 and isFifthReagent) then
             local num = GetSlotsFn and GetSlotsFn(bag) or 0
             for slot = 1, num do
                 local info = GetContainerItemInfoFn and GetContainerItemInfoFn(bag, slot)
                 if info and info.itemID and not info.isLocked then
                     local itemID = info.itemID
                     local link = info.hyperlink or (GetLinkFn and GetLinkFn(bag, slot))
-                    local isJunk = Categories:IsJunk(itemID, info.quality, bag, slot)
+                    local isJunk = Categories:IsJunk(itemID, info.quality, bag, slot, link)
 
                     if isJunk then
                         local skip = false
@@ -204,10 +207,27 @@ function Merchant.OnMerchantShow()
 
     local didRepair = PerformRepairStep(false)
 
+    local function RetryPendingSell(attempt)
+        if not _merchantOpen or not Runs("autoSellJunk", "vendor.autoSell") then return end
+        if not (Categories.HasPendingJunkItems and Categories:HasPendingJunkItems()) then return end
+        if not (C_Timer and C_Timer.After) then return end
+        C_Timer.After(0.5, function()
+            if not _merchantOpen or not Runs("autoSellJunk", "vendor.autoSell") then return end
+            local sold, copper = Merchant.SellJunk(true)
+            if sold > 0 then
+                Print(L("sold_junk_summary", sold, FormatMoney(copper)))
+            end
+            if attempt < 2 then
+                RetryPendingSell(attempt + 1)
+            end
+        end)
+    end
+
     local function RunSellAndTopUp()
         if not _merchantOpen then return end
         if Runs("autoSellJunk", "vendor.autoSell") then
             Merchant.SellJunk(false)
+            RetryPendingSell(1)
         end
         if _pendingTopUpRepair then
             _pendingTopUpRepair = false

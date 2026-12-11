@@ -65,7 +65,7 @@ ns.locales.koKR = {
     junk_coin_tip = "잡동사니 표시: 클릭하여 표시 모드 전환 또는 아이템을 들고 클릭.",
     junk_mode_active = "잡동사니 표시 모드: 아이템 클릭 (우클릭 또는 Esc로 종료).",
     sell_junk = "잡동사니 판매",
-    sell_junk_tip = "회색 및 잡동사니로 표시된 아이템을 판매합니다.",
+    sell_junk_tip = "회색, 흰색 잡템 및 잡동사니로 표시된 아이템을 판매합니다.",
     sort_items = "정렬",
     show_bags = "가방 보기",
     keyring = "열쇠고리",
@@ -150,7 +150,7 @@ ns.locales.koKR = {
     reset_pos_done = "창 위치가 초기화되었습니다.",
 
     auto_sell_junk = "상점 방문 시 자동 판매",
-    auto_sell_junk_tip = "상인을 열면 회색 및 표시된 잡동사니를 자동으로 판매합니다.",
+    auto_sell_junk_tip = "상인을 열면 회색, 흰색 잡템 및 표시된 잡동사니를 자동으로 판매합니다.",
     auto_repair = "상점 방문 시 자동 수리",
     auto_repair_tip = "수리 상인 방문 시 장비를 자동 수리합니다.",
 

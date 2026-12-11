@@ -65,7 +65,7 @@ ns.locales.zhCN = {
     junk_coin_tip = "垃圾标记：点击切换标记模式，或拿起物品点击图标。",
     junk_mode_active = "垃圾标记模式：点击物品标记/取消（右键或 Esc 退出）。",
     sell_junk = "出售垃圾",
-    sell_junk_tip = "出售所有灰色及标记的垃圾（跳过置顶与套装）。",
+    sell_junk_tip = "出售所有灰色、白色垃圾及标记的垃圾（跳过置顶与套装）。",
     sort_items = "整理",
     show_bags = "显示背包",
     keyring = "钥匙链",
@@ -150,7 +150,7 @@ ns.locales.zhCN = {
     reset_pos_done = "窗口位置已重置。",
 
     auto_sell_junk = "自动出售垃圾",
-    auto_sell_junk_tip = "打开商人时自动出售灰色与标记的垃圾。",
+    auto_sell_junk_tip = "打开商人时自动出售灰色、白色垃圾与标记的垃圾。",
     auto_repair = "自动修理装备",
     auto_repair_tip = "打开可修理商人时自动修理装备。",
 

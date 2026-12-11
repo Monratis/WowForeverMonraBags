@@ -67,7 +67,7 @@ ns.locales.enUS = {
     junk_coin_tip = "Junk Marker: click to toggle mark mode, or click with an item on cursor.",
     junk_mode_active = "Junk Mark Mode: click items to mark/unmark as junk (Right-Click or Esc to exit).",
     sell_junk = "Sell Junk",
-    sell_junk_tip = "Sells all grey and Junk-marked items (skips pinned items and equipment sets).",
+    sell_junk_tip = "Sells all grey, white junk, and Junk-marked items (skips pinned items and equipment sets).",
     sort_items = "Sort Items",
     show_bags = "Show Bags",
     keyring = "Keyring",
@@ -155,7 +155,7 @@ ns.locales.enUS = {
     reset_pos_done = "Bag and bank positions reset.",
 
     auto_sell_junk = "Auto-sell trash at merchants",
-    auto_sell_junk_tip = "Automatically sells grey items and Junk-marked items when opening a merchant.",
+    auto_sell_junk_tip = "Automatically sells grey, white junk, and Junk-marked items when opening a merchant.",
     auto_repair = "Auto-repair at merchants",
     auto_repair_tip = "Automatically repairs all gear when talking to a repair merchant.",
 

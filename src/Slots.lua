@@ -1158,7 +1158,7 @@ function Slots.UpdateItemSlot(btn, data, opts)
     -- icons never change size when combat swaps secure buttons for preview tiles.
     if iconTex and iconTex.SetTexCoord then iconTex:SetTexCoord(0, 1, 0, 1) end
     local liveBag = (not isReadOnly) and bag or nil
-    local isJunk = Categories:IsJunk(itemID, quality, liveBag, slot)
+    local isJunk = Categories:IsJunk(itemID, quality, liveBag, slot, link)
     m.isJunk = isJunk
     local isObsolete = isJunk and Categories:IsObsoleteQuestItem(itemID, liveBag, slot)
     local desatJunk = isJunk
@@ -1376,8 +1376,8 @@ local function ApplyLockDesaturation(btn, m)
     if not info then return end
     local isJunk = m.isJunk
     if isJunk == nil then
-        local quality = info.quality or (m.data and m.data._sortQuality) or 1
-        isJunk = Categories:IsJunk(info.itemID, quality, m.bag, m.slot)
+        local quality = info.quality or (m.data and m.data._sortQuality)
+        isJunk = Categories:IsJunk(info.itemID, quality, m.bag, m.slot, info.hyperlink)
         m.isJunk = isJunk
     end
     local amount = 0

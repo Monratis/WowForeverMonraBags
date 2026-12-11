@@ -470,7 +470,7 @@ local function MatchTaggedTerm(term, data, catName, isReadOnly)
         return (data.pinned == true) == want
     elseif tag == "junk" or tag == "trash" then
         local liveBag = (not isReadOnly) and data.bag or nil
-        local isJ = Categories:IsJunk(itemID, info.quality or data._sortQuality or 1, liveBag, data.slot)
+        local isJ = Categories:IsJunk(itemID, info.quality or data._sortQuality, liveBag, data.slot, link)
         local want = (val ~= "false" and val ~= "no" and val ~= "0")
         return (isJ == true) == want
     elseif tag == "unusable" then
@@ -518,7 +518,7 @@ local function MatchUntaggedTerm(term, data, catName, isReadOnly)
         local link = data.itemLink or info.hyperlink
         local itemID = info.itemID or (link and ItemIDFromString(link))
         local liveBag = (not isReadOnly) and data.bag or nil
-        return Categories:IsJunk(itemID, info.quality or data._sortQuality or 1, liveBag, data.slot) == true
+        return Categories:IsJunk(itemID, info.quality or data._sortQuality, liveBag, data.slot, link) == true
     elseif val == "unusable" then
         local info = data.info or {}
         local link = data.itemLink or info.hyperlink

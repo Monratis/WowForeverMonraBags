@@ -65,7 +65,7 @@ ns.locales.frFR = {
     junk_coin_tip = "Marqueur camelote : cliquer pour marquer, ou cliquer avec un objet tenu.",
     junk_mode_active = "Mode marquage camelote : cliquez sur les objets (Clic droit ou Échap pour quitter).",
     sell_junk = "Vendre camelote",
-    sell_junk_tip = "Vend les objets gris et marqués (épargne épinglés et ensembles).",
+    sell_junk_tip = "Vend les objets gris, blancs inutiles et marqués (épargne épinglés et ensembles).",
     sort_items = "Trier",
     show_bags = "Afficher les sacs",
     keyring = "Trousseau de clés",
@@ -150,7 +150,7 @@ ns.locales.frFR = {
     reset_pos_done = "Positions réinitialisées.",
 
     auto_sell_junk = "Vente auto de la camelote",
-    auto_sell_junk_tip = "Vend automatiquement objets gris et marqués.",
+    auto_sell_junk_tip = "Vend automatiquement objets gris, blancs inutiles et marqués.",
     auto_repair = "Réparation auto",
     auto_repair_tip = "Répare l'équipement automatiquement.",
 

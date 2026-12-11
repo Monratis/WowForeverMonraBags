@@ -18,6 +18,25 @@ local IC_RECIPE       = IC.Recipe or 9
 local IC_QUEST        = IC.Questitem or 12
 local IC_MISC         = IC.Miscellaneous or 15
 local IC_PROFESSION   = IC.Profession or 19
+local IC_BATTLEPET    = IC.Battlepet or 17
+
+local WEAPON_SUB_GENERIC     = (Enum and Enum.ItemWeaponSubclass and Enum.ItemWeaponSubclass.Generic) or 14
+local WEAPON_SUB_FISHINGPOLE = (Enum and Enum.ItemWeaponSubclass and Enum.ItemWeaponSubclass.Fishingpole) or 20
+local ARMOR_SUB_COSMETIC     = (Enum and Enum.ItemArmorSubclass and Enum.ItemArmorSubclass.Cosmetic) or 5
+local ARMOR_SUB_LIBRAM       = (Enum and Enum.ItemArmorSubclass and Enum.ItemArmorSubclass.Libram) or 7
+local ARMOR_SUB_IDOL         = (Enum and Enum.ItemArmorSubclass and Enum.ItemArmorSubclass.Idol) or 8
+local ARMOR_SUB_TOTEM        = (Enum and Enum.ItemArmorSubclass and Enum.ItemArmorSubclass.Totem) or 9
+local ARMOR_SUB_SIGIL        = (Enum and Enum.ItemArmorSubclass and Enum.ItemArmorSubclass.Sigil) or 10
+local ARMOR_SUB_RELIC        = (Enum and Enum.ItemArmorSubclass and Enum.ItemArmorSubclass.Relic) or 11
+local MISC_SUB_JUNK          = (Enum and Enum.ItemMiscellaneousSubclass and Enum.ItemMiscellaneousSubclass.Junk) or 0
+
+-- Shirts, tabards, and bag-slot items are Armor by classID but never auto-junk.
+local WHITE_ARMOR_EXCLUDED_SLOTS = {
+    INVTYPE_BODY   = true,
+    INVTYPE_TABARD = true,
+    INVTYPE_BAG    = true,
+    INVTYPE_QUIVER = true,
+}
 
 local JUNK_COIN = 133784 -- Interface\Icons\INV_Misc_Coin_01
 local JUNK_KEY = "Junk"
@@ -32,8 +51,6 @@ local FOREVER_CAMP_IDS = {
     [279974] = true, [279982] = true, [279968] = true, [279940] = true, [279951] = true,
     [279967] = true, [279965] = true, [279966] = true,
 }
-
-local ARMOR_SUB_TOTEM = (Enum and Enum.ItemArmorSubclass and Enum.ItemArmorSubclass.Totem) or 9
 
 -- Classic / WoW Forever Shaman bag totems -> elemental runic border tint { r, g, b }.
 -- Non-empty values are truthy so this table doubles as the category's itemIDs set.
@@ -509,10 +526,12 @@ end
 -- Equipment set lookup
 local _setGearLookup = {}
 local _itemIDSetLookup = {}
+local _setLookupReady = false
 
 local function BuildSetGearLookup(includeBank)
     wipe(_setGearLookup)
     wipe(_itemIDSetLookup)
+    _setLookupReady = true
     if not (C_EquipmentSet and C_EquipmentSet.GetEquipmentSetIDs) then return end
     local setIDs = C_EquipmentSet.GetEquipmentSetIDs()
     if not setIDs then return end
@@ -554,6 +573,16 @@ end
 function CategoryManager:GetSetGearLookup()
     BuildSetGearLookup(false)
     return _setGearLookup
+end
+
+function CategoryManager:InvalidateSetLookup()
+    _setLookupReady = false
+end
+
+local function EnsureSetGearLookup()
+    if not _setLookupReady then
+        BuildSetGearLookup(false)
+    end
 end
 
 function CategoryManager:GetSlotSetID(bag, slot, itemID, isReadOnly)
@@ -605,6 +634,160 @@ local function SlotStartsQuest(bag, slot)
     return q.questID ~= nil
 end
 
+-- True when the game marks a live container slot as a quest item or quest starter (fail closed on secret fields).
+local function SlotIsQuest(bag, slot)
+    if not (bag and slot and C_Container and C_Container.GetContainerItemQuestInfo) then return false end
+    local q = C_Container.GetContainerItemQuestInfo(bag, slot)
+    if not q then return false end
+    if IsSecret(q.isQuestItem) or IsSecret(q.questID) then return true end
+    return q.isQuestItem == true or q.questID ~= nil
+end
+
+local _pendingJunkItems = {}
+local _failedJunkItems = {}
+local _onPendingJunk
+
+function CategoryManager:SetPendingJunkCallback(cb)
+    _onPendingJunk = cb
+end
+
+function CategoryManager:HasPendingJunkItems()
+    return next(_pendingJunkItems) ~= nil
+end
+
+function CategoryManager:ConsumePendingJunkItem(itemID, success)
+    if not itemID or not _pendingJunkItems[itemID] then return false end
+    _pendingJunkItems[itemID] = nil
+    if success == false then
+        _failedJunkItems[itemID] = true
+        return false
+    end
+    return true
+end
+
+local function QueuePendingJunkItem(itemID)
+    if not itemID or _failedJunkItems[itemID] or _pendingJunkItems[itemID] then return end
+    _pendingJunkItems[itemID] = true
+    if C_Item and C_Item.RequestLoadItemDataByID then
+        pcall(C_Item.RequestLoadItemDataByID, itemID)
+    end
+    if _onPendingJunk then _onPendingJunk() end
+end
+
+local function IsBattlePetItem(itemID, itemLink, classID)
+    if classID == IC_BATTLEPET or itemID == 82800 then return true end
+    return type(itemLink) == "string" and not IsSecret(itemLink)
+        and itemLink:find("|Hbattlepet:", 1, true) ~= nil
+end
+
+-- White (Common) items are junk only for standard weapons, standard armor, and Miscellaneous > Junk;
+-- consumables, trade goods, reagents, recipes, containers, profession tools, shirts, tabards, totems,
+-- fishing poles, and Misc Other/Reagents/Pets/Holiday/Mounts stay out of Junk.
+local function IsWhiteJunkClass(classID, subClassID, equipSlot)
+    if classID == IC_WEAPON then
+        return subClassID ~= WEAPON_SUB_GENERIC and subClassID ~= WEAPON_SUB_FISHINGPOLE
+    elseif classID == IC_ARMOR then
+        if WHITE_ARMOR_EXCLUDED_SLOTS[equipSlot] then return false end
+        if subClassID == ARMOR_SUB_COSMETIC or subClassID == ARMOR_SUB_TOTEM
+            or subClassID == ARMOR_SUB_LIBRAM or subClassID == ARMOR_SUB_IDOL
+            or subClassID == ARMOR_SUB_SIGIL or subClassID == ARMOR_SUB_RELIC then
+            return false
+        end
+        return true
+    elseif classID == IC_MISC then
+        return subClassID == MISC_SUB_JUNK
+    end
+    return false
+end
+
+local function IsExcludedSlotOrProtected(itemID, itemLink, bag, slot)
+    if bag ~= nil and bag >= 0 and bag <= 5 then
+        if bag == 5 and FifthSlotFamily and (FifthSlotFamily() or 0) ~= 0 then return true end
+        local sp = SpecialBags and SpecialBags()
+        if sp and sp[bag] then return true end
+    end
+    if ns.Data and ns.Data.IsItemPinned and ns.Data.IsItemPinned(itemLink, itemID) then
+        return true
+    end
+    EnsureSetGearLookup()
+    if _itemIDSetLookup[itemID] then return true end
+    if bag ~= nil and slot ~= nil then
+        if _setGearLookup[bag * 1000 + slot] then return true end
+        if C_Container and C_Container.GetContainerItemEquipmentSetInfo then
+            local inSet = C_Container.GetContainerItemEquipmentSetInfo(bag, slot)
+            if not IsSecret(inSet) and inSet then return true end
+        end
+    end
+    if SlotIsQuest(bag, slot) then return true end
+    local companions = ns.Companions
+    if companions and companions.QuestState and companions.QuestState(itemID) ~= nil then
+        return true
+    end
+    return false
+end
+
+local function IsAutoQualityJunk(itemLink, itemID, bag, slot, slotQuality, classID, subClassID, equipSlot)
+    if not itemID or IsSecret(itemID) then return false end
+    if not classID and GetItemInfoInstantFn then
+        local queryInst = (type(itemLink) == "string" and not IsSecret(itemLink) and itemLink) or itemID
+        local _, _, _, eq, _, cid, scid = GetItemInfoInstantFn(queryInst)
+        if not cid and queryInst ~= itemID then
+            _, _, _, eq, _, cid, scid = GetItemInfoInstantFn(itemID)
+        end
+        equipSlot, classID, subClassID = eq, cid, scid
+    end
+    if classID == IC_QUEST or IsBattlePetItem(itemID, itemLink, classID) then return false end
+    if IsExcludedSlotOrProtected(itemID, itemLink, bag, slot) then return false end
+
+    local itemQuality, sellPrice
+    local query = (type(itemLink) == "string" and not IsSecret(itemLink) and itemLink) or itemID
+    if C_Item and C_Item.GetItemInfo and query then
+        local _, _, iq, _, _, _, _, _, _, _, sp = C_Item.GetItemInfo(query)
+        if iq ~= nil and not IsSecret(iq) then itemQuality = iq end
+        if sp ~= nil and not IsSecret(sp) then sellPrice = sp end
+    end
+
+    -- Fail closed: take the higher of container quality and item quality, never junk if unknown.
+    local q = (not IsSecret(slotQuality) and type(slotQuality) == "number") and slotQuality or nil
+    if itemQuality ~= nil and (q == nil or itemQuality > q) then
+        q = itemQuality
+    end
+    if q == nil then
+        QueuePendingJunkItem(itemID)
+        return false
+    end
+    if q == 0 then return true end
+    if q ~= 1 then return false end
+
+    if itemQuality == nil or sellPrice == nil then
+        QueuePendingJunkItem(itemID)
+        return false
+    end
+    if sellPrice <= 0 then return false end
+
+    if bag ~= nil and slot ~= nil and C_Container and C_Container.GetContainerItemInfo then
+        local info = C_Container.GetContainerItemInfo(bag, slot)
+        if info and (info.hasNoValue or info.hasLoot) then return false end
+    end
+
+    if CLASS_REAGENT_SET[itemID] or FOREVER_CAMP_IDS[itemID]
+        or SHAMAN_TOTEM_COLORS[itemID] or ITEM_TYPE_OVERRIDES[itemID] then
+        return false
+    end
+
+    if not IsWhiteJunkClass(classID, subClassID, equipSlot) then return false end
+
+    if bag ~= nil and slot ~= nil and C_Container and C_Container.GetContainerItemPurchaseInfo then
+        local purchase = C_Container.GetContainerItemPurchaseInfo(bag, slot, false)
+        if purchase and not IsSecret(purchase.refundSeconds)
+            and purchase.refundSeconds and purchase.refundSeconds > 0 then
+            return false
+        end
+    end
+
+    return true
+end
+
 -- With Quest Tracker Pro: a quest item no quest needs any more (its clean-up window would offer it, e.g. a leftover
 -- after a quest) counts as trash. `bag` and `slot`, when known, add the game's own "starts a quest" check.
 function CategoryManager:IsObsoleteQuestItem(itemID, bag, slot)
@@ -613,18 +796,14 @@ function CategoryManager:IsObsoleteQuestItem(itemID, bag, slot)
         and companions.IsObsolete(itemID) == true and not SlotStartsQuest(bag, slot)
 end
 
-function CategoryManager:IsJunk(itemID, quality, bag, slot)
-    if not itemID then return false end
+function CategoryManager:IsJunk(itemID, quality, bag, slot, itemLink)
+    if not itemID or IsSecret(itemID) then return false end
     local assignments = DB().itemAssignments
     local assigned = assignments and assignments[itemID]
     if assigned == JUNK_KEY then return true end
     if assigned then return false end
     if self:IsObsoleteQuestItem(itemID, bag, slot) then return true end
-    if quality == nil and C_Item and C_Item.GetItemInfo then
-        quality = select(3, C_Item.GetItemInfo(itemID))
-    end
-    local classID = GetItemInfoInstantFn and select(6, GetItemInfoInstantFn(itemID))
-    return quality == 0 and classID ~= IC_QUEST
+    return IsAutoQualityJunk(itemLink, itemID, bag, slot, quality)
 end
 
 -- Index of the first category with `key`, or nil.
@@ -849,10 +1028,11 @@ function CategoryManager:ClassifyItem(itemLink, itemID, bag, slot, quality, sepa
     end
 
     if self._junkCatIdx then
-        if quality == nil and C_Item and C_Item.GetItemInfo then
-            quality = select(3, C_Item.GetItemInfo(itemLink))
+        local liveBag = skipQuestContainerQuery and nil or bag
+        local liveSlot = skipQuestContainerQuery and nil or slot
+        if IsAutoQualityJunk(itemLink, itemID, liveBag, liveSlot, quality, classID, subClassID, equipSlot) then
+            return self._junkCatIdx
         end
-        if quality == 0 then return self._junkCatIdx end
     end
 
     if classID and bag and slot and (classID == IC_ARMOR or classID == IC_WEAPON) then
@@ -895,6 +1075,7 @@ function CategoryManager:ClassifyAll(items, separateReagentBag, skipQuestContain
     wipe(_typeMemo)
     wipe(_idMemo)
     wipe(_ruleCats)
+    wipe(_pendingJunkItems)
     FillRuleCats(_ruleCats, cats)
     _offBatch = true
     local total = 0

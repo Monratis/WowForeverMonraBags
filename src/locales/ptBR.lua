@@ -65,7 +65,7 @@ ns.locales.ptBR = {
     junk_coin_tip = "Marcador de lixo: clique para marcar ou clique com item no cursor.",
     junk_mode_active = "Modo lixo: clique nos itens (Botão direito ou Esc para sair).",
     sell_junk = "Vender lixo",
-    sell_junk_tip = "Vende itens cinzas e marcados como lixo.",
+    sell_junk_tip = "Vende itens cinzas, brancos inúteis e marcados como lixo.",
     sort_items = "Organizar",
     show_bags = "Mostrar bolsas",
     keyring = "Chaveiro",
@@ -150,7 +150,7 @@ ns.locales.ptBR = {
     reset_pos_done = "Posições redefinidas.",
 
     auto_sell_junk = "Venda automática de lixo",
-    auto_sell_junk_tip = "Vende automaticamente cinzas e marcados.",
+    auto_sell_junk_tip = "Vende automaticamente cinzas, brancos inúteis e marcados.",
     auto_repair = "Reparo automático",
     auto_repair_tip = "Repara itens automaticamente.",
 

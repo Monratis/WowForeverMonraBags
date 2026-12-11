@@ -65,7 +65,7 @@ ns.locales.itIT = {
     junk_coin_tip = "Marcatore scarti: clicca per marcare, o clicca con oggetto sul cursore.",
     junk_mode_active = "Modalità scarti: clicca gli oggetti (Tasto destro o Esc per uscire).",
     sell_junk = "Vendi scarti",
-    sell_junk_tip = "Vende oggetti grigi e marcati (protegge fissati e set).",
+    sell_junk_tip = "Vende oggetti grigi, bianchi inutili e marcati (protegge fissati e set).",
     sort_items = "Ordina",
     show_bags = "Mostra borse",
     keyring = "Portachiavi",
@@ -150,7 +150,7 @@ ns.locales.itIT = {
     reset_pos_done = "Posizioni ripristinate.",
 
     auto_sell_junk = "Vendita automatica scarti",
-    auto_sell_junk_tip = "Vende automaticamente grigi e scarti.",
+    auto_sell_junk_tip = "Vende automaticamente grigi, bianchi inutili e scarti.",
     auto_repair = "Riparazione automatica",
     auto_repair_tip = "Ripara automaticamente dal mercante.",
 

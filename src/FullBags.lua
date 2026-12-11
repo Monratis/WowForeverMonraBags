@@ -96,7 +96,7 @@ local function CollectCandidates()
                             bag = bag, slot = slot, itemID = info.itemID, link = link, name = name,
                             quality = quality, count = count, icon = info.iconFileID,
                             value = value, source = source, vendor = (sellPrice or 0) * count,
-                            junk = Categories:IsJunk(info.itemID, quality, bag, slot) == true,
+                            junk = Categories:IsJunk(info.itemID, quality, bag, slot, link) == true,
                         }
                     end
                 end

@@ -65,7 +65,7 @@ ns.locales.deDE = {
     junk_coin_tip = "Müll-Marker: Klicken für Markierungsmodus oder mit Gegenstand am Cursor klicken.",
     junk_mode_active = "Müll-Modus: Gegenstände anklicken (Rechtsklick oder Esc zum Beenden).",
     sell_junk = "Müll verkaufen",
-    sell_junk_tip = "Verkauft alle grauen und markierten Gegenstände (schützt angeheftete & Sets).",
+    sell_junk_tip = "Verkauft alle grauen, weißen Müll- und markierten Gegenstände (schützt angeheftete & Sets).",
     sort_items = "Sortieren",
     show_bags = "Taschen zeigen",
     keyring = "Schlüsselbund",
@@ -150,7 +150,7 @@ ns.locales.deDE = {
     reset_pos_done = "Fensterpositionen zurückgesetzt.",
 
     auto_sell_junk = "Müll beim Händler verkaufen",
-    auto_sell_junk_tip = "Verkauft automatisch graue und als Müll markierte Gegenstände.",
+    auto_sell_junk_tip = "Verkauft automatisch graue, weiße Müll- und als Müll markierte Gegenstände.",
     auto_repair = "Beim Händler automatisch reparieren",
     auto_repair_tip = "Repariert Ausrüstung automatisch bei Reparatur-Händlern.",
 

@@ -222,10 +222,24 @@ end
 -- times in one frame (loot, login, a spell cast): the windows are updated once, on the next frame.
 local _refreshQueued, _cooldownsQueued = false, false
 
+local _pendingItemInfoWatched = false
+
+local function SyncPendingItemInfoWatch()
+    local want = Categories.HasPendingJunkItems and Categories:HasPendingJunkItems() or false
+    if want == _pendingItemInfoWatched then return end
+    _pendingItemInfoWatched = want
+    if want then
+        ns.eventFrame:RegisterEvent("GET_ITEM_INFO_RECEIVED")
+    else
+        ns.eventFrame:UnregisterEvent("GET_ITEM_INFO_RECEIVED")
+    end
+end
+
 local function RefreshWindows()
     _refreshQueued = false
     BagWindow.RefreshIfShown()
     BankWindow.RefreshIfShown()
+    SyncPendingItemInfoWatch()
 end
 
 local function QueueWindowRefresh()
@@ -305,6 +319,9 @@ local function OnEvent(_, event, arg1, arg2)
         end
     elseif event == "PLAYER_LOGIN" then
         Companions.Init()
+        if Categories.SetPendingJunkCallback then
+            Categories:SetPendingJunkCallback(SyncPendingItemInfoWatch)
+        end
         BagWindow.Init()
         Panel.Init()
         Slash.Init()
@@ -343,7 +360,15 @@ local function OnEvent(_, event, arg1, arg2)
     elseif event == "CURRENCY_DISPLAY_UPDATE" then
         BagWindow.UpdateCurrencies()
     elseif event == "EQUIPMENT_SETS_CHANGED" then
+        if Categories.InvalidateSetLookup then Categories:InvalidateSetLookup() end
         QueueWindowRefresh()
+    elseif event == "GET_ITEM_INFO_RECEIVED" then
+        local itemID = not IsSecret(arg1) and type(arg1) == "number" and arg1 or nil
+        local ok = itemID and Categories.ConsumePendingJunkItem and Categories:ConsumePendingJunkItem(itemID, arg2)
+        SyncPendingItemInfoWatch()
+        if ok then
+            QueueWindowRefresh()
+        end
     elseif event == "SPELLS_CHANGED" then
         Data.ClearProficiencyCache()
         QueueWindowRefresh()
