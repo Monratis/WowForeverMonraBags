@@ -219,6 +219,7 @@ ns.locales.plPL = {
 
     search_tip = "Szukaj po nazwie lub filtrze:\nboe, bop, set, junk, pin, unusable\nilvl:>200  q:epic  t:potion  tt:haste\nUżyj ! aby zanegować oraz | dla LUB",
     bag_hide_tip = "Prawy klik ukrywa lub pokazuje tę torbę w siatce.",
+    no_bags_hint = "Nie masz jeszcze toreb: kup torbę u kupca z towarami ogólnymi i upuść ją na świecący slot.",
     bag_hidden_tag = "Ukryta",
     sort_btn_tip = "Lewy klik: Sortuj · Prawy klik: Opcje sortowania i blokady slotów",
     sort_lock_mode = "Tryb blokowania slotów: klikaj sloty, aby wykluczyć je z sortowania (PPM lub Esc kończy).",

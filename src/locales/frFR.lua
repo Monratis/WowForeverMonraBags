@@ -219,6 +219,7 @@ ns.locales.frFR = {
 
     search_tip = "Rechercher par nom ou filtre :\nboe, bop, set, junk, pin, unusable\nilvl:>200  q:epic  t:potion  tt:haste\nUtilisez ! pour exclure et | pour OU",
     bag_hide_tip = "Clic droit pour masquer ou afficher ce sac dans la grille.",
+    no_bags_hint = "Pas encore de sac : achetez-en un chez un marchand de fournitures générales et déposez-le sur l'emplacement lumineux.",
     bag_hidden_tag = "Masqué",
     sort_btn_tip = "Clic gauche : Trier · Clic droit : Options de tri et verrouillage",
     sort_lock_mode = "Mode verrouillage : cliquez sur les emplacements à exclure du tri (Clic droit ou Échap pour quitter).",

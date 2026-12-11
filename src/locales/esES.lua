@@ -219,6 +219,7 @@ ns.locales.esES = {
 
     search_tip = "Buscar por nombre o filtro:\nboe, bop, set, junk, pin, unusable\nilvl:>200  q:epic  t:potion  tt:haste\nUsa ! para negar y | para O",
     bag_hide_tip = "Clic derecho para ocultar o mostrar esta bolsa en la cuadrícula.",
+    no_bags_hint = "Aún no tienes bolsas: compra una a un vendedor de suministros y suéltala en la casilla brillante.",
     bag_hidden_tag = "Oculta",
     sort_btn_tip = "Clic izq.: Ordenar · Clic der.: Opciones y bloqueo de huecos",
     sort_lock_mode = "Bloqueo de ordenación: haz clic en huecos para bloquear/desbloquear (Clic der. o Esc para salir).",

@@ -227,6 +227,7 @@ ns.locales.enUS = {
     -- search, slot badges, sort lock & custom rules
     search_tip = "Search by name or filter:\nboe, bop, set, junk, pin, unusable\nilvl:>200  q:epic  t:potion  tt:haste\nUse ! to negate and | for OR",
     bag_hide_tip = "Right-click to hide or show this bag in the grid.",
+    no_bags_hint = "No bags yet: buy a bag from a general goods merchant and drop it on the glowing slot.",
     bag_hidden_tag = "Hidden",
     sort_btn_tip = "Left-click: Sort items · Right-click: Sort options & Lock slots",
     sort_lock_mode = "Sort Lock Mode: click slots to lock/unlock from sorting (Right-click or Esc to exit).",

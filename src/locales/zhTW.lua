@@ -219,6 +219,7 @@ ns.locales.zhTW = {
 
     search_tip = "依名稱或條件搜尋：\nboe, bop, set, junk, pin, unusable\nilvl:>200  q:epic  t:potion  tt:haste\n使用 ! 排除，| 表示或",
     bag_hide_tip = "右鍵點擊可在網格中隱藏或顯示此背包。",
+    no_bags_hint = "還沒有背包：向雜貨商購買一個背包，然後放到發光的欄位上。",
     bag_hidden_tag = "已隱藏",
     sort_btn_tip = "左鍵：整理 · 右鍵：整理選項與鎖定欄位",
     sort_lock_mode = "鎖定欄位模式：點擊欄位以排除整理（右鍵或 Esc 離開）。",

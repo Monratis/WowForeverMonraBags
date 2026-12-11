@@ -219,6 +219,7 @@ ns.locales.ptBR = {
 
     search_tip = "Buscar por nome ou filtro:\nboe, bop, set, junk, pin, unusable\nilvl:>200  q:epic  t:potion  tt:haste\nUse ! para negar e | para OU",
     bag_hide_tip = "Clique direito para ocultar ou mostrar esta bolsa na grade.",
+    no_bags_hint = "Ainda sem bolsas: compre uma com um vendedor de mercadorias gerais e solte no espaço brilhante.",
     bag_hidden_tag = "Oculta",
     sort_btn_tip = "Clique esq.: Organizar · Clique dir.: Opções e travar espaços",
     sort_lock_mode = "Travar espaços: clique nos espaços para travar/destravar da organização (Clique dir. ou Esc para sair).",

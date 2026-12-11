@@ -99,8 +99,10 @@ local function SpecialBags()
     wipe(_specialBags)
     local any = false
     for bag = 1, 4 do
+        -- An empty bag slot (a new character before the first bag) is never a special bag, whatever family it reports.
+        local hasBag = (C_Container.GetContainerNumSlots(bag) or 0) > 0
         local _, family = C_Container.GetContainerNumFreeSlots(bag)
-        if family and family ~= 0 then
+        if hasBag and family and family ~= 0 then
             _specialBags[bag] = true
             any = true
         end
@@ -109,6 +111,7 @@ local function SpecialBags()
 end
 
 local function FifthSlotFamily()
+    if (C_Container.GetContainerNumSlots(5) or 0) <= 0 then return 0 end
     local _, family = C_Container.GetContainerNumFreeSlots(5)
     return family
 end

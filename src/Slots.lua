@@ -1091,7 +1091,7 @@ end
 function ApplyUpgradeArrows(btn, m)
     local ov = m.overlay
     local link, data = m.link, m.data
-    if not (data and data._isGear and link) or m.isJunk then
+    if not (data and data._isGear and link) then
         m.upgradeLink = nil
         ShowUpgradeArrows(ov, false, false)
         return

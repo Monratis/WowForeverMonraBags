@@ -207,6 +207,43 @@ end
 -- Declared ahead: the bar's right-click handler refreshes the bar defined further down.
 local UpdateBagsBar
 
+-- True for a character with no bag in any of the four bag slots yet, usually a new one.
+local function HasNoBags()
+    for bag = 1, 4 do
+        if (GetSlotsFn and GetSlotsFn(bag) or 0) > 0 then return false end
+    end
+    return true
+end
+
+-- A pulsing gold frame around a button, pointing a new character at where the first bag goes.
+local function CreateHintGlow(owner, pad)
+    local glow = CreateFrame("Frame", nil, owner)
+    glow:SetPoint("TOPLEFT", owner, "TOPLEFT", -pad, pad)
+    glow:SetPoint("BOTTOMRIGHT", owner, "BOTTOMRIGHT", pad, -pad)
+    glow:SetFrameLevel(owner:GetFrameLevel() + 6)
+    CreateInsetBorder(glow, 2, 1.00, 0.82, 0.25, 1)
+    local pulse = glow:CreateAnimationGroup()
+    pulse:SetLooping("BOUNCE")
+    local fade = pulse:CreateAnimation("Alpha")
+    fade:SetFromAlpha(1)
+    fade:SetToAlpha(0.2)
+    fade:SetDuration(0.8)
+    glow:SetScript("OnShow", function() pulse:Play() end)
+    glow:SetScript("OnHide", function() pulse:Stop() end)
+    glow:Hide()
+    return glow
+end
+
+local _bagsBtnGlow
+
+-- Lights the header's bags button while a bagless character has the bag bar closed.
+local function UpdateFirstBagHint()
+    local btn = _header and _header._buttons and _header._buttons.bagsBtn
+    if not btn then return end
+    if not _bagsBtnGlow then _bagsBtnGlow = CreateHintGlow(btn, 2) end
+    _bagsBtnGlow:SetShown(HasNoBags() and not (_bagsBar and _bagsBar:IsShown()))
+end
+
 local function EnsureBagsBar()
     if _bagsBar then return _bagsBar end
 
@@ -216,8 +253,14 @@ local function EnsureBagsBar()
     bar:SetFrameStrata("DIALOG")
     bar:Hide()
     -- Keeps the header button lit while the bar is open.
-    bar:SetScript("OnShow", function() if _header then _header:UpdateButtons() end end)
-    bar:SetScript("OnHide", function() if _header then _header:UpdateButtons() end end)
+    bar:SetScript("OnShow", function()
+        if _header then _header:UpdateButtons() end
+        UpdateFirstBagHint()
+    end)
+    bar:SetScript("OnHide", function()
+        if _header then _header:UpdateButtons() end
+        UpdateFirstBagHint()
+    end)
     Theme.ApplyWindowBackground(bar, 0.96)
     CreateInsetBorder(bar, 1, Theme.Accent())
 
@@ -266,6 +309,10 @@ local function EnsureBagsBar()
         end)
         b:SetScript("OnEnter", function(self)
             if Slots.HighlightBag then Slots.HighlightBag(_buttons, self._bagID) end
+            if self._glow and self._glow:IsShown() then
+                ShowWidgetTooltip(self, L("no_bags_hint"))
+                return
+            end
             local name = Data.BagDisplayName(self._bagID)
             local num = GetSlotsFn and GetSlotsFn(self._bagID) or 0
             local title = name .. " (" .. num .. ")"
@@ -278,8 +325,19 @@ local function EnsureBagsBar()
             if Slots.HighlightBag then Slots.HighlightBag(_buttons, nil) end
             HideWidgetTooltip()
         end)
+        if bagID == 1 then b._glow = CreateHintGlow(b, 2) end
         bar._slots[bagID] = b
     end
+
+    -- Stands in for the empty bag slots of a character that has no bag yet.
+    local hint = bar:CreateFontString(nil, "OVERLAY")
+    Theme.SetFont(hint, 11, "")
+    hint:SetWidth(220)
+    hint:SetJustifyH("LEFT")
+    hint:SetTextColor(1.00, 0.86, 0.45, 1)
+    hint:SetText(L("no_bags_hint"))
+    hint:Hide()
+    bar._hint = hint
 
     _bagsBar = bar
     return bar
@@ -289,10 +347,15 @@ function UpdateBagsBar()
     if not _bagsBar or not _bagsBar:IsShown() then return end
     local x = 10
     local count = 0
+    -- Without any bag only the backpack and the first, glowing, slot show; the hint explains the rest.
+    local noBags = HasNoBags()
     for bagID = 0, 5 do
         local btn = _bagsBar._slots[bagID]
         local num = GetSlotsFn and GetSlotsFn(bagID) or 0
-        if bagID <= 4 or num > 0 or (FifthSlotFamily() or 0) ~= 0 then
+        if btn._glow then btn._glow:SetShown(noBags) end
+        if noBags and bagID >= 2 then
+            btn:Hide()
+        elseif bagID <= 4 or num > 0 or (FifthSlotFamily() or 0) ~= 0 then
             count = count + 1
             if bagID == 0 then
                 btn._icon:SetTexture(133633)
@@ -311,6 +374,13 @@ function UpdateBagsBar()
         else
             btn:Hide()
         end
+    end
+    local hint = _bagsBar._hint
+    hint:SetShown(noBags)
+    if noBags then
+        hint:ClearAllPoints()
+        hint:SetPoint("LEFT", _bagsBar, "LEFT", x + 2, 0)
+        x = x + 2 + hint:GetWidth() + 6
     end
     _bagsBar:SetWidth(x + 4)
 end
@@ -1354,6 +1424,7 @@ function BagWindow.Refresh()
     _footer:UpdateSlotCounts(scan.mainFree, scan.mainTotal, scan.reagFree, scan.reagTotal)
     _footer:UpdateValue()
     UpdateBagsBar()
+    UpdateFirstBagHint()
 end
 
 -- A bag value summed later than the last refresh (the sum is throttled) lands here.
@@ -1435,6 +1506,7 @@ function BagWindow.Show()
         end
     else
         _dirty = true
+        if ns.Upgrades then ns.Upgrades.Forget() end
         f:Show()
     end
 end

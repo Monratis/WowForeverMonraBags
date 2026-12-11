@@ -219,6 +219,7 @@ ns.locales.deDE = {
 
     search_tip = "Suche nach Name oder Filter:\nboe, bop, set, junk, pin, unusable\nilvl:>200  q:epic  t:potion  tt:haste\nNutze ! zum Ausschließen und | für ODER",
     bag_hide_tip = "Rechtsklick, um diese Tasche im Raster ein- oder auszublenden.",
+    no_bags_hint = "Noch keine Taschen: Kaufe eine Tasche bei einem Gemischtwarenhändler und lege sie auf den leuchtenden Platz.",
     bag_hidden_tag = "Ausgeblendet",
     sort_btn_tip = "Linksklick: Sortieren · Rechtsklick: Sortieroptionen & Plätze sperren",
     sort_lock_mode = "Sortiersperre: Plätze anklicken zum Sperren/Entsperren (Rechtsklick oder Esc zum Beenden).",

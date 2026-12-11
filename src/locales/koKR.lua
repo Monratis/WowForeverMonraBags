@@ -219,6 +219,7 @@ ns.locales.koKR = {
 
     search_tip = "이름 또는 필터로 검색:\nboe, bop, set, junk, pin, unusable\nilvl:>200  q:epic  t:potion  tt:haste\n! 는 제외, | 는 또는(OR)",
     bag_hide_tip = "우클릭으로 이 가방을 목록에서 숨기거나 표시합니다.",
+    no_bags_hint = "아직 가방이 없습니다: 잡화 상인에게서 가방을 사서 빛나는 칸에 놓으세요.",
     bag_hidden_tag = "숨김",
     sort_btn_tip = "좌클릭: 정렬 · 우클릭: 정렬 옵션 및 칸 잠금",
     sort_lock_mode = "정렬 잠금 모드: 칸을 클릭해 정렬에서 제외하세요 (우클릭 또는 Esc로 종료).",

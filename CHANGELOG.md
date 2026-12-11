@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.1.23
+
+- **Upgrade arrows follow Pawn's tooltip**: when Pawn's tooltip calls a piece an upgrade, the arrow now shows on its tile in the bags and the bank, also for gear of a later level and for items in Junk.
+- **Fresh upgrade arrows**: Pawn's answers are asked again whenever the bags open and after gear is swapped, so an arrow no longer stays missing after a swap in combat or right after login.
+- **New characters without bags**: an empty bag slot is no longer taken for a special (profession) bag or a reagent bag.
+- **Help for a first bag**: a character without any bag yet sees the bags button and the first empty bag slot light up, and the bag bar explains, in place of the empty slots, that a bag bought from a merchant goes there.
+
 ## 0.2.1.22
 
 - **Upgrade arrows on gray and white gear**: a gray or white weapon or armor piece that Pawn or GearQuest Forever calls an upgrade is no longer counted as junk, so it shows its upgrade arrow, stays in its own category and is never auto-sold. While Pawn is still working out its answer the piece is kept out of Junk too.

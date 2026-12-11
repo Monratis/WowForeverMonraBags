@@ -219,6 +219,7 @@ ns.locales.itIT = {
 
     search_tip = "Cerca per nome o filtro:\nboe, bop, set, junk, pin, unusable\nilvl:>200  q:epic  t:potion  tt:haste\nUsa ! per negare e | per O",
     bag_hide_tip = "Clic destro per nascondere o mostrare questa borsa nella griglia.",
+    no_bags_hint = "Nessuna borsa ancora: comprane una da un mercante di merci varie e trascinala sullo spazio luminoso.",
     bag_hidden_tag = "Nascosta",
     sort_btn_tip = "Clic sinistro: Ordina · Clic destro: Opzioni e blocco slot",
     sort_lock_mode = "Blocco ordinamento: clicca sugli slot per bloccarli/sbloccarli (Clic destro o Esc per uscire).",

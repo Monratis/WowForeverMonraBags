@@ -274,6 +274,7 @@ eventFrame:RegisterEvent("CURRENCY_DISPLAY_UPDATE")
 eventFrame:RegisterEvent("EQUIPMENT_SETS_CHANGED")
 eventFrame:RegisterEvent("SPELLS_CHANGED")
 eventFrame:RegisterEvent("PLAYER_LEVEL_UP")
+eventFrame:RegisterEvent("PLAYER_EQUIPMENT_CHANGED")
 eventFrame:RegisterEvent("PLAYER_REGEN_ENABLED")
 pcall(eventFrame.RegisterEvent, eventFrame, "PLAYER_REGEN_DISABLED")
 eventFrame:RegisterEvent("MERCHANT_SHOW")
@@ -374,6 +375,10 @@ local function OnEvent(_, event, arg1, arg2)
         QueueWindowRefresh()
     elseif event == "PLAYER_LEVEL_UP" then
         Data.ClearUnusableCache()
+        ns.Upgrades.Forget()
+        QueueWindowRefresh()
+    elseif event == "PLAYER_EQUIPMENT_CHANGED" then
+        -- Worn gear is what Pawn compares against, so every bag answer may have changed.
         ns.Upgrades.Forget()
         QueueWindowRefresh()
     elseif event == "PLAYER_REGEN_ENABLED" then

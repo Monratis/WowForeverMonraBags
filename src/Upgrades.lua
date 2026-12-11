@@ -7,7 +7,8 @@ local IsSecret = ns.IsSecret
 local Upgrades = {}
 ns.Upgrades = Upgrades
 
--- Pawn answers per link and is the slow part, so its answers are kept until Pawn says its arrows are stale.
+-- Pawn answers per link and is the slow part, so its answers are kept until Pawn says its arrows are stale, gear
+-- is swapped or the bags open again (Pawn does not always say so, e.g. after a swap in combat or at login).
 local _pawnByLink = {}
 
 function Upgrades.Forget()
@@ -21,7 +22,8 @@ local function PawnSays(link)
     if not (PawnCommon and PawnCommon.ShowBagUpgradeAdvisor) then return false end
     local known = _pawnByLink[link]
     if known ~= nil then return known end
-    local ok, isUpgrade = pcall(PawnShouldItemLinkHaveUpgradeArrow, link, true)
+    -- No level check: the arrow follows Pawn's tooltip, which calls gear for a later level an upgrade too.
+    local ok, isUpgrade = pcall(PawnShouldItemLinkHaveUpgradeArrow, link, false)
     if not ok then return false end
     if isUpgrade ~= nil then
         isUpgrade = isUpgrade == true
