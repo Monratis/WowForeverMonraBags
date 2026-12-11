@@ -280,6 +280,7 @@ ns.locales.enUS = {
     fb_worth = "Worth %s (%s)",
     fb_junk = "Junk",
     fb_next = "Show the next cheapest item",
+    fb_prev = "Show the previous item",
     fb_destroy = "Destroy",
     fb_destroy_tip = "Destroys this item for good to free its slot.",
     fb_keep = "Keep",

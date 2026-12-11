@@ -270,6 +270,7 @@ ns.locales.frFR = {
     fb_worth = "Vaut %s (%s)",
     fb_junk = "Camelote",
     fb_next = "Afficher l'objet suivant le moins cher",
+    fb_prev = "Afficher l'objet précédent",
     fb_destroy = "Détruire",
     fb_destroy_tip = "Détruit cet objet définitivement pour libérer son emplacement.",
     fb_keep = "Garder",

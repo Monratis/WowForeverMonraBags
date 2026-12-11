@@ -270,6 +270,7 @@ ns.locales.esES = {
     fb_worth = "Vale %s (%s)",
     fb_junk = "Chatarra",
     fb_next = "Mostrar el siguiente objeto más barato",
+    fb_prev = "Mostrar el objeto anterior",
     fb_destroy = "Destruir",
     fb_destroy_tip = "Destruye este objeto para siempre y libera su espacio.",
     fb_keep = "Conservar",

@@ -270,6 +270,7 @@ ns.locales.zhTW = {
     fb_worth = "價值 %s（%s）",
     fb_junk = "垃圾",
     fb_next = "顯示下一個最便宜的物品",
+    fb_prev = "顯示上一個物品",
     fb_destroy = "摧毀",
     fb_destroy_tip = "永久摧毀此物品以騰出格子。",
     fb_keep = "保留",

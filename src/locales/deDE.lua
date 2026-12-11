@@ -270,6 +270,7 @@ ns.locales.deDE = {
     fb_worth = "Wert %s (%s)",
     fb_junk = "Müll",
     fb_next = "Nächstbilligsten Gegenstand zeigen",
+    fb_prev = "Vorherigen Gegenstand zeigen",
     fb_destroy = "Zerstören",
     fb_destroy_tip = "Zerstört diesen Gegenstand endgültig, um seinen Platz freizugeben.",
     fb_keep = "Behalten",

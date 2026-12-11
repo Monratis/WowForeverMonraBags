@@ -270,6 +270,7 @@ ns.locales.koKR = {
     fb_worth = "가치 %s (%s)",
     fb_junk = "잡동사니",
     fb_next = "다음으로 싼 아이템 보기",
+    fb_prev = "이전 아이템 보기",
     fb_destroy = "파괴",
     fb_destroy_tip = "이 아이템을 영구히 파괴하여 칸을 비웁니다.",
     fb_keep = "유지",

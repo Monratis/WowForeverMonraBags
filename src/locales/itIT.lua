@@ -270,6 +270,7 @@ ns.locales.itIT = {
     fb_worth = "Vale %s (%s)",
     fb_junk = "Scarto",
     fb_next = "Mostra il prossimo oggetto più economico",
+    fb_prev = "Mostra l'oggetto precedente",
     fb_destroy = "Distruggi",
     fb_destroy_tip = "Distrugge questo oggetto per sempre e libera il suo spazio.",
     fb_keep = "Tieni",

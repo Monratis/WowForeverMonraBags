@@ -207,6 +207,9 @@ function Conflicts.ApplyChoices()
             end
         end
     end
+    -- Who owns the bags may have changed: hide or give back Blizzard's bag frames and keyring button.
+    if ns.BagWindow and ns.BagWindow.SyncBlizzardBags then ns.BagWindow.SyncBlizzardBags() end
+    if ns.BagBar and ns.BagBar.Apply then ns.BagBar.Apply() end
 end
 
 local function Entry(feature, owner, off, auto, note)

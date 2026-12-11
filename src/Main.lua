@@ -379,6 +379,7 @@ local function OnEvent(_, event, arg1, arg2)
     elseif event == "PLAYER_REGEN_ENABLED" then
         Slots.FlushPendingPreWarm(BagWindow.GetFrame())
         BagWindow.OnCombatEnded()
+        BagWindow.OnCombatEndedSync()
         BankWindow.OnCombatEnded()
         if ns.Keyring and ns.Keyring.OnCombatEnded then ns.Keyring.OnCombatEnded() end
         ns.BagRouter.Queue()

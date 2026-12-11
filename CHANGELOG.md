@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.1.21
+
+- **No gap on the bag bar**: the stock keyring button is now hidden the same way as the other bag bar buttons, so it no longer leaves an empty slot and a divider line behind.
+- **Hiding Blizzard bags after combat**: when the stock bag windows could not be hidden because you were in combat (for example after a `/reload` in combat), they are now hidden as soon as combat ends instead of staying visible.
+- **Giving the bags to another bag addon**: when you pick another bag addon in the "Who does what" window, Blizzard's bag windows and keyring button come back right away, so that addon and the keyring keep working without a `/reload`.
+- **"Bags are full" window follows the theme**: the buttons, arrows and texts now use the addon's theme instead of Blizzard's ready-check icons and the yellow arrow. The "Junk" label no longer covers the price, the vendor price is not repeated when it equals the shown worth, and you can step back to the previous item as well as forward.
+
 ## 0.2.1.20
 
 - **Blizzard bags stay hidden**: the stock bag windows were only hidden once at login, so the game or another addon could bring them back. They are now hidden again every time the bags or the keyring open.

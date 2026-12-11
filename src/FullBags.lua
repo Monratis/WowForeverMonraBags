@@ -26,9 +26,8 @@ local GetQuestInfoFn = C_Container.GetContainerItemQuestInfo
 local PickupFn = C_Container.PickupContainerItem
 local GetItemInfoFn = C_Item.GetItemInfo
 
-local TEX_YES = "Interface\\RaidFrame\\ReadyCheck-Ready"
-local TEX_NO = "Interface\\RaidFrame\\ReadyCheck-NotReady"
-local TEX_NEXT = "Interface\\ChatFrame\\ChatFrameExpandArrow"
+local TEX_ARROW = "Interface\\AddOns\\MonraBagSystem\\media\\arrow-left"
+local SEP = "  \194\183  "
 -- After "keep", repeated full-bag errors (looting a whole corpse, spam-clicking a reward) stay quiet a while.
 local MUTE_SECONDS = 60
 
@@ -133,14 +132,22 @@ local function ShowCandidate()
     local r, g, b = ns.QualityColor(c.quality)
     _win.name:SetText(c.name)
     _win.name:SetTextColor(r, g, b, 1)
-    local worth = L("fb_worth", FormatMoney(c.value), L("value_src_" .. (c.source or "other")))
-    if c.source ~= "vendor" and c.vendor > 0 then
-        worth = worth .. "  |  " .. L("fb_value", FormatMoney(c.vendor))
+    _win.value:SetText(L("fb_worth", FormatMoney(c.value), L("value_src_" .. (c.source or "other"))))
+    local notes = {}
+    if c.junk then notes[#notes + 1] = L("fb_junk") end
+    if c.source ~= "vendor" and c.vendor > 0 and c.vendor ~= c.value then
+        notes[#notes + 1] = L("fb_value", FormatMoney(c.vendor))
     end
-    _win.value:SetText(worth)
-    _win.junk:SetShown(c.junk)
-    _win.next:SetShown(#_candidates > 1)
-    _win.rank:SetText(#_candidates > 1 and L("fb_rank", _index, #_candidates) or "")
+    _win.note:SetText(table.concat(notes, SEP))
+    local many = #_candidates > 1
+    _win.prev:SetShown(many)
+    _win.next:SetShown(many)
+    _win.rank:SetText(many and L("fb_rank", _index, #_candidates) or "")
+end
+
+local function Step(delta)
+    _index = (_index - 1 + delta) % #_candidates + 1
+    ShowCandidate()
 end
 
 -- The slot still holds what the popup shows: bags may have changed since it opened.
@@ -174,8 +181,17 @@ local function Keep()
     _win:Hide()
 end
 
+-- A themed dialog button that also explains itself in a tooltip.
+local function Choice(parent, label, tip, onClick)
+    local b = Dialog.Button(parent, label, 132, onClick)
+    b:SetHeight(28)
+    b:HookScript("OnEnter", function(self) ShowWidgetTooltip(self, label, tip) end)
+    b:HookScript("OnLeave", HideWidgetTooltip)
+    return b
+end
+
 local function Build()
-    local f = Dialog.NewWindow("MonraBagFullPrompt", 340, 196, L("fb_title"))
+    local f = Dialog.NewWindow("MonraBagFullPrompt", 344, 192, L("fb_title"))
     f:SetPoint("TOP", UIParent, "TOP", 0, -180)
     f.close:SetScript("OnClick", Keep)
 
@@ -184,11 +200,11 @@ local function Build()
     f.question:SetJustifyH("CENTER")
     f.question:SetText(L("fb_question"))
 
-    local card = Dialog.Card(f, 300, 60)
-    card:SetPoint("TOP", f, "TOP", 0, -64)
+    local card = Dialog.Card(f, 312, 64)
+    card:SetPoint("TOP", f, "TOP", 0, -66)
 
-    f.slot = Dialog.ItemIcon(card, 44)
-    f.slot:SetPoint("LEFT", card, "LEFT", 8, 0)
+    f.slot = Dialog.ItemIcon(card, 46)
+    f.slot:SetPoint("LEFT", card, "LEFT", 9, 0)
     f.slot:SetScript("OnEnter", function(self)
         local c = Current()
         if not c then return end
@@ -198,57 +214,32 @@ local function Build()
     end)
     f.slot:SetScript("OnLeave", function() GameTooltip:Hide() end)
 
+    -- Browsing: arrows with the position between them, in the bottom right corner of the card.
+    f.next = ns.Header.MakeIconButton(card, TEX_ARROW, 18, function() Step(1) end, L("fb_next"))
+    f.next:SetPoint("BOTTOMRIGHT", card, "BOTTOMRIGHT", -5, 4)
+    f.next._icon:SetTexCoord(1, 0, 0, 1)
+    f.rank = Dialog.Text(card, 10, "dim")
+    f.rank:SetPoint("RIGHT", f.next, "LEFT", -2, 0)
+    f.prev = ns.Header.MakeIconButton(card, TEX_ARROW, 18, function() Step(-1) end, L("fb_prev"))
+    f.prev:SetPoint("RIGHT", f.rank, "LEFT", -2, 0)
+
     f.name = Dialog.Text(card, 13, "text")
-    f.name:SetPoint("TOPLEFT", f.slot, "TOPRIGHT", 10, -5)
-    f.name:SetPoint("RIGHT", card, "RIGHT", -34, 0)
+    f.name:SetPoint("TOPLEFT", f.slot, "TOPRIGHT", 10, -1)
+    f.name:SetPoint("RIGHT", card, "RIGHT", -8, 0)
     f.name:SetWordWrap(false)
     f.value = Dialog.Text(card, 11, "muted")
-    f.value:SetPoint("TOPLEFT", f.name, "BOTTOMLEFT", 0, -5)
+    f.value:SetPoint("TOPLEFT", f.name, "BOTTOMLEFT", 0, -4)
     f.value:SetPoint("RIGHT", card, "RIGHT", -8, 0)
     f.value:SetWordWrap(false)
-    f.rank = Dialog.Text(card, 10, "dim")
-    f.rank:SetPoint("BOTTOMRIGHT", card, "BOTTOMRIGHT", -8, 5)
-    f.junk = Dialog.Text(card, 10, "muted")
-    f.junk:SetPoint("BOTTOMLEFT", f.slot, "BOTTOMRIGHT", 10, 4)
-    f.junk:SetText(L("fb_junk"))
-    f.junk:SetTextColor(0.62, 0.62, 0.62, 1)
+    f.note = Dialog.Text(card, 10, "dim")
+    f.note:SetPoint("TOPLEFT", f.value, "BOTTOMLEFT", 0, -3)
+    f.note:SetPoint("RIGHT", f.prev, "LEFT", -6, 0)
+    f.note:SetWordWrap(false)
 
-    f.next = ns.Header.MakeIconButton(card, TEX_NEXT, 22, function()
-        _index = _index % #_candidates + 1
-        ShowCandidate()
-    end, L("fb_next"))
-    f.next:SetPoint("TOPRIGHT", card, "TOPRIGHT", -6, -6)
-
-    local function Choice(tex, label, tip, onClick)
-        local b = CreateFrame("Button", nil, f)
-        b:SetSize(120, 40)
-        local plate = b:CreateTexture(nil, "BACKGROUND")
-        plate:SetAllPoints(b)
-        Theme.Paint(plate, "btn", 0.85)
-        local border = Theme.PaintBorder(ns.CreateInsetBorder(b, 1), "edge", 0.80)
-        local icon = b:CreateTexture(nil, "ARTWORK")
-        icon:SetSize(26, 26)
-        icon:SetPoint("LEFT", b, "LEFT", 12, 0)
-        icon:SetTexture(tex)
-        local text = Dialog.Text(b, 13, "text")
-        text:SetPoint("LEFT", icon, "RIGHT", 8, 0)
-        text:SetText(label)
-        b:SetScript("OnEnter", function(self)
-            local r, g, bl = Theme.Accent()
-            ns.SetInsetBorderColor(border, r, g, bl, 1)
-            ShowWidgetTooltip(self, label, tip)
-        end)
-        b:SetScript("OnLeave", function()
-            Theme.PaintBorder(border, "edge", 0.80)
-            HideWidgetTooltip()
-        end)
-        b:SetScript("OnClick", onClick)
-        return b
-    end
-    f.yes = Choice(TEX_YES, L("fb_destroy"), L("fb_destroy_tip"), Destroy)
-    f.yes:SetPoint("BOTTOMRIGHT", f, "BOTTOM", -6, 18)
-    f.no = Choice(TEX_NO, L("fb_keep"), L("fb_keep_tip"), Keep)
-    f.no:SetPoint("BOTTOMLEFT", f, "BOTTOM", 6, 18)
+    f.yes = Choice(f, L("fb_destroy"), L("fb_destroy_tip"), Destroy)
+    f.yes:SetPoint("BOTTOMRIGHT", f, "BOTTOM", -5, 18)
+    f.no = Choice(f, L("fb_keep"), L("fb_keep_tip"), Keep)
+    f.no:SetPoint("BOTTOMLEFT", f, "BOTTOM", 5, 18)
 
     f:SetScript("OnHide", function() GameTooltip:Hide() end)
     return f

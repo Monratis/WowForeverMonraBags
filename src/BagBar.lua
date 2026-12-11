@@ -1,4 +1,5 @@
--- MonraBagSystem: optionally hides Blizzard's extra bag-slot buttons so only the main backpack button stays.
+-- MonraBagSystem: hides Blizzard's keyring button and optionally the extra bag-slot buttons,
+-- so only the main backpack button stays.
 local _, ns = ...
 
 local Data = ns.Data
@@ -10,21 +11,28 @@ ns.BagBar = BagBar
 local GROUPS = {
     { setting = "hideBagSlots", frames = { "CharacterBag0Slot", "CharacterBag1Slot", "CharacterBag2Slot", "CharacterBag3Slot",
         "CharacterReagentBag0Slot", "BagBarExpandToggle" } },
+    -- Our header has its own keyring button; the stock one comes back when another bag addon owns the bags.
+    { ownsBags = true, frames = { "KeyRingButton" } },
 }
 
 local hooked = {}
 local hiddenByUs = {}
 local needsRetry = false
 
-local settingOf = {}
+local groupOf = {}
 for _, group in ipairs(GROUPS) do
     for _, name in ipairs(group.frames) do
-        settingOf[name] = group.setting
+        groupOf[name] = group
     end
 end
 
 local function Wanted(frame)
-    return Data.GetSetting(settingOf[frame:GetName()]) == true
+    local group = groupOf[frame:GetName()]
+    if group.ownsBags then
+        local bagWindow = ns.BagWindow
+        return not (bagWindow and bagWindow.YieldsWindow and bagWindow.YieldsWindow())
+    end
+    return Data.GetSetting(group.setting) == true
 end
 
 local function IsLockedDown(frame)

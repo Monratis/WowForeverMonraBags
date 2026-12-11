@@ -1460,24 +1460,45 @@ end
 -- Stock bag frames are parked under a hidden parent instead of calling :Hide()
 -- or hooking them: writing to Blizzard frames taints and they re-show themselves.
 local _blizzHidden
+local _originalParents = {}
+-- Set when parking or restoring had to wait for the end of combat.
+local _syncPending = false
+
+local function StockBagFrames()
+    local list = { ContainerFrameCombinedBags }
+    for i = 1, 13 do list[#list + 1] = _G["ContainerFrame" .. i] end
+    return list
+end
 
 local function ParkBlizzardContainers()
-    if InCombatLockdown and InCombatLockdown() then return end
+    if InCombatLockdown and InCombatLockdown() then
+        _syncPending = true
+        return
+    end
     if not _blizzHidden then
         _blizzHidden = CreateFrame("Frame")
         _blizzHidden:Hide()
         _blizzHidden:SetAllPoints(UIParent)
     end
-    if ContainerFrameCombinedBags and ContainerFrameCombinedBags:GetParent() ~= _blizzHidden then
-        ContainerFrameCombinedBags:SetParent(_blizzHidden)
+    for _, frame in pairs(StockBagFrames()) do
+        local parent = frame:GetParent()
+        if parent ~= _blizzHidden then
+            _originalParents[frame] = parent
+            frame:SetParent(_blizzHidden)
+        end
     end
-    for i = 1, 13 do
-        local cf = _G["ContainerFrame" .. i]
-        if cf and cf:GetParent() ~= _blizzHidden then cf:SetParent(_blizzHidden) end
+end
+
+-- Gives the stock frames back their own parents once another bag addon owns the bags.
+local function RestoreBlizzardContainers()
+    if not next(_originalParents) then return end
+    if InCombatLockdown and InCombatLockdown() then
+        _syncPending = true
+        return
     end
-    -- Our header has its own keyring button, so the stock one on the bag bar goes too.
-    if KeyRingButton and KeyRingButton:GetParent() ~= _blizzHidden then
-        KeyRingButton:SetParent(_blizzHidden)
+    for frame, parent in pairs(_originalParents) do
+        if frame:GetParent() == _blizzHidden then frame:SetParent(parent) end
+        _originalParents[frame] = nil
     end
 end
 
@@ -1487,11 +1508,24 @@ end
 
 local KEYRING_BAG_ID = (Enum and Enum.BagIndex and Enum.BagIndex.Keyring) or -1
 
--- Blizzard puts its container frames back under UIParent on its own (full-screen panels,
--- other UI addons), so parking once at login is not enough: park again after every
--- stock open, which covers the keyring too.
+-- Parks or restores the stock bag frames to match who owns the bags right now.
+function BagWindow.SyncBlizzardBags()
+    _syncPending = false
+    if YieldsWindow() then
+        RestoreBlizzardContainers()
+    else
+        ParkBlizzardContainers()
+    end
+end
+
+-- Parking can be skipped (combat at login) or undone by another addon, so it is
+-- checked again after every stock open, which covers the keyring too.
 local function ReparkAfterStockOpen()
     if not YieldsWindow() then ParkBlizzardContainers() end
+end
+
+function BagWindow.OnCombatEndedSync()
+    if _syncPending then BagWindow.SyncBlizzardBags() end
 end
 
 local _lastKeyringToggle = 0
