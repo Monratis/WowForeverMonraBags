@@ -300,6 +300,8 @@ local function OnEvent(_, event, arg1, arg2)
             Offline.InitTooltipHook()
         elseif not IsSecret(arg1) and arg1 == "Pawn" then
             Integrations.RegisterPawn()
+        elseif not IsSecret(arg1) and arg1 == "GearQuestForever" then
+            ns.Upgrades.HookGearQuest()
         end
     elseif event == "PLAYER_LOGIN" then
         Companions.Init()
@@ -307,6 +309,7 @@ local function OnEvent(_, event, arg1, arg2)
         Panel.Init()
         Slash.Init()
         Integrations.RegisterPawn()
+        ns.Upgrades.HookGearQuest()
         Integrations.InitTradeHooks()
         Integrations.InitExtendedPanelHooks()
         RegisterAddonCompartment()
@@ -346,6 +349,7 @@ local function OnEvent(_, event, arg1, arg2)
         QueueWindowRefresh()
     elseif event == "PLAYER_LEVEL_UP" then
         Data.ClearUnusableCache()
+        ns.Upgrades.Forget()
         QueueWindowRefresh()
     elseif event == "PLAYER_REGEN_ENABLED" then
         Slots.FlushPendingPreWarm(BagWindow.GetFrame())

@@ -10,6 +10,7 @@ local PinItemButtonLevel = ns.PinItemButtonLevel
 local Theme = ns.Theme
 local Categories = ns.CategoryManager
 local Data = ns.Data
+local Upgrades = ns.Upgrades
 
 local Slots = {}
 ns.Slots = Slots
@@ -350,6 +351,23 @@ local function EnsureOverlay(btn)
     bfFill:SetColorTexture(0.35, 0.85, 1.00, 0.16)
     bagFocusHl:Hide()
 
+    -- Upgrade arrows (top-right, where gear never shows a stack count): Pawn's green bag arrow,
+    -- and GearQuest's own arrow beside it.
+    local pawnArrow = ov:CreateTexture(nil, "OVERLAY", nil, 7)
+    pawnArrow:SetPoint("TOPRIGHT", 0, 0)
+    if pawnArrow.SetAtlas and C_Texture and C_Texture.GetAtlasInfo and C_Texture.GetAtlasInfo("bags-greenarrow") then
+        pawnArrow:SetAtlas("bags-greenarrow")
+    else
+        pawnArrow:SetTexture("Interface\\Buttons\\UI-MicroStream-Green")
+    end
+    pawnArrow:Hide()
+
+    local gqArrow = ov:CreateTexture(nil, "OVERLAY", nil, 7)
+    gqArrow:SetTexture("Interface\\BUTTONS\\Arrow-Up-Up")
+    gqArrow:SetTexCoord(0.08, 0.92, 0.02, 0.72)
+    gqArrow:SetVertexColor(0.12, 1, 0.12)
+    gqArrow:Hide()
+
     m.overlay = {
         frame       = ov,
         bg          = bg,
@@ -371,6 +389,8 @@ local function EnsureOverlay(btn)
         newGlow     = newGlow,
         flashGlow   = flashGlow,
         bagFocusHl  = bagFocusHl,
+        pawnArrow   = pawnArrow,
+        gqArrow     = gqArrow,
     }
     Slots.ApplyOverlayFonts(m.overlay, 36)
     return m.overlay
@@ -392,6 +412,9 @@ function Slots.ApplyOverlayFonts(ov, slotSize)
     Theme.SetFont(ov.count, small, "OUTLINE")
     Theme.SetFont(ov.obsoleteTag, small, "OUTLINE")
     ov.obsoleteTag:SetText("RP")
+    local arrow = math.max(12, math.floor(slotSize * 0.40 + 0.5))
+    ov.pawnArrow:SetSize(arrow, arrow)
+    ov.gqArrow:SetSize(math.floor(arrow * 0.76 + 0.5), arrow)
 end
 
 -------------------------------------------------------------------------------
@@ -619,6 +642,8 @@ local function HideOverlayBadges(m)
         m.overlay.tradeGlow:SetAlpha(1)
         m.overlay.tradeGlow:Hide()
         m.overlay.suggest:Hide()
+        m.overlay.pawnArrow:Hide()
+        m.overlay.gqArrow:Hide()
     end
 end
 
@@ -1031,6 +1056,60 @@ local function ApplyCooldown(btn, m)
     end
 end
 
+-------------------------------------------------------------------------------
+--  Upgrade arrows (Pawn / GearQuest)
+-------------------------------------------------------------------------------
+
+local function ShowUpgradeArrows(ov, pawn, gq)
+    ov.pawnArrow:SetShown(pawn)
+    ov.gqArrow:ClearAllPoints()
+    if pawn then
+        ov.gqArrow:SetPoint("TOPRIGHT", ov.pawnArrow, "TOPLEFT", 1, -1)
+    else
+        ov.gqArrow:SetPoint("TOPRIGHT", -2, -2)
+    end
+    ov.gqArrow:SetShown(gq)
+end
+
+-- Tiles Pawn could not answer for yet, keyed to the link they showed, asked again shortly.
+local _upgradeRetry = {}
+local _upgradeRetryQueued = false
+local ApplyUpgradeArrows
+
+local function RetryUpgradeArrows()
+    _upgradeRetryQueued = false
+    local list = _upgradeRetry
+    _upgradeRetry = {}
+    for btn, link in pairs(list) do
+        local m = _meta[btn]
+        if m and not m.inPool and m.link == link and m.overlay then
+            ApplyUpgradeArrows(btn, m)
+        end
+    end
+end
+
+function ApplyUpgradeArrows(btn, m)
+    local ov = m.overlay
+    local link, data = m.link, m.data
+    if not (data and data._isGear and link) or m.isJunk then
+        m.upgradeLink = nil
+        ShowUpgradeArrows(ov, false, false)
+        return
+    end
+    local pawn, gq = Upgrades.Check(link)
+    if pawn == nil then
+        -- Keep what the tile showed for this item, so a busy Pawn does not make the arrow blink.
+        pawn = m.upgradeLink == link and ov.pawnArrow:IsShown()
+        _upgradeRetry[btn] = link
+        if not _upgradeRetryQueued then
+            _upgradeRetryQueued = true
+            C_Timer.After(0.25, RetryUpgradeArrows)
+        end
+    end
+    m.upgradeLink = link
+    ShowUpgradeArrows(ov, pawn == true, gq == true)
+end
+
 function Slots.UpdateItemSlot(btn, data, opts)
     opts = opts or {}
     local m = Meta(btn)
@@ -1287,6 +1366,7 @@ function Slots.UpdateItemSlot(btn, data, opts)
     end
     ov.suggest:SetShown(IsSuggestedJunk(data, link, isJunk, isQuest, opts))
     ApplyTradeGlow(ov, data, opts.isBank == true, isReadOnly)
+    ApplyUpgradeArrows(btn, m)
 end
 
 local function ApplyLockDesaturation(btn, m)

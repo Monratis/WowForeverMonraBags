@@ -36,6 +36,9 @@ local GROUPS = {
     { header = "int_hdr_items", icon = "Interface\\Icons\\INV_Chest_Plate06", entries = {
         { name = "Pawn", folder = "Pawn", feature = "int_feat_pawn",
             active = function() return type(_G.PawnRegisterThirdPartyBag) == "function" end, url = CURSE .. "pawn" },
+        { name = "GearQuest Forever", folder = "GearQuestForever", feature = "int_feat_pawn",
+            active = function() return type(_G.GearQuest) == "table" and type(_G.GearQuest.Data) == "table" end,
+            url = CURSE .. "gearquest-forever" },
     } },
     { header = "int_hdr_others", feature = "int_feat_swap", icon = "Interface\\Icons\\INV_Misc_Gear_01", entries = {
         { name = "EllesmereUI", folder = "EllesmereUI", active = Loaded("EllesmereUI"), url = CURSE .. "ellesmereui" },

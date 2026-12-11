@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.1.17
+
+- **Upgrade arrows on gear**: with Pawn, its green upgrade arrow now shows in the top-right corner of gear that beats what you wear, in the bags, the bank, the bank snapshot and the guild bank. Pawn's own bag arrows were already switched off for our windows, so until now none were shown at all.
+- **GearQuest Forever arrows too**: when GearQuest Forever rates a piece higher than what you wear in its slot (the green "+N" in its tooltip), its arrow shows on the tile, next to Pawn's when both agree. Gear your class cannot wear, junk and simulation mode get no arrow.
+- Each addon keeps its own switch: Pawn's "bag upgrade advisor" option and GearQuest's "Hide upgrade arrows" setting turn their arrow off here as well. GearQuest Forever is listed on the Integrations page.
+
 ## 0.2.1.16
 
 - **"Who does what" window: one section per addon**: Monra Bag System, Quest Tracker Pro, Who Won That and EllesmereUI each get their own section with their questions and answers, open questions first. A section with several rows has a "<addon> for all" button that gives that addon every one of its jobs. The old "All: ours" / "All: theirs" buttons are gone.

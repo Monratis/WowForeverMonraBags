@@ -1,0 +1,100 @@
+-- MonraBagSystem: upgrade arrows on gear tiles, asked from Pawn and GearQuest Forever.
+-- Each addon keeps its own switch: Pawn's "bag upgrade advisor" and GearQuest's "hide upgrade arrows".
+local _, ns = ...
+
+local IsSecret = ns.IsSecret
+
+local Upgrades = {}
+ns.Upgrades = Upgrades
+
+-- Pawn answers per link and is the slow part, so its answers are kept until Pawn says its arrows are stale.
+local _pawnByLink = {}
+
+function Upgrades.Forget()
+    wipe(_pawnByLink)
+end
+
+-- true / false, or nil when Pawn cannot answer yet (stats not loaded or its time budget used up): ask again soon.
+local function PawnSays(link)
+    if type(PawnShouldItemLinkHaveUpgradeArrow) ~= "function" then return false end
+    if not PawnIsInitialized then return nil end
+    if not (PawnCommon and PawnCommon.ShowBagUpgradeAdvisor) then return false end
+    local known = _pawnByLink[link]
+    if known ~= nil then return known end
+    local ok, isUpgrade = pcall(PawnShouldItemLinkHaveUpgradeArrow, link, true)
+    if not ok then return false end
+    if isUpgrade ~= nil then
+        isUpgrade = isUpgrade == true
+        _pawnByLink[link] = isUpgrade
+    end
+    return isUpgrade
+end
+
+-- The same green "+N" GearQuest prints in the item tooltip: this piece against what is worn in its slot.
+-- GearQuest caches the comparison by level band and worn gear, so asking per tile stays cheap.
+local function GearQuestDelta(gq, data, link)
+    local entry = data:EntryForItemLink(link)
+    if not entry then return nil end
+    if entry.itemId and gq.Equip and gq.Equip.ClassCanWearItem and not gq.Equip:ClassCanWearItem(entry.itemId) then
+        return nil
+    end
+    local slotName, handKind
+    if gq.Log and gq.Log.RankListContext then
+        slotName, handKind = gq.Log:RankListContext(entry)
+    elseif data.NormalizeSlotName then
+        slotName = data:NormalizeSlotName(entry.slot)
+    end
+    local ctx = data:GearScoreContext(slotName, handKind)
+    if not ctx or (entry.itemId and ctx.equippedIds and ctx.equippedIds[entry.itemId]) then return nil end
+    return data:GearScoreArrowDelta(entry, ctx)
+end
+
+local function GearQuestSays(link)
+    local gq = _G.GearQuest
+    local data = type(gq) == "table" and gq.Data
+    if not (type(data) == "table" and data.EntryForItemLink and data.GearScoreContext and data.GearScoreArrowDelta) then
+        return false
+    end
+    -- Simulation ranks gear for another class or level; GearQuest paints no arrows then either.
+    if gq.IsPreviewEnabled and gq:IsPreviewEnabled() then return false end
+    local settings = GearQuestForeverDB and GearQuestForeverDB.settings
+    if settings and settings.hideUpgradeArrows then return false end
+    local ok, delta = pcall(GearQuestDelta, gq, data, link)
+    return ok and type(delta) == "number" and delta > 0
+end
+
+-- Pawn's verdict (true / false / nil = not yet) and GearQuest's (true / false) for one item link.
+function Upgrades.Check(link)
+    if type(link) ~= "string" or IsSecret(link) then return false, false end
+    return PawnSays(link), GearQuestSays(link)
+end
+
+local _refreshQueued = false
+
+local function RefreshWindows()
+    _refreshQueued = false
+    for _, window in ipairs({ ns.BagWindow, ns.BankWindow, ns.GuildBankWindow, ns.OfflineView }) do
+        if window and window.RefreshIfShown then window.RefreshIfShown() end
+    end
+end
+
+-- GearQuest rebuilds its rankings over a few frames after a spec or filter change, so repaint a moment later.
+local function QueueRefresh()
+    if _refreshQueued then return end
+    _refreshQueued = true
+    C_Timer.After(1, RefreshWindows)
+end
+
+local _gqHooked = false
+
+function Upgrades.HookGearQuest()
+    if _gqHooked then return end
+    local indicator = type(_G.GearQuest) == "table" and _G.GearQuest.Indicator
+    if type(indicator) ~= "table" then return end
+    _gqHooked = true
+    for _, method in ipairs({ "ScheduleRebuildCache", "ApplyArrowVisibility" }) do
+        if type(indicator[method]) == "function" then
+            hooksecurefunc(indicator, method, QueueRefresh)
+        end
+    end
+end

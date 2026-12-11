@@ -23,14 +23,14 @@
 ## Category-zhTW: 背包與庫存
 ## X-Category: Bags & Inventory
 ## X-License: MIT
-## OptionalDeps: QuestTrackerPro, WhoWonThat, EllesmereUI, EllesmereUIQoL, EllesmereUIBags, ElvUI, Tukui, NDui, Leatrix_Plus, Scrap, Syndicator, Pawn, Auctionator, TradeSkillMaster
+## OptionalDeps: QuestTrackerPro, WhoWonThat, EllesmereUI, EllesmereUIQoL, EllesmereUIBags, ElvUI, Tukui, NDui, Leatrix_Plus, Scrap, Syndicator, Pawn, GearQuestForever, Auctionator, TradeSkillMaster
 ## X-Conflict-Handling: auto
 ## X-Handles-Conflicts-With: QuestTrackerPro, WhoWonThat, EllesmereUIQoL, EllesmereUIBags, ElvUI, Tukui, NDui, Leatrix_Plus, Scrap, Vendor, Dejunk, Peddler, Syndicator, BagSync, Altoholic, Baganator, Bagnon, Combuctor, AdiBags, ArkInventory, BetterBags
 ## IconTexture: Interface/AddOns/MonraBagSystem/icon.tga
 ## Author: Monratis
 ## X-Website: https://github.com/Monratis/WowForeverMonraBags
 ## X-Curse-Project-ID: 1856377
-## Version: 0.2.1.16
+## Version: 0.2.1.17
 ## SavedVariables: MonraBagSystemDB
 ## SavedVariablesPerCharacter: MonraBagSystemCharDB
 libs/MonraConflictCenter.lua
@@ -51,6 +51,7 @@ src/Core.lua
 src/Theme.lua
 src/Categories.lua
 src/Data.lua
+src/Upgrades.lua
 src/ScrollSnap.lua
 src/Search.lua
 src/Companions.lua

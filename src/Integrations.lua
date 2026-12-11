@@ -14,7 +14,9 @@ function Integrations.RegisterPawn()
     if type(PawnRegisterThirdPartyBag) ~= "function" then return end
     _pawnRegistered = true
     PawnRegisterThirdPartyBag("MonraBagSystem", {
+        -- Pawn calls this when its arrows went stale (new gear worn, scales changed).
         RefreshAll = function()
+            ns.Upgrades.Forget()
             if ns.BagWindow and ns.BagWindow.RefreshIfShown then
                 ns.BagWindow.RefreshIfShown()
             end
