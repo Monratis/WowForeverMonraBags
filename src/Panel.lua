@@ -169,6 +169,26 @@ local function PageBuilder(page, layout)
         Settings.CreateDropdown(page, setting, Options, L(tipKey))
     end
 
+    -- A whole-number slider; `unitKey` is the format text for its label (e.g. "%d s").
+    function b.Number(key, labelKey, tipKey, minV, maxV, step, unitKey)
+        local defVal = DEFAULTS[key]
+        local setting = Settings.RegisterProxySetting(page, "MONRABAG_" .. key, Settings.VarType.Number, L(labelKey), defVal,
+            function()
+                return tonumber(DB()[key]) or defVal
+            end,
+            function(val)
+                DB()[key] = math.floor((tonumber(val) or defVal) + 0.5)
+                RefreshAllUI()
+            end)
+        local opts = Settings.CreateSliderOptions(minV, maxV, step)
+        if MinimalSliderWithSteppersMixin and opts.SetLabelFormatter then
+            opts:SetLabelFormatter(MinimalSliderWithSteppersMixin.Label.Right, function(v)
+                return L(unitKey, math.floor(v + 0.5))
+            end)
+        end
+        Settings.CreateSlider(page, setting, opts, L(tipKey))
+    end
+
     function b.Button(labelKey, tipKey, onClick)
         if CreateSettingsButtonInitializer and layout and layout.AddInitializer then
             layout:AddInitializer(CreateSettingsButtonInitializer(L(labelKey), L(labelKey), onClick, L(tipKey), true))
@@ -187,6 +207,22 @@ local function Choices(prefix, ids)
         end
         return out
     end
+end
+
+-- Subpage for selling green and blue gear by Who Won That prices (GearSell.lua): all off by default.
+function Panel.RegisterGearSellPage(parent)
+    if not Settings.RegisterVerticalLayoutSubcategory then return end
+    local sub, subLayout = Settings.RegisterVerticalLayoutSubcategory(parent, L("gear_page_title"))
+    if CreateSettingsListSectionHeaderInitializer and subLayout and subLayout.AddInitializer then
+        subLayout:AddInitializer(CreateSettingsListSectionHeaderInitializer(L("gear_page_header"), L("gear_page_tip")))
+    end
+    local b = PageBuilder(sub, subLayout)
+    b.Checkbox("sellGreenGear", "sell_green_gear", "sell_green_gear_tip")
+    b.Number("greenSellMargin", "green_sell_margin", "sell_margin_tip", 0, 100, 1, "unit_silver")
+    b.Checkbox("sellBlueGear", "sell_blue_gear", "sell_blue_gear_tip")
+    b.Number("blueSellMargin", "blue_sell_margin", "sell_margin_tip", 0, 200, 1, "unit_silver")
+    b.Number("gearPriceMaxAge", "gear_price_age", "gear_price_age_tip", 1, 48, 1, "unit_hours")
+    b.Checkbox("sellBoundGear", "sell_bound_gear", "sell_bound_gear_tip")
 end
 
 -- Subpage with one checkbox per built-in category that can be turned off; turned-off
@@ -293,6 +329,7 @@ function Panel.Init()
 
     Panel.RegisterCategoriesPage(cat)
     Panel.RegisterColorsPage(cat)
+    Panel.RegisterGearSellPage(cat)
     ns.RegisterIntegrationsPage(cat)
     Settings.RegisterAddOnCategory(cat)
     _categoryID = cat.GetID and cat:GetID() or cat.ID

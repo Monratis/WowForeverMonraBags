@@ -1005,7 +1005,6 @@ local function EnsureFrame()
     _emptyMsg:Hide()
 
     _footer = Footer.Create(f, {
-        countTarget = _header,
         isBank = true,
         hideMoney = true,
         hideCurrencies = true,

@@ -726,6 +726,23 @@ local function IsExcludedSlotOrProtected(itemID, itemLink, bag, slot)
     return false
 end
 
+-- The same protections the white junk rules use (special and reagent bags, pins, equipment sets, quest items),
+-- shared with the price-based gear selling in GearSell.lua.
+function CategoryManager:IsProtectedFromSale(itemID, itemLink, bag, slot)
+    return IsExcludedSlotOrProtected(itemID, itemLink, bag, slot)
+end
+
+-- Ordinary weapons and armor (no shirts, tabards, bags, cosmetics, relics, fishing poles or profession tools).
+function CategoryManager:IsPlainGear(classID, subClassID, equipSlot)
+    return (classID == IC_WEAPON or classID == IC_ARMOR) and IsWhiteJunkClass(classID, subClassID, equipSlot)
+end
+
+-- The category key the player gave an item by hand, or nil.
+function CategoryManager:GetAssignment(itemID)
+    local assignments = DB().itemAssignments
+    return assignments and assignments[itemID] or nil
+end
+
 local function IsAutoQualityJunk(itemLink, itemID, bag, slot, slotQuality, classID, subClassID, equipSlot)
     if not itemID or IsSecret(itemID) then return false end
     if not classID and GetItemInfoInstantFn then

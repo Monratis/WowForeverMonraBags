@@ -676,7 +676,6 @@ local function EnsureFrame()
     })
 
     _footer = Footer.Create(f, {
-        countTarget = _header,
         isBank = true,
         onDepositReagents = function()
             if C_Bank and C_Bank.AutoDepositItemsIntoBank and Enum and Enum.BankType then

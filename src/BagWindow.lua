@@ -1086,7 +1086,6 @@ local function EnsureFrame()
     })
 
     _footer = Footer.Create(f, {
-        countTarget = _header,
         isBank = false,
         showValue = "bags",
         resize = {

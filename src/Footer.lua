@@ -212,7 +212,32 @@ local function ShowAmmoTooltip(tile)
     GameTooltip:Show()
 end
 
-function Footer.PlaceAmmoTile(ftr, slotsText)
+-- The deposit button and the bag value follow the docked button and the ammo tile, if any.
+local function PlaceLeftRun(ftr)
+    local first = ftr._depBtn or ftr._valueBtn
+    if not first then return end
+    local after = ftr._ammo or ftr._dockBtn
+    first:ClearAllPoints()
+    if after then
+        first:SetPoint("LEFT", after, "RIGHT", 10, 0)
+    else
+        first:SetPoint("LEFT", ftr, "LEFT", 10, 0)
+    end
+end
+
+-- The right end of what sits at the footer's left, so the currencies stop before it.
+local function LeftRunRight(ftr)
+    local right = 0
+    -- Any of them may be missing, so no ipairs (it would stop at the first nil).
+    local widgets = { ftr._dockBtn, ftr._ammo, ftr._depBtn, ftr._valueBtn }
+    for i = 1, 4 do
+        local w = widgets[i]
+        if w and w:IsShown() then right = math.max(right, w:GetRight() or 0) end
+    end
+    return right
+end
+
+function Footer.PlaceAmmoTile(ftr)
     local tile = ftr._ammo
     tile:ClearAllPoints()
     if ftr._dockBtn then
@@ -220,12 +245,11 @@ function Footer.PlaceAmmoTile(ftr, slotsText)
     else
         tile:SetPoint("LEFT", ftr, "LEFT", 6, 0)
     end
-    slotsText:ClearAllPoints()
-    slotsText:SetPoint("LEFT", tile, "RIGHT", 10, 0)
+    PlaceLeftRun(ftr)
 end
 
 -- Only hunters get the tile; it keeps itself up to date while the window is open.
-function Footer.CreateAmmoTile(ftr, slotsText)
+function Footer.CreateAmmoTile(ftr)
     if ftr._ammo or not IsHunter() then return end
     local tile = CreateFrame("Button", nil, ftr)
     tile:SetSize(DOCK_SIZE, DOCK_SIZE)
@@ -268,7 +292,7 @@ function Footer.CreateAmmoTile(ftr, slotsText)
     end)
     tile:SetScript("OnShow", UpdateAmmoTile)
     ftr._ammo = tile
-    Footer.PlaceAmmoTile(ftr, slotsText)
+    Footer.PlaceAmmoTile(ftr)
     UpdateAmmoTile(tile)
 end
 
@@ -295,24 +319,43 @@ function Footer.Create(parent, opts)
     topSep:SetPoint("TOPLEFT", ftr, "TOPLEFT", 0, 0)
     topSep:SetPoint("TOPRIGHT", ftr, "TOPRIGHT", 0, 0)
 
+    -- Slot usage ("38 / 80") sits in the bottom-right corner, just left of the resize grip,
+    -- with the money and the currencies to its left.
     local slotsText = ftr:CreateFontString(nil, "OVERLAY")
     Theme.SetFont(slotsText, 11, "")
-    slotsText:SetPoint("LEFT", ftr, "LEFT", 10, 0)
+    slotsText:SetJustifyH("RIGHT")
+    slotsText:SetPoint("RIGHT", ftr, "RIGHT", -26, 0)
     Theme.PaintText(slotsText, "muted", 1)
     ftr._slotsText = slotsText
 
     local moneyText = ftr:CreateFontString(nil, "OVERLAY")
     Theme.SetFont(moneyText, 11, "")
     moneyText:SetJustifyH("RIGHT")
+    moneyText:SetPoint("RIGHT", slotsText, "LEFT", -CURRENCY_GAP, 0)
     Theme.PaintText(moneyText, "text", 1)
     ftr._moneyText = moneyText
+
+    -- The same thin divider as between the currencies, shown only while both sides have text.
+    -- Without a count (guild bank) the money takes the corner itself.
+    local slotsSep = ftr:CreateTexture(nil, "ARTWORK")
+    slotsSep:SetSize(1, 12)
+    slotsSep:SetPoint("CENTER", slotsText, "LEFT", -math.floor(CURRENCY_GAP / 2), 0)
+    Theme.Paint(slotsSep, "muted", 0.45)
+    local function UpdateSlotsSep()
+        local hasSlots = (slotsText:GetText() or "") ~= ""
+        slotsSep:SetShown(hasSlots and (moneyText:GetText() or "") ~= "")
+        if hasSlots then
+            moneyText:SetPoint("RIGHT", slotsText, "LEFT", -CURRENCY_GAP, 0)
+        else
+            moneyText:SetPoint("RIGHT", slotsText, "RIGHT", 0, 0)
+        end
+    end
 
     -- Bank only: sends all depositable reagents into the bank in one click.
     local dep
     if opts.onDepositReagents then
         dep = CreateFrame("Button", nil, ftr)
         dep:SetHeight(20)
-        dep:SetPoint("LEFT", slotsText, "RIGHT", 14, 0)
         local depBg = dep:CreateTexture(nil, "BACKGROUND")
         depBg:SetAllPoints(dep)
         Theme.Paint(depBg, "btn", 0.85)
@@ -333,6 +376,7 @@ function Footer.Create(parent, opts)
             HideWidgetTooltip()
         end)
     end
+    ftr._depBtn = dep
 
     -- With Who Won That: what this window's containers are worth (hover for the breakdown).
     -- opts.showValue is "bags" or "bank", so each window counts only its own items.
@@ -341,7 +385,7 @@ function Footer.Create(parent, opts)
         valueBtn = CreateFrame("Button", nil, ftr)
         valueBtn._valueKind = opts.showValue
         valueBtn:SetHeight(20)
-        valueBtn:SetPoint("LEFT", dep or slotsText, "RIGHT", 14, 0)
+        if dep then valueBtn:SetPoint("LEFT", dep, "RIGHT", 14, 0) end
         valueText = valueBtn:CreateFontString(nil, "OVERLAY")
         Theme.SetFont(valueText, 11, "")
         valueText:SetPoint("LEFT")
@@ -351,6 +395,7 @@ function Footer.Create(parent, opts)
         valueBtn:Hide()
     end
     ftr._valueBtn = valueBtn
+    PlaceLeftRun(ftr)
 
     -- Backpack currencies (up to 12, clipped if colliding with left footer text)
     local MAX_CURRENCIES = 12
@@ -439,9 +484,6 @@ function Footer.Create(parent, opts)
     Theme.PaintVertex(gTex, "muted", 0.85)
     ftr._grip = grip
 
-    -- Centred on the footer like the slot count and value; the grip sits lower, in the corner.
-    moneyText:SetPoint("RIGHT", ftr, "RIGHT", -26, 0)
-
     grip._window = parent
     grip._resize = opts.resize
     grip:SetScript("OnMouseDown", function(self, btn)
@@ -468,33 +510,45 @@ function Footer.Create(parent, opts)
         btn._restBorder = 0.85
         Theme.PaintBorder(btn._border, "edge", btn._restBorder)
         btn._icon:SetSize(DOCK_SIZE - 10, DOCK_SIZE - 10)
-        slotsText:ClearAllPoints()
-        slotsText:SetPoint("LEFT", btn, "RIGHT", 10, 0)
         self._dockBtn = btn
-        if self._ammo then Footer.PlaceAmmoTile(self, slotsText) end
+        if self._ammo then
+            Footer.PlaceAmmoTile(self)
+        else
+            PlaceLeftRun(self)
+        end
     end
 
     -- Checked again on every show: the class can be unknown while the window is built at login.
     function ftr:EnableAmmo()
-        Footer.CreateAmmoTile(self, slotsText)
-        self:HookScript("OnShow", function(f) Footer.CreateAmmoTile(f, slotsText) end)
+        Footer.CreateAmmoTile(self)
+        self:HookScript("OnShow", Footer.CreateAmmoTile)
     end
 
     function ftr:StopResize()
         StopGripDrag(grip)
     end
 
+    local function SetMoneyText(text)
+        moneyText:SetText(text)
+        UpdateSlotsSep()
+    end
+
+    local function SetSlotsText(text)
+        slotsText:SetText(text)
+        UpdateSlotsSep()
+    end
+
     function ftr:UpdateMoney()
         if opts.hideMoney then
-            moneyText:SetText("")
+            SetMoneyText("")
             return
         end
         local money = GetMoney and GetMoney() or 0
-        moneyText:SetText(FormatMoney(money))
+        SetMoneyText(FormatMoney(money))
     end
 
     function ftr:SetMoneyAmount(copper)
-        moneyText:SetText(FormatMoney(copper or 0))
+        SetMoneyText(FormatMoney(copper or 0))
     end
 
     function ftr:UpdateValue()
@@ -518,11 +572,8 @@ function Footer.Create(parent, opts)
 
         local anchor = moneyText
         local moneyLeft = moneyText.GetLeft and moneyText:GetLeft()
-        local slotsRight = slotsText.GetRight and slotsText:GetRight() or 0
-        if valueBtn and valueBtn:IsShown() and valueBtn.GetRight then
-            slotsRight = math.max(slotsRight, valueBtn:GetRight() or 0)
-        end
-        local budgetLeft = (moneyLeft and slotsRight > 0 and moneyLeft > slotsRight) and (slotsRight + 10) or nil
+        local leftRight = LeftRunRight(self)
+        local budgetLeft = (moneyLeft and leftRight > 0 and moneyLeft > leftRight) and (leftRight + 10) or nil
         local cursorX = moneyLeft and (moneyLeft - CURRENCY_GAP) or nil
 
         for i = 1, MAX_CURRENCIES do
@@ -553,19 +604,9 @@ function Footer.Create(parent, opts)
         end
     end
 
-    -- opts.countTarget (the window header) shows the count beside the title instead of here.
-    local function ShowCount(text)
-        if opts.countTarget then
-            opts.countTarget:SetCount(text)
-            slotsText:SetText("")
-        else
-            slotsText:SetText(text)
-        end
-    end
-
     function ftr:UpdateSlotCounts(mainFree, mainTotal, reagFree, reagTotal, extraLabel)
         if extraLabel then
-            ShowCount(extraLabel)
+            SetSlotsText(extraLabel)
             return
         end
         local function FmtPair(free, total)
@@ -576,7 +617,7 @@ function Footer.Create(parent, opts)
         if (reagTotal or 0) > 0 then
             text = text .. "  |cff8892a0" .. L("reagent_bag") .. ": " .. FmtPair(reagFree or 0, reagTotal) .. "|r"
         end
-        ShowCount(text)
+        SetSlotsText(text)
     end
 
     ftr:UpdateMoney()

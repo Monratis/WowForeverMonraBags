@@ -39,7 +39,7 @@ local ns = c.ns
 local L = ns.L
 
 -- 1. Pages and controls.
-local names = { L("cats_page_title"), L("colors_page_title") }
+local names = { L("cats_page_title"), L("colors_page_title"), L("gear_page_title") }
 for i, name in ipairs(names) do
     local sub = c.settingsSubCats[i]
     assert(sub and sub._name == name and sub._parent == c.settingsCats[1], "subpage " .. i .. " is " .. name)
@@ -69,6 +69,10 @@ end
 assert(perPage.Top == 8 and Buttons(c.settingsCats[1]) == 1, "the top page holds eight settings and the setup guide button")
 assert(perPage[names[1]] == nil and Buttons(c.settingsSubCats[1]) == 0, "Categories: only the per-category switches")
 assert(perPage[names[2]] == nil and Buttons(c.settingsSubCats[2]) == 6 + 1, "Custom colors: one button per part and the reset")
+assert(perPage[names[3]] == 6 and Buttons(c.settingsSubCats[3]) == 0, "Selling gear: two switches, two margins, the scan age and bound gear")
+for _, key in ipairs({ "sellGreenGear", "sellBlueGear", "sellBoundGear" }) do
+    assert(ns.DEFAULTS[key] == false, key .. " is off by default")
+end
 
 -- The top page lists, in order, what players look for first; the Blizzard bag bar switch is on it.
 local TOP_ORDER = { "defaultBagView", "theme", "bagScale", "hideBagSlots", "autoOpen", "autoSellJunk", "autoRepair",

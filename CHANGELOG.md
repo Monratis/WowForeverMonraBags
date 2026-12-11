@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.1.19
+
+- **Sell green and blue gear by price** (new settings page "Selling gear", everything off by default): at a merchant, green and/or blue weapons and armor are sold when Who Won That's prices say the auction house would bring less than the chosen margin over the vendor price (after the 5% auction cut), including pieces the vendor pays as much for. The margin is set per quality (default 10 silver).
+- Only with current prices: nothing is sold by price unless the last Auctionator scan is younger than the chosen age (default 10 hours). Items without an auction price are kept.
+- Always kept: upgrades (Pawn or GearQuest Forever, also while Pawn is still loading), items worth more as disenchant materials, pinned items, equipment sets, quest items, items assigned to a category by hand, refundable purchases, special and reagent bags. Soulbound pieces are only sold when "Also sell soulbound gear" is on.
+- Every piece sold this way is named in chat, so a surprise can still be bought back.
+- **Lower header**: the slot count ("38 / 80") moved from the header to the footer's bottom-right corner, next to the money. The header is now one row: the search box on the left, the action buttons on the right.
+
 ## 0.2.1.18
 
 - **White items as junk**: Common-quality weapons, armor, and `Miscellaneous > Junk` items are now sorted into the Junk category and automatically sold at merchants, while keeping consumables, trade goods, reagents, recipes, bags, profession tools, fishing poles, shirts, tabards, totems, and camp items out of Junk.

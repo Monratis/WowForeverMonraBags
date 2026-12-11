@@ -7,6 +7,7 @@ local SpecialBags = ns.SpecialBags
 local FifthSlotFamily = ns.FifthSlotFamily
 local Categories = ns.CategoryManager
 local Data = ns.Data
+local GearSell = ns.GearSell
 
 local Merchant = {}
 ns.Merchant = Merchant
@@ -61,6 +62,8 @@ function Merchant.SellJunk(silent)
     local unsoldCount = 0
 
     local isFifthReagent = FifthSlotFamily and (FifthSlotFamily() or 0) ~= 0
+    local sellGear = GearSell.AnyEnabled()
+    local soldGear = {}
 
     for bag = 0, 5 do
         if not specialSet[bag] and not (bag == 5 and isFifthReagent) then
@@ -71,6 +74,10 @@ function Merchant.SellJunk(silent)
                     local itemID = info.itemID
                     local link = info.hyperlink or (GetLinkFn and GetLinkFn(bag, slot))
                     local isJunk = Categories:IsJunk(itemID, info.quality, bag, slot, link)
+                    local isGear = false
+                    if not isJunk and sellGear and GearSell.ShouldSell(info, link, bag, slot) then
+                        isJunk, isGear = true, true
+                    end
 
                     if isJunk then
                         local skip = false
@@ -101,6 +108,7 @@ function Merchant.SellJunk(silent)
                             UseItemFn(bag, slot)
                             soldCount = soldCount + 1
                             soldCopper = soldCopper + (sellPrice * stack)
+                            if isGear then soldGear[#soldGear + 1] = link end
                         end
                     end
                 end
@@ -108,6 +116,10 @@ function Merchant.SellJunk(silent)
         end
     end
 
+    -- Gear sold by price is named, so a wrong price is noticed while buyback still has the item.
+    if #soldGear > 0 then
+        Print(L("sold_gear_list", table.concat(soldGear, " ")))
+    end
     if not silent then
         if soldCount > 0 then
             Print(L("sold_junk_summary", soldCount, FormatMoney(soldCopper)))

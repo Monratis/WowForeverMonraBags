@@ -242,6 +242,17 @@ function Companions.ItemValue(link)
     return entry.value, entry.source
 end
 
+-- Who Won That's full answer for one item, asked fresh (used once per item at a merchant, so not cached):
+-- best value, its source, the auction house price on its own and whether the item binds on pickup. nil without
+-- Who Won That or when it knows nothing about the item.
+function Companions.ItemPriceDetails(link)
+    if type(link) ~= "string" or IsSecret(link) or not Companions.HasValues() then return nil end
+    local ok, value, source, auction, bound = Call(WWT, "GetItemValue", link)
+    if not ok or type(value) ~= "number" or IsSecret(value) then return nil end
+    if IsSecret(source) or IsSecret(auction) or IsSecret(bound) then return nil end
+    return value, type(source) == "string" and source or nil, type(auction) == "number" and auction or nil, bound == true
+end
+
 local function ByAmount(a, b) return a.amount > b.amount end
 
 local function BagContainers()

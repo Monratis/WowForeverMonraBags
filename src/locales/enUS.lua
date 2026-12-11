@@ -158,6 +158,23 @@ ns.locales.enUS = {
     auto_sell_junk_tip = "Automatically sells grey, white junk, and Junk-marked items when opening a merchant.",
     auto_repair = "Auto-repair at merchants",
     auto_repair_tip = "Automatically repairs all gear when talking to a repair merchant.",
+    gear_page_title = "Selling gear",
+    gear_page_header = "Sell green and blue gear by price",
+    gear_page_tip = "At a merchant, sells green or blue weapons and armor the auction house would not pay much more for than the vendor. Needs Who Won That and an Auctionator scan newer than the chosen age. Upgrades (Pawn, GearQuest Forever), items worth more disenchanted, pinned items, equipment sets and quest items are always kept.",
+    sell_green_gear = "Sell green gear by price",
+    sell_green_gear_tip = "Sells green (uncommon) weapons and armor when the vendor pays as much as the auction house, or the auction house gain is below the margin.",
+    sell_blue_gear = "Sell blue gear by price",
+    sell_blue_gear_tip = "Sells blue (rare) weapons and armor when the vendor pays as much as the auction house, or the auction house gain is below the margin.",
+    green_sell_margin = "Green: least auction gain",
+    blue_sell_margin = "Blue: least auction gain",
+    sell_margin_tip = "An item is kept when its auction house price, after the 5% cut, beats the vendor price by at least this much.",
+    gear_price_age = "Auction scan at most",
+    gear_price_age_tip = "Gear is sold by price only when the last Auctionator scan is younger than this.",
+    sell_bound_gear = "Also sell soulbound gear",
+    sell_bound_gear_tip = "Soulbound pieces cannot be auctioned, so they are sold for their vendor price (upgrades and better disenchants are still kept).",
+    unit_silver = "%d s",
+    unit_hours = "%d h",
+    sold_gear_list = "Sold gear by price: %s",
 
     -- integrations
 

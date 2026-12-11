@@ -30,6 +30,13 @@ local DEFAULTS = {
     -- Junk & vendor automation
     autoSellJunk = true,
     autoRepair = true,
+    -- Green / blue gear sold at merchants by Who Won That prices (see GearSell.lua); margins in silver
+    sellGreenGear = false,
+    greenSellMargin = 10,
+    sellBlueGear = false,
+    blueSellMargin = 10,
+    gearPriceMaxAge = 10,       -- hours since the last auction house scan
+    sellBoundGear = false,      -- soulbound pieces have no auction price: sold by the vendor price alone
 
     -- Auto-open & close bags
     autoOpen = "common",        -- "off" | "common" (vendor, mail, auction house, guild bank, sockets) | "all" (+ crafting, character)

@@ -194,7 +194,7 @@ ns.BagWindow.Hide()
 -- Bank window (tabs view) and the offline bank snapshot.
 for slot = 1, 28 do c.setItem(101, slot, 70001, { stackCount = slot }) end
 for slot = 1, 20 do c.setItem(102, slot, 70003) end
-ns.db.bankHeight = 330
+ns.db.bankHeight = 300
 c.atBank = true
 c.fire("BANKFRAME_OPENED")
 local bankFrame

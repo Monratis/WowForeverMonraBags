@@ -21,10 +21,10 @@ local TEX_SORT        = ADDON_MEDIA .. "sort"
 local TEX_BAG         = ADDON_MEDIA .. "bag-btn"
 local TEX_COIN        = ADDON_MEDIA .. "coin"
 
--- Title row, then the count/button row and the search box under it.
+-- Title row, then one row with the search box on the left and the action buttons on the right.
 local TITLE_ROW_H = Data.TITLE_ROW_H
-local BUTTON_ROW_Y = -(TITLE_ROW_H + 11)
-local SEARCH_TOP = TITLE_ROW_H + 23
+local BUTTON_ROW_Y = -(TITLE_ROW_H + 15)
+local SEARCH_GAP = 8
 
 -------------------------------------------------------------------------------
 --  Search Focus Guard (never steal gameplay/skill keystrokes after clicking away)
@@ -542,7 +542,7 @@ function Header.Create(parent, opts)
     band:SetPoint("BOTTOMRIGHT", hdr, "TOPRIGHT", 0, -TITLE_ROW_H)
     Theme.Shade(band, "HORIZONTAL", 0.45, 0)
 
-    -- Rows: a large title across the window, the slot count with the action buttons, then search.
+    -- Rows: a large title across the window, then the search box with the action buttons.
     local title = hdr:CreateFontString(nil, "OVERLAY")
     Theme.SetTitleFont(title, 22)
     title:SetPoint("LEFT", hdr, "TOPLEFT", 12, -TITLE_ROW_H / 2)
@@ -550,16 +550,11 @@ function Header.Create(parent, opts)
     Theme.PaintText(title, "text", 1)
     hdr._title = title
 
-    local countText = hdr:CreateFontString(nil, "OVERLAY")
-    Theme.SetFont(countText, 11, "")
-    countText:SetPoint("LEFT", hdr, "TOPLEFT", 12, BUTTON_ROW_Y)
-    Theme.PaintText(countText, "muted", 1)
-
-    -- Search box
+    -- Search box: its left end is set here (or by AttachSidebar), its right end by UpdateButtons,
+    -- so it fills the row up to the leftmost button.
     local searchWrap = CreateFrame("Frame", nil, hdr)
     searchWrap:SetHeight(22)
-    searchWrap:SetPoint("TOPLEFT", hdr, "TOPLEFT", 10, -SEARCH_TOP)
-    searchWrap:SetPoint("TOPRIGHT", hdr, "TOPRIGHT", -10, -SEARCH_TOP)
+    searchWrap:SetPoint("LEFT", hdr, "TOPLEFT", 10, BUTTON_ROW_Y)
     local sBg = searchWrap:CreateTexture(nil, "BACKGROUND")
     sBg:SetAllPoints(searchWrap)
     Theme.Paint(sBg, "field", 0.92)
@@ -773,25 +768,22 @@ function Header.Create(parent, opts)
             local showIt = not (sp and sp.isShown) or sp.isShown() == true
             Place(eb, showIt)
         end
+
+        if anchor then
+            searchWrap:SetPoint("RIGHT", anchor, "LEFT", -SEARCH_GAP, 0)
+        else
+            searchWrap:SetPoint("RIGHT", hdr, "TOPRIGHT", -10, BUTTON_ROW_Y)
+        end
     end
 
-    -- The count and the search box start right of the window's sidebar column.
+    -- The search box starts right of the window's sidebar column.
     function hdr:AttachSidebar(sb)
-        countText:ClearAllPoints()
-        countText:SetPoint("LEFT", sb, "TOPRIGHT", 12, BUTTON_ROW_Y + TITLE_ROW_H)
-        searchWrap:ClearAllPoints()
-        searchWrap:SetPoint("TOPLEFT", sb, "TOPRIGHT", 10, TITLE_ROW_H - SEARCH_TOP)
-        searchWrap:SetPoint("TOPRIGHT", hdr, "TOPRIGHT", -10, -SEARCH_TOP)
+        searchWrap:SetPoint("LEFT", sb, "TOPRIGHT", 10, BUTTON_ROW_Y + TITLE_ROW_H)
     end
 
     function hdr:SetTitle(txt)
         title:SetText(txt)
         self:UpdateEmblems()
-    end
-
-    -- Slot usage shown beside the title ("38 / 224").
-    function hdr:SetCount(txt)
-        countText:SetText(txt or "")
     end
 
     function hdr:ClearSearch()

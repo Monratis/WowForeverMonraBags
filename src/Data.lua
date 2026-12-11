@@ -25,10 +25,10 @@ Data.SIDEBAR_ICON_SIZE   = 16
 Data.SIDEBAR_BTN_H_COLLAPSED   = 28
 Data.SIDEBAR_ICON_SIZE_COLLAPSED = 22
 Data.SIDEBAR_INDENT      = 10
--- Header: a title row across the whole window, then the slot count with the buttons and the
--- search box. The sidebar starts under the title row and runs down to the window's bottom edge.
+-- Header: a title row across the whole window, then one row with the search box and the buttons.
+-- The sidebar starts under the title row and runs down to the window's bottom edge.
 Data.TITLE_ROW_H         = 34
-Data.HEADER_H            = 84
+Data.HEADER_H            = 65
 Data.FOOTER_H            = 34
 -- Item grid sections: caption height, the step from a caption to its first row, and the extra
 -- gap after a section's last row (on top of the slot spacing).
