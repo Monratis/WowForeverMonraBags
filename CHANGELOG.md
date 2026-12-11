@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.1.24
+
+- **"Bags are full" keeps your tools**: the window no longer offers profession tools for destruction: Mining Pick, Blacksmith Hammer, Skinning Knife, Arclight Spanner, Gyromatic Micro-Adjustor, Philosopher's Stone, Alchemist's Stone, Salt Shaker, Jeweler's Kit, Gnomish Army Knife, all runed enchanting rods, fishing poles, profession equipment and keys.
+
 ## 0.2.1.23
 
 - **Upgrade arrows follow Pawn's tooltip**: when Pawn's tooltip calls a piece an upgrade, the arrow now shows on its tile in the bags and the bank, also for gear of a later level and for items in Junk.
