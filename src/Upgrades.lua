@@ -85,6 +85,9 @@ local function QueueRefresh()
     C_Timer.After(1, RefreshWindows)
 end
 
+-- The junk rules ask about gray and white gear too; when Pawn could not answer yet, they sort again a moment later.
+Upgrades.RefreshSoon = QueueRefresh
+
 local _gqHooked = false
 
 function Upgrades.HookGearQuest()

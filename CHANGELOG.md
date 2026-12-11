@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.1.22
+
+- **Upgrade arrows on gray and white gear**: a gray or white weapon or armor piece that Pawn or GearQuest Forever calls an upgrade is no longer counted as junk, so it shows its upgrade arrow, stays in its own category and is never auto-sold. While Pawn is still working out its answer the piece is kept out of Junk too.
+- **Polish translation**: the disenchant value source now reads "Odczarowanie" instead of a word that meant "disappointment".
+
 ## 0.2.1.21
 
 - **No gap on the bag bar**: the stock keyring button is now hidden the same way as the other bag bar buttons, so it no longer leaves an empty slot and a divider line behind.

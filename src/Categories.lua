@@ -743,6 +743,18 @@ function CategoryManager:GetAssignment(itemID)
     return assignments and assignments[itemID] or nil
 end
 
+-- Pawn or GearQuest Forever calls this weapon or armor piece an upgrade, so it is never junk, whatever its
+-- quality. While Pawn has no answer yet the piece stays out of Junk (never sell on a guess) and the windows
+-- redraw shortly, when Pawn can tell.
+local function IsGearUpgrade(itemLink, classID)
+    if classID ~= IC_WEAPON and classID ~= IC_ARMOR then return false end
+    local upgrades = ns.Upgrades
+    if not (upgrades and upgrades.Check) then return false end
+    local pawn, gearQuest = upgrades.Check(itemLink)
+    if pawn == nil then upgrades.RefreshSoon() end
+    return pawn ~= false or gearQuest == true
+end
+
 local function IsAutoQualityJunk(itemLink, itemID, bag, slot, slotQuality, classID, subClassID, equipSlot)
     if not itemID or IsSecret(itemID) then return false end
     if not classID and GetItemInfoInstantFn then
@@ -773,7 +785,7 @@ local function IsAutoQualityJunk(itemLink, itemID, bag, slot, slotQuality, class
         QueuePendingJunkItem(itemID)
         return false
     end
-    if q == 0 then return true end
+    if q == 0 then return not IsGearUpgrade(itemLink, classID) end
     if q ~= 1 then return false end
 
     if itemQuality == nil or sellPrice == nil then
@@ -802,7 +814,7 @@ local function IsAutoQualityJunk(itemLink, itemID, bag, slot, slotQuality, class
         end
     end
 
-    return true
+    return not IsGearUpgrade(itemLink, classID)
 end
 
 -- With Quest Tracker Pro: a quest item no quest needs any more (its clean-up window would offer it, e.g. a leftover
