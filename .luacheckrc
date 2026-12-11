@@ -161,6 +161,8 @@ globals = {
     "ToggleAllBags",
     "ToggleBackpack",
     "ToggleBag",
+    "ContainerFrame_GenerateFrame",
+    "KeyRingButton",
     "ToggleCharacter",
     "PawnGetItemData",
     "PawnShouldItemLinkHaveUpgradeArrow",

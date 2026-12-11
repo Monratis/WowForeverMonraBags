@@ -1475,10 +1475,34 @@ local function ParkBlizzardContainers()
         local cf = _G["ContainerFrame" .. i]
         if cf and cf:GetParent() ~= _blizzHidden then cf:SetParent(_blizzHidden) end
     end
+    -- Our header has its own keyring button, so the stock one on the bag bar goes too.
+    if KeyRingButton and KeyRingButton:GetParent() ~= _blizzHidden then
+        KeyRingButton:SetParent(_blizzHidden)
+    end
 end
 
 local function IsHeldBag(id)
     return type(id) == "number" and id >= 0 and id <= 5
+end
+
+local KEYRING_BAG_ID = (Enum and Enum.BagIndex and Enum.BagIndex.Keyring) or -1
+
+-- Blizzard puts its container frames back under UIParent on its own (full-screen panels,
+-- other UI addons), so parking once at login is not enough: park again after every
+-- stock open, which covers the keyring too.
+local function ReparkAfterStockOpen()
+    if not YieldsWindow() then ParkBlizzardContainers() end
+end
+
+local _lastKeyringToggle = 0
+
+-- The stock keyring button and keybind open our keyring window instead of Blizzard's.
+local function ToggleOwnKeyring()
+    local now = GetTime()
+    if now == _lastKeyringToggle or YieldsWindow() then return end
+    _lastKeyringToggle = now
+    ParkBlizzardContainers()
+    if ns.Keyring and ns.Keyring.Toggle then ns.Keyring.Toggle() end
 end
 
 -- One keypress can reach several stock entry points in the same frame
@@ -1490,6 +1514,7 @@ local function DebouncedToggle()
     local now = GetTime()
     if now == _lastToggleTime or YieldsWindow() then return end
     _lastToggleTime = now
+    ParkBlizzardContainers()
     BagWindow.Toggle()
 end
 
@@ -1500,8 +1525,15 @@ local function InstallBagHooks()
     if ToggleBackpack then hooksecurefunc("ToggleBackpack", DebouncedToggle) end
     if ToggleBag then
         hooksecurefunc("ToggleBag", function(id)
-            if IsHeldBag(id) then DebouncedToggle() end
+            if IsHeldBag(id) then
+                DebouncedToggle()
+            elseif id == KEYRING_BAG_ID then
+                ToggleOwnKeyring()
+            end
         end)
+    end
+    if ContainerFrame_GenerateFrame then
+        hooksecurefunc("ContainerFrame_GenerateFrame", ReparkAfterStockOpen)
     end
     if OpenAllBags then
         hooksecurefunc("OpenAllBags", function()

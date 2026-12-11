@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.1.20
+
+- **Blizzard bags stay hidden**: the stock bag windows were only hidden once at login, so the game or another addon could bring them back. They are now hidden again every time the bags or the keyring open.
+- **Keyring**: the stock keyring button on the bag bar is hidden, and the keyring keybind opens our keyring window instead of Blizzard's. Use the key button in the bag window header.
+
 ## 0.2.1.19
 
 - **Sell green and blue gear by price** (new settings page "Selling gear", everything off by default): at a merchant, green and/or blue weapons and armor are sold when Who Won That's prices say the auction house would bring less than the chosen margin over the vendor price (after the 5% auction cut), including pieces the vendor pays as much for. The margin is set per quality (default 10 silver).
