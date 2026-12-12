@@ -11,7 +11,7 @@ local ITEMS = {
 -- Runs past the center's login question (PLAYER_LOGIN + 6 s).
 local function NewClient(opts)
     local c = Wow.new({ money = 10000, items = ITEMS, loadedAddOns = opts.loaded, charDB = opts.charDB,
-        accountDB = opts.accountDB or { setupRev = 2 } })
+        accountDB = opts.accountDB or { setupRev = 3 } })
     for k, v in pairs(opts.globals or {}) do c.env[k] = v end
     c.inCombat = opts.inCombat == true
     c.load(".")

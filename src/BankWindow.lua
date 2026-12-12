@@ -141,7 +141,8 @@ local function EnsureTabsBar()
 
     local bar = CreateFrame("Frame", "MonraBankTabsBar", _frame)
     bar:SetHeight(56)
-    bar:SetPoint("BOTTOMRIGHT", _header, "TOPRIGHT", 0, 6)
+    -- Sits on the window's top edge like a tab, in the free middle between the two crests.
+    bar:SetPoint("BOTTOM", _frame, "TOP", 0, -1)
     bar:SetFrameStrata("DIALOG")
     bar:Hide()
     -- Keeps the header button lit while the bar is open.

@@ -55,7 +55,7 @@ local old = Wow.new({
     items = {},
     charDB = { settingsRev = 6, hideReagentSlot = true, barOpacity = 0.5, junkDesaturation = 0.3, pinnedInOneBag = false,
         slotCountFormat = "free", showBagsIcon = false },
-    accountDB = { setupRev = 2, charTemplate = { barOpacity = 0.5, bagScale = 1.2 } },
+    accountDB = { setupRev = 3, charTemplate = { barOpacity = 0.5, bagScale = 1.2 } },
 })
 old.load(".")
 local odb = old.ns.db

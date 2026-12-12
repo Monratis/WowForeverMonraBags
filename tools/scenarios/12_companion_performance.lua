@@ -13,7 +13,7 @@ local ITEMS = {
 
 local function NewClient(opts)
     local calls = { info = 0, obsolete = 0, obsoleteIDs = {}, value = 0 }
-    local c = Wow.new({ items = ITEMS, money = 50000, accountDB = { setupRev = 2 } })
+    local c = Wow.new({ items = ITEMS, money = 50000, accountDB = { setupRev = 3 } })
     local qtp, wwt
     if opts.qtp then
         qtp = { needs = { [5001] = true }, obsolete = { [5005] = true }, accent = { 0.1, 0.2, 0.3, 1 } }

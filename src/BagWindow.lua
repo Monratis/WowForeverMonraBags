@@ -249,7 +249,8 @@ local function EnsureBagsBar()
 
     local bar = CreateFrame("Frame", "MonraBagEquippedBar", _frame)
     bar:SetHeight(54)
-    bar:SetPoint("BOTTOMRIGHT", _header, "TOPRIGHT", 0, 6)
+    -- Sits on the window's top edge like a tab, in the free middle between the two crests.
+    bar:SetPoint("BOTTOM", _frame, "TOP", 0, -1)
     bar:SetFrameStrata("DIALOG")
     bar:Hide()
     -- Keeps the header button lit while the bar is open.
@@ -671,26 +672,47 @@ end
 
 -- The free slots of the general bags as one block of empty plates, so the All Items view
 -- reads as one full inventory grid; dropping an item on a plate puts it in that slot.
-local function DrawFreeSlots(scan, cols, slotSize, spacing, y)
+local function DrawFreeSlots(scan, cols, slotSize, spacing, y, hdrIdx)
     local taken = {}
     for _, d in ipairs(scan.allItems) do
         taken[d.bag * 1000 + d.slot] = true
     end
-    local n = 0
+    local free = {}
     for bag = 0, 5 do
         if not (Data.IsBagHidden and Data.IsBagHidden(bag)) then
             -- Bags made for one kind of item are summarised in their section header instead.
             local general = bag == 0 or BagFamily(bag) == 0
             for slot = 1, general and scan.capPerBag[bag] or 0 do
-                if not taken[bag * 1000 + slot] then
-                    local col, row = n % cols, math.floor(n / cols)
-                    PlaceEmptyTile(bag, slot, col * (slotSize + spacing), y - row * (slotSize + spacing), slotSize)
-                    n = n + 1
-                end
+                if not taken[bag * 1000 + slot] then free[#free + 1] = { bag, slot } end
             end
         end
     end
+    local n = #free
     if n == 0 then return y end
+
+    local hdr = AcquireSectionHeader(hdrIdx)
+    local isCol = _collapsedSections.free == true
+    hdr._chevron:SetCollapsed(isCol)
+    hdr._label:SetText(L("free_slots_title", n))
+    hdr._plusBtn:Hide()
+    hdr:SetCleanupShown(false)
+    hdr:SetScript("OnReceiveDrag", nil)
+    hdr:SetScript("OnClick", function()
+        _collapsedSections.free = not isCol
+        BagWindow.Refresh()
+    end)
+    hdr:ClearAllPoints()
+    hdr:SetPoint("TOPLEFT", _content, "TOPLEFT", 0, y)
+    hdr:SetPoint("TOPRIGHT", _content, "TOPRIGHT", 0, y)
+    hdr:Show()
+    _snap:Mark(y)
+    y = y - Data.SECTION_STEP
+    if isCol then return y end
+
+    for i, tile in ipairs(free) do
+        local col, row = (i - 1) % cols, math.floor((i - 1) / cols)
+        PlaceEmptyTile(tile[1], tile[2], col * (slotSize + spacing), y - row * (slotSize + spacing), slotSize)
+    end
     NoteRowTiles(n, cols)
     _snap:MarkRows(y, math.ceil(n / cols), slotSize + spacing)
     return y - math.ceil(n / cols) * (slotSize + spacing) - Data.SECTION_GAP
@@ -826,7 +848,7 @@ local function RenderAllItemsView(scan, cols, slotSize, spacing, tradeKeys)
     if selectedCat == nil and _searchQuery == "" then
         -- As wide as the sections above, so the free plates never widen the fitted window.
         local freeCols = math.max(math.min(cols, FIT_MIN_COLS), _fit.usedCols)
-        y = DrawFreeSlots(scan, freeCols, slotSize, spacing, y)
+        y = DrawFreeSlots(scan, freeCols, slotSize, spacing, y, hdrIdx + 1)
     end
     return math.abs(y)
 end

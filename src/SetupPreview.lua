@@ -12,7 +12,7 @@ local SIZE, GAP, PAD = 20, 2, 5
 local HEADER = 11
 local MIN_ITEMS = 8
 local TEX_FLAT = "Interface\\Buttons\\WHITE8X8"
-local TEX_COIN = "Interface\\AddOns\\MonraBagSystem\\media\\coin.tga"
+local TEX_COIN = "Interface\\Icons\\INV_Misc_Coin_01"
 local ICONS = "Interface\\Icons\\"
 
 -- { icon, quality, category label id, count }

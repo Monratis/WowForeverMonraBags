@@ -16,10 +16,11 @@ ns.Header = Header
 
 local ADDON_MEDIA = "Interface\\AddOns\\MonraBagSystem\\media\\"
 local TEX_CLOSE       = ADDON_MEDIA .. "close"
-local TEX_KEY         = ADDON_MEDIA .. "key"
-local TEX_SORT        = ADDON_MEDIA .. "sort"
-local TEX_BAG         = ADDON_MEDIA .. "bag-btn"
-local TEX_COIN        = ADDON_MEDIA .. "coin"
+-- The game's own full-color art: thin glyphs were hard to tell apart at this size.
+local TEX_KEY         = "Interface\\Icons\\INV_Misc_Key_03"
+local TEX_SORT        = "Interface\\Icons\\INV_Pet_Broom"
+local TEX_BAG         = 133633 -- the backpack
+local TEX_COIN        = "Interface\\Icons\\INV_Misc_Coin_01"
 
 -- Title row, then one row with the search box on the left and the action buttons on the right.
 local TITLE_ROW_H = Data.TITLE_ROW_H
@@ -174,7 +175,7 @@ local function MakeIconButton(parent, texPath, size, onClick, tipText, colored)
         local ar, ag, ab = Theme.Accent()
         self._bg:Show()
         SetInsetBorderColor(self._border, ar, ag, ab, 0.95)
-        self._icon:SetVertexColor(ar, ag, ab, 1)
+        if not colored then self._icon:SetVertexColor(ar, ag, ab, 1) end
         local tip = type(tipText) == "function" and tipText() or tipText
         if tip then ShowWidgetTooltip(self, tip) end
     end)
@@ -193,6 +194,16 @@ local function MakeIconButton(parent, texPath, size, onClick, tipText, colored)
     return btn
 end
 Header.MakeIconButton = MakeIconButton
+
+-- Bare icons among the header actions went unnoticed: theirs is full-color art that fills the button,
+-- on a plate with a frame that stays.
+local function KeepPlate(btn)
+    btn._restPlate, btn._restBorder = true, 0.9
+    btn._bg:Show()
+    Theme.PaintBorder(btn._border, "edge", btn._restBorder)
+    btn._icon:SetSize(18, 18)
+    btn._icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+end
 
 -- An active toggle keeps its plate and a colored frame; an idle one goes back to a bare icon.
 local function SetButtonActive(btn, active, r, g, b)
@@ -629,7 +640,8 @@ function Header.Create(parent, opts)
             end
         end, function()
             return opts.onSortRightClick and L("sort_btn_tip") or L("sort_items")
-        end)
+        end, true)
+        KeepPlate(sortBtn)
         sortBtn:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     end
 
@@ -653,6 +665,7 @@ function Header.Create(parent, opts)
             end
             Select.EnterJunkMarkMode()
         end, L("junk_coin_tip"), true)
+        KeepPlate(junkBtn)
         junkBtn:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     end
 
@@ -686,14 +699,16 @@ function Header.Create(parent, opts)
     if opts.hideBagsBtn ~= true then
         bagsBtn = MakeIconButton(hdr, TEX_BAG, 22, function(self)
             if opts.onToggleBagsBar then opts.onToggleBagsBar(self) end
-        end, L("show_bags"))
+        end, L("show_bags"), true)
+        KeepPlate(bagsBtn)
     end
 
     local keyringBtn
     if not isBank and opts.hideKeyring ~= true then
         keyringBtn = MakeIconButton(hdr, TEX_KEY, 22, function()
             if ns.Keyring and ns.Keyring.Toggle then ns.Keyring.Toggle() end
-        end, L("keyring"))
+        end, L("keyring"), true)
+        KeepPlate(keyringBtn)
     end
 
     local extraBtns = {}
@@ -702,6 +717,7 @@ function Header.Create(parent, opts)
             local eb = MakeIconButton(hdr, spec.icon, 22, function(self, mb)
                 if spec.onClick then spec.onClick(self, mb) end
             end, spec.tip, type(spec.icon) == "number")
+            if type(spec.icon) == "number" then KeepPlate(eb) end
             eb._spec = spec
             extraBtns[#extraBtns + 1] = eb
         end
@@ -754,7 +770,6 @@ function Header.Create(parent, opts)
         if junkBtn then Place(junkBtn, true) end
         if sortBtn then Place(sortBtn, true) end
         if sellBtn then Place(sellBtn, (not isBank) and ns.Merchant and ns.Merchant.IsMerchantOpen and ns.Merchant.IsMerchantOpen() == true) end
-        if bagsBtn then Place(bagsBtn, true) end
         if keyringBtn then Place(keyringBtn, true) end
         for _, eb in ipairs(extraBtns) do
             local sp = eb._spec
@@ -763,11 +778,13 @@ function Header.Create(parent, opts)
             if isAct then
                 SetInsetBorderColor(eb._border, Theme.Accent())
             else
-                Theme.PaintBorder(eb._border, "edge", 0.85)
+                Theme.PaintBorder(eb._border, "edge", eb._restBorder or 0.85)
             end
             local showIt = not (sp and sp.isShown) or sp.isShown() == true
             Place(eb, showIt)
         end
+        -- Placed last, so it is the first button after the search box.
+        if bagsBtn then Place(bagsBtn, true) end
 
         if anchor then
             searchWrap:SetPoint("RIGHT", anchor, "LEFT", -SEARCH_GAP, 0)

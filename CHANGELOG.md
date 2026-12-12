@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.2.1.27
+
+- **Right-click to upgrade a bag**: with all four bag slots taken, right-clicking a bigger bag in the bag window puts it on in place of the smallest one of the same kind. The old bag's items are moved to free slots first, and the old bag ends up where the new one was.
+- **Bags button stands out**: the header button that opens the equipped bags is now a full-color backpack in a framed plate, first in the row next to the search box.
+- **Bag bar attached to the window**: the equipped-bags bar (and the bank bags bar) now opens on the top edge of its window, between the crests.
+- **Keyring attached to the window**: the keyring now opens flush against the left side of the bag window.
+- **Clearer header buttons**: keyring, clean up, junk and the guild bank buttons are full-color icons on framed plates, like the bags button.
+- **Free slots have a heading**: the empty slots under the categories now sit under "Free slots", which also folds them away.
+- **Setup guide captions**: captions under the pictures wrap into even lines.
+- **Setup guide once more**: the guide opens once again for everyone after this update.
+
 ## 0.2.1.26
 
 - **Live pictures in the setup guide**: the pictures are now drawn in the game from your own bags and bank, in your theme and language. A new character with almost empty bags sees sample items.

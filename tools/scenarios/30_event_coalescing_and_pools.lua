@@ -10,7 +10,7 @@ end
 
 local c = Wow.new({
     items = ITEMS,
-    accountDB = { setupRev = 2 },
+    accountDB = { setupRev = 3 },
     bankTabCount = 2,
     bagCap = { [0] = 24, [1] = 24, [2] = 0, [3] = 0, [4] = 0, [5] = 0 },
     inGuild = true,

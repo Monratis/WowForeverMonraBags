@@ -562,6 +562,7 @@ local function ScanBagSlotLines(bag, slot, callback)
     end
     return false
 end
+Data.ScanBagSlotLines = ScanBagSlotLines
 
 local function ScanLinkLines(itemLink, callback)
     if not itemLink then return false end

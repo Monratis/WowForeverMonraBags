@@ -198,7 +198,8 @@ function Keyring.Toggle()
         local bagFrame = ns.BagWindow and ns.BagWindow.GetFrame and ns.BagWindow.GetFrame()
         if bagFrame and bagFrame:IsShown() then
             f:ClearAllPoints()
-            f:SetPoint("TOPRIGHT", bagFrame, "TOPLEFT", -8, 0)
+            -- Flush against the window's left side, starting under the crest that sticks out of the corner.
+            f:SetPoint("TOPRIGHT", bagFrame, "TOPLEFT", 0, -36)
         end
         f:Show()
         KeepClearOfBag(f)

@@ -458,6 +458,14 @@ local function SkinBlizzardItemButton(btn)
         btn:RegisterForClicks("LeftButtonUp", "RightButtonUp", "MiddleButtonUp")
     end
 
+    btn:HookScript("PreClick", function(self, mouseBtn)
+        local meta = _meta[self]
+        if meta and meta.isBank == false and ns.BagSwap then ns.BagSwap.PreClick(meta.bag, meta.slot, mouseBtn) end
+    end)
+    btn:HookScript("PostClick", function()
+        if ns.BagSwap then ns.BagSwap.PostClick() end
+    end)
+
     btn:HookScript("OnClick", function(self, mouseBtn)
         if ns.Header and ns.Header.ClearActiveSearchFocus then
             ns.Header.ClearActiveSearchFocus(false)

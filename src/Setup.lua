@@ -15,7 +15,7 @@ ns.Setup = Setup
 
 local FRAME_NAME = "MonraBagSetup"
 -- Raise only when everyone, old players included, should see the guide once more.
-local REV = 2
+local REV = 3
 local W = 640
 local PAD = 28
 local INNER_W = W - 2 * PAD
@@ -69,6 +69,9 @@ local function Caption(card, text, y)
     fs:SetWordWrap(true)
     fs:SetJustifyH("CENTER")
     fs:SetText(text)
+    -- A caption just too long for one line leaves a lone word below: split it into two even lines.
+    local natural = fs.GetUnboundedStringWidth and fs:GetUnboundedStringWidth() or 0
+    if natural > PIC_W then fs:SetWidth(math.min(PIC_W, math.ceil(natural / 2) + 16)) end
 end
 
 -- What the addon does that the plain bags do not: one picture and one short line each.
