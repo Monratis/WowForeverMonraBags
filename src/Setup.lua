@@ -1,6 +1,6 @@
 -- MonraBagSystem: setup guide. Shown once to every account a few seconds after login (again after REV goes up).
--- It is a single screen on purpose: players skip a guide with several pages. Pictures of the real windows
--- explain the main features and the layouts, and the few choices are written to the saved settings and applied
+-- It is a single screen on purpose: players skip a guide with several pages. Small pictures drawn from the
+-- player's own bags (SetupPreview.lua) explain the main features and the layouts, and the few choices are written to the saved settings and applied
 -- at once to the bag window, which opens beside the guide. Closing it any way keeps what was chosen.
 -- Reopen with /mbs setup.
 local _, ns = ...
@@ -25,12 +25,9 @@ local TOP = 46
 local FOOT = 58
 local ROW = 24
 local LOGIN_DELAY = 4
--- Screenshots of the addon's own windows, one set per theme. The files are square; the sizes below give
--- them back their true shape.
-local MEDIA = "Interface\\AddOns\\MonraBagSystem\\media\\setup\\"
 local PIC_W = COL_W - 12
-local FEATURE_H = math.floor(PIC_W * 138 / 234)
-local VIEW_H = math.floor(PIC_W * 288 / 388)
+local FEATURE_H = 106
+local VIEW_H = 128
 
 local _win
 local _leaving = false
@@ -42,6 +39,7 @@ local function Set(key, value)
 end
 
 local function Repaint(p)
+    p.preview = ns.SetupPreview.Collect()
     for _, paint in ipairs(p.paints) do paint() end
 end
 
@@ -49,21 +47,12 @@ local function Column(i)
     return PAD + (i - 1) * (COL_W + GAP)
 end
 
--- Old profiles can still hold a theme that was removed; it draws as "dark" (Theme.lua), so the guide does too.
-local function ThemeID()
-    local id = Data.GetSetting("theme")
-    return ns.THEMES[id] and id or "dark"
-end
-
--- A screenshot inside `parent`, swapped for the chosen theme's version on every repaint.
-local function Picture(p, parent, name, height)
-    local t = parent:CreateTexture(nil, "ARTWORK")
-    t:SetSize(PIC_W, height)
-    t:SetPoint("TOP", parent, "TOP", 0, -6)
-    p.paints[#p.paints + 1] = function()
-        t:SetTexture(MEDIA .. name .. "_" .. ThemeID())
-    end
-    return t
+-- A live picture inside `parent`, redrawn on every repaint so it follows the theme and the bags.
+local function Picture(p, parent, kind, height)
+    local pic = ns.SetupPreview.New(parent, kind, PIC_W, height)
+    pic:SetPoint("TOP", parent, "TOP", 0, -6)
+    p.paints[#p.paints + 1] = function() pic:Render(p.preview) end
+    return pic
 end
 
 local function Heading(p, text)
@@ -84,9 +73,9 @@ end
 
 -- What the addon does that the plain bags do not: one picture and one short line each.
 local FEATURES = {
-    { "do_junk", "su_pic_junk" },
-    { "do_pin", "su_pic_pin" },
-    { "do_bank", "su_pic_bank" },
+    { "junk", "su_pic_junk" },
+    { "pin", "su_pic_pin" },
+    { "bank", "su_pic_bank" },
 }
 
 local function BuildFeatures(p)
@@ -101,9 +90,9 @@ local function BuildFeatures(p)
 end
 
 local VIEWS = {
-    { view = Data.VIEW_ALL, picture = "view_all", label = "all_items", tip = "su_view_all_sub" },
-    { view = Data.VIEW_ONEBAG, picture = "view_onebag", label = "onebag", tip = "su_view_onebag_sub" },
-    { view = Data.VIEW_MULTIBAG, picture = "view_multi", label = "multibag", tip = "su_view_multi_sub" },
+    { view = Data.VIEW_ALL, picture = "all", label = "all_items", tip = "su_view_all_sub" },
+    { view = Data.VIEW_ONEBAG, picture = "onebag", label = "onebag", tip = "su_view_onebag_sub" },
+    { view = Data.VIEW_MULTIBAG, picture = "multibag", label = "multibag", tip = "su_view_multi_sub" },
 }
 
 local function BuildViewTiles(p)
@@ -129,6 +118,12 @@ local function BuildViewTiles(p)
         for view, t in pairs(tiles) do t:SetChosen(view == chosen) end
     end
     p.y = p.y - h - 14
+end
+
+-- Old profiles can still hold a theme that was removed; it draws as "dark" (Theme.lua), so that button lights up.
+local function ThemeID()
+    local id = Data.GetSetting("theme")
+    return ns.THEMES[id] and id or "dark"
 end
 
 -- One button per theme in ns.THEME_ORDER, on the same line as its heading.

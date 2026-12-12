@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.1.26
+
+- **Live pictures in the setup guide**: the pictures are now drawn in the game from your own bags and bank, in your theme and language. A new character with almost empty bags sees sample items.
+
 ## 0.2.1.25
 
 - **One-screen setup guide**: the first-login guide is now a single screen instead of five steps: pictures of the real windows show junk selling, pinning, the bank and the layouts, followed by theme, vendor chores and auto-open, then **Finish**. Everyone sees it once after this update, so it can be checked and closed in one go.

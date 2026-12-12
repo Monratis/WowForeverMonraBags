@@ -38,6 +38,18 @@ oldTheme.load(".")
 oldTheme.advance(5)
 assert(oldTheme.env.MonraBagSetup:IsShown(), "the guide opens with a removed theme saved")
 
+-- The pictures are drawn from the player's own bags once there is enough in them.
+assert(ns.SetupPreview.Collect().own == false, "empty bags show sample items")
+local rich = Wow.new({ accountDB = { setupDone = true } })
+rich.load(".")
+for slot = 1, 12 do rich.setItem(0, slot, 1000 + slot, { stackCount = 2 }) end
+rich.advance(5)
+assert(rich.env.MonraBagSetup:IsShown(), "the guide draws with a filled bag")
+local data = rich.ns.SetupPreview.Collect()
+assert(data.own and #data.items == 12, "the pictures use the player's items")
+rich.ns.db.theme = "dark"
+rich.ns.Theme.SetTheme("dark")
+
 -- Settings that were removed are cleaned out of old profiles; any hidden bag-bar button now hides the bar.
 local old = Wow.new({
     items = {},
