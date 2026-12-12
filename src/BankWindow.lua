@@ -282,11 +282,10 @@ local function UpdateBagRow(bar)
         b._icon:SetTexture((info and info.iconFileID) or "Interface\\PaperDoll\\UI-PaperDoll-Slot-Bag")
         b._icon:SetDesaturated((not b._bought) or isHidden == true)
         b._icon:SetAlpha((not b._bought) and 0.35 or (isHidden and 0.42 or 1))
-        if b._hasBag and GetFreeSlotsFn and tabBagID then
-            b._count:SetText(tostring(GetFreeSlotsFn(tabBagID) or 0))
-        else
-            b._count:SetText("")
-        end
+        -- Used slots out of the bag's size, as on the equipped bags bar.
+        local num = b._hasBag and GetSlotsFn and tabBagID and GetSlotsFn(tabBagID) or 0
+        local free = num > 0 and GetFreeSlotsFn and GetFreeSlotsFn(tabBagID) or 0
+        b._count:SetText(num > 0 and ((num - free) .. "/" .. num) or "")
         b:ClearAllPoints()
         b:SetPoint("TOPLEFT", bar, "TOPLEFT", 10 + (n - 1) * 42, BAG_ROW_Y)
         b:Show()

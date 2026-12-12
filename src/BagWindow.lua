@@ -286,6 +286,10 @@ local function EnsureBagsBar()
         tex:SetTexCoord(0.08, 0.92, 0.08, 0.92)
         b._icon = tex
         b._border = Theme.PaintBorder(CreateInsetBorder(b, 1), "edge", 0.85)
+        local size = b:CreateFontString(nil, "OVERLAY")
+        Theme.SetFont(size, 10, "OUTLINE")
+        size:SetPoint("BOTTOMRIGHT", -2, 2)
+        b._size = size
         b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
         b:RegisterForDrag("LeftButton")
         b:SetScript("OnClick", function(self, btn)
@@ -368,6 +372,9 @@ function UpdateBagsBar()
             local isHidden = Data.IsBagHidden and Data.IsBagHidden(bagID)
             btn._icon:SetDesaturated(isHidden == true)
             btn._icon:SetAlpha(isHidden and 0.42 or 1)
+            -- Used slots out of the bag's size; an empty bag slot stays blank.
+            local free = num > 0 and GetFreeSlotsFn and GetFreeSlotsFn(bagID) or 0
+            btn._size:SetText(num > 0 and ((num - free) .. "/" .. num) or "")
             btn:ClearAllPoints()
             btn:SetPoint("LEFT", _bagsBar, "LEFT", x, 0)
             btn:Show()

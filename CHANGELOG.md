@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.1.29
+
+- **Bag fill on the bag bar**: every bag on the bag bar and the bank bags bar now shows its used slots and its size, such as 9/16 (the bank bar showed free slots before).
+
 ## 0.2.1.28
 
 - **Emblems can be hidden**: two new settings turn off the faction emblem and the guild emblem on the window corners, each on its own.
