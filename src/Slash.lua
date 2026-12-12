@@ -68,6 +68,8 @@ function Slash.HandleCommand(msg)
         else
             Print(L("slash_sell_no_merchant"))
         end
+    elseif cmd == "gearcheck" or cmd == "gear" then
+        ns.GearReport.Show()
     elseif cmd == "setup" or cmd == "guide" then
         ns.Setup.Show()
     elseif cmd == "reset" then
@@ -91,6 +93,7 @@ function Slash.HandleCommand(msg)
         Print("  " .. L("slash_help_guild"))
         Print("  " .. L("slash_help_options"))
         Print("  " .. L("slash_help_sell"))
+        Print("  " .. L("slash_help_gearcheck"))
         Print("  " .. L("slash_help_setup"))
         Print("  " .. L("slash_help_reset"))
         Print("  " .. L("slash_help_reset_cats"))

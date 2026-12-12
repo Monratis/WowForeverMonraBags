@@ -253,6 +253,9 @@ function Wow.new(opts)
         function f:GetStringHeight() return select(2, self._text:gsub("\n", "")) * 14 + 14 end
         function f:SetToplevel(v) self._toplevel = v end
         function f:SetAutoFocus(a) self._autofocus = a end
+        function f:SetMultiLine(v) self._multiLine = v end
+        function f:SetFocus() self._focus = true end
+        function f:HighlightText() self._highlighted = true end
         function f:HasFocus() return self._focus == true end
         function f:ClearFocus() self._focus = false end
         function f:SetScrollChild(c) self._scrollChild = c end

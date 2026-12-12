@@ -4,34 +4,46 @@ local Wow = require("wow")
 local c = Wow.new({ items = {}, money = 0 })
 c.load(".")
 local ns = c.ns
-assert(ns.accountDB.setupDone == false, "a new player has not seen the guide")
+assert(ns.Setup.IsDue(), "a new player has not seen the guide")
 c.advance(5)
 local guide = c.env.MonraBagSetup
 assert(guide and guide:IsShown(), "the guide opens by itself for a new player")
 assert(ns.BagWindow.IsShown(), "the real bag window opens beside the guide")
 
--- Every step builds and shows without errors, forwards and backwards.
-for n = 1, 5 do guide:Go(n) end
-for n = 5, 1, -1 do guide:Go(n) end
-
 -- Choices are written straight to the settings; closing the guide keeps them and counts as seen.
 ns.db.theme = "dark"
 ns.db.defaultBagView = "onebag"
-guide:Go(3)
 guide:Hide()
-assert(ns.accountDB.setupDone == true, "closing the guide counts as seen")
+assert(not ns.Setup.IsDue(), "closing the guide counts as seen")
 assert(ns.db.theme == "dark" and ns.db.defaultBagView == "onebag", "closing the guide keeps the choices")
 
--- Reopening starts from step 1 and shows the saved choices.
+-- Reopening shows the saved choices.
 c.slash("setup")
 assert(guide:IsShown(), "/mbs setup reopens the guide")
+
+-- A player who finished the old five-step guide gets the new one once; after that, never by itself.
+local seenOld = Wow.new({ items = {}, accountDB = { setupDone = true } })
+seenOld.load(".")
+seenOld.advance(5)
+assert(seenOld.env.MonraBagSetup and seenOld.env.MonraBagSetup:IsShown(), "the new guide opens once for old players")
+seenOld.env.MonraBagSetup:Hide()
+local seenNew = Wow.new({ items = {}, accountDB = { setupRev = seenOld.ns.accountDB.setupRev } })
+seenNew.load(".")
+seenNew.advance(5)
+assert(not seenNew.env.MonraBagSetup, "the guide does not open again")
+
+-- A theme that no longer exists still gets pictures.
+local oldTheme = Wow.new({ items = {}, charDB = { theme = "midnight", settingsRev = 10 }, accountDB = { setupDone = true } })
+oldTheme.load(".")
+oldTheme.advance(5)
+assert(oldTheme.env.MonraBagSetup:IsShown(), "the guide opens with a removed theme saved")
 
 -- Settings that were removed are cleaned out of old profiles; any hidden bag-bar button now hides the bar.
 local old = Wow.new({
     items = {},
     charDB = { settingsRev = 6, hideReagentSlot = true, barOpacity = 0.5, junkDesaturation = 0.3, pinnedInOneBag = false,
         slotCountFormat = "free", showBagsIcon = false },
-    accountDB = { setupDone = true, charTemplate = { barOpacity = 0.5, bagScale = 1.2 } },
+    accountDB = { setupRev = 2, charTemplate = { barOpacity = 0.5, bagScale = 1.2 } },
 })
 old.load(".")
 local odb = old.ns.db

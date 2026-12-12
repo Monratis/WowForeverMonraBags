@@ -132,9 +132,6 @@ for key in guide:gmatch('{ "(%w+)", "[%w_]+", "[%w_]+_tip"') do
     assert(ns.DEFAULTS[key] ~= nil, "the setup guide asks about " .. key .. ", which is gone")
 end
 assert(asked == 3, "the setup guide asks about auto-sell, auto-repair and auto-open only")
-local steps = 0
-for _ in guide:gmatch('{ "%w+", "[%w_]+", "su_%w+_intro" }') do steps = steps + 1 end
-assert(steps == 5, "the setup guide has five steps")
 
 -- 3. Merged settings drive the real behavior.
 assert(ns.Data.AutoOpenEnabled("merchant") and not ns.Data.AutoOpenEnabled("crafting"), "common opens the everyday panels")
@@ -151,7 +148,7 @@ assert(ns.Theme.Accent and select("#", ns.Theme.Accent()) == 3, "the accent is t
 -- 4. Saved settings from the previous revision map onto the merged settings and the old keys are dropped.
 local function Migrate(charDB, accountDB, rev)
     charDB.settingsRev = rev or 7
-    local old = Wow.new({ items = {}, charDB = charDB, accountDB = accountDB or { setupDone = true } })
+    local old = Wow.new({ items = {}, charDB = charDB, accountDB = accountDB or { setupRev = 2 } })
     old.load(".")
     return old.ns.db, old.ns.accountDB
 end
@@ -174,7 +171,7 @@ db = Migrate({})
 assert(db.autoOpen == "common", "an untouched profile lands on the defaults")
 
 local _, acct = Migrate({ desaturateJunk = false },
-    { setupDone = true, charTemplate = { slotSpacing = 5, autoCloseVehicle = true, slotSize = 40 } })
+    { setupRev = 2, charTemplate = { slotSpacing = 5, autoCloseVehicle = true, slotSize = 40 } })
 assert(acct.charTemplate.slotSpacing == nil and acct.charTemplate.autoCloseVehicle == nil, "the character template is cleaned too")
 assert(acct.charTemplate.slotSize == nil, "the template drops the fixed choices as well")
 -- 5. Revision 9: the hard-wired settings are dropped, Recent Items becomes a category switch, the Blizzard bag bar
@@ -188,7 +185,7 @@ local loud = { hideBagSlots = false, autoSellJunk = false, slotSize = 44, itemBo
 for _, key in ipairs(REV9_KEYS) do if loud[key] == nil then loud[key] = false end end
 loud.wwtJunkThreshold = 10
 loud.junkLook = "coin"
-db, acct = Migrate(loud, { setupDone = true, basicCategoriesMigrated = true, disabledCategories = {},
+db, acct = Migrate(loud, { setupRev = 2, basicCategoriesMigrated = true, disabledCategories = {},
     charTemplate = { qtpCleanup = false, showPinnedItems = false, slotSize = 40 } }, 8)
 assert(db.settingsRev == 10, "revision 8 profile reaches 10")
 for _, key in ipairs(REV9_KEYS) do assert(db[key] == nil, key .. " is dropped from a revision 8 profile") end
@@ -199,7 +196,7 @@ assert(db.autoSellJunk == false and db.theme == "dark", "the settings that remai
 assert(db.slotSize == nil and db.itemBorders == nil, "the fixed choices are gone")
 assert(acct.disabledCategories["Recent Items"] == true, "Recent Items was off, so the category stays off")
 
-local _, acct2 = Migrate({ showRecentItems = true }, { setupDone = true, basicCategoriesMigrated = true, disabledCategories = {} }, 8)
+local _, acct2 = Migrate({ showRecentItems = true }, { setupRev = 2, basicCategoriesMigrated = true, disabledCategories = {} }, 8)
 assert(acct2.disabledCategories["Recent Items"] == nil, "Recent Items was on, so the category stays on")
 
 local fresh = Wow.new({ items = {} })
@@ -218,7 +215,7 @@ local rev10 = { accent = "custom", accentCustom = "ff0000", windowTexture = "mar
     bgOpacity = 90, itemBorders = "off", showItemLevel = false, showBindType = true, splitSetGear = true,
     fullBagPrompt = false, autoCloseBags = true, theme = "dark", autoSellJunk = false, bagScale = 1.2, bagColumns = 9,
     bgCustom = "202020", colors = { bar = "303030" } }
-db, acct = Migrate(rev10, { setupDone = true, charTemplate = { accent = "gold", slotSize = 40, bagScale = 1.2 } }, 9)
+db, acct = Migrate(rev10, { setupRev = 2, charTemplate = { accent = "gold", slotSize = 40, bagScale = 1.2 } }, 9)
 assert(db.settingsRev == 10, "revision 9 profile reaches 10")
 for _, key in ipairs(REV10_KEYS) do assert(db[key] == nil, key .. " is dropped from a revision 9 profile") end
 assert(db.theme == "dark" and db.autoSellJunk == false and db.bagScale == 1.2 and db.bagColumns == 9,
@@ -227,10 +224,10 @@ assert(db.bgCustom == "202020" and db.colors.bar == "303030", "picked colors sta
 assert(acct.charTemplate.accent == nil and acct.charTemplate.slotSize == nil and acct.charTemplate.bagScale == 1.2,
     "the template drops the fixed choices only")
 -- A new character built from an old template does not get the dropped choices back.
-db = Migrate({}, { setupDone = true, charTemplate = { accent = "gold", itemBorders = "off", settingsRev = 9 } }, nil)
+db = Migrate({}, { setupRev = 2, charTemplate = { accent = "gold", itemBorders = "off", settingsRev = 9 } }, nil)
 assert(db.accent == nil and db.itemBorders == nil, "a template with dropped choices starts no new character with them")
 -- Players who left the defaults see no change: the fixed values are what the defaults were.
-db = Migrate({}, { setupDone = true }, 9)
+db = Migrate({}, { setupRev = 2 }, 9)
 assert(db.theme == "rustic" and db.autoOpen == "common" and db.bagColumns == 12, "defaults stay")
 
 -- The rare chores moved from buttons to slash commands.

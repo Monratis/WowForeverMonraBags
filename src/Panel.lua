@@ -218,9 +218,9 @@ function Panel.RegisterGearSellPage(parent)
     end
     local b = PageBuilder(sub, subLayout)
     b.Checkbox("sellGreenGear", "sell_green_gear", "sell_green_gear_tip")
-    b.Number("greenSellMargin", "green_sell_margin", "sell_margin_tip", 0, 100, 1, "unit_silver")
+    b.Number("greenSellMargin", "green_sell_margin", "sell_margin_tip", 0, 300, 5, "unit_silver")
     b.Checkbox("sellBlueGear", "sell_blue_gear", "sell_blue_gear_tip")
-    b.Number("blueSellMargin", "blue_sell_margin", "sell_margin_tip", 0, 200, 1, "unit_silver")
+    b.Number("blueSellMargin", "blue_sell_margin", "sell_margin_tip", 0, 300, 5, "unit_silver")
     b.Number("gearPriceMaxAge", "gear_price_age", "gear_price_age_tip", 1, 48, 1, "unit_hours")
     b.Checkbox("sellBoundGear", "sell_bound_gear", "sell_bound_gear_tip")
 end

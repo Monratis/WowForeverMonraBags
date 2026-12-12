@@ -63,9 +63,16 @@ local function HookShow(frame)
     if hooked[frame] then return end
     hooked[frame] = true
     -- Blizzard's bag bar layout re-shows its buttons; hide them again right away.
-    hooksecurefunc(frame, "Show", function(self)
+    local function Recheck(self)
         if Wanted(self) then Conceal(self) end
+    end
+    hooksecurefunc(frame, "Show", Recheck)
+    -- The layout also shows buttons through SetShown or a parent re-show (mounting
+    -- swaps the action bar page), which never goes through Show.
+    hooksecurefunc(frame, "SetShown", function(self, shown)
+        if shown then Recheck(self) end
     end)
+    frame:HookScript("OnShow", Recheck)
 end
 
 function BagBar.Apply()
@@ -85,7 +92,15 @@ local events = CreateFrame("Frame")
 events:RegisterEvent("PLAYER_LOGIN")
 events:RegisterEvent("PLAYER_ENTERING_WORLD")
 events:RegisterEvent("PLAYER_REGEN_ENABLED")
+events:RegisterEvent("PLAYER_MOUNT_DISPLAY_CHANGED")
+events:RegisterEvent("UPDATE_BONUS_ACTIONBAR")
+events:RegisterEvent("UPDATE_OVERRIDE_ACTIONBAR")
 events:SetScript("OnEvent", function(_, event)
     if event == "PLAYER_REGEN_ENABLED" and not needsRetry then return end
-    BagBar.Apply()
+    if event == "PLAYER_LOGIN" or event == "PLAYER_ENTERING_WORLD" or event == "PLAYER_REGEN_ENABLED" then
+        BagBar.Apply()
+        return
+    end
+    -- Blizzard re-lays the bars out after these events, so look again once it is done.
+    C_Timer.After(0, BagBar.Apply)
 end)

@@ -10,7 +10,7 @@ end
 
 local c = Wow.new({
     items = ITEMS,
-    accountDB = { setupDone = true },
+    accountDB = { setupRev = 2 },
     bagCap = { [0] = 24, [1] = 0, [2] = 0, [3] = 0, [4] = 0, [5] = 0 },
 })
 c.load(".")

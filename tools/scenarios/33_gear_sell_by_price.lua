@@ -101,3 +101,15 @@ ns.db.greenSellMargin = 50
 Visit()
 assert(not Has(2), "with a 50 s margin the robe (4750 - 500 = 42.5 s gain) goes")
 for _, slot in ipairs({ 3, 4, 5, 8, 9, 10 }) do assert(Has(slot), "slot " .. slot .. " is never sold") end
+
+-- 5. The /mbs gearcheck report names every green and blue piece left in the bags with a verdict and a reason.
+ns.db.greenSellMargin = 10
+c.setItem(0, 2, 50002)
+local report = ns.GearSell.BuildReport()
+assert(report:find("Pricey Green Robe", 1, true) and report:find("auction gain is at or above the margin", 1, true),
+    "the report explains the kept robe")
+assert(report:find("disenchanting is worth more", 1, true), "the report explains the disenchant piece")
+assert(report:find("no auction house price", 1, true), "the report explains the unpriced belt")
+assert(report:find("not plain weapon or armor", 1, true), "the report explains non-gear")
+ns.Slash.HandleCommand("gearcheck")
+assert(c.env.MonraBagSystemGearReport and c.env.MonraBagSystemGearReport:IsShown(), "/mbs gearcheck opens the window")

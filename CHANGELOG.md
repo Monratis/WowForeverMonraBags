@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.1.25
+
+- **One-screen setup guide**: the first-login guide is now a single screen instead of five steps: pictures of the real windows show junk selling, pinning, the bank and the layouts, followed by theme, vendor chores and auto-open, then **Finish**. Everyone sees it once after this update, so it can be checked and closed in one go.
+- **Bag buttons stay hidden**: the stock bag buttons no longer come back after mounting, changing form or when the action bar changes.
+- **Gear-sell margin slider**: the green and blue "least auction gain" sliders now go up to 3 gold (300 silver) in steps of 5 silver, so they are easy to set.
+- **`/mbs gearcheck`**: opens a window with a copyable report of the gear-sell rules: the settings, the price sources and, for every green and blue piece in the bags, whether it would be sold and why not.
+
 ## 0.2.1.24
 
 - **"Bags are full" keeps your tools**: the window no longer offers profession tools for destruction: Mining Pick, Blacksmith Hammer, Skinning Knife, Arclight Spanner, Gyromatic Micro-Adjustor, Philosopher's Stone, Alchemist's Stone, Salt Shaker, Jeweler's Kit, Gnomish Army Knife, all runed enchanting rods, fishing poles, profession equipment and keys.
