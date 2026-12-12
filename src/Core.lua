@@ -12,6 +12,8 @@ local DEFAULTS = {
     -- Layout & appearance
     defaultBagView = "all",     -- "all" | "onebag" | "multibag" (Plain bag is "onebag" with oneBagPlain)
     bagScale = 1.0,
+    showFactionCrest = true,    -- emblem over the window's top-left corner
+    showGuildCrest = true,      -- guild emblem over the top-right corner
     bagColumns = 12,            -- saved when the player resizes the window
     bagHeight = 520,
     bankColumns = 14,

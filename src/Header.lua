@@ -482,12 +482,14 @@ end
 -- Places the faction crest, the guild crest, the title and the close button for the current state.
 local function LayoutCrests(hdr, title, closeBtn)
     local faction, guild = hdr._factionCrest, hdr._guildCrest
-    local factionW = ShowFactionCrest(faction)
-    local info = GuildTabard()
+    -- The player can turn off either crest; its side of the title row is then plain.
+    local factionW = Data.GetSetting("showFactionCrest") and ShowFactionCrest(faction)
+    if not factionW then faction:Hide() end
+    local info = Data.GetSetting("showGuildCrest") and GuildTabard()
     local guildW = info and ShowGuildCrest(guild, info)
     if not info then guild:Hide() end
     -- Both ribbons share one width, so the two sides of the title stay mirror images.
-    local ribbonW = math.max(factionW or 0, guildW or 0)
+    local ribbonW = math.max(CAPTION_MIN_W, factionW or 0, guildW or 0)
     SetRibbonWidth(faction, ribbonW)
     SetRibbonWidth(guild, ribbonW)
     -- Each side's reach into the title row, from the window edge to the ribbon's (or crest's) inner end.

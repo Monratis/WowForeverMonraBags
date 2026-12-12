@@ -66,7 +66,7 @@ local function Buttons(page)
     end
     return n
 end
-assert(perPage.Top == 8 and Buttons(c.settingsCats[1]) == 1, "the top page holds eight settings and the setup guide button")
+assert(perPage.Top == 10 and Buttons(c.settingsCats[1]) == 1, "the top page holds ten settings and the setup guide button")
 assert(perPage[names[1]] == nil and Buttons(c.settingsSubCats[1]) == 0, "Categories: only the per-category switches")
 assert(perPage[names[2]] == nil and Buttons(c.settingsSubCats[2]) == 6 + 1, "Custom colors: one button per part and the reset")
 assert(perPage[names[3]] == 6 and Buttons(c.settingsSubCats[3]) == 0, "Selling gear: two switches, two margins, the scan age and bound gear")
@@ -75,7 +75,8 @@ for _, key in ipairs({ "sellGreenGear", "sellBlueGear", "sellBoundGear" }) do
 end
 
 -- The top page lists, in order, what players look for first; the Blizzard bag bar switch is on it.
-local TOP_ORDER = { "defaultBagView", "theme", "bagScale", "hideBagSlots", "autoOpen", "autoSellJunk", "autoRepair",
+local TOP_ORDER = { "defaultBagView", "theme", "bagScale", "showFactionCrest",
+    "showGuildCrest", "hideBagSlots", "autoOpen", "autoSellJunk", "autoRepair",
     "language" }
 local topInits = c.settingsCats[1]._inits
 local controlsSeen = 0
@@ -98,7 +99,7 @@ assert(#plain.settingsSubCats == #names, "no page appears or disappears with the
 
 -- The count stays small: the top page and the Custom colors page (the category switches are one list).
 local total = Buttons(c.settingsCats[1]) + perPage.Top + Buttons(c.settingsSubCats[2])
-assert(total >= 14 and total <= 18, "about sixteen controls (got " .. total .. ")")
+assert(total >= 16 and total <= 20, "about eighteen controls (got " .. total .. ")")
 
 -- Every default is a control or a deliberate piece of state; nothing removed is left behind.
 for key in pairs(ns.DEFAULTS) do

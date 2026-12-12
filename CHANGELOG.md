@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.1.28
+
+- **Emblems can be hidden**: two new settings turn off the faction emblem and the guild emblem on the window corners, each on its own.
+
 ## 0.2.1.27
 
 - **Right-click to upgrade a bag**: with all four bag slots taken, right-clicking a bigger bag in the bag window puts it on in place of the smallest one of the same kind. The old bag's items are moved to free slots first, and the old bag ends up where the new one was.

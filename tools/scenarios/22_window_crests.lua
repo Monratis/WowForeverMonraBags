@@ -55,10 +55,18 @@ assert(guild:IsShown(), "Other units' guild updates must not touch the crest")
 c.fire("PLAYER_GUILD_UPDATE", "player")
 assert(not guild:IsShown(), "Invalid tabard data hides the guild crest")
 
--- 4. The crests are always on.
+-- 4. Both crests show by default, and each can be turned off on its own from the settings.
 c.tabard.emblemFileID = 123456
 hdr:UpdateEmblems()
 assert(faction:IsShown() and guild:IsShown(), "Both crests show")
+c.settingsList.MONRABAG_showFactionCrest.set(false)
+assert(not faction:IsShown() and guild:IsShown(), "Only the faction crest is turned off")
+c.settingsList.MONRABAG_showGuildCrest.set(false)
+assert(not faction:IsShown() and not guild:IsShown(), "Both crests are turned off")
+c.settingsList.MONRABAG_showFactionCrest.set(true)
+assert(faction:IsShown() and not guild:IsShown(), "Only the guild crest stays off")
+c.settingsList.MONRABAG_showGuildCrest.set(true)
+assert(faction:IsShown() and guild:IsShown(), "Both crests come back")
 
 -- 5. Unknown faction: the faction crest stays hidden quietly.
 c.faction = nil

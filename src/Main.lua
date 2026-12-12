@@ -60,7 +60,7 @@ local HARDWIRED_KEYS = {
 }
 
 -- Rev 10: settings fixed to one value (their saved choice is dropped). The accent now always follows the theme,
--- the window texture belongs to the theme, the item borders, emblems and item level are always on and the
+-- the window texture belongs to the theme, the item borders and item level are always on and the
 -- BoE / WuE tag is never drawn on the tile (it was off by default and crowded the item level).
 local FIXED_KEYS = {
     "accent", "accentCustom", "windowTexture", "showEmblems", "slotSize", "bgOpacity", "itemBorders", "showItemLevel",
