@@ -67,6 +67,12 @@ local FIXED_KEYS = {
     "showBindType", "splitSetGear", "fullBagPrompt", "autoCloseBags",
 }
 
+-- Rev 11: everything that decides what is sold at a merchant.
+local AUTO_SELL_KEYS = {
+    "autoSellJunk", "sellGreenGear", "greenSellMargin", "sellBlueGear", "blueSellMargin", "gearPriceMaxAge",
+    "sellBoundGear",
+}
+
 -- Maps the old switches in one settings table onto the merged settings (an unset old key counts as its old default),
 -- then drops them. Used on the profile and on the template new characters start from.
 local function MergeSettings(t)
@@ -165,6 +171,14 @@ local function InitDatabases()
             if type(adb.charTemplate) == "table" then adb.charTemplate[key] = nil end
         end
         cdb.settingsRev = 10
+    end
+    -- Rev 11: everyone starts again from the current auto-sell defaults, once, whatever they had chosen.
+    if (cdb.settingsRev or 0) < 11 then
+        for _, key in ipairs(AUTO_SELL_KEYS) do
+            cdb[key] = DEFAULTS[key]
+            if type(adb.charTemplate) == "table" then adb.charTemplate[key] = nil end
+        end
+        cdb.settingsRev = 11
     end
 
     if type(adb.categoryOrder) ~= "table" then adb.categoryOrder = {} end

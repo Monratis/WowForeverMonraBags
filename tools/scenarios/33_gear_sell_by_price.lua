@@ -1,6 +1,6 @@
 local Wow = require("wow")
 
--- Scenario 33: green and blue gear sold at a merchant by Who Won That prices. Off by default; with it on, only
+-- Scenario 33: green and blue gear sold at a merchant by Who Won That prices. On by default; only
 -- plain gear whose auction house gain (after the 5% cut) is below the margin goes, and only while the last
 -- Auctionator scan is younger than the chosen age. Upgrades, better disenchants, items without an auction price,
 -- soulbound pieces (unless allowed), pins, hand-assigned items and non-gear stay.
@@ -61,9 +61,12 @@ local function Visit()
 end
 local function Has(slot) return c.env.C_Container.GetContainerItemInfo(0, slot) ~= nil end
 
--- 1. Off by default: nothing is sold.
+-- 1. On by default with a 30 s margin; switched off, nothing is sold.
 ns.db.autoSellJunk = true
-assert(Data.GetSetting("sellGreenGear") == false and Data.GetSetting("sellBlueGear") == false, "green selling is off by default")
+assert(Data.GetSetting("sellGreenGear") == true and Data.GetSetting("sellBlueGear") == true, "gear selling is on by default")
+assert(Data.GetSetting("greenSellMargin") == 30 and Data.GetSetting("blueSellMargin") == 30, "30 s by default")
+ns.db.sellGreenGear, ns.db.sellBlueGear = false, false
+ns.db.greenSellMargin = 10
 Visit()
 assert(c.money == 0, "nothing sold while the options are off")
 

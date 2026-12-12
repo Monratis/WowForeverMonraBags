@@ -209,7 +209,7 @@ local function Choices(prefix, ids)
     end
 end
 
--- Subpage for selling green and blue gear by Who Won That prices (GearSell.lua): all off by default.
+-- Subpage for selling green and blue gear by Who Won That prices (GearSell.lua).
 function Panel.RegisterGearSellPage(parent)
     if not Settings.RegisterVerticalLayoutSubcategory then return end
     local sub, subLayout = Settings.RegisterVerticalLayoutSubcategory(parent, L("gear_page_title"))

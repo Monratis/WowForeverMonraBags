@@ -59,7 +59,7 @@ local old = Wow.new({
 })
 old.load(".")
 local odb = old.ns.db
-assert(odb.settingsRev == 10, "profile moved to the current revision")
+assert(odb.settingsRev == 11, "profile moved to the current revision")
 for _, key in ipairs({ "hideReagentSlot", "barOpacity", "junkDesaturation", "pinnedInOneBag", "slotCountFormat", "showBagsIcon" }) do
     assert(odb[key] == nil, key .. " is gone from the profile")
 end

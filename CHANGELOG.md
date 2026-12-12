@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.1.30
+
+- **Auto-sell settings reset once, for everyone**: junk selling and price-based selling of green and blue gear are now on, and gear is sold to the vendor when the auction house would not pay at least 30 silver more (needs Who Won That and a fresh Auctionator scan). Soulbound gear is kept. Change any of it again under `/mbs` and it stays your way.
+- **Junk selling is not held up**: an error while pricing green or blue gear no longer stops the rest of the junk from being sold.
+
 ## 0.2.1.29
 
 - **Bag fill on the bag bar**: every bag on the bag bar and the bank bags bar now shows its used slots and its size, such as 9/16 (the bank bar showed free slots before).

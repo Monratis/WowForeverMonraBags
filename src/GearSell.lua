@@ -1,4 +1,4 @@
--- MonraBagSystem: price-based selling of green and blue gear at merchants (both off by default).
+-- MonraBagSystem: price-based selling of green and blue gear at merchants (on by default).
 -- A piece is sold only when Who Won That prices it from an auction house scan younger than the chosen age and the
 -- auction house would bring less than the chosen margin over the vendor price. Upgrades, items worth more as
 -- disenchant materials, and everything the junk rules protect (pins, sets, quest items, special bags) are kept.

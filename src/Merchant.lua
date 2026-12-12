@@ -48,6 +48,17 @@ local function Runs(setting, feature)
     return not (conflicts and conflicts.Yields(feature))
 end
 
+-- The price rules lean on other addons' data. A failure there is reported, but must not stop the sweep: junk
+-- in the later slots still has to be sold.
+local function SellsByPrice(info, link, bag, slot)
+    local ok, sell = pcall(GearSell.ShouldSell, info, link, bag, slot)
+    if not ok then
+        geterrorhandler()(sell)
+        return false
+    end
+    return sell
+end
+
 -------------------------------------------------------------------------------
 --  Safe SellJunk sweep (respects pins, sets, special bags, refundable items)
 -------------------------------------------------------------------------------
@@ -75,7 +86,7 @@ function Merchant.SellJunk(silent)
                     local link = info.hyperlink or (GetLinkFn and GetLinkFn(bag, slot))
                     local isJunk = Categories:IsJunk(itemID, info.quality, bag, slot, link)
                     local isGear = false
-                    if not isJunk and sellGear and GearSell.ShouldSell(info, link, bag, slot) then
+                    if not isJunk and sellGear and SellsByPrice(info, link, bag, slot) then
                         isJunk, isGear = true, true
                     end
 

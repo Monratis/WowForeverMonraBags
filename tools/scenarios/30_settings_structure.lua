@@ -70,9 +70,12 @@ assert(perPage.Top == 10 and Buttons(c.settingsCats[1]) == 1, "the top page hold
 assert(perPage[names[1]] == nil and Buttons(c.settingsSubCats[1]) == 0, "Categories: only the per-category switches")
 assert(perPage[names[2]] == nil and Buttons(c.settingsSubCats[2]) == 6 + 1, "Custom colors: one button per part and the reset")
 assert(perPage[names[3]] == 6 and Buttons(c.settingsSubCats[3]) == 0, "Selling gear: two switches, two margins, the scan age and bound gear")
-for _, key in ipairs({ "sellGreenGear", "sellBlueGear", "sellBoundGear" }) do
-    assert(ns.DEFAULTS[key] == false, key .. " is off by default")
+for _, key in ipairs({ "sellGreenGear", "sellBlueGear" }) do
+    assert(ns.DEFAULTS[key] == true, key .. " is on by default")
 end
+
+assert(ns.DEFAULTS.sellBoundGear == false, "soulbound gear is kept by default")
+assert(ns.DEFAULTS.greenSellMargin == 30 and ns.DEFAULTS.blueSellMargin == 30, "gear is kept from 30 s of auction gain")
 
 -- The top page lists, in order, what players look for first; the Blizzard bag bar switch is on it.
 local TOP_ORDER = { "defaultBagView", "theme", "bagScale", "showFactionCrest",
@@ -159,7 +162,7 @@ local db = Migrate({ qualityBorder = true, questBorder = false, setBorder = true
     autoCloseMap = true, autoSellReport = true, autoRepairReport = false, slotSpacing = 8, textureStrength = 30,
     windowVignette = false, ornateTitles = false, pinsPerCharacter = false, flashFind = false, tooltipExtraCounts = false,
     qualityBorderMin = "3", windowTexture = "marble" })
-assert(db.settingsRev == 10, "profile reaches the latest revision")
+assert(db.settingsRev == 11, "profile reaches the latest revision")
 assert(db.autoOpen == "all", "crafting on means the wide auto-open level")
 for _, key in ipairs(GONE_KEYS) do assert(db[key] == nil, key .. " is dropped from the profile") end
 
@@ -188,12 +191,12 @@ loud.wwtJunkThreshold = 10
 loud.junkLook = "coin"
 db, acct = Migrate(loud, { setupRev = 3, basicCategoriesMigrated = true, disabledCategories = {},
     charTemplate = { qtpCleanup = false, showPinnedItems = false, slotSize = 40 } }, 8)
-assert(db.settingsRev == 10, "revision 8 profile reaches 10")
+assert(db.settingsRev == 11, "revision 8 profile reaches 11")
 for _, key in ipairs(REV9_KEYS) do assert(db[key] == nil, key .. " is dropped from a revision 8 profile") end
 assert(acct.charTemplate.qtpCleanup == nil and acct.charTemplate.showPinnedItems == nil and acct.charTemplate.slotSize == nil,
     "the character template is cleaned too")
 assert(db.hideBagSlots == false, "an existing profile keeps showing the Blizzard bag bar")
-assert(db.autoSellJunk == false and db.theme == "dark", "the settings that remain keep their values")
+assert(db.autoSellJunk == true and db.theme == "dark", "auto-sell is reset by revision 11, other settings keep their values")
 assert(db.slotSize == nil and db.itemBorders == nil, "the fixed choices are gone")
 assert(acct.disabledCategories["Recent Items"] == true, "Recent Items was off, so the category stays off")
 
@@ -202,7 +205,7 @@ assert(acct2.disabledCategories["Recent Items"] == nil, "Recent Items was on, so
 
 local fresh = Wow.new({ items = {} })
 fresh.load(".")
-assert(fresh.ns.db.hideBagSlots == true and fresh.ns.db.settingsRev == 10, "a new profile hides the Blizzard bag bar")
+assert(fresh.ns.db.hideBagSlots == true and fresh.ns.db.settingsRev == 11, "a new profile hides the Blizzard bag bar")
 local freshCats = fresh.ns.CategoryManager:GetToggleableCategories()
 local recentOff = false
 for _, entry in ipairs(freshCats) do
@@ -217,9 +220,11 @@ local rev10 = { accent = "custom", accentCustom = "ff0000", windowTexture = "mar
     fullBagPrompt = false, autoCloseBags = true, theme = "dark", autoSellJunk = false, bagScale = 1.2, bagColumns = 9,
     bgCustom = "202020", colors = { bar = "303030" } }
 db, acct = Migrate(rev10, { setupRev = 3, charTemplate = { accent = "gold", slotSize = 40, bagScale = 1.2 } }, 9)
-assert(db.settingsRev == 10, "revision 9 profile reaches 10")
+assert(db.settingsRev == 11, "revision 9 profile reaches 11")
 for _, key in ipairs(REV10_KEYS) do assert(db[key] == nil, key .. " is dropped from a revision 9 profile") end
-assert(db.theme == "dark" and db.autoSellJunk == false and db.bagScale == 1.2 and db.bagColumns == 9,
+assert(db.autoSellJunk == true and db.sellGreenGear == true and db.greenSellMargin == 30 and db.sellBoundGear == false,
+    "revision 11 puts the auto-sell choices back to their defaults")
+assert(db.theme == "dark" and db.bagScale == 1.2 and db.bagColumns == 9,
     "the settings that remain keep their values, including the saved window columns")
 assert(db.bgCustom == "202020" and db.colors.bar == "303030", "picked colors stay")
 assert(acct.charTemplate.accent == nil and acct.charTemplate.slotSize == nil and acct.charTemplate.bagScale == 1.2,
