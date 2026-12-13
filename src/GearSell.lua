@@ -68,10 +68,10 @@ local function HasRecentPrice(link)
     return ok and type(days) == "number" and not IsSecret(days) and days <= MAX_PRICE_DAYS
 end
 
--- Pawn or GearQuest Forever calls it an upgrade, or cannot say (never sell on a guess).
+-- Only a clear yes from Pawn or GearQuest Forever keeps a piece; the sale itself is confirmed in the review list.
 local function IsUpgrade(link)
-    if not (Upgrades and Upgrades.MayBeUpgrade) then return false end
-    return (Upgrades.MayBeUpgrade(link))
+    if not (Upgrades and Upgrades.IsSureUpgrade) then return false end
+    return (Upgrades.IsSureUpgrade(link))
 end
 
 local function IsRefundable(bag, slot)
@@ -133,7 +133,7 @@ function GearSell.Explain(info, link, bag, slot)
     end
     if IsRefundable(bag, slot) then return false, "still refundable" end
     if not GearSell.PricesAreFresh() then return false, "auction prices are missing or too old" end
-    if IsUpgrade(link) then return false, "Pawn or GearQuest calls it an upgrade (or Pawn is not ready)" end
+    if IsUpgrade(link) then return false, "Pawn or GearQuest calls it an upgrade" end
     return PriceVerdict(link, quality, vendor, info.isBound == true)
 end
 

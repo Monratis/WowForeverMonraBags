@@ -1,7 +1,7 @@
 local Wow = require("wow")
 
 -- Scenario 35: only gray and hand-marked items are sold without asking. Everything else waits in the review list,
--- which sells at most 12 a click, and every doubt about an item keeps it.
+-- which sells at most 12 a click, and doubts about price or loot keep an item.
 local items = {
     [60001] = { itemID = 60001, name = "Grey Fang", quality = 0, classID = 15, subClassID = 0, sellPrice = 10 },
     [60002] = { itemID = 60002, name = "Marked Cloth", quality = 1, classID = 7, subClassID = 5, sellPrice = 20 },
@@ -37,13 +37,13 @@ end
 ns.db.autoSellJunk = true
 ns.CategoryManager:AssignItem(60002, "Junk")
 
--- Gray boots Pawn calls an upgrade, or cannot judge, stay even with its arrows switched off.
+-- Gray boots stay only when Pawn says they are an upgrade, even with its arrows switched off; no answer is not a yes.
 for _, verdict in ipairs({ "yes", "error" }) do
     pawn = verdict
     ns.Upgrades.Forget()
     c.setItem(0, 5, 60005)
     Visit()
-    assert(Has(5), "boots kept while Pawn says " .. verdict)
+    assert(Has(5) == (verdict == "yes"), "boots and Pawn saying " .. verdict)
     Leave()
 end
 

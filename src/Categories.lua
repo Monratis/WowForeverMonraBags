@@ -774,15 +774,15 @@ function CategoryManager:GetAssignment(itemID)
 end
 
 -- Pawn or GearQuest Forever calls this weapon or armor piece an upgrade, so it is never junk, whatever its
--- quality. While Pawn has no answer yet the piece stays out of Junk (never sell on a guess) and the windows
--- redraw shortly, when Pawn can tell.
+-- quality. Without such a yes it follows the junk rules; when Pawn has no answer yet the windows redraw shortly,
+-- so a late yes still takes the piece out of Junk.
 local function IsGearUpgrade(itemLink, classID)
     if classID ~= IC_WEAPON and classID ~= IC_ARMOR then return false end
     local upgrades = ns.Upgrades
-    if not (upgrades and upgrades.MayBeUpgrade) then return false end
-    local maybe, pending = upgrades.MayBeUpgrade(itemLink)
+    if not (upgrades and upgrades.IsSureUpgrade) then return false end
+    local sure, pending = upgrades.IsSureUpgrade(itemLink)
     if pending then upgrades.RefreshSoon() end
-    return maybe
+    return sure
 end
 
 local function IsAutoQualityJunk(itemLink, itemID, bag, slot, slotQuality, classID, subClassID, equipSlot)

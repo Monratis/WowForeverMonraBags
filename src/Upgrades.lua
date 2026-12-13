@@ -85,14 +85,15 @@ function Upgrades.Check(link)
     return PawnSays(link), GearQuestSays(link)
 end
 
--- For selling, not drawing: true unless every upgrade addon says no, whatever their arrow switches say. The second
--- result is true when Pawn should be asked again soon.
-function Upgrades.MayBeUpgrade(link)
+-- For selling, not drawing: true only when an upgrade addon says so, whatever its arrow switches say. No answer is
+-- not a yes. The second result is true when Pawn should be asked again soon.
+function Upgrades.IsSureUpgrade(link)
+    -- A secret link cannot be shown to either addon, so nothing is known about the item.
     if IsSecret(link) then return true, false end
     if type(link) ~= "string" then return false, false end
-    if GearQuestVerdict(link) ~= false then return true, false end
+    if GearQuestVerdict(link) == true then return true, false end
     local pawn, failed = PawnVerdict(link)
-    return pawn ~= false, pawn == nil and not failed
+    return pawn == true, pawn == nil and not failed
 end
 
 local _refreshQueued = false
