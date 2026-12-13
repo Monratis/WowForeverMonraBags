@@ -779,10 +779,10 @@ end
 local function IsGearUpgrade(itemLink, classID)
     if classID ~= IC_WEAPON and classID ~= IC_ARMOR then return false end
     local upgrades = ns.Upgrades
-    if not (upgrades and upgrades.Check) then return false end
-    local pawn, gearQuest = upgrades.Check(itemLink)
-    if pawn == nil then upgrades.RefreshSoon() end
-    return pawn ~= false or gearQuest == true
+    if not (upgrades and upgrades.MayBeUpgrade) then return false end
+    local maybe, pending = upgrades.MayBeUpgrade(itemLink)
+    if pending then upgrades.RefreshSoon() end
+    return maybe
 end
 
 local function IsAutoQualityJunk(itemLink, itemID, bag, slot, slotQuality, classID, subClassID, equipSlot)
@@ -863,6 +863,15 @@ function CategoryManager:IsJunk(itemID, quality, bag, slot, itemLink)
     if assigned then return false end
     if self:IsObsoleteQuestItem(itemID, bag, slot) then return true end
     return IsAutoQualityJunk(itemLink, itemID, bag, slot, quality)
+end
+
+-- Sold without asking: what the player marked as junk by hand, and items gray by both the slot and the item data.
+function CategoryManager:IsSureJunk(itemID, quality, itemLink)
+    local assignments = DB().itemAssignments
+    if assignments and assignments[itemID] == JUNK_KEY then return true end
+    if IsSecret(quality) or quality ~= 0 or not (C_Item and C_Item.GetItemInfo) then return false end
+    local _, _, itemQuality = C_Item.GetItemInfo(itemLink or itemID)
+    return not IsSecret(itemQuality) and itemQuality == 0
 end
 
 -- Index of the first category with `key`, or nil.

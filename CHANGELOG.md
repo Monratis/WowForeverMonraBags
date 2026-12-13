@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.1.32
+
+- **You confirm before gear is sold**: only gray items and items you marked as junk are sold on their own. White junk, green and blue gear offered by price and leftover quest items now appear in a list at the merchant; click an item to keep it, then sell the rest with one button.
+- **Every sale from the list can be bought back**: one click sells at most the 12 items the vendor remembers.
+- **Upgrades are protected even with arrows off**: Pawn and GearQuest Forever are asked whether an item is an upgrade even when their arrows are hidden, and an item they cannot judge is kept.
+- **Containers with loot stay**: an unopened item with loot inside is never sold, gray ones included.
+
 ## 0.2.1.31
 
 - **Sell Junk always answers**: when there is nothing to sell (usually because auto-sell already did it as the vendor opened), the button, the right-click on the coin and `/mbs sell` now say so in chat instead of doing nothing visible.

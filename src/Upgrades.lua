@@ -15,21 +15,29 @@ function Upgrades.Forget()
     wipe(_pawnByLink)
 end
 
--- true / false, or nil when Pawn cannot answer yet (stats not loaded or its time budget used up): ask again soon.
-local function PawnSays(link)
+-- Pawn's own verdict, whether or not its arrows are shown: true / false, or nil when it cannot answer yet (stats
+-- not loaded or its time budget used up). A second result of true means it raised an error instead.
+local function PawnVerdict(link)
     if type(PawnShouldItemLinkHaveUpgradeArrow) ~= "function" then return false end
     if not PawnIsInitialized then return nil end
-    if not (PawnCommon and PawnCommon.ShowBagUpgradeAdvisor) then return false end
     local known = _pawnByLink[link]
     if known ~= nil then return known end
     -- No level check: the arrow follows Pawn's tooltip, which calls gear for a later level an upgrade too.
     local ok, isUpgrade = pcall(PawnShouldItemLinkHaveUpgradeArrow, link, false)
-    if not ok then return false end
+    if not ok then return nil, true end
     if isUpgrade ~= nil then
         isUpgrade = isUpgrade == true
         _pawnByLink[link] = isUpgrade
     end
     return isUpgrade
+end
+
+-- What Pawn's arrow shows: its own switch turns it off.
+local function PawnSays(link)
+    if PawnIsInitialized and not (PawnCommon and PawnCommon.ShowBagUpgradeAdvisor) then return false end
+    local verdict, failed = PawnVerdict(link)
+    if failed then return false end
+    return verdict
 end
 
 -- The same green "+N" GearQuest prints in the item tooltip: this piece against what is worn in its slot.
@@ -51,24 +59,40 @@ local function GearQuestDelta(gq, data, link)
     return data:GearScoreArrowDelta(entry, ctx)
 end
 
-local function GearQuestSays(link)
+-- GearQuest's verdict: true / false, or nil when it cannot judge for this character right now.
+local function GearQuestVerdict(link)
     local gq = _G.GearQuest
     local data = type(gq) == "table" and gq.Data
     if not (type(data) == "table" and data.EntryForItemLink and data.GearScoreContext and data.GearScoreArrowDelta) then
         return false
     end
-    -- Simulation ranks gear for another class or level; GearQuest paints no arrows then either.
-    if gq.IsPreviewEnabled and gq:IsPreviewEnabled() then return false end
-    local settings = GearQuestForeverDB and GearQuestForeverDB.settings
-    if settings and settings.hideUpgradeArrows then return false end
+    -- Simulation ranks gear for another class or level.
+    if gq.IsPreviewEnabled and gq:IsPreviewEnabled() then return nil end
     local ok, delta = pcall(GearQuestDelta, gq, data, link)
-    return ok and type(delta) == "number" and delta > 0
+    if not ok then return nil end
+    return type(delta) == "number" and delta > 0
 end
 
--- Pawn's verdict (true / false / nil = not yet) and GearQuest's (true / false) for one item link.
+local function GearQuestSays(link)
+    local settings = GearQuestForeverDB and GearQuestForeverDB.settings
+    if settings and settings.hideUpgradeArrows then return false end
+    return GearQuestVerdict(link) == true
+end
+
+-- Pawn's arrow (true / false / nil = not yet) and GearQuest's (true / false) for one item link.
 function Upgrades.Check(link)
     if type(link) ~= "string" or IsSecret(link) then return false, false end
     return PawnSays(link), GearQuestSays(link)
+end
+
+-- For selling, not drawing: true unless every upgrade addon says no, whatever their arrow switches say. The second
+-- result is true when Pawn should be asked again soon.
+function Upgrades.MayBeUpgrade(link)
+    if IsSecret(link) then return true, false end
+    if type(link) ~= "string" then return false, false end
+    if GearQuestVerdict(link) ~= false then return true, false end
+    local pawn, failed = PawnVerdict(link)
+    return pawn ~= false, pawn == nil and not failed
 end
 
 local _refreshQueued = false

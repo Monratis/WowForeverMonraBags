@@ -68,11 +68,10 @@ local function HasRecentPrice(link)
     return ok and type(days) == "number" and not IsSecret(days) and days <= MAX_PRICE_DAYS
 end
 
--- Pawn or GearQuest Forever calls it an upgrade; Pawn still loading counts as one (never sell on a guess).
+-- Pawn or GearQuest Forever calls it an upgrade, or cannot say (never sell on a guess).
 local function IsUpgrade(link)
-    if not (Upgrades and Upgrades.Check) then return false end
-    local pawn, gearQuest = Upgrades.Check(link)
-    return pawn ~= false or gearQuest == true
+    if not (Upgrades and Upgrades.MayBeUpgrade) then return false end
+    return (Upgrades.MayBeUpgrade(link))
 end
 
 local function IsRefundable(bag, slot)

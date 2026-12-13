@@ -67,6 +67,7 @@ local function Visit()
     c.atMerchant = true
     c.fire("MERCHANT_SHOW")
     c.advance(2)
+    ns.SellReview.Sell() -- gear is only offered: confirm the whole list
     c.atMerchant = false
     c.fire("MERCHANT_CLOSED")
 end

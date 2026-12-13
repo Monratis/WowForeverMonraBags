@@ -2,6 +2,7 @@ local _, ns = ...
 
 local L = ns.L
 local Print = ns.Print
+local IsSecret = ns.IsSecret
 local FormatMoney = ns.FormatMoney
 local SpecialBags = ns.SpecialBags
 local FifthSlotFamily = ns.FifthSlotFamily
@@ -63,100 +64,108 @@ end
 --  Safe SellJunk sweep (respects pins, sets, special bags, refundable items)
 -------------------------------------------------------------------------------
 
--- byHand: the player asked for the sale, so an empty result is said too; a silent button looks broken.
-function Merchant.SellJunk(silent, byHand)
-    if not _merchantOpen then return 0, 0, 0 end
+local function IsRefundable(bag, slot)
+    if not GetPurchaseInfoFn then return false end
+    local purchase = GetPurchaseInfoFn(bag, slot, false)
+    if not purchase then return false end
+    if IsSecret(purchase.refundSeconds) then return true end
+    return (purchase.refundSeconds or 0) > 0
+end
 
+-- What may be sold from one slot: nil when it is not junk; false when it is junk that has to stay; else the entry
+-- and whether it may go without asking.
+local function Judge(bag, slot, setGear, sellGear)
+    local info = GetContainerItemInfoFn and GetContainerItemInfoFn(bag, slot)
+    if not (info and info.itemID) or info.isLocked then return nil end
+    local itemID = info.itemID
+    local link = info.hyperlink or (GetLinkFn and GetLinkFn(bag, slot))
+    local isJunk = Categories:IsJunk(itemID, info.quality, bag, slot, link)
+    local isGear = not isJunk and sellGear and SellsByPrice(info, link, bag, slot)
+    if not (isJunk or isGear) then return nil end
+
+    -- An unopened container still has its loot inside.
+    if Data.IsItemPinned(link, itemID) or setGear[bag * 1000 + slot] or info.hasNoValue or info.hasLoot
+        or QuestNeedsItem(itemID) or IsRefundable(bag, slot) then
+        return false
+    end
+    local query = link or itemID
+    if not query or not GetItemInfoFn then return false end
+    local name, _, quality, _, _, _, _, _, _, _, price = GetItemInfoFn(query)
+    if not price or price <= 0 then return false end
+
+    local count = info.stackCount or 1
+    local entry = {
+        bag = bag, slot = slot, itemID = itemID, link = link, name = name or link, count = count,
+        copper = price * count, quality = info.quality or quality, icon = info.iconFileID,
+    }
+    return entry, not isGear and Categories:IsSureJunk(itemID, info.quality, link)
+end
+
+-- Every junk piece in the bags: what goes without asking (gray items and what the player marked by hand), what is
+-- only offered in the review list, and how many junk pieces have to stay.
+function Merchant.Scan()
     local specialSet = SpecialBags() or {}
     local setGear = Categories:GetSetGearLookup() or {}
-    local soldCount = 0
-    local soldCopper = 0
-    local unsoldCount = 0
-
     local isFifthReagent = FifthSlotFamily and (FifthSlotFamily() or 0) ~= 0
     local sellGear = GearSell.AnyEnabled()
-    local soldGear = {}
-    local gearQueue = {}
-
-    local function Sell(bag, slot, info, sellPrice)
-        UseItemFn(bag, slot)
-        soldCount = soldCount + 1
-        soldCopper = soldCopper + sellPrice * (info.stackCount or 1)
-    end
+    local sure, review, kept = {}, {}, 0
 
     for bag = 0, 5 do
         if not specialSet[bag] and not (bag == 5 and isFifthReagent) then
-            local num = GetSlotsFn and GetSlotsFn(bag) or 0
-            for slot = 1, num do
-                local info = GetContainerItemInfoFn and GetContainerItemInfoFn(bag, slot)
-                if info and info.itemID and not info.isLocked then
-                    local itemID = info.itemID
-                    local link = info.hyperlink or (GetLinkFn and GetLinkFn(bag, slot))
-                    local isJunk = Categories:IsJunk(itemID, info.quality, bag, slot, link)
-                    local isGear = false
-                    if not isJunk and sellGear and SellsByPrice(info, link, bag, slot) then
-                        isJunk, isGear = true, true
-                    end
-
-                    if isJunk then
-                        local skip = false
-                        if Data.IsItemPinned(link, itemID) then skip = true end
-                        if not skip and setGear[bag * 1000 + slot] then skip = true end
-                        if not skip and info.hasNoValue then skip = true end
-                        if not skip and QuestNeedsItem(itemID) then skip = true end
-                        if not skip and GetPurchaseInfoFn then
-                            local purchase = GetPurchaseInfoFn(bag, slot, false)
-                            if purchase and purchase.refundSeconds and purchase.refundSeconds > 0 then skip = true end
-                        end
-
-                        local sellPrice = 0
-                        local query = link or itemID
-                        if not skip then
-                            if not query or not GetItemInfoFn then
-                                skip = true
-                            else
-                                sellPrice = select(11, GetItemInfoFn(query)) or 0
-                                if sellPrice <= 0 then skip = true end
-                            end
-                        end
-
-                        if skip then
-                            unsoldCount = unsoldCount + 1
-                        elseif UseItemFn and isGear then
-                            gearQueue[#gearQueue + 1] = { bag = bag, slot = slot, info = info, price = sellPrice, link = link }
-                        elseif UseItemFn then
-                            Sell(bag, slot, info, sellPrice)
-                        end
-                    end
+            for slot = 1, (GetSlotsFn and GetSlotsFn(bag) or 0) do
+                local entry, isSure = Judge(bag, slot, setGear, sellGear)
+                if entry == false then
+                    kept = kept + 1
+                elseif entry then
+                    local list = isSure and sure or review
+                    list[#list + 1] = entry
                 end
             end
         end
     end
+    return sure, review, kept
+end
 
-    -- The vendor keeps only the last 12 sales for buyback: gear goes after the junk, so a piece sold on a wrong
-    -- price can still be bought back.
-    for _, gear in ipairs(gearQueue) do
-        Sell(gear.bag, gear.slot, gear.info, gear.price)
-        soldGear[#soldGear + 1] = gear.link
+function Merchant.SellEntry(entry)
+    -- Without a merchant the same call would use or equip the item.
+    if _merchantOpen and UseItemFn then UseItemFn(entry.bag, entry.slot) end
+end
+
+local function RefreshBags()
+    if ns.BagWindow and ns.BagWindow.RefreshIfShown then
+        ns.BagWindow.RefreshIfShown()
+    end
+end
+
+-- byHand: the player asked for the sale, so an empty result is said too (a silent button looks broken) and a
+-- closed review list comes back.
+function Merchant.SellJunk(silent, byHand)
+    if not _merchantOpen then return 0, 0, 0 end
+
+    local sure, review, unsoldCount = Merchant.Scan()
+    local soldCount, soldCopper = 0, 0
+    for _, entry in ipairs(sure) do
+        Merchant.SellEntry(entry)
+        soldCount = soldCount + 1
+        soldCopper = soldCopper + entry.copper
     end
 
-    -- Gear sold by price is named, so a wrong price is noticed while buyback still has the item.
-    if #soldGear > 0 then
-        Print(L("sold_gear_list", table.concat(soldGear, " ")))
-    end
     if not silent then
         if soldCount > 0 then
             Print(L("sold_junk_summary", soldCount, FormatMoney(soldCopper)))
         elseif unsoldCount > 0 then
             Print(L("unsold_junk_count", unsoldCount))
-        elseif byHand then
+        elseif byHand and #review == 0 then
             Print(L("sell_nothing"))
         end
     end
 
-    if ns.BagWindow and ns.BagWindow.RefreshIfShown then
-        ns.BagWindow.RefreshIfShown()
+    local reviewList = ns.SellReview
+    if reviewList then
+        if byHand then reviewList.Reset() end
+        reviewList.Offer()
     end
+    RefreshBags()
 
     return soldCount, soldCopper, unsoldCount
 end
@@ -229,9 +238,18 @@ local function PerformRepairStep(isTopUp)
     return false
 end
 
+-- A sale from the review list brought money a repair may have been waiting for.
+function Merchant.AfterSale()
+    RefreshBags()
+    if C_Timer and C_Timer.After then
+        C_Timer.After(0.3, function() PerformRepairStep(true) end)
+    end
+end
+
 function Merchant.OnMerchantShow()
     _merchantOpen = true
     _pendingTopUpRepair = false
+    if ns.SellReview then ns.SellReview.Reset() end
     Data.SetItemPanelOpen("merchant", true)
 
     if Data.AutoOpenEnabled("merchant") and ns.BagWindow and ns.BagWindow.Show then
@@ -283,6 +301,7 @@ end
 function Merchant.OnMerchantClosed()
     _merchantOpen = false
     _pendingTopUpRepair = false
+    if ns.SellReview then ns.SellReview.Hide() end
     Data.SetItemPanelOpen("merchant", false)
     local shouldClose = Data.ConsumeAutoOpened("merchant") and Data.AutoOpenEnabled("merchant")
 

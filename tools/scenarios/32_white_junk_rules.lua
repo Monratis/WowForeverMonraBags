@@ -118,6 +118,10 @@ c.atMerchant = true
 c.fire("MERCHANT_SHOW")
 c.advance(0.5)
 
+-- White junk waits for the player's word
+assert(c.money == 10000 and ns.SellReview.IsShown(), "white junk is listed, not sold")
+ns.SellReview.Sell()
+
 assert(c.money == 10580, "Expected 10580c after selling white junk, got " .. tostring(c.money))
 assert(c.env.C_Container.GetContainerItemInfo(0, 1) == nil, "White weapon should be sold")
 assert(c.env.C_Container.GetContainerItemInfo(0, 2) == nil, "White armor should be sold")
