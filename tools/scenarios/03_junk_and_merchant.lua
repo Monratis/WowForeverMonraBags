@@ -78,6 +78,18 @@ assert(c.env.C_Container.GetContainerItemInfo(0, 6) ~= nil, "Refundable gear pro
 assert(c.env.C_Container.GetContainerItemInfo(0, 7) ~= nil, "hasNoValue protected")
 assert(c.env.C_Container.GetContainerItemInfo(2, 1) ~= nil, "SpecialBag protected")
 
+-- A sale asked for by hand answers even when there is nothing left to sell
+local said = {}
+local chat = c.env.DEFAULT_CHAT_FRAME
+local addMessage = chat.AddMessage
+chat.AddMessage = function(_, msg) said[#said + 1] = msg end
+for _, slot in ipairs({ 3, 4, 5, 6, 7 }) do c.env.C_Container.UseContainerItem(0, slot) end
+ns.Merchant.SellJunk(false)
+assert(#said == 0, "Auto-sell stays quiet when there is nothing to sell")
+ns.Merchant.SellJunk(false, true)
+assert(#said == 1 and said[1]:find(ns.L("sell_nothing"), 1, true), "Manual sale says there is nothing to sell")
+chat.AddMessage = addMessage
+
 c.atMerchant = false
 c.fire("MERCHANT_CLOSED")
 assert(not ns.Merchant.IsMerchantOpen())

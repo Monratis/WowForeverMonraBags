@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.1.31
+
+- **Sell Junk always answers**: when there is nothing to sell (usually because auto-sell already did it as the vendor opened), the button, the right-click on the coin and `/mbs sell` now say so in chat instead of doing nothing visible.
+- **Tools and thrown weapons are safe**: profession tools (such as a Skinning Knife, which is a dagger) and stacks of thrown weapons are no longer treated as junk.
+- **Buyback keeps your gear**: gear sold by price now goes after the junk, so it is among the last sales the vendor remembers.
+- **Old auction prices do not sell**: green and blue gear is kept when Auctionator has not seen that item on the auction house for more than a day, however fresh the last scan is.
+
 ## 0.2.1.30
 
 - **Auto-sell settings reset once, for everyone**: junk selling and price-based selling of green and blue gear are now on, and gear is sold to the vendor when the auction house would not pay at least 30 silver more (needs Who Won That and a fresh Auctionator scan). Soulbound gear is kept. Change any of it again under `/mbs` and it stays your way.

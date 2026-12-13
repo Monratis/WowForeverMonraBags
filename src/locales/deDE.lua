@@ -92,6 +92,7 @@ ns.locales.deDE = {
 
     sold_junk_summary = "%d Müllgegenstand/-stände für %s verkauft",
     unsold_junk_count = "%d Müllgegenstand/-stände konnten nicht verkauft werden.",
+    sell_nothing = "Nichts zu verkaufen: Es ist kein Müll in deinen Taschen.",
     repaired_for = "Alles repariert für %s",
     repaired_guild_suffix = " (Gildenbank)",
     repair_broke = "Nicht genug Gold zum Reparieren.",

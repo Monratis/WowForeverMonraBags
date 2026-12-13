@@ -92,6 +92,7 @@ ns.locales.esES = {
 
     sold_junk_summary = "Vendido(s) %d objeto(s) por %s",
     unsold_junk_count = "%d objeto(s) no se pudieron vender.",
+    sell_nothing = "Nada que vender: no hay basura en tus bolsas.",
     repaired_for = "Equipo reparado por %s",
     repaired_guild_suffix = " (banco de hermandad)",
     repair_broke = "No hay suficiente oro para reparar.",

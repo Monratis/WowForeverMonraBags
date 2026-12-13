@@ -92,6 +92,7 @@ ns.locales.zhCN = {
 
     sold_junk_summary = "已出售 %d 件垃圾，获得 %s",
     unsold_junk_count = "%d 件垃圾无法出售。",
+    sell_nothing = "没有可出售的物品：背包里没有垃圾。",
     repaired_for = "已修理装备，花费 %s",
     repaired_guild_suffix = "（公会银行）",
     repair_broke = "金币不足，无法修理。",

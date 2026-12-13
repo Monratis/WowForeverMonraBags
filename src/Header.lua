@@ -661,7 +661,7 @@ function Header.Create(parent, opts)
             end
             if mouseBtn == "RightButton" then
                 if ns.Merchant and ns.Merchant.IsMerchantOpen and ns.Merchant.IsMerchantOpen() then
-                    ns.Merchant.SellJunk()
+                    ns.Merchant.SellJunk(false, true)
                     return
                 end
             end
@@ -691,7 +691,7 @@ function Header.Create(parent, opts)
         sellBtn:SetScript("OnLeave", HideWidgetTooltip)
         sellBtn:SetScript("OnClick", function()
             if ns.Merchant and ns.Merchant.SellJunk then
-                ns.Merchant.SellJunk()
+                ns.Merchant.SellJunk(false, true)
             end
         end)
         sellBtn:Hide()

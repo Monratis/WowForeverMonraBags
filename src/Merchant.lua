@@ -63,7 +63,8 @@ end
 --  Safe SellJunk sweep (respects pins, sets, special bags, refundable items)
 -------------------------------------------------------------------------------
 
-function Merchant.SellJunk(silent)
+-- byHand: the player asked for the sale, so an empty result is said too; a silent button looks broken.
+function Merchant.SellJunk(silent, byHand)
     if not _merchantOpen then return 0, 0, 0 end
 
     local specialSet = SpecialBags() or {}
@@ -75,6 +76,13 @@ function Merchant.SellJunk(silent)
     local isFifthReagent = FifthSlotFamily and (FifthSlotFamily() or 0) ~= 0
     local sellGear = GearSell.AnyEnabled()
     local soldGear = {}
+    local gearQueue = {}
+
+    local function Sell(bag, slot, info, sellPrice)
+        UseItemFn(bag, slot)
+        soldCount = soldCount + 1
+        soldCopper = soldCopper + sellPrice * (info.stackCount or 1)
+    end
 
     for bag = 0, 5 do
         if not specialSet[bag] and not (bag == 5 and isFifthReagent) then
@@ -114,17 +122,22 @@ function Merchant.SellJunk(silent)
 
                         if skip then
                             unsoldCount = unsoldCount + 1
+                        elseif UseItemFn and isGear then
+                            gearQueue[#gearQueue + 1] = { bag = bag, slot = slot, info = info, price = sellPrice, link = link }
                         elseif UseItemFn then
-                            local stack = info.stackCount or 1
-                            UseItemFn(bag, slot)
-                            soldCount = soldCount + 1
-                            soldCopper = soldCopper + (sellPrice * stack)
-                            if isGear then soldGear[#soldGear + 1] = link end
+                            Sell(bag, slot, info, sellPrice)
                         end
                     end
                 end
             end
         end
+    end
+
+    -- The vendor keeps only the last 12 sales for buyback: gear goes after the junk, so a piece sold on a wrong
+    -- price can still be bought back.
+    for _, gear in ipairs(gearQueue) do
+        Sell(gear.bag, gear.slot, gear.info, gear.price)
+        soldGear[#soldGear + 1] = gear.link
     end
 
     -- Gear sold by price is named, so a wrong price is noticed while buyback still has the item.
@@ -136,6 +149,8 @@ function Merchant.SellJunk(silent)
             Print(L("sold_junk_summary", soldCount, FormatMoney(soldCopper)))
         elseif unsoldCount > 0 then
             Print(L("unsold_junk_count", unsoldCount))
+        elseif byHand then
+            Print(L("sell_nothing"))
         end
     end
 

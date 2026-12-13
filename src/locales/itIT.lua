@@ -92,6 +92,7 @@ ns.locales.itIT = {
 
     sold_junk_summary = "Venduti %d scarti per %s",
     unsold_junk_count = "%d scarti non venduti.",
+    sell_nothing = "Niente da vendere: non ci sono scarti nelle borse.",
     repaired_for = "Riparato tutto per %s",
     repaired_guild_suffix = " (banca gilda)",
     repair_broke = "Oro insufficiente per riparare.",

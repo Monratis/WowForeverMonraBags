@@ -92,6 +92,7 @@ ns.locales.plPL = {
 
     sold_junk_summary = "Sprzedano %d śmieci za %s",
     unsold_junk_count = "Nie udało się sprzedać %d przedmiotów.",
+    sell_nothing = "Nie ma nic do sprzedania: w torbach nie ma śmieci.",
     repaired_for = "Naprawiono ekwipunek za %s",
     repaired_guild_suffix = " (bank gildii)",
     repair_broke = "Za mało złota na naprawę.",

@@ -92,6 +92,7 @@ ns.locales.koKR = {
 
     sold_junk_summary = "잡동사니 %d개 판매 (%s)",
     unsold_junk_count = "%d개의 아이템을 판매하지 못했습니다.",
+    sell_nothing = "판매할 것이 없습니다. 가방에 잡동사니가 없습니다.",
     repaired_for = "수리 완료: %s",
     repaired_guild_suffix = " (길드 은행)",
     repair_broke = "수리할 골드가 부족합니다.",

@@ -92,6 +92,7 @@ ns.locales.ruRU = {
 
     sold_junk_summary = "Продано %d предм. на %s",
     unsold_junk_count = "Не удалось продать %d предм.",
+    sell_nothing = "Продавать нечего: в сумках нет хлама.",
     repaired_for = "Экипировка починена за %s",
     repaired_guild_suffix = " (банк гильдии)",
     repair_broke = "Недостаточно золота для починки.",

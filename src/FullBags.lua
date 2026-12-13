@@ -53,31 +53,6 @@ local function IsQuestSlot(bag, slot)
     return q.isQuestItem == true or q.questID ~= nil
 end
 
--- Reusable profession tools: a recipe or gathering node needs them in the bags, and losing one means a trip
--- back to a trainer or a rare drop, whatever little it sells for.
-local PROFESSION_TOOL_IDS = {
-    [2901] = true,  -- Mining Pick
-    [5956] = true,  -- Blacksmith Hammer
-    [7005] = true,  -- Skinning Knife
-    [6219] = true,  -- Arclight Spanner
-    [10498] = true, -- Gyromatic Micro-Adjustor
-    [9149] = true,  -- Philosopher's Stone
-    [13503] = true, -- Alchemist's Stone
-    [15846] = true, -- Salt Shaker
-    [19901] = true, -- Zulian Slicer (skinning)
-    [20815] = true, -- Jeweler's Kit
-    [40772] = true, -- Gnomish Army Knife
-    [6218] = true,  -- Runed Copper Rod
-    [6339] = true,  -- Runed Silver Rod
-    [11130] = true, -- Runed Golden Rod
-    [11145] = true, -- Runed Truesilver Rod
-    [16207] = true, -- Runed Arcanite Rod
-    [22461] = true, -- Runed Fel Iron Rod
-    [22462] = true, -- Runed Adamantite Rod
-    [22463] = true, -- Runed Eternium Rod
-    [44452] = true, -- Runed Titanium Rod
-}
-
 local IC = Enum and Enum.ItemClass or {}
 local IC_KEY = IC.Key or 13
 local IC_PROFESSION = IC.Profession or 19
@@ -86,7 +61,7 @@ local WEAPON_SUB_FISHINGPOLE = (Enum and Enum.ItemWeaponSubclass and Enum.ItemWe
 
 -- Tools for professions (the known list, profession equipment, fishing poles) and keys are never offered.
 local function IsProfessionTool(itemID)
-    if PROFESSION_TOOL_IDS[itemID] then return true end
+    if Categories.PROFESSION_TOOL_IDS[itemID] then return true end
     local _, _, _, _, _, classID, subClassID = C_Item.GetItemInfoInstant(itemID)
     if classID == IC_KEY or classID == IC_PROFESSION then return true end
     return classID == IC_WEAPON and subClassID == WEAPON_SUB_FISHINGPOLE

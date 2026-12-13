@@ -22,6 +22,7 @@ local IC_BATTLEPET    = IC.Battlepet or 17
 
 local WEAPON_SUB_GENERIC     = (Enum and Enum.ItemWeaponSubclass and Enum.ItemWeaponSubclass.Generic) or 14
 local WEAPON_SUB_FISHINGPOLE = (Enum and Enum.ItemWeaponSubclass and Enum.ItemWeaponSubclass.Fishingpole) or 20
+local WEAPON_SUB_THROWN      = (Enum and Enum.ItemWeaponSubclass and Enum.ItemWeaponSubclass.Thrown) or 16
 local ARMOR_SUB_COSMETIC     = (Enum and Enum.ItemArmorSubclass and Enum.ItemArmorSubclass.Cosmetic) or 5
 local ARMOR_SUB_LIBRAM       = (Enum and Enum.ItemArmorSubclass and Enum.ItemArmorSubclass.Libram) or 7
 local ARMOR_SUB_IDOL         = (Enum and Enum.ItemArmorSubclass and Enum.ItemArmorSubclass.Idol) or 8
@@ -50,6 +51,31 @@ local FOREVER_CAMP_IDS = {
     [279943] = true, [279959] = true, [279981] = true, [279961] = true, [279957] = true,
     [279974] = true, [279982] = true, [279968] = true, [279940] = true, [279951] = true,
     [279967] = true, [279965] = true, [279966] = true,
+}
+
+-- Reusable profession tools: a recipe or gathering node needs them in the bags, and losing one means a trip
+-- back to a trainer or a rare drop, whatever little it sells for.
+local PROFESSION_TOOL_IDS = {
+    [2901] = true,  -- Mining Pick
+    [5956] = true,  -- Blacksmith Hammer
+    [7005] = true,  -- Skinning Knife
+    [6219] = true,  -- Arclight Spanner
+    [10498] = true, -- Gyromatic Micro-Adjustor
+    [9149] = true,  -- Philosopher's Stone
+    [13503] = true, -- Alchemist's Stone
+    [15846] = true, -- Salt Shaker
+    [19901] = true, -- Zulian Slicer (skinning)
+    [20815] = true, -- Jeweler's Kit
+    [40772] = true, -- Gnomish Army Knife
+    [6218] = true,  -- Runed Copper Rod
+    [6339] = true,  -- Runed Silver Rod
+    [11130] = true, -- Runed Golden Rod
+    [11145] = true, -- Runed Truesilver Rod
+    [16207] = true, -- Runed Arcanite Rod
+    [22461] = true, -- Runed Fel Iron Rod
+    [22462] = true, -- Runed Adamantite Rod
+    [22463] = true, -- Runed Eternium Rod
+    [44452] = true, -- Runed Titanium Rod
 }
 
 -- Classic / WoW Forever Shaman bag totems -> elemental runic border tint { r, g, b }.
@@ -154,7 +180,7 @@ local DEFAULT_GROUP_LOC = {
     ["Adventure Prep"] = "grp_prep",
 }
 
-local CategoryManager = { JUNK_KEY = JUNK_KEY, JUNK_COIN = JUNK_COIN }
+local CategoryManager = { JUNK_KEY = JUNK_KEY, JUNK_COIN = JUNK_COIN, PROFESSION_TOOL_IDS = PROFESSION_TOOL_IDS }
 
 local function DB() return ns.accountDB or {} end
 
@@ -685,7 +711,9 @@ end
 -- fishing poles, and Misc Other/Reagents/Pets/Holiday/Mounts stay out of Junk.
 local function IsWhiteJunkClass(classID, subClassID, equipSlot)
     if classID == IC_WEAPON then
+        -- Thrown weapons are ammunition: the spare stacks in the bags are needed.
         return subClassID ~= WEAPON_SUB_GENERIC and subClassID ~= WEAPON_SUB_FISHINGPOLE
+            and subClassID ~= WEAPON_SUB_THROWN
     elseif classID == IC_ARMOR then
         if WHITE_ARMOR_EXCLUDED_SLOTS[equipSlot] then return false end
         if subClassID == ARMOR_SUB_COSMETIC or subClassID == ARMOR_SUB_TOTEM
@@ -701,6 +729,8 @@ local function IsWhiteJunkClass(classID, subClassID, equipSlot)
 end
 
 local function IsExcludedSlotOrProtected(itemID, itemLink, bag, slot)
+    -- Several tools are white or green weapons (Skinning Knife is a dagger) and would pass as spare gear.
+    if PROFESSION_TOOL_IDS[itemID] then return true end
     if bag ~= nil and bag >= 0 and bag <= 5 then
         if bag == 5 and FifthSlotFamily and (FifthSlotFamily() or 0) ~= 0 then return true end
         local sp = SpecialBags and SpecialBags()

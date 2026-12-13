@@ -92,6 +92,7 @@ ns.locales.frFR = {
 
     sold_junk_summary = "%d objet(s) vendu(s) pour %s",
     unsold_junk_count = "%d objet(s) n'ont pas pu être vendus.",
+    sell_nothing = "Rien à vendre : il n'y a pas de camelote dans vos sacs.",
     repaired_for = "Équipement réparé pour %s",
     repaired_guild_suffix = " (banque de guilde)",
     repair_broke = "Pas assez d'or pour réparer.",

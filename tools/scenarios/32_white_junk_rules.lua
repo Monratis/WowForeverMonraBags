@@ -40,6 +40,8 @@ local c = Wow.new({
         [40121] = { itemID = 40121, name = "NoValue White Dagger", quality = 1, classID = 2, subClassID = 15, equipLoc = "INVTYPE_WEAPON", sellPrice = 100 },
         [40122] = { itemID = 40122, name = "Clam With Loot", quality = 1, classID = 15, subClassID = 0, sellPrice = 25 },
         [40123] = { itemID = 40123, name = "Simple Reagent", quality = 1, classID = 5, subClassID = 0, sellPrice = 15 },
+        [7005] = { itemID = 7005, name = "Skinning Knife", quality = 1, classID = 2, subClassID = 15, equipLoc = "INVTYPE_WEAPON", sellPrice = 16 },
+        [40124] = { itemID = 40124, name = "Heavy Throwing Dagger", quality = 1, classID = 2, subClassID = 16, equipLoc = "INVTYPE_THROWN", sellPrice = 7 },
     },
 })
 
@@ -75,6 +77,8 @@ c.setItem(0, 22, 40121, { hasNoValue = true })
 c.setItem(0, 23, 40122)
 c.containers[0][23].hasLoot = true
 c.setItem(0, 24, 40123)
+c.setItem(0, 25, 7005)
+c.setItem(0, 26, 40124, { stackCount = 100 })
 
 -- Pin 40106, assign 40107 to Armor
 Data.TogglePin(c.env.C_Container.GetContainerItemLink(0, 9), 40106)
@@ -97,7 +101,8 @@ assert(inJunk[40001], "White weapon must be in Junk category")
 assert(inJunk[40002], "White armor must be in Junk category")
 assert(inJunk[40003], "White Misc>Junk must be in Junk category")
 
-for id = 40101, 40123 do
+assert(not inJunk[7005], "A Skinning Knife that is a dagger must NOT be junk")
+for id = 40101, 40124 do
     assert(not inJunk[id], "Item " .. tostring(id) .. " must NOT be in Junk category")
 end
 
@@ -119,7 +124,7 @@ assert(c.env.C_Container.GetContainerItemInfo(0, 2) == nil, "White armor should 
 assert(c.env.C_Container.GetContainerItemInfo(0, 3) == nil, "White Misc>Junk should be sold")
 
 -- Every protected white item must still be present
-for slot = 4, 24 do
+for slot = 4, 26 do
     assert(c.env.C_Container.GetContainerItemInfo(0, slot) ~= nil, "Protected white item in bag 0 slot " .. slot .. " was wrongly sold")
 end
 assert(c.env.C_Container.GetContainerItemInfo(5, 1) ~= nil, "Reagent bag item must not be sold")

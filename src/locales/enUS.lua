@@ -96,6 +96,7 @@ ns.locales.enUS = {
     -- merchant & repair
     sold_junk_summary = "Sold %d junk item(s) for %s",
     unsold_junk_count = "%d junk item(s) could not be sold.",
+    sell_nothing = "Nothing to sell: there is no junk in your bags.",
     repaired_for = "Repaired all items for %s",
     repaired_guild_suffix = " (guild bank)",
     repair_broke = "Not enough gold to repair.",

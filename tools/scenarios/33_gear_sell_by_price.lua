@@ -37,10 +37,21 @@ c.env.WhoWonThatAPI = {
     end,
 }
 local scanState = { TimeOfLastBrowseScan = NOW - 11 * 3600 }
-c.env.Auctionator = { SavedState = scanState }
+local priceDays = {}
+local auctionatorAPI = { v1 = { GetAuctionAgeByItemLink = function(_, link)
+    return priceDays[tonumber(link:match("item:(%d+)"))] or 0
+end } }
+c.env.Auctionator = { SavedState = scanState, API = auctionatorAPI }
 c.env.PawnIsInitialized = true
 c.env.PawnCommon = { ShowBagUpgradeAdvisor = true }
 c.env.PawnShouldItemLinkHaveUpgradeArrow = function(link) return link:find("item:50003:", 1, true) ~= nil end
+
+-- The slots sold, in order (wrapped before the addon keeps its own reference to the game call).
+local sales, useItem = {}, c.env.C_Container.UseContainerItem
+c.env.C_Container.UseContainerItem = function(bag, slot)
+    sales[#sales + 1] = slot
+    return useItem(bag, slot)
+end
 
 c.load(".")
 local ns = c.ns
@@ -76,7 +87,7 @@ Visit()
 assert(c.money == 0, "an 11 h old scan sells nothing")
 c.env.Auctionator = nil
 assert(ns.GearSell.PriceDataAge() == nil, "no Auctionator, no scan age")
-c.env.Auctionator = { SavedState = scanState }
+c.env.Auctionator = { SavedState = scanState, API = auctionatorAPI }
 
 -- 3. A fresh scan: only the cheap green sword goes (760 after the cut - 500 vendor < 10 s).
 scanState.TimeOfLastBrowseScan = NOW - 3600
@@ -104,6 +115,21 @@ ns.db.greenSellMargin = 50
 Visit()
 assert(not Has(2), "with a 50 s margin the robe (4750 - 500 = 42.5 s gain) goes")
 for _, slot in ipairs({ 3, 4, 5, 8, 9, 10 }) do assert(Has(slot), "slot " .. slot .. " is never sold") end
+
+-- An item not seen on the auction house for days keeps: its old price says nothing about today.
+ns.db.greenSellMargin = 50
+c.setItem(0, 2, 50002)
+priceDays[50002] = 5
+Visit()
+assert(Has(2), "a five day old price sells nothing")
+priceDays[50002] = 1
+
+-- Junk is sold before gear, so the gear is still within the vendor's buyback list.
+c.itemCatalog[50011] = { itemID = 50011, name = "Grey Rock", quality = 0, classID = 15, subClassID = 0, sellPrice = 3 }
+c.setItem(0, 20, 50011)
+for i = #sales, 1, -1 do sales[i] = nil end
+Visit()
+assert(sales[1] == 20 and sales[2] == 2 and #sales == 2, "the junk goes first, the gear last: " .. table.concat(sales, ","))
 
 -- 5. The /mbs gearcheck report names every green and blue piece left in the bags with a verdict and a reason.
 ns.db.greenSellMargin = 10

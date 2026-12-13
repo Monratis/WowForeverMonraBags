@@ -64,7 +64,7 @@ function Slash.HandleCommand(msg)
         end
     elseif cmd == "sell" or cmd == "junk" then
         if ns.Merchant and ns.Merchant.IsMerchantOpen and ns.Merchant.IsMerchantOpen() then
-            ns.Merchant.SellJunk(false)
+            ns.Merchant.SellJunk(false, true)
         else
             Print(L("slash_sell_no_merchant"))
         end

@@ -20,6 +20,7 @@ local GetPurchaseInfoFn = C_Container and C_Container.GetContainerItemPurchaseIn
 local QUALITY_GREEN, QUALITY_BLUE = 2, 3
 local AUCTION_CUT = 0.05   -- the auction house keeps 5% of the sale price
 local HOUR = 3600
+local MAX_PRICE_DAYS = 1   -- Auctionator counts days: a scan a few hours old can already be "yesterday"
 
 -- Per quality: the switch, and the least auction house gain (silver) that makes keeping the item worth it.
 local RULES = {
@@ -57,6 +58,16 @@ function GearSell.AnyEnabled()
     return Data.GetSetting("sellGreenGear") == true or Data.GetSetting("sellBlueGear") == true
 end
 
+-- A scan refreshes only what is listed at that moment: an item nobody offered keeps its old price, which says
+-- nothing about today. No answer counts as old.
+local function HasRecentPrice(link)
+    local auctionator = _G.Auctionator
+    local api = type(auctionator) == "table" and type(auctionator.API) == "table" and auctionator.API.v1
+    if type(api) ~= "table" or type(api.GetAuctionAgeByItemLink) ~= "function" then return false end
+    local ok, days = pcall(api.GetAuctionAgeByItemLink, "MonraBagSystem", link)
+    return ok and type(days) == "number" and not IsSecret(days) and days <= MAX_PRICE_DAYS
+end
+
 -- Pawn or GearQuest Forever calls it an upgrade; Pawn still loading counts as one (never sell on a guess).
 local function IsUpgrade(link)
     if not (Upgrades and Upgrades.Check) then return false end
@@ -87,6 +98,7 @@ local function PriceVerdict(link, quality, vendor, slotBound)
         return false, "soulbound and \"sell soulbound gear\" is off", numbers
     end
     if not auction then return false, "no auction house price", numbers end
+    if not HasRecentPrice(link) then return false, "its auction price is older than a day", numbers end
     local margin = (tonumber(Data.GetSetting(RULES[quality].margin)) or 0) * 100
     local net = math.floor(auction * (1 - AUCTION_CUT))
     numbers.net, numbers.margin = net, margin
