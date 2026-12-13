@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.1.34
+
+- **Auto-sell is automatic again**: the "Sell these?" window is gone. White junk, green and blue gear offered by price and leftover quest items are sold together with the rest as soon as the merchant opens, and named in chat.
+
 ## 0.2.1.33
 
 - **Only a clear upgrade is kept**: gray and white gear is now junk unless Pawn or GearQuest Forever actually says it is an upgrade. Before, an item they could not judge stayed out of Junk and was never sold. The same applies to green and blue gear offered for sale by price.

@@ -73,7 +73,7 @@ local function IsRefundable(bag, slot)
 end
 
 -- What may be sold from one slot: nil when it is not junk; false when it is junk that has to stay; else the entry
--- and whether it may go without asking.
+-- and whether it is sure junk (gray, or marked by the player).
 local function Judge(bag, slot, setGear, sellGear)
     local info = GetContainerItemInfoFn and GetContainerItemInfoFn(bag, slot)
     if not (info and info.itemID) or info.isLocked then return nil end
@@ -101,14 +101,14 @@ local function Judge(bag, slot, setGear, sellGear)
     return entry, not isGear and Categories:IsSureJunk(itemID, info.quality, link)
 end
 
--- Every junk piece in the bags: what goes without asking (gray items and what the player marked by hand), what is
--- only offered in the review list, and how many junk pieces have to stay.
+-- Every junk piece in the bags: what is surely junk (gray items and what the player marked by hand), what only
+-- a rule calls junk (white junk, gear by price, leftover quest items), and how many junk pieces have to stay.
 function Merchant.Scan()
     local specialSet = SpecialBags() or {}
     local setGear = Categories:GetSetGearLookup() or {}
     local isFifthReagent = FifthSlotFamily and (FifthSlotFamily() or 0) ~= 0
     local sellGear = GearSell.AnyEnabled()
-    local sure, review, kept = {}, {}, 0
+    local sure, unsure, kept = {}, {}, 0
 
     for bag = 0, 5 do
         if not specialSet[bag] and not (bag == 5 and isFifthReagent) then
@@ -117,18 +117,18 @@ function Merchant.Scan()
                 if entry == false then
                     kept = kept + 1
                 elseif entry then
-                    local list = isSure and sure or review
+                    local list = isSure and sure or unsure
                     list[#list + 1] = entry
                 end
             end
         end
     end
-    return sure, review, kept
+    return sure, unsure, kept
 end
 
-function Merchant.SellEntry(entry)
-    -- Without a merchant the same call would use or equip the item.
-    if _merchantOpen and UseItemFn then UseItemFn(entry.bag, entry.slot) end
+local function Sell(entry)
+    UseItemFn(entry.bag, entry.slot)
+    return entry.copper
 end
 
 local function RefreshBags()
@@ -137,37 +137,44 @@ local function RefreshBags()
     end
 end
 
--- byHand: the player asked for the sale, so an empty result is said too (a silent button looks broken) and a
--- closed review list comes back.
+-- byHand: the player asked for the sale, so an empty result is said too (a silent button looks broken).
+-- silent: an automatic second pass, which reports only what it sells.
 function Merchant.SellJunk(silent, byHand)
-    if not _merchantOpen then return 0, 0, 0 end
+    -- Without a merchant the same call would use or equip the item.
+    if not (_merchantOpen and UseItemFn) then return 0, 0, 0 end
 
-    local sure, review, unsoldCount = Merchant.Scan()
-    local soldCount, soldCopper = 0, 0
+    local sure, unsure, unsoldCount = Merchant.Scan()
+    local sureCopper = 0
     for _, entry in ipairs(sure) do
-        Merchant.SellEntry(entry)
-        soldCount = soldCount + 1
-        soldCopper = soldCopper + entry.copper
+        sureCopper = sureCopper + Sell(entry)
     end
 
-    if not silent then
-        if soldCount > 0 then
-            Print(L("sold_junk_summary", soldCount, FormatMoney(soldCopper)))
-        elseif unsoldCount > 0 then
+    -- Sold after the sure junk: the vendor keeps only the last 12 sales for buyback, and these are the ones a
+    -- wrong rule would want back.
+    local names, unsureCopper = {}, 0
+    for _, entry in ipairs(unsure) do
+        unsureCopper = unsureCopper + Sell(entry)
+        names[#names + 1] = entry.link or entry.name
+    end
+
+    if #sure > 0 then
+        Print(L("sold_junk_summary", #sure, FormatMoney(sureCopper)))
+    end
+    -- Named, so a wrong rule is noticed while buyback still has the item.
+    if #names > 0 then
+        Print(L("sold_list", table.concat(names, " "), FormatMoney(unsureCopper)))
+    end
+    local soldCount = #sure + #names
+    if not silent and soldCount == 0 then
+        if unsoldCount > 0 then
             Print(L("unsold_junk_count", unsoldCount))
-        elseif byHand and #review == 0 then
+        elseif byHand then
             Print(L("sell_nothing"))
         end
     end
-
-    local reviewList = ns.SellReview
-    if reviewList then
-        if byHand then reviewList.Reset() end
-        reviewList.Offer()
-    end
     RefreshBags()
 
-    return soldCount, soldCopper, unsoldCount
+    return soldCount, sureCopper + unsureCopper, unsoldCount
 end
 
 -------------------------------------------------------------------------------
@@ -238,18 +245,9 @@ local function PerformRepairStep(isTopUp)
     return false
 end
 
--- A sale from the review list brought money a repair may have been waiting for.
-function Merchant.AfterSale()
-    RefreshBags()
-    if C_Timer and C_Timer.After then
-        C_Timer.After(0.3, function() PerformRepairStep(true) end)
-    end
-end
-
 function Merchant.OnMerchantShow()
     _merchantOpen = true
     _pendingTopUpRepair = false
-    if ns.SellReview then ns.SellReview.Reset() end
     Data.SetItemPanelOpen("merchant", true)
 
     if Data.AutoOpenEnabled("merchant") and ns.BagWindow and ns.BagWindow.Show then
@@ -269,10 +267,7 @@ function Merchant.OnMerchantShow()
         if not (C_Timer and C_Timer.After) then return end
         C_Timer.After(0.5, function()
             if not _merchantOpen or not Runs("autoSellJunk", "vendor.autoSell") then return end
-            local sold, copper = Merchant.SellJunk(true)
-            if sold > 0 then
-                Print(L("sold_junk_summary", sold, FormatMoney(copper)))
-            end
+            Merchant.SellJunk(true)
             if attempt < 2 then
                 RetryPendingSell(attempt + 1)
             end
@@ -287,7 +282,10 @@ function Merchant.OnMerchantShow()
         end
         if _pendingTopUpRepair then
             _pendingTopUpRepair = false
-            PerformRepairStep(true)
+            -- The money from the sales arrives a moment later.
+            if C_Timer and C_Timer.After then
+                C_Timer.After(0.3, function() PerformRepairStep(true) end)
+            end
         end
     end
 
@@ -301,7 +299,6 @@ end
 function Merchant.OnMerchantClosed()
     _merchantOpen = false
     _pendingTopUpRepair = false
-    if ns.SellReview then ns.SellReview.Hide() end
     Data.SetItemPanelOpen("merchant", false)
     local shouldClose = Data.ConsumeAutoOpened("merchant") and Data.AutoOpenEnabled("merchant")
 
