@@ -669,7 +669,7 @@ local function EnsureFrame()
         onRefresh = function() BankWindow.Refresh() end,
         onSearchChanged = function(txt)
             _searchQuery = txt or ""
-            BankWindow.Refresh()
+            BankWindow.Refresh(true)
         end,
         onToggleBagsBar = ToggleTabsBar,
         isBagsBarOpen = function() return _tabsBar ~= nil and _tabsBar:IsShown() end,
@@ -795,7 +795,8 @@ function BankWindow.OnCombatEnded()
     end
 end
 
-function BankWindow.Refresh()
+-- `keepTiles`: only the search text changed, so the items are the ones already on screen.
+function BankWindow.Refresh(keepTiles)
     if not _frame or not _frame:IsShown() or not _bankOpen then return end
 
     local scale = Data.GetSetting("bagScale") or 1.0
@@ -806,8 +807,11 @@ function BankWindow.Refresh()
     local spacing = Data.SLOT_SPACING
     local gridW = cols * slotSize + (cols - 1) * spacing
 
-    -- A grip drag only re-lays out the same items: skip the bank scan so it stays smooth.
-    local scan = _frame._resizing and _lastScan
+    -- A grip drag or typing in the search box lays out the same items: skip the bank scan and
+    -- the repaint so both stay smooth. A dirty window has to start over.
+    local relayout = _frame._resizing or (keepTiles == true and not _dirty)
+    _tileOpts.relayout = relayout
+    local scan = relayout and _lastScan
     if not scan then
         scan = ScanBank()
         _lastScan = scan

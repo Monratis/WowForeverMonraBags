@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.1.35
+
+- **Resizing no longer stutters**: dragging the corner of the bag, bank or guild bank window now only moves the items instead of drawing each one again for every new column.
+- **Smoother search**: typing in the search box of the bags, bank, guild bank or bank snapshot dims and moves the items without rescanning and redrawing them on every letter.
+
 ## 0.2.1.34
 
 - **Auto-sell is automatic again**: the "Sell these?" window is gone. White junk, green and blue gear offered by price and leftover quest items are sold together with the rest as soon as the merchant opens, and named in chat.

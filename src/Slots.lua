@@ -674,6 +674,7 @@ end
 
 local function HideReleasedButton(m, btn)
     HideOverlayBadges(m)
+    m.paintedBag, m.paintedSlot = nil, nil
     btn:SetAlpha(1)
     local f = Outer(btn)
     f:Hide()
@@ -712,7 +713,17 @@ end
 function Slots.AcquireItemButton(bagParent, bagID, slotID, size)
     -- Prefer a pooled button already under bagParent so refreshes skip SetParent churn.
     local bucket = _itemPoolByParent[bagParent]
-    local btn = bucket and table.remove(bucket)
+    local btn
+    -- The button that already shows this slot comes back to it, so a re-layout moves tiles
+    -- instead of swapping their contents around.
+    for i = bucket and #bucket or 0, 1, -1 do
+        local m = _meta[bucket[i]]
+        if m.paintedBag == bagID and m.paintedSlot == slotID then
+            btn = table.remove(bucket, i)
+            break
+        end
+    end
+    btn = btn or (bucket and table.remove(bucket))
     if not btn then
         for _, other in pairs(_itemPoolByParent) do
             if #other > 0 then
@@ -882,8 +893,17 @@ end
 --  Read-only display button (for Bank Snapshot & combat preview)
 -------------------------------------------------------------------------------
 
-function Slots.AcquireDisplayButton(parent, size)
-    local btn = table.remove(_displayPool)
+-- `bag`, `slot`: the slot the caller is about to show, to get back the tile still painted for it.
+function Slots.AcquireDisplayButton(parent, size, bag, slot)
+    local btn
+    for i = slot and #_displayPool or 0, 1, -1 do
+        local m = _meta[_displayPool[i]]
+        if m.paintedBag == bag and m.paintedSlot == slot then
+            btn = table.remove(_displayPool, i)
+            break
+        end
+    end
+    btn = btn or table.remove(_displayPool)
     if not btn then
         btn = CreateFrame("Button", nil, parent)
         local icon = btn:CreateTexture(nil, "ARTWORK")
@@ -960,18 +980,33 @@ function Slots.AcquireDisplayButton(parent, size)
     if btn:GetParent() ~= parent then btn:SetParent(parent) end
     local m = Meta(btn)
     m.inPool = false
+    StopTransientGlows(m)
     ApplySlotSizeAndLevels(btn, m, parent, size)
     btn:Show()
     return btn
 end
 
-function Slots.ReleaseDisplayButton(btn)
+-- `keepPainted`: the caller lays the same items out again right away, so the badges stay.
+function Slots.ReleaseDisplayButton(btn, keepPainted)
     if not btn then return end
     local m = Meta(btn)
     if m.inPool then return end
     ClearSlotState(m)
-    HideReleasedButton(m, btn)
+    if keepPainted then
+        btn:Hide()
+        btn:ClearAllPoints()
+    else
+        HideReleasedButton(m, btn)
+    end
     _displayPool[#_displayPool + 1] = btn
+end
+
+-- Tiles the last layout did not take back must not be reused as painted: their slot may change.
+function Slots.ForgetPooledDisplayPaint()
+    for _, btn in ipairs(_displayPool) do
+        local m = _meta[btn]
+        if m.paintedSlot then HideReleasedButton(m, btn) end
+    end
 end
 
 -------------------------------------------------------------------------------
@@ -1138,6 +1173,14 @@ function Slots.UpdateItemSlot(btn, data, opts)
     m.isReadOnly = isReadOnly
     m.matchesSearch = opts.matchesSearch
     m.onSelectClick = opts.onSelectClick
+
+    -- A grip drag or a new search text only moves or dims the tiles: painting each one again
+    -- is what made both stutter.
+    if opts.relayout and m.paintedBag == bag and m.paintedSlot == slot then
+        m.isJunk = m.paintedJunk
+        btn:SetAlpha(opts.matchesSearch == false and 0.22 or 1)
+        return
+    end
 
     -- Texture
     local tex = info.iconFileID or data.icon
@@ -1375,6 +1418,7 @@ function Slots.UpdateItemSlot(btn, data, opts)
     ov.suggest:SetShown(IsSuggestedJunk(data, link, isJunk, isQuest, opts))
     ApplyTradeGlow(ov, data, opts.isBank == true, isReadOnly)
     ApplyUpgradeArrows(btn, m)
+    m.paintedBag, m.paintedSlot, m.paintedJunk = bag, slot, isJunk
 end
 
 local function ApplyLockDesaturation(btn, m)

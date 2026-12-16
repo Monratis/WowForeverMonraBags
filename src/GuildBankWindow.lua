@@ -60,6 +60,7 @@ local _editPopup
 local _liveOpen = false
 local _currentTab = 1
 local _searchQuery = ""
+local _lastScan = nil
 local _logMode = nil -- nil | "items" | "money"
 local _buttons = {}
 local _emptySlots = {}
@@ -77,9 +78,10 @@ local function IsCategoryMode()
     return Data.GetSetting("guildGroupByCategory") == true
 end
 
-local function ClearGridWidgets()
+local function ClearGridWidgets(keepPainted)
+    Slots.ForgetPooledDisplayPaint()
     for _, btn in ipairs(_buttons) do
-        Slots.ReleaseDisplayButton(btn)
+        Slots.ReleaseDisplayButton(btn, keepPainted)
     end
     for k in pairs(_buttons) do _buttons[k] = nil end
     for _, empty in ipairs(_emptySlots) do
@@ -555,8 +557,11 @@ local function ScanCurrentTab()
     return { items = items, slotByNum = slotByNum, locked = false }
 end
 
+-- True while a refresh only moves or dims the tiles already painted (grip drag, search).
+local _relayout = false
+
 local function PlaceGuildSlotTile(data, x, y, slotSize, catName)
-    local btn = Slots.AcquireDisplayButton(_content, slotSize)
+    local btn = Slots.AcquireDisplayButton(_content, slotSize, nil, data.slot)
     if not btn then return end
     btn:ClearAllPoints()
     btn:SetPoint("TOPLEFT", _content, "TOPLEFT", x, y)
@@ -565,6 +570,7 @@ local function PlaceGuildSlotTile(data, x, y, slotSize, catName)
     -- slot stays read-only; live interactions go through the custom hooks below.
     Slots.UpdateItemSlot(btn, data, {
         isReadOnly = true,
+        relayout = _relayout,
         matchesSearch = Search.Matches(data, _searchQuery, catName, READ_ONLY),
     })
 
@@ -912,7 +918,7 @@ local function EnsureFrame()
         end,
         onSearchChanged = function(txt)
             _searchQuery = txt or ""
-            GuildBankWindow.Refresh()
+            GuildBankWindow.Refresh(true)
         end,
         extraButtons = {
             {
@@ -1101,10 +1107,13 @@ end
 --  Public API
 -------------------------------------------------------------------------------
 
-function GuildBankWindow.Refresh()
+-- `keepTiles`: only the search text changed, so the items are the ones already on screen.
+function GuildBankWindow.Refresh(keepTiles)
     if not (_frame and _frame:IsShown()) then return end
 
-    ClearGridWidgets()
+    _relayout = _frame._resizing == true or keepTiles == true
+    if not _relayout then _lastScan = nil end
+    ClearGridWidgets(_relayout)
     _header._title:SetText(_liveOpen and L("guild_bank") or L("guild_bank_snapshot"))
     _header:UpdateButtons()
 
@@ -1139,7 +1148,9 @@ function GuildBankWindow.Refresh()
         return
     end
 
-    local scan = ScanCurrentTab()
+    -- Reading and sorting a whole tab again is wasted work when only the layout changes.
+    local scan = _lastScan or ScanCurrentTab()
+    _lastScan = scan
     if scan.locked and #tabs > 0 then
         _snap.scroll:Hide()
         _emptyMsg:SetText(L("guild_tab_locked"))

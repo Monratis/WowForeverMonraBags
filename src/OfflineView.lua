@@ -44,9 +44,10 @@ local _emptySlots = {}
 local _sectionHeaders = {}
 local _collapsedCats = {}
 
-local function ReleaseWidgets()
+local function ReleaseWidgets(keepPainted)
+    Slots.ForgetPooledDisplayPaint()
     for i = #_buttons, 1, -1 do
-        Slots.ReleaseDisplayButton(_buttons[i])
+        Slots.ReleaseDisplayButton(_buttons[i], keepPainted)
         _buttons[i] = nil
     end
     for i = #_emptySlots, 1, -1 do
@@ -195,7 +196,7 @@ local function EnsureFrame()
     _searchBox:SetScript("OnTextChanged", function(self)
         _searchText = self:GetText() or ""
         ph:SetShown(_searchText == "" and not self:HasFocus())
-        OfflineView.Refresh()
+        OfflineView.Refresh(true)
     end)
     _searchBox:SetScript("OnEditFocusGained", function() ph:Hide() end)
     _searchBox:SetScript("OnEditFocusLost", function(self)
@@ -263,9 +264,11 @@ local function EnsureFrame()
     return f
 end
 
-function OfflineView.Refresh()
+-- `keepTiles`: only the search text changed, so tiles are dimmed and moved, not painted again.
+function OfflineView.Refresh(keepTiles)
     if not _frame or not _frame:IsShown() then return end
-    ReleaseWidgets()
+    local relayout = keepTiles == true
+    ReleaseWidgets(relayout)
     Data.ReleaseAllSlotTables("offline")
 
     local scale = Data.GetSetting("bagScale") or 1.0
@@ -364,12 +367,13 @@ function OfflineView.Refresh()
                         for idx, data in ipairs(merged) do
                             local col = (idx - 1) % cols
                             local row = math.floor((idx - 1) / cols)
-                            local btn = Slots.AcquireDisplayButton(_content, slotSize)
+                            local btn = Slots.AcquireDisplayButton(_content, slotSize, data.bag, data.slot)
                             btn:ClearAllPoints()
                             btn:SetPoint("TOPLEFT", _content, "TOPLEFT", col * (slotSize + spacing), y - row * (slotSize + spacing))
                             Slots.UpdateItemSlot(btn, data, {
                                 isReadOnly = true,
                                 isBank = true,
+                                relayout = relayout,
                                 matchesSearch = ItemMatchesSearch(data, _searchText, cat.name),
                             })
                             _buttons[#_buttons + 1] = btn
@@ -413,12 +417,13 @@ function OfflineView.Refresh()
                         pinned = Data.IsItemPinned(saved.itemLink, saved.itemID),
                     }
                     Data.PreCacheSortFields({ data })
-                    local btn = Slots.AcquireDisplayButton(_content, slotSize)
+                    local btn = Slots.AcquireDisplayButton(_content, slotSize, data.bag, data.slot)
                     btn:ClearAllPoints()
                     btn:SetPoint("TOPLEFT", _content, "TOPLEFT", x, yy)
                     Slots.UpdateItemSlot(btn, data, {
                         isReadOnly = true,
                         isBank = true,
+                        relayout = relayout,
                         matchesSearch = ItemMatchesSearch(data, _searchText),
                     })
                     _buttons[#_buttons + 1] = btn

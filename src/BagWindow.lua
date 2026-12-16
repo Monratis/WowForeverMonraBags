@@ -1178,7 +1178,7 @@ local function EnsureFrame()
         onRefresh = function() BagWindow.Refresh() end,
         onSearchChanged = function(txt)
             _searchQuery = txt or ""
-            BagWindow.Refresh()
+            BagWindow.Refresh(true)
         end,
         onToggleBagsBar = ToggleBagsBar,
         isBagsBarOpen = function() return _bagsBar ~= nil and _bagsBar:IsShown() end,
@@ -1356,7 +1356,8 @@ local function FittedGridW(gridW, cols, slotSize, spacing)
     return _fit.w
 end
 
-function BagWindow.Refresh()
+-- `keepTiles`: only the search text changed, so the items are the ones already on screen.
+function BagWindow.Refresh(keepTiles)
     if not _frame or not _frame:IsShown() then
         _dirty = true
         return
@@ -1370,8 +1371,11 @@ function BagWindow.Refresh()
     local spacing = Data.SLOT_SPACING
     local gridW = cols * slotSize + (cols - 1) * spacing
 
-    -- A grip drag only re-lays out the same items: skip the bag scan so it stays smooth.
-    local scan = (_frame._resizing and _lastScan) or Data.ScanBags({ onlyReagent = false })
+    -- A grip drag or typing in the search box lays out the same items: skip the bag scan and
+    -- the repaint so both stay smooth. A dirty window has to start over.
+    local relayout = _frame._resizing or (keepTiles == true and not _dirty)
+    _tileOpts.relayout = relayout
+    local scan = (relayout and _lastScan) or Data.ScanBags({ onlyReagent = false })
     _lastScan = scan
     -- A bigger bag equipped since the last refresh needs its buttons made before a fight starts.
     Slots.PreWarmItemButtons(Data.ButtonPoolTarget(), _frame)
