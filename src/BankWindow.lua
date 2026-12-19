@@ -476,6 +476,44 @@ local function ScanBank()
     }
 end
 
+-- Every free bank slot as one block of empty plates under the categories, so the All Items
+-- view shows how much room is left; dropping an item on a plate puts it in that slot.
+local function DrawFreeSlots(scan, cols, slotSize, spacing, y, hdrIdx)
+    local free = {}
+    for _, t in ipairs(scan.tabs) do
+        if not (Data.IsBagHidden and Data.IsBagHidden(t.bagID)) then
+            for slot = 1, t.numSlots do
+                if not scan.slotByKey[t.bagID * 1000 + slot] then free[#free + 1] = { t.bagID, slot } end
+            end
+        end
+    end
+    if #free == 0 then return y end
+
+    local hdr = AcquireSectionHeader(hdrIdx)
+    local isCol = _collapsedSections.free == true
+    hdr._chevron:SetCollapsed(isCol)
+    hdr._label:SetText(L("free_slots_title", #free))
+    hdr:SetScript("OnClick", function()
+        _collapsedSections.free = not isCol
+        BankWindow.Refresh()
+    end)
+    hdr:ClearAllPoints()
+    hdr:SetPoint("TOPLEFT", _content, "TOPLEFT", 0, y)
+    hdr:SetPoint("TOPRIGHT", _content, "TOPRIGHT", 0, y)
+    hdr:Show()
+    _snap:Mark(y)
+    y = y - Data.SECTION_STEP
+    if isCol then return y end
+
+    for i, tile in ipairs(free) do
+        local col, row = (i - 1) % cols, math.floor((i - 1) / cols)
+        PlaceEmptyTile(tile[1], tile[2], col * (slotSize + spacing), y - row * (slotSize + spacing), slotSize)
+    end
+    local rows = math.ceil(#free / cols)
+    _snap:MarkRows(y, rows, slotSize + spacing)
+    return y - rows * (slotSize + spacing) - Data.SECTION_GAP
+end
+
 local function RenderAllItemsView(scan, cols, slotSize, spacing)
     local cats = Categories:GetCategories()
     local dc = ns.accountDB and ns.accountDB.disabledCategories
@@ -540,6 +578,9 @@ local function RenderAllItemsView(scan, cols, slotSize, spacing)
                 end
             end
         end
+    end
+    if selectedCat == nil and _searchQuery == "" then
+        y = DrawFreeSlots(scan, cols, slotSize, spacing, y, hdrIdx + 1)
     end
     return math.abs(y)
 end

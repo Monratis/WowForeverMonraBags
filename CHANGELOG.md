@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.1.37
+
+- **Empty bank slots are visible**: the All Items view of the bank and of the bank snapshot now ends with a **Free slots** block showing every empty slot. In the open bank you can drop an item straight onto one.
+
 ## 0.2.1.36
 
 - **Your second set stays**: gear you wore lately is never put in Junk or sold automatically, so a tank, healing or damage set carried in the bags is safe even when it is not saved as an equipment set. The last three pieces per equipment slot are remembered for each character; to sell one, mark it as junk yourself.

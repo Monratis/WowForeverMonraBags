@@ -264,6 +264,49 @@ local function EnsureFrame()
     return f
 end
 
+local function PlaceEmptyTile(x, y, slotSize)
+    local empty = Slots.AcquireEmptySlot(_content, slotSize)
+    empty:ClearAllPoints()
+    empty:SetPoint("TOPLEFT", _content, "TOPLEFT", x, y)
+    _emptySlots[#_emptySlots + 1] = empty
+end
+
+-- The snapshot's free slots as one block under the categories, like the live bank window.
+local function DrawFreeSlots(snap, cols, slotSize, spacing, y, hdrIdx)
+    local n = 0
+    for _, tab in ipairs(snap.tabs) do
+        for slot = 1, (tab.numSlots or 0) do
+            local saved = tab.items and tab.items[slot]
+            if not (saved and saved.itemID) then n = n + 1 end
+        end
+    end
+    if n == 0 then return y end
+
+    local hdr = AcquireSectionHeader(hdrIdx)
+    local isCol = _collapsedCats.free == true
+    hdr._chevron:SetCollapsed(isCol)
+    hdr._label:SetText(L("free_slots_title", n))
+    hdr:ClearAllPoints()
+    hdr:SetPoint("TOPLEFT", _content, "TOPLEFT", 0, y)
+    hdr:SetPoint("TOPRIGHT", _content, "TOPRIGHT", 0, y)
+    hdr:SetScript("OnClick", function()
+        _collapsedCats.free = not isCol
+        OfflineView.Refresh()
+    end)
+    hdr:Show()
+    _snap:Mark(y)
+    y = y - Data.SECTION_STEP
+    if isCol then return y end
+
+    for i = 1, n do
+        local col, row = (i - 1) % cols, math.floor((i - 1) / cols)
+        PlaceEmptyTile(col * (slotSize + spacing), y - row * (slotSize + spacing), slotSize)
+    end
+    local rows = math.ceil(n / cols)
+    _snap:MarkRows(y, rows, slotSize + spacing)
+    return y - rows * (slotSize + spacing) - Data.SECTION_GAP
+end
+
 -- `keepTiles`: only the search text changed, so tiles are dimmed and moved, not painted again.
 function OfflineView.Refresh(keepTiles)
     if not _frame or not _frame:IsShown() then return end
@@ -385,6 +428,9 @@ function OfflineView.Refresh(keepTiles)
                 end
             end
         end
+        if _searchText == "" then
+            y = DrawFreeSlots(snap, cols, slotSize, spacing, y, headerIdx + 1)
+        end
     else
         local slotCursor = 0
         local headerIdx = 0
@@ -428,10 +474,7 @@ function OfflineView.Refresh(keepTiles)
                     })
                     _buttons[#_buttons + 1] = btn
                 else
-                    local empty = Slots.AcquireEmptySlot(_content, slotSize)
-                    empty:ClearAllPoints()
-                    empty:SetPoint("TOPLEFT", _content, "TOPLEFT", x, yy)
-                    _emptySlots[#_emptySlots + 1] = empty
+                    PlaceEmptyTile(x, yy, slotSize)
                 end
             end
             local rows = math.ceil((tab.numSlots or 0) / cols)
