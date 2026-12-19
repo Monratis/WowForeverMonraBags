@@ -1065,16 +1065,3 @@ function BankWindow.Toggle()
         OfflineView.Toggle()
     end
 end
-
-function BankWindow.HandleBagRightClick(bag, slot)
-    if not _bankOpen then return false end
-    -- Keep bag items unmerged cleanly while bank is open; Blizzard OnClick natively deposits
-    -- because BankFrame stays shown inside _blizzStash. Refresh updates live snapshot.
-    if C_Timer and C_Timer.After then
-        C_Timer.After(0.05, function()
-            BankWindow.RefreshIfShown()
-            if BagWindow and BagWindow.RefreshIfShown then BagWindow.RefreshIfShown() end
-        end)
-    end
-    return true
-end

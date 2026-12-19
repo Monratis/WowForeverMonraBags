@@ -490,11 +490,6 @@ local function SkinBlizzardItemButton(btn)
             end
             return
         end
-        if mouseBtn == "RightButton" and meta.isBank == false then
-            if ns.BankWindow and ns.BankWindow.HandleBagRightClick then
-                ns.BankWindow.HandleBagRightClick(meta.bag, meta.slot)
-            end
-        end
     end)
 
     btn:HookScript("OnEnter", function(self)

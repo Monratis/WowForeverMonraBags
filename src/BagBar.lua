@@ -88,6 +88,17 @@ function BagBar.Apply()
     end
 end
 
+-- The game UI keeps laying its bars out for a few seconds after a login or zone change, and not every
+-- layout step shows a button through a method the hooks see, so look again until it has settled.
+local SETTLE_DELAYS = { 0, 1, 3, 8 }
+
+local function ApplyWhileSettling()
+    BagBar.Apply()
+    for _, delay in ipairs(SETTLE_DELAYS) do
+        C_Timer.After(delay, BagBar.Apply)
+    end
+end
+
 local events = CreateFrame("Frame")
 events:RegisterEvent("PLAYER_LOGIN")
 events:RegisterEvent("PLAYER_ENTERING_WORLD")
@@ -95,9 +106,15 @@ events:RegisterEvent("PLAYER_REGEN_ENABLED")
 events:RegisterEvent("PLAYER_MOUNT_DISPLAY_CHANGED")
 events:RegisterEvent("UPDATE_BONUS_ACTIONBAR")
 events:RegisterEvent("UPDATE_OVERRIDE_ACTIONBAR")
+-- Edit Mode applies the saved bar layout after login; clients without it reject the event.
+pcall(events.RegisterEvent, events, "EDIT_MODE_LAYOUTS_UPDATED")
 events:SetScript("OnEvent", function(_, event)
     if event == "PLAYER_REGEN_ENABLED" and not needsRetry then return end
-    if event == "PLAYER_LOGIN" or event == "PLAYER_ENTERING_WORLD" or event == "PLAYER_REGEN_ENABLED" then
+    if event == "PLAYER_LOGIN" or event == "PLAYER_ENTERING_WORLD" then
+        ApplyWhileSettling()
+        return
+    end
+    if event == "PLAYER_REGEN_ENABLED" then
         BagBar.Apply()
         return
     end

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.1.38
+
+- **Hidden Blizzard bag buttons stay hidden after logging in**: the buttons are checked again for a few seconds after a login, reload or zone change, and when Edit Mode applies its layout.
+- **Faster bank deposits**: putting an item into the bank no longer redraws the bags and the bank an extra time on top of the game's own update.
+
 ## 0.2.1.37
 
 - **Empty bank slots are visible**: the All Items view of the bank and of the bank snapshot now ends with a **Free slots** block showing every empty slot. In the open bank you can drop an item straight onto one.
