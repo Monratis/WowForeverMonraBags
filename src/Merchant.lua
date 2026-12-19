@@ -69,36 +69,60 @@ local function IsRefundable(bag, slot)
     local purchase = GetPurchaseInfoFn(bag, slot, false)
     if not purchase then return false end
     if IsSecret(purchase.refundSeconds) then return true end
-    return (purchase.refundSeconds or 0) > 0
+    return type(purchase.refundSeconds) == "number" and purchase.refundSeconds > 0
+end
+
+local function IsSlotInEquipmentSet(bag, slot, setGear)
+    if setGear[bag * 1000 + slot] then return true end
+    if C_Container and C_Container.GetContainerItemEquipmentSetInfo then
+        local inSet = C_Container.GetContainerItemEquipmentSetInfo(bag, slot)
+        if IsSecret(inSet) or inSet then return true end
+    end
+    return false
+end
+
+local function SlotStartsQuest(bag, slot)
+    if not (C_Container and C_Container.GetContainerItemQuestInfo) then return false end
+    local q = C_Container.GetContainerItemQuestInfo(bag, slot)
+    if not q then return false end
+    if IsSecret(q.questID) or IsSecret(q.isActive) then return true end
+    return q.questID ~= nil
 end
 
 -- What may be sold from one slot: nil when it is not junk; false when it is junk that has to stay; else the entry
 -- and whether it is sure junk (gray, or marked by the player).
 local function Judge(bag, slot, setGear, sellGear)
     local info = GetContainerItemInfoFn and GetContainerItemInfoFn(bag, slot)
-    if not (info and info.itemID) or info.isLocked then return nil end
+    if not (info and info.itemID) then return nil end
+    if IsSecret(info.itemID) or IsSecret(info.isLocked) or info.isLocked then return nil end
     local itemID = info.itemID
-    local link = info.hyperlink or (GetLinkFn and GetLinkFn(bag, slot))
+    local link = (not IsSecret(info.hyperlink) and info.hyperlink) or (GetLinkFn and GetLinkFn(bag, slot))
+    if IsSecret(link) then link = nil end
     local isJunk = Categories:IsJunk(itemID, info.quality, bag, slot, link)
     local isGear = not isJunk and sellGear and SellsByPrice(info, link, bag, slot)
     if not (isJunk or isGear) then return nil end
 
     -- An unopened container still has its loot inside.
-    if Data.IsItemPinned(link, itemID) or setGear[bag * 1000 + slot] or info.hasNoValue or info.hasLoot
-        or QuestNeedsItem(itemID) or IsRefundable(bag, slot) then
+    if IsSecret(info.hasNoValue) or IsSecret(info.hasLoot) or IsSecret(info.stackCount)
+        or Data.IsItemPinned(link, itemID) or IsSlotInEquipmentSet(bag, slot, setGear)
+        or info.hasNoValue or info.hasLoot
+        or QuestNeedsItem(itemID) or SlotStartsQuest(bag, slot) or IsRefundable(bag, slot) then
         return false
     end
     local query = link or itemID
     if not query or not GetItemInfoFn then return false end
     local name, _, quality, _, _, _, _, _, _, _, price = GetItemInfoFn(query)
-    if not price or price <= 0 then return false end
+    if IsSecret(price) or type(price) ~= "number" or price <= 0 then return false end
+    if IsSecret(name) then name = nil end
+    if IsSecret(quality) then quality = nil end
+    local slotQuality = not IsSecret(info.quality) and info.quality or nil
 
-    local count = info.stackCount or 1
+    local count = (type(info.stackCount) == "number" and info.stackCount > 0) and info.stackCount or 1
     local entry = {
         bag = bag, slot = slot, itemID = itemID, link = link, name = name or link, count = count,
-        copper = price * count, quality = info.quality or quality, icon = info.iconFileID,
+        copper = price * count, quality = slotQuality or quality, icon = info.iconFileID,
     }
-    return entry, not isGear and Categories:IsSureJunk(itemID, info.quality, link)
+    return entry, not isGear and Categories:IsSureJunk(itemID, slotQuality, link)
 end
 
 -- Every junk piece in the bags: what is surely junk (gray items and what the player marked by hand), what only
@@ -188,7 +212,7 @@ local function PerformRepairStep(isTopUp)
     if not GetRepairAllCost then return false end
 
     local cost, canRepair = GetRepairAllCost()
-    if not canRepair or not cost or cost <= 0 then
+    if IsSecret(cost) or IsSecret(canRepair) or not canRepair or not cost or cost <= 0 then
         return false
     end
 
@@ -196,29 +220,45 @@ local function PerformRepairStep(isTopUp)
         and CanGuildBankRepair and CanGuildBankRepair()
 
     local myMoney = GetMoney and GetMoney() or 0
+    if IsSecret(myMoney) or type(myMoney) ~= "number" then myMoney = 0 end
 
     if useGuild and RepairAllItems then
         local guildCap = GetGuildBankWithdrawMoney and GetGuildBankWithdrawMoney() or 0
         local guildBankTotal = GetGuildBankMoney and GetGuildBankMoney() or nil
-        local hasGuildFunds = (guildBankTotal == nil or guildBankTotal > 0)
-            and (guildCap == -1 or guildCap > 0)
+        if IsSecret(guildCap) or type(guildCap) ~= "number" then guildCap = 0 end
+        if IsSecret(guildBankTotal) or type(guildBankTotal) ~= "number" then guildBankTotal = nil end
+        local guildAvail
+        if guildCap == -1 then
+            guildAvail = guildBankTotal
+        elseif guildCap > 0 then
+            guildAvail = guildBankTotal and math.min(guildCap, guildBankTotal) or guildCap
+        else
+            guildAvail = 0
+        end
+        local hasGuildFunds = (guildAvail == nil) or (guildAvail > 0)
         if hasGuildFunds then
-            local covered = (guildCap == -1 or guildCap >= cost)
-                and (guildBankTotal == nil or guildBankTotal >= cost)
+            local covered = (guildAvail == nil) or (guildAvail >= cost)
             if covered then
                 RepairAllItems(true)
                 if not isTopUp then
                     Print(L("repaired_for", FormatMoney(cost)) .. " " .. L("repaired_guild_suffix"))
                 end
                 return true
-            elseif myMoney >= cost or (guildCap > 0 and myMoney + guildCap >= cost) then
+            elseif myMoney >= cost or (guildAvail > 0 and myMoney + guildAvail >= cost) then
                 RepairAllItems(true)
                 if C_Timer and C_Timer.After then
                     C_Timer.After(0.2, function()
                         if not _merchantOpen then return end
                         local remCost, remCan = GetRepairAllCost()
-                        if remCan and remCost and remCost > 0 and (GetMoney and GetMoney() or 0) >= remCost then
-                            RepairAllItems(false)
+                        if IsSecret(remCost) or IsSecret(remCan) then return end
+                        local nowMoney = GetMoney and GetMoney() or 0
+                        if IsSecret(nowMoney) or type(nowMoney) ~= "number" then nowMoney = 0 end
+                        if remCan and remCost and remCost > 0 then
+                            if nowMoney >= remCost then
+                                RepairAllItems(false)
+                            else
+                                Print(L("repair_broke", FormatMoney(remCost)))
+                            end
                         end
                     end)
                 end
@@ -261,31 +301,50 @@ function Merchant.OnMerchantShow()
 
     local didRepair = PerformRepairStep(false)
 
-    local function RetryPendingSell(attempt)
+    local function RetryPendingSell(attempt, needsTopUp)
         if not _merchantOpen or not Runs("autoSellJunk", "vendor.autoSell") then return end
         if not (Categories.HasPendingJunkItems and Categories:HasPendingJunkItems()) then return end
         if not (C_Timer and C_Timer.After) then return end
         C_Timer.After(0.5, function()
             if not _merchantOpen or not Runs("autoSellJunk", "vendor.autoSell") then return end
-            Merchant.SellJunk(true)
+            local soldCount = Merchant.SellJunk(true)
+            if needsTopUp and soldCount > 0 then
+                C_Timer.After(0.3, function()
+                    if PerformRepairStep(true) then needsTopUp = false end
+                end)
+            end
             if attempt < 2 then
-                RetryPendingSell(attempt + 1)
+                RetryPendingSell(attempt + 1, needsTopUp)
             end
         end)
     end
 
     local function RunSellAndTopUp()
         if not _merchantOpen then return end
+        local pendingTopUp = _pendingTopUpRepair
+        _pendingTopUpRepair = false
+        local hasPending = false
         if Runs("autoSellJunk", "vendor.autoSell") then
             Merchant.SellJunk(false)
-            RetryPendingSell(1)
+            hasPending = Categories.HasPendingJunkItems and Categories:HasPendingJunkItems()
+            RetryPendingSell(1, pendingTopUp and hasPending)
         end
-        if _pendingTopUpRepair then
-            _pendingTopUpRepair = false
+        if pendingTopUp and not hasPending then
             -- The money from the sales arrives a moment later.
             if C_Timer and C_Timer.After then
                 C_Timer.After(0.3, function() PerformRepairStep(true) end)
             end
+        elseif pendingTopUp and hasPending and C_Timer and C_Timer.After then
+            C_Timer.After(0.3, function()
+                if not _merchantOpen then return end
+                local cost, canRepair = GetRepairAllCost and GetRepairAllCost()
+                if canRepair and not IsSecret(cost) and cost and cost > 0 then
+                    local myMoney = GetMoney and GetMoney() or 0
+                    if not IsSecret(myMoney) and myMoney >= cost then
+                        PerformRepairStep(true)
+                    end
+                end
+            end)
         end
     end
 

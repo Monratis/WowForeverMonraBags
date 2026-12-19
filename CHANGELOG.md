@@ -2,6 +2,9 @@
 
 ## 0.2.1.35
 
+- **Trinkets, unique items and on-use items are never auto-sold**: trinkets of any quality (including quest rewards), items with an active `Use:` effect and `Unique` / `Unique-Equipped` items (including localized tags) are kept out of auto-junk and price-based gear selling.
+- **Safer merchant auto-sell & repair**: equipment set items and quest starters stay protected even if manually marked as junk; partial guild bank repairs now check actual guild bank funds so they no longer report a full repair when short; delayed pending-item sales now re-try top-up repair; secret container/tooltip/refund values fail closed; `/mbs gearcheck` rejects lootable containers and displays disenchant values.
+- **Bank window fixes**: fixed the missing `showPinned` bug so pinned items move cleanly into the bank's **Pinned Items** section and update source category counts; guarded Blizzard's secure bank purchase buttons during combat; kept bank snapshots updating even when yielding the window to another bag addon; restored `BankFrame` anchors on close and cleared cached scans; aligned offline snapshot column/height limits; guarded bank snapshot capture against secret values.
 - **Resizing no longer stutters**: dragging the corner of the bag, bank or guild bank window now only moves the items instead of drawing each one again for every new column.
 - **Smoother search**: typing in the search box of the bags, bank, guild bank or bank snapshot dims and moves the items without rescanning and redrawing them on every letter.
 

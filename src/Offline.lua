@@ -62,7 +62,7 @@ function Offline.GetActiveBankTabs()
         local num = GetSlotsFn and GetSlotsFn(cand.bagID) or 0
         if num > 0 then
             local info = purchased[cand.bagID]
-            local name = (info and info.name ~= "" and info.name)
+            local name = (info and not IsSecret(info.name) and info.name ~= "" and info.name)
                 or (GetBagNameFn and GetBagNameFn(cand.bagID)) or L("bank_tab_n", cand.tabIndex)
             out[#out + 1] = {
                 bagID = cand.bagID,
@@ -97,17 +97,21 @@ function Offline.CaptureBankSnapshot()
         for slot = 1, t.numSlots do
             totalSlots = totalSlots + 1
             local info = GetContainerItemInfoFn and GetContainerItemInfoFn(t.bagID, slot)
-            if info and info.itemID then
+            if info and info.itemID and not IsSecret(info.itemID) then
                 usedSlots = usedSlots + 1
-                local count = info.stackCount or 1
-                local link = info.hyperlink or (GetLinkFn and GetLinkFn(t.bagID, slot))
+                local count = (not IsSecret(info.stackCount) and type(info.stackCount) == "number" and info.stackCount) or 1
+                local quality = (not IsSecret(info.quality) and type(info.quality) == "number" and info.quality) or 1
+                local link = (not IsSecret(info.hyperlink) and info.hyperlink) or (GetLinkFn and GetLinkFn(t.bagID, slot))
+                if IsSecret(link) then link = nil end
+                local icon = (not IsSecret(info.iconFileID)) and info.iconFileID or nil
+                local bound = (not IsSecret(info.isBound)) and info.isBound == true or false
                 slotMap[slot] = {
                     itemID     = info.itemID,
                     itemLink   = link,
                     stackCount = count,
-                    quality    = info.quality or 1,
-                    iconFileID = info.iconFileID,
-                    isBound    = info.isBound == true,
+                    quality    = quality,
+                    iconFileID = icon,
+                    isBound    = bound,
                 }
                 itemCounts[info.itemID] = (itemCounts[info.itemID] or 0) + count
             else

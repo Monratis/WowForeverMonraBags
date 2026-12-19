@@ -45,6 +45,7 @@ local _content
 local _tabsBar
 local _blizzStash
 local _origBankParent
+local _origBankPoints
 local _bankParents = {}
 local _buttons = {}
 local _previewButtons = {}
@@ -87,11 +88,14 @@ local function GetOrCreateCarrierParent(bagID)
     return p
 end
 
-local function ReleaseGridWidgets(stashParent)
+local function ReleaseGridWidgets(stashParent, keepPainted)
     Select.ClearRegisteredSlots("bank")
-    Slots.ReleaseItemButtons(_buttons, stashParent)
+    Slots.ReleaseItemButtons(_buttons, stashParent, stashParent == nil)
+    if not keepPainted and Slots.ForgetPooledDisplayPaint then
+        Slots.ForgetPooledDisplayPaint()
+    end
     for i = #_previewButtons, 1, -1 do
-        Slots.ReleaseDisplayButton(_previewButtons[i])
+        Slots.ReleaseDisplayButton(_previewButtons[i], keepPainted)
         _previewButtons[i] = nil
     end
     for i = #_emptySlots, 1, -1 do
@@ -228,6 +232,7 @@ end
 
 -- Places Blizzard's purchase button over the slot that the next purchase fills.
 local function PlaceBuyButton(bar, slotBtn)
+    if InCombatLockdown and InCombatLockdown() then return end
     local canBuy = slotBtn and C_Bank.CanPurchaseBankTab and C_Bank.CanPurchaseBankTab(Enum.BankType.Character)
     if not canBuy then
         if bar._buyBtn then bar._buyBtn:Hide() end
@@ -240,7 +245,7 @@ local function PlaceBuyButton(bar, slotBtn)
             local cost = C_Bank.FetchNextPurchasableBankTabData
                 and C_Bank.FetchNextPurchasableBankTabData(Enum.BankType.Character)
             local text = L("bank_buy_tab")
-            if cost and cost.tabCost and cost.tabCost > 0 then
+            if cost and type(cost.tabCost) == "number" and not ns.IsSecret(cost.tabCost) and cost.tabCost > 0 then
                 text = text .. "\n" .. FormatMoney(cost.tabCost)
             end
             ShowWidgetTooltip(self, text)
@@ -255,11 +260,13 @@ end
 
 local function UpdateBagRow(bar)
     for _, b in ipairs(bar._bagBtns) do b:Hide() end
-    if bar._buyBtn then bar._buyBtn:Hide() end
+    if bar._buyBtn and not (InCombatLockdown and InCombatLockdown()) then bar._buyBtn:Hide() end
     if not BankBagsAvailable() then return 0 end
 
-    local maxBags = C_Bank.FetchMaxNumBankTabs(Enum.BankType.Character) or 0
-    local bought = C_Bank.FetchPurchasedBankTabData(Enum.BankType.Character) or {}
+    local okMax, maxBags = pcall(C_Bank.FetchMaxNumBankTabs, Enum.BankType.Character)
+    maxBags = (okMax and type(maxBags) == "number" and not ns.IsSecret(maxBags)) and maxBags or 0
+    local okBought, bought = pcall(C_Bank.FetchPurchasedBankTabData, Enum.BankType.Character)
+    if not okBought or type(bought) ~= "table" then bought = {} end
     local nextBtn
     local n = 0
     -- Slot 1 is the base bank tab; bag slots start at 2.
@@ -315,12 +322,13 @@ end
 -- A fresh bank has no tab to show; its first tab is free but still has to be
 -- "bought" once, through Blizzard's purchase button.
 local function UpdateBaseTabPrompt(scan)
+    if InCombatLockdown and InCombatLockdown() then return end
     local free = false
     if scan.totalSlots == 0 and #scan.tabs == 0 and BankBagsAvailable() and C_Bank.CanPurchaseBankTab
         and C_Bank.FetchNextPurchasableBankTabData
         and C_Bank.CanPurchaseBankTab(Enum.BankType.Character) then
         local data = C_Bank.FetchNextPurchasableBankTabData(Enum.BankType.Character)
-        free = data ~= nil and data.tabCost == 0
+        free = data ~= nil and not ns.IsSecret(data.tabCost) and data.tabCost == 0
     end
     if not free then
         if _frame._basePrompt then _frame._basePrompt:Hide() end
@@ -439,9 +447,11 @@ local function ScanBank()
         if d.pinned then
             pinnedItems[#pinnedItems + 1] = d
         end
-        local skipCat = showPinned and d.pinned
+        local skipCat = d.pinned
         local ci = d.categoryIndex
-        if ci and not skipCat then
+        if ci and skipCat and counts[ci] and counts[ci] > 0 then
+            counts[ci] = counts[ci] - 1
+        elseif ci and not skipCat then
             if not byCategory[ci] then byCategory[ci] = {} end
             byCategory[ci][#byCategory[ci] + 1] = d
         end
@@ -449,8 +459,8 @@ local function ScanBank()
     local cats = Categories:GetCategories()
     for ci, cat in ipairs(cats) do
         if cat.isPinned then
-            byCategory[ci] = showPinned and pinnedItems or {}
-            counts[ci] = showPinned and #pinnedItems or 0
+            byCategory[ci] = pinnedItems
+            counts[ci] = #pinnedItems
         end
     end
 
@@ -655,7 +665,7 @@ local function EnsureFrame()
             f:Hide()
         end,
         onSort = function()
-            if not _bankOpen then return end
+            if not _bankOpen or (InCombatLockdown and InCombatLockdown()) then return end
             if (Data.GetSetting("useClientSorter") == true)
                 or (Data.HasLockedSlots and Data.HasLockedSlots()) then
                 if BagSorter and BagSorter.SortBank then
@@ -678,6 +688,7 @@ local function EnsureFrame()
     _footer = Footer.Create(f, {
         isBank = true,
         onDepositReagents = function()
+            if not _bankOpen or (InCombatLockdown and InCombatLockdown()) then return end
             if C_Bank and C_Bank.AutoDepositItemsIntoBank and Enum and Enum.BankType then
                 C_Bank.AutoDepositItemsIntoBank(Enum.BankType.Character)
             end
@@ -835,7 +846,7 @@ function BankWindow.Refresh(keepTiles)
     end
 
     _dirty = (InCombatLockdown and InCombatLockdown()) == true
-    ReleaseGridWidgets(nil)
+    ReleaseGridWidgets(nil, relayout)
 
     _sidebar:Rebuild(scan.counts, scan.totalItems)
     local sbW = _sidebar:GetWidthPx()
@@ -851,6 +862,7 @@ function BankWindow.Refresh(keepTiles)
     else
         contentH = RenderAllItemsView(scan, cols, slotSize, spacing)
     end
+    Slots.HideStaleButtons()
 
     local winW = sbW + gridW + 24
     local winH = math.max(280, math.min(720, Data.GetSetting("bankHeight") or 520))
@@ -916,16 +928,47 @@ function BankWindow.GetFrame()
     return _frame
 end
 
+local function SaveBankPoints()
+    if not (BankFrame and BankFrame.GetNumPoints and BankFrame.GetPoint) then return end
+    local pts = {}
+    for i = 1, BankFrame:GetNumPoints() do
+        local pt, rel, relPt, x, y = BankFrame:GetPoint(i)
+        if pt then
+            pts[#pts + 1] = { pt, rel, relPt, x, y }
+        end
+    end
+    _origBankPoints = pts
+end
+
+local function RestoreBankPoints()
+    if not (BankFrame and _origBankPoints and #_origBankPoints > 0) then return end
+    BankFrame:ClearAllPoints()
+    for _, p in ipairs(_origBankPoints) do
+        BankFrame:SetPoint(p[1], p[2], p[3], p[4], p[5])
+    end
+end
+
+local function CanReparentBankFrame()
+    if not BankFrame then return false end
+    return not (InCombatLockdown and InCombatLockdown() and BankFrame.IsProtected and BankFrame:IsProtected())
+end
+
 function BankWindow.OnBankOpened()
     _bankOpen = true
     Data.SetItemPanelOpen("bank", true)
     -- the bank snapshot is still taken on every visit; only the window is left to the chosen bag addon
-    if BagWindow and BagWindow.YieldsWindow and BagWindow.YieldsWindow() then return end
+    if BagWindow and BagWindow.YieldsWindow and BagWindow.YieldsWindow() then
+        Offline.CaptureBankSnapshot()
+        return
+    end
     OfflineView.Hide()
 
     local f = EnsureFrame()
-    if BankFrame then
-        _origBankParent = _origBankParent or BankFrame:GetParent() or UIParent
+    if CanReparentBankFrame() then
+        if not _origBankParent then
+            _origBankParent = BankFrame:GetParent() or UIParent
+            SaveBankPoints()
+        end
         BankFrame:SetParent(_blizzStash)
         BankFrame:ClearAllPoints()
         BankFrame:SetPoint("TOPLEFT", _blizzStash, "TOPLEFT", 0, 0)
@@ -953,11 +996,13 @@ function BankWindow.OnBankClosed()
         Offline.CaptureBankSnapshot()
     end
     _bankOpen = false
+    _lastScan = nil
     Data.SetItemPanelOpen("bank", false)
     local shouldCloseBags = Data.ConsumeAutoOpened("bank")
 
-    if BankFrame and _origBankParent then
+    if _origBankParent and CanReparentBankFrame() then
         BankFrame:SetParent(_origBankParent)
+        RestoreBankPoints()
     end
     if _frame and _frame:IsShown() then
         _frame:Hide()

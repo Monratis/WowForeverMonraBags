@@ -277,10 +277,10 @@ function OfflineView.Refresh(keepTiles)
     local snap = Offline.GetSnapshot()
     local slotSize = Data.SLOT_SIZE
     local spacing = Data.SLOT_SPACING
-    local cols = math.max(6, Data.GetSetting("bankColumns") or 12)
+    local cols = math.max(6, math.min(20, Data.GetSetting("bankColumns") or 14))
     local gridW = cols * slotSize + (cols - 1) * spacing
     local winW = gridW + 24
-    local winH = math.max(260, math.min(680, Data.GetSetting("bankHeight") or 520))
+    local winH = math.max(280, math.min(720, Data.GetSetting("bankHeight") or 520))
 
     _frame:SetSize(winW, winH)
     _content:SetWidth(gridW)

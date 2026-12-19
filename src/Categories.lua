@@ -31,12 +31,13 @@ local ARMOR_SUB_SIGIL        = (Enum and Enum.ItemArmorSubclass and Enum.ItemArm
 local ARMOR_SUB_RELIC        = (Enum and Enum.ItemArmorSubclass and Enum.ItemArmorSubclass.Relic) or 11
 local MISC_SUB_JUNK          = (Enum and Enum.ItemMiscellaneousSubclass and Enum.ItemMiscellaneousSubclass.Junk) or 0
 
--- Shirts, tabards, and bag-slot items are Armor by classID but never auto-junk.
+-- Shirts, tabards, trinkets, and bag-slot items are Armor by classID but never auto-junk.
 local WHITE_ARMOR_EXCLUDED_SLOTS = {
-    INVTYPE_BODY   = true,
-    INVTYPE_TABARD = true,
-    INVTYPE_BAG    = true,
-    INVTYPE_QUIVER = true,
+    INVTYPE_BODY    = true,
+    INVTYPE_TABARD  = true,
+    INVTYPE_TRINKET = true,
+    INVTYPE_BAG     = true,
+    INVTYPE_QUIVER  = true,
 }
 
 local JUNK_COIN = 133784 -- Interface\Icons\INV_Misc_Coin_01
@@ -566,7 +567,7 @@ local function BuildSetGearLookup(includeBank)
         local ids = C_EquipmentSet.GetItemIDs(setID)
         if ids then
             for _, itemID in pairs(ids) do
-                if type(itemID) == "number" and itemID > 0 then
+                if type(itemID) == "number" and not IsSecret(itemID) and itemID > 0 then
                     if not _itemIDSetLookup[itemID] then _itemIDSetLookup[itemID] = setID end
                 end
             end
@@ -576,7 +577,7 @@ local function BuildSetGearLookup(includeBank)
         for bag = 0, 5 do
             for slot = 1, C_Container.GetContainerNumSlots(bag) or 0 do
                 local id = C_Container.GetContainerItemID(bag, slot)
-                if id and _itemIDSetLookup[id] then
+                if id and not IsSecret(id) and _itemIDSetLookup[id] then
                     _setGearLookup[bag * 1000 + slot] = _itemIDSetLookup[id]
                 end
             end
@@ -586,7 +587,7 @@ local function BuildSetGearLookup(includeBank)
                 if type(bag) == "number" and bag > 5 then
                     for slot = 1, C_Container.GetContainerNumSlots(bag) or 0 do
                         local id = C_Container.GetContainerItemID(bag, slot)
-                        if id and _itemIDSetLookup[id] then
+                        if id and not IsSecret(id) and _itemIDSetLookup[id] then
                             _setGearLookup[bag * 1000 + slot] = _itemIDSetLookup[id]
                         end
                     end
@@ -706,6 +707,54 @@ local function IsBattlePetItem(itemID, itemLink, classID)
         and itemLink:find("|Hbattlepet:", 1, true) ~= nil
 end
 
+local function HasUseSpell(itemID, itemLink)
+    local getSpell = C_Item and C_Item.GetItemSpell
+    if not getSpell then return false end
+    local query = (type(itemLink) == "string" and not IsSecret(itemLink) and itemLink) or itemID
+    if not query or IsSecret(query) then return false end
+    local ok, spellName = pcall(getSpell, query)
+    if not ok then return false end
+    if IsSecret(spellName) then return true end
+    return spellName ~= nil and spellName ~= ""
+end
+
+local function MatchesUniqueTag(text, tag)
+    if type(tag) ~= "string" or tag == "" then return false end
+    if text == tag then return true end
+    return text:find(tag .. " (", 1, true) == 1 or text:find(tag .. ":", 1, true) == 1
+end
+
+local function IsUniqueLine(text)
+    if type(text) ~= "string" or IsSecret(text) then return false end
+    if MatchesUniqueTag(text, _G.ITEM_UNIQUE) or MatchesUniqueTag(text, _G.ITEM_UNIQUE_EQUIPPABLE) then
+        return true
+    end
+    local low = text:lower()
+    return MatchesUniqueTag(low, "unique") or MatchesUniqueTag(low, "unique-equipped")
+end
+
+local function IsUniqueItem(bag, slot, itemLink)
+    local data = ns.Data
+    if not (data and data.GetTooltipLines) then return false end
+    local lines = data.GetTooltipLines(bag, slot, itemLink)
+    if not lines then return false end
+    local limit = math.min(#lines, 10)
+    -- Line 1 is the item name, never the Unique tag.
+    for i = 2, limit do
+        if IsUniqueLine(lines[i]) then return true end
+    end
+    return false
+end
+
+-- Trinkets, items with an active "Use:" spell, and Unique / Unique-Equipped items are never auto-junked
+-- or auto-sold by price rules, keeping quest rewards and utility items safe.
+function CategoryManager:IsSpecialUtilityGear(itemID, itemLink, bag, slot)
+    if not itemID or IsSecret(itemID) then return false end
+    if HasUseSpell(itemID, itemLink) then return true end
+    if IsUniqueItem(bag, slot, itemLink) then return true end
+    return false
+end
+
 -- White (Common) items are junk only for standard weapons, standard armor, and Miscellaneous > Junk;
 -- consumables, trade goods, reagents, recipes, containers, profession tools, shirts, tabards, totems,
 -- fishing poles, and Misc Other/Reagents/Pets/Holiday/Mounts stay out of Junk.
@@ -745,7 +794,7 @@ local function IsExcludedSlotOrProtected(itemID, itemLink, bag, slot)
         if _setGearLookup[bag * 1000 + slot] then return true end
         if C_Container and C_Container.GetContainerItemEquipmentSetInfo then
             local inSet = C_Container.GetContainerItemEquipmentSetInfo(bag, slot)
-            if not IsSecret(inSet) and inSet then return true end
+            if IsSecret(inSet) or inSet then return true end
         end
     end
     if SlotIsQuest(bag, slot) then return true end
@@ -796,7 +845,9 @@ local function IsAutoQualityJunk(itemLink, itemID, bag, slot, slotQuality, class
         equipSlot, classID, subClassID = eq, cid, scid
     end
     if classID == IC_QUEST or IsBattlePetItem(itemID, itemLink, classID) then return false end
+    if equipSlot == "INVTYPE_TRINKET" then return false end
     if IsExcludedSlotOrProtected(itemID, itemLink, bag, slot) then return false end
+    if HasUseSpell(itemID, itemLink) then return false end
 
     local itemQuality, sellPrice
     local query = (type(itemLink) == "string" and not IsSecret(itemLink) and itemLink) or itemID
@@ -815,18 +866,26 @@ local function IsAutoQualityJunk(itemLink, itemID, bag, slot, slotQuality, class
         QueuePendingJunkItem(itemID)
         return false
     end
-    if q == 0 then return not IsGearUpgrade(itemLink, classID) end
+    if q == 0 then
+        if IsUniqueItem(bag, slot, itemLink) then return false end
+        return not IsGearUpgrade(itemLink, classID)
+    end
     if q ~= 1 then return false end
 
     if itemQuality == nil or sellPrice == nil then
         QueuePendingJunkItem(itemID)
         return false
     end
-    if sellPrice <= 0 then return false end
+    if type(sellPrice) ~= "number" or sellPrice <= 0 then return false end
 
     if bag ~= nil and slot ~= nil and C_Container and C_Container.GetContainerItemInfo then
         local info = C_Container.GetContainerItemInfo(bag, slot)
-        if info and (info.hasNoValue or info.hasLoot) then return false end
+        if info then
+            if IsSecret(info.hasNoValue) or IsSecret(info.hasLoot)
+                or info.hasNoValue or info.hasLoot then
+                return false
+            end
+        end
     end
 
     if CLASS_REAGENT_SET[itemID] or FOREVER_CAMP_IDS[itemID]
@@ -835,12 +894,13 @@ local function IsAutoQualityJunk(itemLink, itemID, bag, slot, slotQuality, class
     end
 
     if not IsWhiteJunkClass(classID, subClassID, equipSlot) then return false end
+    if IsUniqueItem(bag, slot, itemLink) then return false end
 
     if bag ~= nil and slot ~= nil and C_Container and C_Container.GetContainerItemPurchaseInfo then
         local purchase = C_Container.GetContainerItemPurchaseInfo(bag, slot, false)
-        if purchase and not IsSecret(purchase.refundSeconds)
-            and purchase.refundSeconds and purchase.refundSeconds > 0 then
-            return false
+        if purchase then
+            if IsSecret(purchase.refundSeconds) then return false end
+            if type(purchase.refundSeconds) == "number" and purchase.refundSeconds > 0 then return false end
         end
     end
 
@@ -867,10 +927,12 @@ end
 
 -- Sold without asking: what the player marked as junk by hand, and items gray by both the slot and the item data.
 function CategoryManager:IsSureJunk(itemID, quality, itemLink)
+    if not itemID or IsSecret(itemID) then return false end
     local assignments = DB().itemAssignments
     if assignments and assignments[itemID] == JUNK_KEY then return true end
     if IsSecret(quality) or quality ~= 0 or not (C_Item and C_Item.GetItemInfo) then return false end
-    local _, _, itemQuality = C_Item.GetItemInfo(itemLink or itemID)
+    local query = (type(itemLink) == "string" and not IsSecret(itemLink) and itemLink) or itemID
+    local _, _, itemQuality = C_Item.GetItemInfo(query)
     return not IsSecret(itemQuality) and itemQuality == 0
 end
 

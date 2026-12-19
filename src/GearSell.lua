@@ -65,7 +65,7 @@ local function HasRecentPrice(link)
     local api = type(auctionator) == "table" and type(auctionator.API) == "table" and auctionator.API.v1
     if type(api) ~= "table" or type(api.GetAuctionAgeByItemLink) ~= "function" then return false end
     local ok, days = pcall(api.GetAuctionAgeByItemLink, "MonraBagSystem", link)
-    return ok and type(days) == "number" and not IsSecret(days) and days <= MAX_PRICE_DAYS
+    return ok and type(days) == "number" and not IsSecret(days) and days >= 0 and days <= MAX_PRICE_DAYS
 end
 
 -- Only a clear yes from Pawn or GearQuest Forever keeps a piece; the sale itself is confirmed in the review list.
@@ -112,8 +112,10 @@ function GearSell.Explain(info, link, bag, slot)
     if type(info) ~= "table" or type(link) ~= "string" or IsSecret(link) then return false, "no item data" end
     local itemID = info.itemID
     if type(itemID) ~= "number" or IsSecret(itemID) or IsSecret(info.quality) then return false, "no item data" end
+    if IsSecret(info.hasNoValue) or IsSecret(info.hasLoot) then return false, "no item data" end
     if info.hasNoValue then return false, "no vendor value" end
-    if info.isLocked then return false, "item is locked" end
+    if info.hasLoot then return false, "contains loot" end
+    if IsSecret(info.isLocked) or info.isLocked then return false, "item is locked" end
     if IsSecret(info.isBound) then return false, "no item data" end
     if not GetItemInfoFn or not GetItemInfoInstantFn then return false, "item API missing" end
 
@@ -126,7 +128,11 @@ function GearSell.Explain(info, link, bag, slot)
     if type(vendor) ~= "number" or vendor <= 0 then return false, "no vendor value" end
 
     local _, _, _, _, _, classID, subClassID = GetItemInfoInstantFn(link)
+    if equipSlot == "INVTYPE_TRINKET" then return false, "trinket (never auto-sold)" end
     if not Categories:IsPlainGear(classID, subClassID, equipSlot) then return false, "not plain weapon or armor" end
+    if Categories:IsSpecialUtilityGear(itemID, link, bag, slot) then
+        return false, "unique or has an on-use effect"
+    end
     if Categories:GetAssignment(itemID) ~= nil then return false, "you assigned it to a category by hand" end
     if Categories:IsProtectedFromSale(itemID, link, bag, slot) then
         return false, "protected (pinned, in a set, quest item or special bag)"
@@ -184,8 +190,13 @@ function GearSell.BuildReport()
                 if ok then sell = sell + 1 end
                 local detail = ""
                 if n then
-                    detail = string.format(" [vendor %s, auction %s, after 5%% cut %s]", Plain(n.vendor),
-                        Plain(n.auction), Plain(n.net))
+                    if n.disenchant then
+                        detail = string.format(" [vendor %s, auction %s, disenchant %s]", Plain(n.vendor),
+                            Plain(n.auction), Plain(n.disenchant))
+                    else
+                        detail = string.format(" [vendor %s, auction %s, after 5%% cut %s]", Plain(n.vendor),
+                            Plain(n.auction), Plain(n.net))
+                    end
                 end
                 Add(string.format("bag %d slot %d  %s (%s): %s - %s%s", bag, slot, name or ("item " .. info.itemID),
                     info.quality == QUALITY_BLUE and "blue" or "green", ok and "SELL" or "KEEP", why, detail))

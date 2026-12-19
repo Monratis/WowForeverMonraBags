@@ -1502,7 +1502,7 @@ local function ScanBags(opts)
     local cats = Categories:GetCategories()
     for ci, cat in ipairs(cats) do
         if cat.isPinned then
-            byCategory[ci] = showPinned and pinnedItems or {}
+            byCategory[ci] = pinnedItems
         elseif cat.isRecent then
             byCategory[ci] = recentItems
         end
