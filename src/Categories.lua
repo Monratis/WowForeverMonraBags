@@ -653,6 +653,42 @@ function CategoryManager:FirstOnMember(groupName, dc)
     end
 end
 
+-- Gear worn lately, so a second set (tank, healer, damage) carried in the bags is never junked or sold, even
+-- when it is not saved as an equipment set. Kept per character and per equipment slot: the newest few pieces, so
+-- swapping between three sets keeps all of them, while outgrown gear drops out after a few upgrades.
+local WORN_PER_SLOT = 3
+local LAST_EQUIP_SLOT = 18 -- 19 is the tabard
+
+function CategoryManager:RecordWornGear()
+    local db = ns.db
+    if not (db and GetInventoryItemID) then return end
+    local worn = db.wornGear or {}
+    db.wornGear = worn
+    for slot = 1, LAST_EQUIP_SLOT do
+        local id = GetInventoryItemID("player", slot)
+        if id and not IsSecret(id) then
+            local list = worn[slot] or {}
+            worn[slot] = list
+            for i = #list, 1, -1 do
+                if list[i] == id then table.remove(list, i) end
+            end
+            table.insert(list, 1, id)
+            list[WORN_PER_SLOT + 1] = nil
+        end
+    end
+end
+
+function CategoryManager:IsWornGear(itemID)
+    local worn = ns.db and ns.db.wornGear
+    if not worn then return false end
+    for _, list in pairs(worn) do
+        for _, id in ipairs(list) do
+            if id == itemID then return true end
+        end
+    end
+    return false
+end
+
 -- True when the game says the item in a bag slot starts a quest (a quest-starting item is never trash).
 local function SlotStartsQuest(bag, slot)
     if not (bag and slot and C_Container and C_Container.GetContainerItemQuestInfo) then return false end
@@ -788,6 +824,7 @@ local function IsExcludedSlotOrProtected(itemID, itemLink, bag, slot)
     if ns.Data and ns.Data.IsItemPinned and ns.Data.IsItemPinned(itemLink, itemID) then
         return true
     end
+    if CategoryManager:IsWornGear(itemID) then return true end
     EnsureSetGearLookup()
     if _itemIDSetLookup[itemID] then return true end
     if bag ~= nil and slot ~= nil then
@@ -805,7 +842,8 @@ local function IsExcludedSlotOrProtected(itemID, itemLink, bag, slot)
     return false
 end
 
--- The same protections the white junk rules use (special and reagent bags, pins, equipment sets, quest items),
+-- The same protections the white junk rules use (special and reagent bags, pins, worn gear, equipment sets,
+-- quest items),
 -- shared with the price-based gear selling in GearSell.lua.
 function CategoryManager:IsProtectedFromSale(itemID, itemLink, bag, slot)
     return IsExcludedSlotOrProtected(itemID, itemLink, bag, slot)

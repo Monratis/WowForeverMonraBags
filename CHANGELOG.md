@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.1.36
+
+- **Your second set stays**: gear you wore lately is never put in Junk or sold automatically, so a tank, healing or damage set carried in the bags is safe even when it is not saved as an equipment set. The last three pieces per equipment slot are remembered for each character; to sell one, mark it as junk yourself.
+
 ## 0.2.1.35
 
 - **Trinkets, unique items and on-use items are never auto-sold**: trinkets of any quality (including quest rewards), items with an active `Use:` effect and `Unique` / `Unique-Equipped` items (including localized tags) are kept out of auto-junk and price-based gear selling.

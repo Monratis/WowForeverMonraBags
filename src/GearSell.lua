@@ -134,6 +134,7 @@ function GearSell.Explain(info, link, bag, slot)
         return false, "unique or has an on-use effect"
     end
     if Categories:GetAssignment(itemID) ~= nil then return false, "you assigned it to a category by hand" end
+    if Categories:IsWornGear(itemID) then return false, "you have worn it lately" end
     if Categories:IsProtectedFromSale(itemID, link, bag, slot) then
         return false, "protected (pinned, in a set, quest item or special bag)"
     end

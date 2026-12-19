@@ -23,6 +23,7 @@ local CHAR_ONLY_KEYS = {
     mailSnapshot      = true,
     guildSnapshot     = true,
     pinnedItems       = true,
+    wornGear          = true,
     visualOrder       = true,
     lockedSlots       = true,
     hiddenBags        = true,
@@ -331,6 +332,7 @@ local function OnEvent(_, event, arg1, arg2)
         end
     elseif event == "PLAYER_LOGIN" then
         Companions.Init()
+        Categories:RecordWornGear()
         if Categories.SetPendingJunkCallback then
             Categories:SetPendingJunkCallback(SyncPendingItemInfoWatch)
         end
@@ -391,6 +393,7 @@ local function OnEvent(_, event, arg1, arg2)
     elseif event == "PLAYER_EQUIPMENT_CHANGED" then
         -- Worn gear is what Pawn compares against, so every bag answer may have changed.
         ns.Upgrades.Forget()
+        Categories:RecordWornGear()
         QueueWindowRefresh()
     elseif event == "PLAYER_REGEN_ENABLED" then
         Slots.FlushPendingPreWarm(BagWindow.GetFrame())
