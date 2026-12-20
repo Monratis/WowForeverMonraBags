@@ -1,11 +1,12 @@
-**Monra - EasyBags**: all your bags in one window, sorted into categories. For WoW Forever.
+![Monra - EasyBags](https://media.forgecdn.net/attachments/2443/972/01-hero-png.png)
 
-- Two themes: Rustic and Dark
-- Bank and guild bank, sorted the same way
+![Bank and guild bank](https://media.forgecdn.net/attachments/2443/973/02-bank-png.png)
+
+![Bags full?](https://media.forgecdn.net/attachments/2443/974/03-full-png.png)
+
 - View your bank from anywhere
 - Pin items, mark junk, auto sell and repair
-- Bags full? The cheapest item is one click away
 
 **`/mbs`** bags · **`/mbs bank`** saved bank · **`/mbs options`** settings
 
-Open source, MIT license.
+For WoW Forever. Open source, MIT license.
