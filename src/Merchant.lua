@@ -42,7 +42,7 @@ end
 Merchant.QuestNeedsItem = QuestNeedsItem
 
 -- Our auto-sell / auto-repair run when switched on here, unless the player gave that chore to another addon
--- (see Conflicts.lua); /mbs sell still works by hand either way.
+-- (see Conflicts.lua); /eb sell still works by hand either way.
 local function Runs(setting, feature)
     if Data.GetSetting(setting) ~= true then return false end
     local conflicts = ns.Conflicts

@@ -19,7 +19,7 @@ assert(ns.db.theme == "dark" and ns.db.defaultBagView == "onebag", "closing the 
 
 -- Reopening shows the saved choices.
 c.slash("setup")
-assert(guide:IsShown(), "/mbs setup reopens the guide")
+assert(guide:IsShown(), "/eb setup reopens the guide")
 
 -- A player who finished the old five-step guide gets the new one once; after that, never by itself.
 local seenOld = Wow.new({ items = {}, accountDB = { setupDone = true } })

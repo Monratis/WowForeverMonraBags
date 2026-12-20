@@ -1,4 +1,4 @@
--- MonraBagSystem: the /mbs gearcheck window. It lists what the gear-sell rules decide for every green and blue
+-- MonraBagSystem: the /eb gearcheck window. It lists what the gear-sell rules decide for every green and blue
 -- piece in the bags, in a box whose text is selected so one Ctrl+C copies the whole report.
 local _, ns = ...
 

@@ -239,7 +239,7 @@ assert(db.theme == "rustic" and db.autoOpen == "common" and db.bagColumns == 12,
 -- The rare chores moved from buttons to slash commands.
 ns.db.bankSnapshot = { items = {} }
 ns.Slash.HandleCommand("clear")
-assert(ns.db.bankSnapshot == nil, "/mbs clear forgets the bank snapshot")
+assert(ns.db.bankSnapshot == nil, "/eb clear forgets the bank snapshot")
 
 -- The default view choice stores two settings: Plain bag is OneBag without sections.
 local view = c.settingsList.MONRABAG_defaultBagView

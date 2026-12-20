@@ -139,14 +139,14 @@ do
     c.fire("GUILDBANKFRAME_CLOSED")
     assert(not GuildBankWindow.IsOpen() and not GuildBankWindow.IsLive(), "Closing Guild Bank updates live state")
 
-    -- Reopen offline snapshot via /mbs guild and test category mode + toggle close
+    -- Reopen offline snapshot via /eb guild and test category mode + toggle close
     c.slash("guild")
-    assert(GuildBankWindow.IsOpen() and not GuildBankWindow.IsLive(), "/mbs guild opens Guild Bank Snapshot")
+    assert(GuildBankWindow.IsOpen() and not GuildBankWindow.IsLive(), "/eb guild opens Guild Bank Snapshot")
     ns.db.guildGroupByCategory = true
     GuildBankWindow.Refresh()
     assert(GuildBankWindow.IsOpen(), "Category mode refresh succeeds")
     c.slash("guild")
-    assert(not GuildBankWindow.IsOpen(), "/mbs guild toggles Guild Bank closed")
+    assert(not GuildBankWindow.IsOpen(), "/eb guild toggles Guild Bank closed")
 
     -- 2. Mail snapshot & Equipped count & Extended Tooltips
     c.fire("MAIL_SHOW")

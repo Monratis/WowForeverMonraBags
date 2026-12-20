@@ -197,7 +197,7 @@ for slot = 1, 16 do c.setItem(1, slot, nil) end
 ns.db.bagColumns = 12
 ns.BagWindow.Refresh()
 
--- /mbs reset restores default columns and height.
+-- /eb reset restores default columns and height.
 c.slash("reset")
 ns.BagWindow.Hide()
 ns.BagWindow.Show()

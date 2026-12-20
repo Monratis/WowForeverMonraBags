@@ -82,7 +82,7 @@ local function IsRefundable(bag, slot)
 end
 
 -- Price verdict for one item: true when the vendor price is as good as it gets. The second result says why,
--- the third holds the numbers behind it (copper) for the /mbs gearcheck report.
+-- the third holds the numbers behind it (copper) for the /eb gearcheck report.
 -- `slotBound` is the container's own bound flag (a BoE piece that was worn is bound, which its link does not say).
 local function PriceVerdict(link, quality, vendor, slotBound)
     local best, source, auction, bound = Companions.ItemPriceDetails(link)
@@ -159,7 +159,7 @@ local function Onoff(key)
     return Data.GetSetting(key) == true and "on" or "off"
 end
 
--- The text of the /mbs gearcheck report: the settings and price sources, then every green and blue piece in the
+-- The text of the /eb gearcheck report: the settings and price sources, then every green and blue piece in the
 -- bags with the verdict and its reason. Meant to be copied and pasted to someone who can help.
 function GearSell.BuildReport()
     local lines = {}

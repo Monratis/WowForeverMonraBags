@@ -2,7 +2,7 @@
 -- It is a single screen on purpose: players skip a guide with several pages. Small pictures drawn from the
 -- player's own bags (SetupPreview.lua) explain the main features and the layouts, and the few choices are written to the saved settings and applied
 -- at once to the bag window, which opens beside the guide. Closing it any way keeps what was chosen.
--- Reopen with /mbs setup.
+-- Reopen with /eb setup.
 local _, ns = ...
 
 local L = ns.L
@@ -153,7 +153,7 @@ local function BuildThemeButtons(p)
     p.y = p.y - 26 - 14
 end
 
--- Switches bound to settings, one under another so long translations fit; labels and tooltips are the /mbs ones.
+-- Switches bound to settings, one under another so long translations fit; labels and tooltips are the /eb ones.
 -- defs: { key, labelId, tipId [, on, off] }; a def with `on`/`off` drives a multi-choice setting as a switch
 -- (on counts as long as the setting is not `off`).
 local function Checks(p, defs)
@@ -256,7 +256,7 @@ local function Build()
         if _leaving or not ns.accountDB then return end
         ns.accountDB.setupRev = REV
     end)
-    -- Any restyle (a theme pick here or in /mbs) repaints the choices at once.
+    -- Any restyle (a theme pick here or in /eb) repaints the choices at once.
     Theme.OnRestyle("setup", function()
         if f:IsShown() then Repaint(f.body) end
     end)

@@ -1,6 +1,6 @@
 -- Conflict handling (contract protocol 1): automatic hand-over between our own addons, a choice for external
 -- addons in the shared "Who does what" window (libs/MonraConflictCenter.lua), the GetHandledConflicts() API,
--- /mbs conflicts and the one login chat line.
+-- /eb conflicts and the one login chat line.
 local Wow = require("wow")
 
 local ITEMS = {
@@ -79,18 +79,18 @@ do
     assert(type(api.GetHandledConflicts) == "function", "GetHandledConflicts is published")
     local a, b = api.GetHandledConflicts(), api.GetHandledConflicts()
     assert(type(a) == "table" and #a == 0 and a ~= b, "a new empty array when there is no conflict")
-    assert(type(center) == "table" and center.minor == 4, "the shared window is loaded")
+    assert(type(center) == "table" and center.minor == 5, "the shared window is loaded")
     assert(#center.providers == 2 and center.providers[2].folder == "~Modules", "ours and the window's own")
     local p = center.providers[1]
-    assert(p.folder == "MonraBagSystem" and p.title == "Monra - EasyBags" and p.command == "/mbs conflicts",
+    assert(p.folder == "MonraBagSystem" and p.title == "Monra - EasyBags" and p.command == "/eb conflicts",
         "provider names")
     assert(#p.Rows() == 0, "no rows alone")
     assert(not WindowShown(center), "the window does not open without a question")
-    assert(ChatCount(c, "/mbs conflicts") == 0, "no chat line alone")
+    assert(ChatCount(c, "/eb conflicts") == 0, "no chat line alone")
     assert(SellsAtVendor(c), "auto-sell runs alone")
     assert(ns.Conflicts.Yields("bags.window") == false)
     c.slash("conflicts")
-    assert(WindowShown(center), "/mbs conflicts opens the window")
+    assert(WindowShown(center), "/eb conflicts opens the window")
     assert(center.frame.empty:IsShown() and center.frame.empty:GetText():find("No conflicts", 1, true),
         "the window says nothing is done twice")
 end
@@ -117,7 +117,7 @@ do
     assert(row.note == "Monra - Quest Buddy steps aside, Monra - EasyBags does it.", "automatic row note")
 
     assert(not WindowShown(center), "siblings are never asked about")
-    assert(ChatCount(c, "/mbs conflicts") == 1, "one chat line for all new sibling conflicts")
+    assert(ChatCount(c, "/eb conflicts") == 1, "one chat line for all new sibling conflicts")
     local line = c.chatLog[#c.chatLog]
     assert(line:find("Who does what", 1, true) and line:find("Auto-sell junk: Monra - Quest Buddy steps aside", 1, true)
         and line:find("Bank count in item tooltips: Monra - Who Won That steps aside", 1, true), "the line holds every new note")
@@ -140,11 +140,11 @@ end
 -- The chat line does not repeat on the next login; a new conflict gets only its own note.
 do
     local c = NewClient({ loaded = { QuestTrackerPro = true, WhoWonThat = true }, charDB = siblingCharDB })
-    assert(ChatCount(c, "/mbs conflicts") == 0, "no repeated chat line on the next login")
+    assert(ChatCount(c, "/eb conflicts") == 0, "no repeated chat line on the next login")
 end
 do
     local c = NewClient({ loaded = { QuestTrackerPro = true }, charDB = { autoRepair = false } })
-    assert(ChatCount(c, "/mbs conflicts") == 1, "one line")
+    assert(ChatCount(c, "/eb conflicts") == 1, "one line")
     assert(ChatCount(c, "Auto-sell junk") == 1 and ChatCount(c, "Auto-repair") == 0, "only auto-sell is new")
 end
 
@@ -231,7 +231,7 @@ do
     assert(row and row.choice == nil and row.asked == true, "still unanswered, but asked")
     local again, _, center2 = NewClient({ loaded = { Vendor = true }, charDB = ns.db })
     assert(not WindowShown(center2), "only new questions open the window")
-    assert(ChatCount(again, "/mbs conflicts") == 0, "no chat line without new notes")
+    assert(ChatCount(again, "/eb conflicts") == 0, "no chat line without new notes")
 end
 
 -- In combat at login the question waits until combat ends.
@@ -334,11 +334,11 @@ do
         "the pick shows until the reload")
 end
 
--- Bag window: a core feature, never off without the player's answer; /mbs still opens it by hand.
+-- Bag window: a core feature, never off without the player's answer; /eb still opens it by hand.
 do
     local c, ns, center = NewClient({ loaded = { Bagnon = true } })
     local row = RowById(ns.Conflicts.CenterRows(), "bags.window@Bagnon")
-    assert(row and row.them == "Bagnon" and row.note:find("/mbs", 1, true), "asked which bags to use")
+    assert(row and row.them == "Bagnon" and row.note:find("/eb", 1, true), "asked which bags to use")
     assert(WindowShown(center), "the window asks")
     c.env.ToggleAllBags()
     assert(ns.BagWindow.IsShown() == true, "our window still opens before the answer")
@@ -353,16 +353,16 @@ do
     ns.BagWindow.Show()
     assert(ns.BagWindow.IsShown() == false, "vendors and mailboxes do not open it either")
     c.slash("")
-    assert(ns.BagWindow.IsShown() == true, "/mbs opens it by hand")
+    assert(ns.BagWindow.IsShown() == true, "/eb opens it by hand")
     c.slash("")
     local e = Find(c.env.MonraBagSystemAPI.GetHandledConflicts(), "bags.window", "MonraBagSystem")
     assert(e and e.owner == "Bagnon" and e.auto == false, "bags entry is the player's choice")
 
-    -- /mbs conflicts list prints it; reset forgets the answers and opens the window again
+    -- /eb conflicts list prints it; reset forgets the answers and opens the window again
     center.frame:Hide()
     local from = #c.chatLog
     c.slash("conflicts list")
-    assert(#c.chatLog > from and c.chatLog[#c.chatLog - 1]:find("Bagnon", 1, true), "/mbs conflicts list prints it")
+    assert(#c.chatLog > from and c.chatLog[#c.chatLog - 1]:find("Bagnon", 1, true), "/eb conflicts list prints it")
     assert(not WindowShown(center), "the list stays in chat")
     c.slash("conflicts reset")
     assert(next(ns.db.conflictChoices) == nil and next(ns.db.conflictAsked) ~= nil, "answers forgotten, shown again")

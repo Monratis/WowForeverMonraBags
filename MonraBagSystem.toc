@@ -1,15 +1,15 @@
 ## Interface: 16001
 ## Title: Monra - EasyBags
-## Notes: Modern bag and bank system for WoW Forever: All Items categories, item pinning, junk marking, auto-sell, auto-repair, and an always-ready bank snapshot. Settings: /mbs
-## Notes-deDE: Modernes Taschen- und Banksystem für WoW Forever: Alle-Gegenstände-Kategorien, Anheften, Müll-Markierung, automatischer Verkauf & Reparatur sowie jederzeit abrufbarer Bank-Snapshot. Einstellungen: /mbs
-## Notes-frFR: Système moderne de sacs et de banque pour WoW Forever : catégories Tous les objets, épinglage, marquage des objets inutiles, vente et réparation automatiques, et aperçu de la banque. Options : /mbs
-## Notes-esES: Sistema moderno de bolsas y banco para WoW Forever: categorías Todos los objetos, fijación de objetos, marcado de chatarra, venta y reparación automáticas, y vista rápida del banco. Opciones: /mbs
-## Notes-itIT: Sistema moderno di borse e banca per WoW Forever: categorie Tutti gli oggetti, fissaggio oggetti, segnatura scarti, vendita e riparazione automatica, e snapshot della banca sempre disponibile. Opzioni: /mbs
-## Notes-ptBR: Sistema moderno de bolsas e banco para WoW Forever: categorias Todos os itens, fixação de itens, marcação de lixo, venda e reparo automáticos, e snapshot do banco sempre disponível. Opções: /mbs
-## Notes-ruRU: Современная система сумок и банка для WoW Forever: категории «Все предметы», закрепление, пометка хлама, авто-продажа и авто-ремонт, а также снимок банка под рукой. Настройки: /mbs
-## Notes-koKR: WoW Forever용 현대적 가방 및 은행 시스템: 전체 아이템 분류, 아이템 고정, 잡동사니 표시, 자동 판매 및 자동 수리, 언제든 확인 가능한 은행 스냅샷. 설정: /mbs
-## Notes-zhCN: 适用于 WoW Forever 的现代背包与银行系统：全物品分类、物品置顶、垃圾标记、自动出售与自动修理，以及随时查看的银行快照。设置：/mbs
-## Notes-zhTW: 適用於 WoW Forever 的現代背包與銀行系統：全物品分類、物品釘選、垃圾標記、自動販售與自動修理，以及隨時檢視的銀行快照。設定：/mbs
+## Notes: Modern bag and bank system for WoW Forever: All Items categories, item pinning, junk marking, auto-sell, auto-repair, and an always-ready bank snapshot. Settings: /eb
+## Notes-deDE: Modernes Taschen- und Banksystem für WoW Forever: Alle-Gegenstände-Kategorien, Anheften, Müll-Markierung, automatischer Verkauf & Reparatur sowie jederzeit abrufbarer Bank-Snapshot. Einstellungen: /eb
+## Notes-frFR: Système moderne de sacs et de banque pour WoW Forever : catégories Tous les objets, épinglage, marquage des objets inutiles, vente et réparation automatiques, et aperçu de la banque. Options : /eb
+## Notes-esES: Sistema moderno de bolsas y banco para WoW Forever: categorías Todos los objetos, fijación de objetos, marcado de chatarra, venta y reparación automáticas, y vista rápida del banco. Opciones: /eb
+## Notes-itIT: Sistema moderno di borse e banca per WoW Forever: categorie Tutti gli oggetti, fissaggio oggetti, segnatura scarti, vendita e riparazione automatica, e snapshot della banca sempre disponibile. Opzioni: /eb
+## Notes-ptBR: Sistema moderno de bolsas e banco para WoW Forever: categorias Todos os itens, fixação de itens, marcação de lixo, venda e reparo automáticos, e snapshot do banco sempre disponível. Opções: /eb
+## Notes-ruRU: Современная система сумок и банка для WoW Forever: категории «Все предметы», закрепление, пометка хлама, авто-продажа и авто-ремонт, а также снимок банка под рукой. Настройки: /eb
+## Notes-koKR: WoW Forever용 현대적 가방 및 은행 시스템: 전체 아이템 분류, 아이템 고정, 잡동사니 표시, 자동 판매 및 자동 수리, 언제든 확인 가능한 은행 스냅샷. 설정: /eb
+## Notes-zhCN: 适用于 WoW Forever 的现代背包与银行系统：全物品分类、物品置顶、垃圾标记、自动出售与自动修理，以及随时查看的银行快照。设置：/eb
+## Notes-zhTW: 適用於 WoW Forever 的現代背包與銀行系統：全物品分類、物品釘選、垃圾標記、自動販售與自動修理，以及隨時檢視的銀行快照。設定：/eb
 ## Category: Bags & Inventory
 ## Category-deDE: Taschen & Inventar
 ## Category-esES: Bolsas e Inventario
@@ -30,7 +30,7 @@
 ## Author: Monratis
 ## X-Website: https://github.com/Monratis/WowForeverMonraBags
 ## X-Curse-Project-ID: 1856377
-## Version: 0.2.1.40
+## Version: 0.2.1.41
 ## SavedVariables: MonraBagSystemDB
 ## SavedVariablesPerCharacter: MonraBagSystemCharDB
 libs/MonraConflictCenter.lua

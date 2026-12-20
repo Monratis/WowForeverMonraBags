@@ -7,6 +7,6 @@
 - View your bank from anywhere
 - Pin items, mark junk, auto sell and repair
 
-**`/mbs`** bags · **`/mbs bank`** saved bank · **`/mbs options`** settings
+**`/eb`** bags · **`/eb bank`** saved bank · **`/eb options`** settings
 
 For WoW Forever. Open source, MIT license.

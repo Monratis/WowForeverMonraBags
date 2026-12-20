@@ -104,8 +104,8 @@ function Slash.HandleCommand(msg)
 end
 
 function Slash.Init()
-    SLASH_MONRABAGSYSTEM1 = "/mbs"
-    SLASH_MONRABAGSYSTEM2 = "/monrabagsystem"
+    SLASH_MONRABAGSYSTEM1 = "/eb"
+    SLASH_MONRABAGSYSTEM2 = "/easybags"
     SlashCmdList.MONRABAGSYSTEM = Slash.HandleCommand
 
     _G.BINDING_HEADER_MONRABAGSYSTEM = L("addon_name")

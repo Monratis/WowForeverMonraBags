@@ -13,7 +13,7 @@ local Conflicts = {}
 ns.Conflicts = Conflicts
 
 local ME = "MonraBagSystem"
-local CMD = "/mbs conflicts"
+local CMD = "/eb conflicts"
 local TITLE = "Monra - EasyBags"
 
 local function Loaded(folder)

@@ -131,7 +131,7 @@ for i = #sales, 1, -1 do sales[i] = nil end
 Visit()
 assert(sales[1] == 20 and sales[2] == 2 and #sales == 2, "the junk goes first, the gear last: " .. table.concat(sales, ","))
 
--- 5. The /mbs gearcheck report names every green and blue piece left in the bags with a verdict and a reason.
+-- 5. The /eb gearcheck report names every green and blue piece left in the bags with a verdict and a reason.
 ns.db.greenSellMargin = 10
 c.setItem(0, 2, 50002)
 local report = ns.GearSell.BuildReport()
@@ -141,4 +141,4 @@ assert(report:find("disenchanting is worth more", 1, true), "the report explains
 assert(report:find("no auction house price", 1, true), "the report explains the unpriced belt")
 assert(report:find("not plain weapon or armor", 1, true), "the report explains non-gear")
 ns.Slash.HandleCommand("gearcheck")
-assert(c.env.MonraBagSystemGearReport and c.env.MonraBagSystemGearReport:IsShown(), "/mbs gearcheck opens the window")
+assert(c.env.MonraBagSystemGearReport and c.env.MonraBagSystemGearReport:IsShown(), "/eb gearcheck opens the window")

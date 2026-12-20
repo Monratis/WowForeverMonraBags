@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.1.41
+
+- New commands: **/eb** (or **/easybags**) replace /mbs and /monrabagsystem, for example `/eb bank` and `/eb options`.
+
 ## 0.2.1.40
 
 - New name and logo: **Monra - EasyBags**. Settings, commands and saved data stay as they were.

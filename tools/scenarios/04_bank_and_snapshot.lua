@@ -56,8 +56,8 @@ for _, ln in ipairs(lines) do
 end
 assert(foundBankTip, "Item tooltip should display In Bank count from snapshot")
 
--- Toggle offline Bank Snapshot view via /mbs bank
+-- Toggle offline Bank Snapshot view via /eb bank
 c.slash("bank")
-assert(OfflineView.IsShown() == true, "/mbs bank should open OfflineView when not at bank")
+assert(OfflineView.IsShown() == true, "/eb bank should open OfflineView when not at bank")
 c.slash("bank")
-assert(OfflineView.IsShown() == false, "/mbs bank toggles OfflineView closed")
+assert(OfflineView.IsShown() == false, "/eb bank toggles OfflineView closed")

@@ -16,23 +16,23 @@ assert(c.env.LibStub == nil, "No LibDBIcon/LibStub dependency allowed")
 
 -- Test slash commands
 c.slash("") -- open bags
-assert(ns.BagWindow.IsShown() == true, "/mbs should toggle bags open")
+assert(ns.BagWindow.IsShown() == true, "/eb should toggle bags open")
 c.slash("") -- close bags
-assert(ns.BagWindow.IsShown() == false, "/mbs should toggle bags closed")
+assert(ns.BagWindow.IsShown() == false, "/eb should toggle bags closed")
 
 c.slash("options")
-assert(c.lastOpenedSettingsID == c.settingsCats[1]:GetID(), "/mbs options should open WoW Settings")
+assert(c.lastOpenedSettingsID == c.settingsCats[1]:GetID(), "/eb options should open WoW Settings")
 
 c.slash("sell")
-assert(#c.chatLog >= 1, "/mbs sell outside merchant should print warning")
+assert(#c.chatLog >= 1, "/eb sell outside merchant should print warning")
 
 ns.db.bagPos = { point = "CENTER", x = 10, y = 20 }
 ns.db.bagColumns = 16
 c.slash("reset")
-assert(ns.db.bagPos == nil and ns.db.bagColumns == ns.DEFAULTS.bagColumns, "/mbs reset should restore position & columns")
+assert(ns.db.bagPos == nil and ns.db.bagColumns == ns.DEFAULTS.bagColumns, "/eb reset should restore position & columns")
 
 c.slash("help")
-assert(#c.chatLog >= 7, "/mbs help should print commands")
+assert(#c.chatLog >= 7, "/eb help should print commands")
 
 -- Test Logout saves charTemplate WITHOUT copying single-char snapshot / pins / positions
 c.setItem(101, 1, 10001, { stackCount = 5 })

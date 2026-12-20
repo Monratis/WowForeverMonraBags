@@ -1523,7 +1523,7 @@ function BagWindow.IsShown()
 end
 
 -- True while the player gave the bag window to another bag addon (see Conflicts.lua): the bag key and vendors,
--- mailboxes and the bank then leave our window closed. /mbs still opens it by hand.
+-- mailboxes and the bank then leave our window closed. /eb still opens it by hand.
 local function YieldsWindow()
     local conflicts = ns.Conflicts
     return conflicts ~= nil and conflicts.Yields("bags.window")
