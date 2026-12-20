@@ -329,6 +329,7 @@ local function OnEvent(_, event, arg1, arg2)
             Integrations.RegisterPawn()
         elseif not IsSecret(arg1) and arg1 == "GearQuestForever" then
             ns.Upgrades.HookGearQuest()
+            ns.Upgrades.HookQuestTracker()
         end
     elseif event == "PLAYER_LOGIN" then
         Companions.Init()
@@ -341,6 +342,7 @@ local function OnEvent(_, event, arg1, arg2)
         Slash.Init()
         Integrations.RegisterPawn()
         ns.Upgrades.HookGearQuest()
+        ns.Upgrades.HookQuestTracker()
         Integrations.InitTradeHooks()
         Integrations.InitExtendedPanelHooks()
         RegisterAddonCompartment()

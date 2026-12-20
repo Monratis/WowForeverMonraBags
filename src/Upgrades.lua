@@ -1,5 +1,7 @@
--- MonraBagSystem: upgrade arrows on gear tiles, asked from Pawn and GearQuest Forever.
--- Each addon keeps its own switch: Pawn's "bag upgrade advisor" and GearQuest's "hide upgrade arrows".
+-- MonraBagSystem: upgrade arrows on gear tiles, asked from Pawn and GearQuest Forever, or from
+-- Quest Tracker Pro while its own weights are the ones scoring.
+-- Each addon keeps its own switch: Pawn's "bag upgrade advisor", GearQuest's "hide upgrade arrows" and Quest Tracker
+-- Pro's "QTP scores on items".
 local _, ns = ...
 
 local IsSecret = ns.IsSecret
@@ -79,9 +81,34 @@ local function GearQuestSays(link)
     return GearQuestVerdict(link) == true
 end
 
--- Pawn's arrow (true / false / nil = not yet) and GearQuest's (true / false) for one item link.
+local _qtpHeard = false
+
+-- Quest Tracker Pro's API while its own weights score (they then stand in for Pawn's and GearQuest's arrows), and
+-- whether its arrows are switched on; else nil.
+local function OwnScoring()
+    local api = _G.QuestTrackerProAPI
+    if type(api) ~= "table" or type(api.UsesOwnScoring) ~= "function" then return nil end
+    local ok, active, arrows = pcall(api.UsesOwnScoring)
+    if not (ok and active) then return nil end
+    return api, arrows
+end
+
+-- Its verdict, gear for a later level too like Pawn's: true / false, or nil when it cannot answer yet.
+local function OwnVerdict(api, link)
+    local ok, isUpgrade = pcall(api.IsUpgrade, link, true)
+    if not ok then return false end
+    return isUpgrade
+end
+
+-- The arrow (true / false / nil = not yet) of Pawn - or of Quest Tracker Pro in its place - and GearQuest's (true /
+-- false) for one item link.
 function Upgrades.Check(link)
     if type(link) ~= "string" or IsSecret(link) then return false, false end
+    local api, arrows = OwnScoring()
+    if api then
+        if not arrows then return false, false end
+        return OwnVerdict(api, link), false
+    end
     return PawnSays(link), GearQuestSays(link)
 end
 
@@ -92,6 +119,12 @@ function Upgrades.IsSureUpgrade(link)
     if IsSecret(link) then return true, false end
     if type(link) ~= "string" then return false, false end
     if GearQuestVerdict(link) == true then return true, false end
+    local api = OwnScoring()
+    if api then
+        local own = OwnVerdict(api, link)
+        if own then return true, false end
+        if own == nil then return false, true end
+    end
     local pawn, failed = PawnVerdict(link)
     return pawn == true, pawn == nil and not failed
 end
@@ -116,6 +149,14 @@ end
 Upgrades.RefreshSoon = QueueRefresh
 
 local _gqHooked = false
+
+-- A change of scoring, gear, level or talents in Quest Tracker Pro repaints the arrows.
+function Upgrades.HookQuestTracker()
+    local api = _G.QuestTrackerProAPI
+    if _qtpHeard or type(api) ~= "table" or type(api.OnUpgradesChanged) ~= "function" then return end
+    _qtpHeard = true
+    pcall(api.OnUpgradesChanged, QueueRefresh)
+end
 
 function Upgrades.HookGearQuest()
     if _gqHooked then return end

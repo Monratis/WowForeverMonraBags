@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.1.39
+
+- **Upgrade arrows by Quest Tracker Pro**: while Quest Tracker Pro's own stat weights (QTP) are the ones scoring, the arrow on gear follows them.
+
 ## 0.2.1.38
 
 - **Hidden Blizzard bag buttons stay hidden after logging in**: the buttons are checked again for a few seconds after a login, reload or zone change, and when Edit Mode applies its layout.

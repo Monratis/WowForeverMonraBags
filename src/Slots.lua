@@ -553,6 +553,7 @@ local function CreateSecureItemButton(parent)
     local btn = CreateFrame("ItemButton", name, wrapper, "ContainerFrameItemButtonTemplate")
     btn:SetAllPoints(wrapper)
     btn:Show()
+    btn.QTPArrowOwned = true -- (this tile draws Quest Tracker Pro's upgrade arrow itself)
     Meta(btn).wrapper = wrapper
     SkinBlizzardItemButton(btn)
     _createdCount = _createdCount + 1
