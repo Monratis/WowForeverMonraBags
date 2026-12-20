@@ -66,7 +66,7 @@ local function Emit(frame, text, chatType)
 end
 
 local function Print(msg)
-    Emit(DEFAULT_CHAT_FRAME, CODES.brand .. "MonraBagSystem:|r " .. tostring(msg), "SYSTEM")
+    Emit(DEFAULT_CHAT_FRAME, CODES.brand .. "Monra - EasyBags:|r " .. tostring(msg), "SYSTEM")
 end
 
 local function FormatMoney(copper)

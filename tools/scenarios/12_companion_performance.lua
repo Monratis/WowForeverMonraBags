@@ -93,7 +93,7 @@ do
     c.fire("BAG_UPDATE_DELAYED")
     ns.Theme.Restyle()
     assert(CompanionTimers(c) == 0, "bag updates and restyles queue nothing without companions")
-    assert(ns.Companions.BagValue() == nil, "no bag value without Who Won That")
+    assert(ns.Companions.BagValue() == nil, "no bag value without Monra - Who Won That")
     -- Hidden windows never touch the companion globals.
     ns.BagWindow.Hide()
     local before = lookups
@@ -154,7 +154,7 @@ do
     qtp.needs[5001] = nil
     qtp.onLog()
     c.advance(1)
-    assert(calls.info == info, "closed windows ask Quest Tracker Pro nothing")
+    assert(calls.info == info, "closed windows ask Monra - Quest Buddy nothing")
     ns.BagWindow.Show()
     assert(ns.Companions.QuestState(5001) == nil, "and show the new answer when opened")
 end

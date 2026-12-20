@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.1.40
+
+- New name and logo: **Monra - EasyBags**. Settings, commands and saved data stay as they were.
+- With Monra - Libraries installed and without Who Won That, bags are valued by its auction prices.
+
 ## 0.2.1.39
 
 - **Upgrade arrows by Quest Tracker Pro**: while Quest Tracker Pro's own stat weights (QTP) are the ones scoring, the arrow on gear follows them.

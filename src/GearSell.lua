@@ -87,7 +87,7 @@ end
 local function PriceVerdict(link, quality, vendor, slotBound)
     local best, source, auction, bound = Companions.ItemPriceDetails(link)
     local numbers = { vendor = vendor, auction = auction }
-    if best == nil then return false, "Who Won That has no price for it", numbers end
+    if best == nil then return false, "Monra - Who Won That has no price for it", numbers end
     if source == "disenchant" then
         numbers.disenchant = best
         return false, "disenchanting is worth more (this character can disenchant)", numbers
@@ -166,11 +166,11 @@ function GearSell.BuildReport()
     local function Add(text) lines[#lines + 1] = text end
     local age = GearSell.PriceDataAge()
     local wwt = Companions.HasValues()
-    Add("MonraBagSystem gear-sell check")
+    Add("Monra - EasyBags gear-sell check")
     Add(string.format("Sell green: %s (margin %s) | Sell blue: %s (margin %s) | Sell soulbound: %s",
         Onoff("sellGreenGear"), Plain((tonumber(Data.GetSetting("greenSellMargin")) or 0) * 100),
         Onoff("sellBlueGear"), Plain((tonumber(Data.GetSetting("blueSellMargin")) or 0) * 100), Onoff("sellBoundGear")))
-    Add(string.format("Who Won That: %s | Auctionator scan age: %s (limit %s h) | prices fresh: %s",
+    Add(string.format("Monra - Who Won That: %s | Auctionator scan age: %s (limit %s h) | prices fresh: %s",
         wwt and "found" or "NOT found", age and string.format("%.1f h", age / HOUR) or "unknown",
         tostring(Data.GetSetting("gearPriceMaxAge")), GearSell.PricesAreFresh() and "yes" or "NO"))
     Add(string.format("Auto-sell at merchants: %s", Onoff("autoSellJunk")))

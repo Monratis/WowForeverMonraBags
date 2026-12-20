@@ -28,9 +28,9 @@ end
 -- active = whether the link works right now.
 local GROUPS = {
     { header = "int_hdr_companions", icon = "Interface\\GossipFrame\\AvailableQuestIcon", entries = {
-        { name = "Quest Tracker Pro", folder = "QuestTrackerPro", feature = "int_feat_qtp",
+        { name = "Monra - Quest Buddy", folder = "QuestTrackerPro", feature = "int_feat_qtp",
             active = Companion(function(c) return c.HasQTP() end), url = CURSE .. "qtp" },
-        { name = "Who Won That", folder = "WhoWonThat", feature = "int_feat_wwt", icon = "Interface\\Icons\\INV_Misc_Dice_02",
+        { name = "Monra - Who Won That", folder = "WhoWonThat", feature = "int_feat_wwt", icon = "Interface\\Icons\\INV_Misc_Dice_02",
             active = Companion(function(c) return c.HasWWT() end), url = CURSE .. "who-won-that" },
     } },
     { header = "int_hdr_items", icon = "Interface\\Icons\\INV_Chest_Plate06", entries = {

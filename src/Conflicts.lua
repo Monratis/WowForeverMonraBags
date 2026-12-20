@@ -14,7 +14,7 @@ ns.Conflicts = Conflicts
 
 local ME = "MonraBagSystem"
 local CMD = "/mbs conflicts"
-local TITLE = "Monra Bag System"
+local TITLE = "Monra - EasyBags"
 
 local function Loaded(folder)
     local isLoaded = C_AddOns.IsAddOnLoaded
@@ -228,11 +228,11 @@ local function SiblingEntries(list)
     if Loaded("QuestTrackerPro") then
         if FEATURES["vendor.autoSell"].on() then
             list[#list + 1] = Entry("vendor.autoSell", doer("vendor.autoSell"), "QuestTrackerPro", true,
-                "QuestTrackerPro leaves selling junk to MonraBagSystem while its auto-sell is on.")
+                "QuestTrackerPro leaves selling junk to Monra - EasyBags while its auto-sell is on.")
         end
         if FEATURES["vendor.autoRepair"].on() then
             list[#list + 1] = Entry("vendor.autoRepair", doer("vendor.autoRepair"), "QuestTrackerPro", true,
-                "QuestTrackerPro leaves repairs to MonraBagSystem while its auto-repair is on.")
+                "QuestTrackerPro leaves repairs to Monra - EasyBags while its auto-repair is on.")
         end
     end
     local off = ns.Offline
@@ -250,10 +250,10 @@ local function ChoiceEntries(list)
         local choice = choices[ext.id]
         if choice == "them" and TheirsOn(ext) then
             list[#list + 1] = Entry(ext.feature, ext.folder, ME, false,
-                "Player chose " .. ext.name .. "; MonraBagSystem's copy is off.")
+                "Player chose " .. ext.name .. "; Monra - EasyBags's copy is off.")
         elseif choice == "us" and restore[ext.id] ~= nil and Loaded(ext.folder) then
             list[#list + 1] = Entry(ext.feature, ME, ext.folder, false,
-                "Player chose MonraBagSystem; " .. ext.name .. "'s option is off.")
+                "Player chose Monra - EasyBags; " .. ext.name .. "'s option is off.")
         end
     end
 end
@@ -299,7 +299,7 @@ function Conflicts.FeatureLabel(feature)
     return f and L(f.label) or feature
 end
 
-local NAMES = { [ME] = TITLE, QuestTrackerPro = "Quest Tracker Pro", WhoWonThat = "Who Won That" }
+local NAMES = { [ME] = TITLE, QuestTrackerPro = "Monra - Quest Buddy", WhoWonThat = "Monra - Who Won That" }
 
 local function NameOf(folder)
     return NAMES[folder] or folder

@@ -16,6 +16,7 @@ ignore:
   - "build.ps1"
   - "CURSEFORGE_DESCRIPTION.md"
   - "dist"
+  - "docs"
   - "images"
   - ".githooks"
   - "logo.webp"

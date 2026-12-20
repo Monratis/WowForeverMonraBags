@@ -354,6 +354,27 @@ do
     assert(not ov.suggest:IsShown(), "erroring WWT: no suggestions")
 end
 
+-- Without Who Won That but with Monra - Libraries: the shipped auction price, or the vendor's when that is more.
+do
+    local c, ns = NewClient({})
+    c.env.MonraAHData = {
+        Prices = function() return {}, 0 end,
+        Price = function(link)
+            local id = IDOf(link)
+            if id == 5001 then return 500, 0 end
+            if id == 5006 then return 100, 0 end
+            return nil
+        end,
+    }
+    local function Link(id) return "|cffffffff|Hitem:" .. id .. "|h[x]|h|r" end
+    local value, source = ns.Companions.ItemValue(Link(5001))
+    assert(value == 500 and source == "auction", "the shipped price")
+    value, source = ns.Companions.ItemValue(Link(5006))
+    assert(value == 90000 and source == "vendor", "the vendor pays more")
+    assert(ns.Companions.ItemValue(Link(5004)) == nil, "unknown in the shipped data")
+    assert(not ns.GearSell.PricesAreFresh(), "gear is still only sold with Monra - Who Won That")
+end
+
 -------------------------------------------------------------------------------
 -- 9. MonraBagSystemAPI v2 theme: the accent always follows our theme
 -------------------------------------------------------------------------------

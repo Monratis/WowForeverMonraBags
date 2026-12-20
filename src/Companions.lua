@@ -215,9 +215,31 @@ function Companions.HasValues()
     return Api(WWT, "GetItemValue") ~= nil
 end
 
+-- The auction prices Monra - Libraries ships, for when Who Won That is not there to value items.
+local function ShippedPrices()
+    local data = _G.MonraAHData
+    if type(data) == "table" and type(data.Price) == "function" and type(data.Prices) == "function" then return data end
+    return nil
+end
+
+-- A shipped auction price, or the vendor's when that is more. A soulbound-on-pickup piece cannot be auctioned.
+local function ShippedValue(link)
+    local data = ShippedPrices()
+    if not data then return nil end
+    local ok, auction = pcall(data.Price, link)
+    if not ok or type(auction) ~= "number" or IsSecret(auction) then return nil end
+    local getInfo = (C_Item and C_Item.GetItemInfo) or GetItemInfo
+    if not getInfo then return nil end
+    local name, _, _, _, _, _, _, _, _, _, vendor, _, _, bind = getInfo(link)
+    if not name or bind == 1 then return nil end
+    if type(vendor) == "number" and vendor > auction then return vendor, "vendor" end
+    return auction, "auction"
+end
+
 -- Value of one item (copper, per piece) and its source ("auction", "vendor", "disenchant"...), or nil.
 function Companions.ItemValue(link)
-    if type(link) ~= "string" or IsSecret(link) or not Companions.HasValues() then return nil end
+    if type(link) ~= "string" or IsSecret(link) then return nil end
+    if not Companions.HasValues() then return ShippedValue(link) end
     local now = Now()
     local entry = _values[link]
     if entry and now - entry.at < (entry.value and VALUE_KEEP or VALUE_RETRY) then
@@ -312,7 +334,7 @@ end
 -- at most once per TOTAL_GAP seconds; a later sum updates that window's footer.
 function Companions.ContainerValue(kind)
     local entry = _containerValues[kind]
-    if not entry or not Companions.HasValues() then return nil end
+    if not entry or not (Companions.HasValues() or ShippedPrices()) then return nil end
     local record = entry.record
     if record.dirty then
         local now = Now()

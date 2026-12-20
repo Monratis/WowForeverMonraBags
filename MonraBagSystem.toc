@@ -1,5 +1,5 @@
 ## Interface: 16001
-## Title: MonraBagSystem
+## Title: Monra - EasyBags
 ## Notes: Modern bag and bank system for WoW Forever: All Items categories, item pinning, junk marking, auto-sell, auto-repair, and an always-ready bank snapshot. Settings: /mbs
 ## Notes-deDE: Modernes Taschen- und Banksystem für WoW Forever: Alle-Gegenstände-Kategorien, Anheften, Müll-Markierung, automatischer Verkauf & Reparatur sowie jederzeit abrufbarer Bank-Snapshot. Einstellungen: /mbs
 ## Notes-frFR: Système moderne de sacs et de banque pour WoW Forever : catégories Tous les objets, épinglage, marquage des objets inutiles, vente et réparation automatiques, et aperçu de la banque. Options : /mbs
@@ -23,14 +23,14 @@
 ## Category-zhTW: 背包與庫存
 ## X-Category: Bags & Inventory
 ## X-License: MIT
-## OptionalDeps: QuestTrackerPro, WhoWonThat, EllesmereUI, EllesmereUIQoL, EllesmereUIBags, ElvUI, Tukui, NDui, Leatrix_Plus, Scrap, Syndicator, Pawn, GearQuestForever, Auctionator, TradeSkillMaster
+## OptionalDeps: MonraLibraries, QuestTrackerPro, WhoWonThat, EllesmereUI, EllesmereUIQoL, EllesmereUIBags, ElvUI, Tukui, NDui, Leatrix_Plus, Scrap, Syndicator, Pawn, GearQuestForever, Auctionator, TradeSkillMaster
 ## X-Conflict-Handling: auto
 ## X-Handles-Conflicts-With: QuestTrackerPro, WhoWonThat, EllesmereUIQoL, EllesmereUIBags, ElvUI, Tukui, NDui, Leatrix_Plus, Scrap, Vendor, Dejunk, Peddler, Syndicator, BagSync, Altoholic, Baganator, Bagnon, Combuctor, AdiBags, ArkInventory, BetterBags
 ## IconTexture: Interface/AddOns/MonraBagSystem/icon.tga
 ## Author: Monratis
 ## X-Website: https://github.com/Monratis/WowForeverMonraBags
 ## X-Curse-Project-ID: 1856377
-## Version: 0.2.1.39
+## Version: 0.2.1.40
 ## SavedVariables: MonraBagSystemDB
 ## SavedVariablesPerCharacter: MonraBagSystemCharDB
 libs/MonraConflictCenter.lua
