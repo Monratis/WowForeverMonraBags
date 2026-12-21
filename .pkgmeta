@@ -24,6 +24,9 @@ ignore:
   - "tools"
   - "*.zip"
 
+required-dependencies:
+  - monralib
+
 optional-dependencies:
   - qtp
   - who-won-that

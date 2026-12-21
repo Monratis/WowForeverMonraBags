@@ -376,7 +376,7 @@ end
 -- a newer MINOR takes over the same table, providers included. Another addon's rows show in the same window.
 do
     local c, _, center = NewClient({ loaded = { QuestTrackerPro = true } })
-    local fh = assert(io.open("libs/MonraConflictCenter.lua", "rb"))
+    local fh = assert(io.open("../MonraLibraries/Libs/MonraConflictCenter.lua", "rb"))
     local src = fh:read("a")
     fh:close()
     local frame, events, register = center.frame, center.events, center.Register

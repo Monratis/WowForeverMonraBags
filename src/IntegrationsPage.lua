@@ -174,6 +174,7 @@ end
 
 -- Adds the page under the addon's settings category (Panel.lua calls this while building the panel).
 function ns.RegisterIntegrationsPage(category)
+    local Settings = _G.Settings
     if not (Settings and Settings.RegisterCanvasLayoutSubcategory) then return end
     Settings.RegisterCanvasLayoutSubcategory(category, BuildPage(), L("int_title"))
 end

@@ -5,7 +5,7 @@
     1. luac -p on every file listed in MonraBagSystem.toc (syntax).
     1b. tools/checklua.lua: only Lua every game client has (Forever's trimmed 5.4 library and 5.1 syntax);
        version-specific names only behind a fallback.
-    1c. luacheck libs src: the same lint the CI runs; any warning fails, so nothing reaches a release.
+    1c. luacheck src: the same lint the CI runs; any warning fails, so nothing reaches a release.
     2. A global read in one file of a name that is a top-level local of another file = a missing
        `local X = ns.X` import (or a missing export).
     3. tools/loadtest.lua: loads all files in .toc order with a stub of the game API.
@@ -39,7 +39,7 @@ lua tools/checklua.lua
 if ($LASTEXITCODE -ne 0) { $problems++ }
 
 Write-Host "1c. Luacheck (same lint as the CI)" -ForegroundColor Cyan
-luacheck libs src --formatter plain
+luacheck src --formatter plain
 if ($LASTEXITCODE -ne 0) { $problems++ }
 Pop-Location
 

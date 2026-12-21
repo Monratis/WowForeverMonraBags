@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.1.42
+
+- Monra - Libraries is now a required dependency (install it from CurseForge); the addon's own copy of the "who does what" conflict handling is gone, the shared one is used.
+
 ## 0.2.1.41
 
 - New commands: **/eb** (or **/easybags**) replace /mbs and /monrabagsystem, for example `/eb bank` and `/eb options`.

@@ -33,6 +33,9 @@ local CHAR_ONLY_KEYS = {
     guildPos          = true,
     conflictChoices   = true, -- the player's answers about other addons are per character
     conflictSignature = true, -- which conflict chat lines this character has already seen
+    conflictAsked     = true,
+    conflictTold      = true,
+    conflictMigrated  = true,
     newItemsSeen      = true, -- bag counts at the last close, for the new-item marks
 }
 

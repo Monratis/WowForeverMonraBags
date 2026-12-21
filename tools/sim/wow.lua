@@ -810,6 +810,10 @@ function Wow.new(opts)
 
     function client.load(root)
         root = root or "."
+        for _, lib in ipairs({ "MonraConflictCenter", "MonraConflicts" }) do
+            local chunk = assert(loadfile(root .. "/../MonraLibraries/Libs/" .. lib .. ".lua", "t", env))
+            chunk("MonraLibraries", {})
+        end
         local tocPath = root .. "/MonraBagSystem.toc"
         for line in io.lines(tocPath) do
             local rel = line:match("^(%S+%.lua)%s*$")

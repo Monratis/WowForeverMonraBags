@@ -4,24 +4,14 @@ local L = ns.L
 local Print = ns.Print
 local Data = ns.Data
 
--- Conflict handling (protocol 1 of the shared contract with Quest Tracker Pro and Who Won That): no feature runs
--- twice. Between our own three addons the owner list decides by itself; MonraBagSystem owns auto-sell, auto-repair
--- and the bank count tooltip line, and the other two step aside. With an external addon nothing is decided
--- alone: the player is asked once per character who does the feature (in the shared "Who does what" window of
--- libs/MonraConflictCenter.lua), and until they answer our default stays.
+-- What this addon does that others do too. Deciding, asking, turning theirs off and giving it back is Monra -
+-- Libraries' job (MonraConflicts); here are only our features, the rules about other addons and our saved fields.
 local Conflicts = {}
 ns.Conflicts = Conflicts
 
 local ME = "MonraBagSystem"
 local CMD = "/eb conflicts"
 local TITLE = "Monra - EasyBags"
-
-local function Loaded(folder)
-    local isLoaded = C_AddOns.IsAddOnLoaded
-    if not isLoaded then return false end
-    local ok, loaded = pcall(isLoaded, folder)
-    return ok and loaded and true or false
-end
 
 -- Follows a path of keys from a global inside pcall: another addon's settings may be missing, not loaded yet or
 -- shaped differently in another version. nil when it cannot be read.
@@ -104,12 +94,12 @@ end
 
 -- Our side of each feature: whether our copy is switched on in our own settings.
 local FEATURES = {
-    ["vendor.autoSell"] = { label = "conf_feat_sell", on = function() return Data.GetSetting("autoSellJunk") == true end },
-    ["vendor.autoRepair"] = { label = "conf_feat_repair", on = function() return Data.GetSetting("autoRepair") == true end },
-    ["tooltip.bankCount"] = { label = "conf_feat_bank_tip", on = function()
+    ["vendor.autoSell"] = { label = function() return L("conf_feat_sell") end, on = function() return Data.GetSetting("autoSellJunk") == true end },
+    ["vendor.autoRepair"] = { label = function() return L("conf_feat_repair") end, on = function() return Data.GetSetting("autoRepair") == true end },
+    ["tooltip.bankCount"] = { label = function() return L("conf_feat_bank_tip") end, on = function()
         return Data.GetSetting("bankSnapshotEnabled") ~= false
     end },
-    ["bags.window"] = { label = "conf_feat_bags", core = true, on = function() return true end },
+    ["bags.window"] = { label = function() return L("conf_feat_bags") end, core = true, on = function() return true end },
 }
 
 -- External addons that do one of our features too. option.read: true/false from their own setting, nil when it
@@ -151,294 +141,129 @@ local EXTERNAL = {
     { feature = "bags.window", folder = "NDui", name = "NDui", option = Option(NDuiBags) },
 }
 
+-- Their option as the engine wants it: unreadable counts as on, and only a switch their code reads live is written.
+local RULES = {}
 for _, ext in ipairs(EXTERNAL) do
-    ext.id = ext.feature .. "@" .. ext.folder
-end
-
-local function Choices()
-    if not ns.db then return {} end
-    if type(ns.db.conflictChoices) ~= "table" then ns.db.conflictChoices = {} end
-    return ns.db.conflictChoices
-end
-
--- Old values of external settings we turned off, kept account-wide like those settings themselves.
-local function Restore()
-    if not ns.accountDB then return {} end
-    if type(ns.accountDB.conflictRestore) ~= "table" then ns.accountDB.conflictRestore = {} end
-    return ns.accountDB.conflictRestore
-end
-
--- Whether their copy of the feature runs now: loaded, and their own option on (or not readable).
-local function TheirsOn(ext)
-    if not Loaded(ext.folder) then return false end
-    local read = ext.option and ext.option.read
-    if not read then return true end
-    local ok, on = pcall(read)
-    if not ok or on == nil then return true end
-    return on == true
-end
-
--- True while the player gave this feature to an external addon whose copy really runs: ours stays off then,
--- and comes back by itself as soon as that addon or its option is gone.
-function Conflicts.Yields(feature)
-    local choices = Choices()
-    for _, ext in ipairs(EXTERNAL) do
-        if ext.feature == feature and choices[ext.id] == "them" and TheirsOn(ext) then
-            return true
+    local switch = ext.option
+    local rule = { feature = ext.feature, addon = ext.folder, name = ext.name, whole = ext.whole }
+    if switch then
+        rule.on = function()
+            local ok, on = pcall(switch.read)
+            if not ok then return true end
+            return on
+        end
+        if switch.write then
+            rule.save = function()
+                assert(type(_G.EllesmereUIDB) == "table")
+                return switch.raw()
+            end
+            rule.off = function() switch.write(false) end
+            rule.restore = function(_, value) switch.write(value) end
         end
     end
-    return false
+    RULES[#RULES + 1] = rule
 end
 
--- Puts external settings in line with this character's choices: turned off where the player picked us (the old
--- value kept), given back where the player picked them or no longer has a choice. Their settings are account-wide,
--- so this runs on every login.
-function Conflicts.ApplyChoices()
-    local choices, restore = Choices(), Restore()
-    for _, ext in ipairs(EXTERNAL) do
-        local switch = ext.option
-        if switch and switch.write and Loaded(ext.folder) then
-            if choices[ext.id] == "us" then
-                if restore[ext.id] == nil then restore[ext.id] = { value = switch.raw() } end
-                pcall(switch.write, false)
-            elseif restore[ext.id] ~= nil then
-                pcall(switch.write, restore[ext.id].value)
-                restore[ext.id] = nil
+local VIEW = { choices = "conflictChoices", asked = "conflictAsked", told = "conflictTold",
+    center = "centerStore", migrated = "conflictMigrated" }
+local ACCOUNT_VIEW = { marks = "conflictRestore", migrated = "conflictMigrated" }
+
+local provider
+provider = MonraConflicts:New({
+    folder = ME, title = TITLE, command = CMD,
+    store = function() return ns.db and MonraConflicts.View(ns.db, VIEW) end,
+    accountStore = function() return ns.accountDB and MonraConflicts.View(ns.accountDB, ACCOUNT_VIEW) end,
+    -- old values saved before the engine: { value = v }
+    migrate = function(_, account)
+        for _, mark in pairs(account.marks or {}) do mark.monra = true end
+    end,
+    features = FEATURES,
+    rules = RULES,
+    onChoose = function()
+        if ns.BagWindow and ns.BagWindow.RefreshIfShown then ns.BagWindow.RefreshIfShown() end
+    end,
+    strings = {
+        autoNote = function(owner, off) return L("conf_note_auto", off, owner) end,
+        offNote = function(name) return L("conf_note_off", name) end,
+        coreNote = function(name) return L("conf_note_core", name) end,
+        yieldNote = function() return nil end,
+        bothNote = function() return nil end,
+        manualHint = function(name) return L("conf_hint_both", name) end,
+    },
+    -- Who owns the bags may have changed: hide or give back Blizzard's bag frames and keyring button.
+    afterApply = function()
+        if ns.BagWindow and ns.BagWindow.SyncBlizzardBags then ns.BagWindow.SyncBlizzardBags() end
+        if ns.BagBar and ns.BagBar.Apply then ns.BagBar.Apply() end
+    end,
+    -- We own our hand-overs, so the engine has nothing to tell; we say once per character who stepped aside for us.
+    notes = function()
+        local notes = {}
+        local signature = type(ns.db.conflictSignature) == "string" and ns.db.conflictSignature or ""
+        local known, changed = {}, false
+        for key in signature:gmatch("[^,]+") do known[key] = true end
+        for _, e in ipairs(provider:SiblingEntries()) do
+            local key = e.feature .. ">" .. e.off
+            if not known[key] then
+                known[key], changed = true, true
+                notes[#notes + 1] = L("conf_note_new", provider:Label(e.feature), provider:Name(e.off),
+                    provider:Name(e.owner))
             end
         end
-    end
-    -- Who owns the bags may have changed: hide or give back Blizzard's bag frames and keyring button.
-    if ns.BagWindow and ns.BagWindow.SyncBlizzardBags then ns.BagWindow.SyncBlizzardBags() end
-    if ns.BagBar and ns.BagBar.Apply then ns.BagBar.Apply() end
-end
-
-local function Entry(feature, owner, off, auto, note)
-    return { feature = feature, owner = owner, off = off, auto = auto, note = note }
-end
-
--- Our features a sibling leaves to us (the owner list of the contract), with whoever really does it now.
-local function SiblingEntries(list)
-    local function doer(feature)
-        if not Conflicts.Yields(feature) then return ME end
-        local choices = Choices()
-        for _, ext in ipairs(EXTERNAL) do
-            if ext.feature == feature and choices[ext.id] == "them" and TheirsOn(ext) then return ext.folder end
+        if changed then
+            local keys = {}
+            for key in pairs(known) do keys[#keys + 1] = key end
+            table.sort(keys)
+            ns.db.conflictSignature = table.concat(keys, ",")
         end
-    end
-    if Loaded("QuestTrackerPro") then
-        if FEATURES["vendor.autoSell"].on() then
-            list[#list + 1] = Entry("vendor.autoSell", doer("vendor.autoSell"), "QuestTrackerPro", true,
-                "QuestTrackerPro leaves selling junk to Monra - EasyBags while its auto-sell is on.")
-        end
-        if FEATURES["vendor.autoRepair"].on() then
-            list[#list + 1] = Entry("vendor.autoRepair", doer("vendor.autoRepair"), "QuestTrackerPro", true,
-                "QuestTrackerPro leaves repairs to Monra - EasyBags while its auto-repair is on.")
-        end
-    end
-    local off = ns.Offline
-    if Loaded("WhoWonThat") and off and off.ShowsBankCountTooltip and off.ShowsBankCountTooltip() then
-        list[#list + 1] = Entry("tooltip.bankCount", doer("tooltip.bankCount") or ME, "WhoWonThat", true,
-            "WhoWonThat's Loot Book leaves out its bank line while item tooltips already show one.")
-    end
-end
+        return notes
+    end,
+})
 
--- External conflicts the player settled. "them": ours is off while theirs runs. "us": theirs is off when we could
--- turn their option off; otherwise both still run, which Rows() shows with a hint instead.
-local function ChoiceEntries(list)
-    local choices, restore = Choices(), Restore()
-    for _, ext in ipairs(EXTERNAL) do
-        local choice = choices[ext.id]
-        if choice == "them" and TheirsOn(ext) then
-            list[#list + 1] = Entry(ext.feature, ext.folder, ME, false,
-                "Player chose " .. ext.name .. "; Monra - EasyBags's copy is off.")
-        elseif choice == "us" and restore[ext.id] ~= nil and Loaded(ext.folder) then
-            list[#list + 1] = Entry(ext.feature, ME, ext.folder, false,
-                "Player chose Monra - EasyBags; " .. ext.name .. "'s option is off.")
-        end
-    end
-end
+-- True while the player gave this feature to an external addon whose copy really runs.
+function Conflicts.Yields(feature) return provider:Yields(feature) end
+function Conflicts.ApplyChoices() provider:Apply() end
+function Conflicts.Entries() return provider:Handled() end
+function Conflicts.CenterRows() return provider:Rows() end
+function Conflicts.MarkAsked(id) provider:MarkAsked(id) end
+function Conflicts.NewNotes() return provider:NewNotes() end
 
--- The entries in effect now, as the contract's GetHandledConflicts() returns them (a new array every call).
-function Conflicts.Entries()
-    local list = {}
-    if not ns.db then return list end
-    SiblingEntries(list)
-    ChoiceEntries(list)
-    return list
-end
+-- The player's answer from the window: "us", "them" or nil (ask again).
+function Conflicts.Choose(id, choice) return provider:Choose(id, choice) end
 
--- What the player sees (chat list and settings page): every conflict we know of, settled or not.
--- state: "auto" (sibling), "them", "us", "both" (we kept ours, theirs cannot be turned off from here), "ask".
+function Conflicts.FeatureLabel(feature) return provider:Label(feature) end
+
+-- What the settings page shows. state: "auto" (sibling), "them", "us", "both" or "ask".
 function Conflicts.Rows()
     local rows = {}
-    for _, e in ipairs(Conflicts.Entries()) do
+    for _, e in ipairs(provider:Handled()) do
         if e.auto then rows[#rows + 1] = { feature = e.feature, owner = e.owner, off = e.off, state = "auto" } end
     end
-    local choices, restore = Choices(), Restore()
-    for _, ext in ipairs(EXTERNAL) do
-        if Loaded(ext.folder) then
-            local choice, theirs = choices[ext.id], TheirsOn(ext)
-            local row = { feature = ext.feature, ext = ext }
-            if choice == "them" and theirs then
-                row.state, row.owner, row.off = "them", ext.name, ME
-            elseif choice == "us" and restore[ext.id] ~= nil then
-                row.state, row.owner, row.off = "us", ME, ext.name
-            elseif choice == "us" and theirs then
-                row.state, row.owner = "both", ME
-            elseif choice == nil and theirs and FEATURES[ext.feature].on() then
-                row.state = "ask"
-            end
-            if row.state then rows[#rows + 1] = row end
+    for _, rule in ipairs(provider.rules) do
+        local state = provider:State(rule)
+        if state and state ~= "idle" then
+            local row = { feature = rule.feature, ext = { id = rule.id, name = rule.name, folder = rule.addon },
+                state = state }
+            if state == "them" then row.owner, row.off = rule.name, ME
+            elseif state == "us" then row.owner, row.off = ME, rule.name
+            elseif state == "both" then row.owner = ME end
+            rows[#rows + 1] = row
         end
     end
     return rows
-end
-
-function Conflicts.FeatureLabel(feature)
-    local f = FEATURES[feature]
-    return f and L(f.label) or feature
-end
-
-local NAMES = { [ME] = TITLE, QuestTrackerPro = "Monra - Quest Buddy", WhoWonThat = "Monra - Who Won That" }
-
-local function NameOf(folder)
-    return NAMES[folder] or folder
 end
 
 function Conflicts.RowText(row)
     local feature = Conflicts.FeatureLabel(row.feature)
     if row.state == "ask" then return L("conf_row_ask", feature, row.ext.name) end
     if row.state == "both" then return L("conf_row_both", feature, row.ext.name) end
-    return L("conf_row_off", feature, NameOf(row.off), NameOf(row.owner))
+    return L("conf_row_off", feature, provider:Name(row.off), provider:Name(row.owner))
 end
 
--------------------------------------------------------------------------------
---  The shared "Who does what" window (libs/MonraConflictCenter.lua) shows these rows; it asks the player, prints
---  the one login chat line and opens itself when a new question waits. We only give it data and take answers.
--------------------------------------------------------------------------------
-
-local function Asked()
-    if not ns.db then return {} end
-    if type(ns.db.conflictAsked) ~= "table" then ns.db.conflictAsked = {} end
-    return ns.db.conflictAsked
-end
-
--- A sibling settlement as a window row: our id is the same key the chat signature uses.
-local function AutoRow(row)
-    return { id = row.feature .. ">" .. row.off, label = Conflicts.FeatureLabel(row.feature), auto = true,
-        feature = row.feature, owner = NameOf(row.owner), off = NameOf(row.off),
-        note = L("conf_note_auto", NameOf(row.off), NameOf(row.owner)) }
-end
-
-local function ExternalRow(row, asked)
-    local ext = row.ext
-    local out = { id = ext.id, label = Conflicts.FeatureLabel(ext.feature), us = TITLE, them = ext.name,
-        choice = Choices()[ext.id], asked = asked[ext.id] == true }
-    -- a whole addon made for this job: picking us turns it off for this character (the shared window does it)
-    if ext.whole then out.offFolder = ext.folder end
-    if row.state == "them" then
-        out.note = L("conf_note_off", TITLE)
-    elseif row.state == "us" then
-        out.note = L("conf_note_off", ext.name)
-    elseif row.state == "both" and not ext.whole then
-        out.hint = L("conf_hint_both", ext.name)
-    elseif FEATURES[ext.feature].core then
-        out.note = L("conf_note_core", ext.name)
-    end
-    return out
-end
-
--- Every conflict in effect now, in the window's row format.
-function Conflicts.CenterRows()
-    local rows, asked = {}, Asked()
-    for _, row in ipairs(Conflicts.Rows()) do
-        rows[#rows + 1] = row.ext and ExternalRow(row, asked) or AutoRow(row)
-    end
-    return rows
-end
-
--- The player's answer from the window: "us", "them" or nil (ask again). Their settings follow at once and ours is
--- read live; only the bag window wants a reload, since the stock bags were already moved out of sight at login.
-function Conflicts.Choose(id, choice)
-    local choices = Choices()
-    local changed = choices[id] ~= choice
-    choices[id] = choice
-    if choice == nil then Asked()[id] = nil end
-    Conflicts.ApplyChoices()
-    if ns.BagWindow and ns.BagWindow.RefreshIfShown then ns.BagWindow.RefreshIfShown() end
-    for _, ext in ipairs(EXTERNAL) do
-        if ext.id == id then return changed and FEATURES[ext.feature].core == true end
-    end
-    return false
-end
-
-function Conflicts.MarkAsked(id)
-    if ns.db then Asked()[id] = true end
-end
-
--- New sibling settlements as short notes for the window's login chat line, once per character: the keys already
--- told are kept as a signature.
-function Conflicts.NewNotes()
-    local notes = {}
-    if not ns.db then return notes end
-    local signature = type(ns.db.conflictSignature) == "string" and ns.db.conflictSignature or ""
-    local known, changed = {}, false
-    for key in signature:gmatch("[^,]+") do known[key] = true end
-    for _, e in ipairs(Conflicts.Entries()) do
-        local key = e.feature .. ">" .. e.off
-        if e.auto and not known[key] then
-            known[key], changed = true, true
-            notes[#notes + 1] = L("conf_note_new", Conflicts.FeatureLabel(e.feature), NameOf(e.off), NameOf(e.owner))
-        end
-    end
-    if changed then
-        local keys = {}
-        for key in pairs(known) do keys[#keys + 1] = key end
-        table.sort(keys)
-        ns.db.conflictSignature = table.concat(keys, ",")
-    end
-    return notes
-end
-
-local function Center()
-    local center = _G.MonraConflictCenter
-    if type(center) == "table" then return center end
-end
-
--- Registered at load, long before the window's login question (PLAYER_LOGIN + 6 s).
-do
-    local center = Center()
-    if center and center.Register then
-        center:Register({
-            folder = ME,
-            title = TITLE,
-            command = CMD,
-            Rows = Conflicts.CenterRows,
-            Choose = Conflicts.Choose,
-            MarkAsked = Conflicts.MarkAsked,
-            NewNotes = Conflicts.NewNotes,
-            -- the window's own questions (an EllesmereUI module against a whole addon) remember here, per character
-            Store = function()
-                if not ns.db then return nil end
-                if type(ns.db.centerStore) ~= "table" then ns.db.centerStore = {} end
-                return ns.db.centerStore
-            end,
-        })
-    end
-end
-
-function Conflicts.OpenCenter()
-    local center = Center()
-    if center and center.Open then center:Open() end
-end
+function Conflicts.OpenCenter() MonraConflictCenter:Open() end
 
 -- Forgets this character's answers (their settings get their old values back); the window asks again.
 function Conflicts.Reset()
-    if ns.db then
-        ns.db.conflictChoices = {}
-        ns.db.conflictAsked = {}
-    end
-    Conflicts.ApplyChoices()
+    provider:Reset()
     Print(L("conf_reset_done"))
     for _, row in ipairs(Conflicts.Rows()) do
         if row.state == "ask" then
@@ -461,8 +286,7 @@ function Conflicts.PrintList()
 end
 
 -- At login, before the window's question: external settings are put in line with this character's choices.
-function Conflicts.OnLogin()
-    Conflicts.ApplyChoices()
-end
+function Conflicts.OnLogin() provider:Apply() end
 
 Conflicts.EXTERNAL = EXTERNAL
+for i, ext in ipairs(EXTERNAL) do ext.id = RULES[i].id end

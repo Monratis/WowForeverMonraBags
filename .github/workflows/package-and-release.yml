@@ -34,15 +34,18 @@ jobs:
         with:
           luaVersion: "5.4"
 
-      - name: Compile & Check Lua Syntax (.toc + libs + src)
+      - name: Compile & Check Lua Syntax (.toc + src)
         run: |
-          for f in libs/*.lua src/*.lua src/locales/*.lua; do
+          for f in src/*.lua src/locales/*.lua; do
             echo "$f"
             luac -p "$f" || exit 1
           done
 
       - name: Check for Lua the game lacks
         run: lua tools/checklua.lua
+
+      - name: Get Monra - Libraries (a required dependency; the tests load it)
+        run: git clone --depth 1 https://github.com/Monratis/MonraLibraries.git ../MonraLibraries
 
       - name: Run addon load test
         run: lua tools/loadtest.lua
@@ -89,7 +92,7 @@ jobs:
         run: command -v luacheck >/dev/null 2>&1 || luarocks install luacheck
 
       - name: Run Luacheck
-        run: luacheck libs src
+        run: luacheck src
 
   lua51:
     name: Lua 5.1 Compile Check (WoW Lua)
@@ -106,7 +109,7 @@ jobs:
       - name: Compile every addon file with the real Lua 5.1 compiler
         run: |
           luac -v
-          for f in libs/*.lua src/*.lua src/locales/*.lua; do
+          for f in src/*.lua src/locales/*.lua; do
             echo "$f"
             luac -p "$f" || exit 1
           done

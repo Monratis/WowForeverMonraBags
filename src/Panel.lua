@@ -13,6 +13,16 @@ ns.Panel = Panel
 local _category
 local _categoryID
 
+-- Where the panel is built: the game's Settings API, or the Monra Addons hub's model of it.
+local Settings, CreateSettingsListSectionHeaderInitializer, CreateSettingsButtonInitializer
+local function Use(api)
+    Settings = api and api.Settings or _G.Settings
+    CreateSettingsListSectionHeaderInitializer = api and api.CreateSettingsListSectionHeaderInitializer
+        or _G.CreateSettingsListSectionHeaderInitializer
+    CreateSettingsButtonInitializer = api and api.CreateSettingsButtonInitializer
+        or _G.CreateSettingsButtonInitializer
+end
+
 local function RefreshAllUI()
     Theme.Restyle()
     if ns.BagWindow and ns.BagWindow.RefreshIfShown then
@@ -298,14 +308,16 @@ local function LanguageChoices()
     return out
 end
 
-function Panel.Init()
-    if _category then return _category end
+function Panel.Init(api)
+    if _category and not api then return _category end
+    if not api and MonraHub and MonraHub.OpenAt then return nil end -- the hub is the only settings window then
+    Use(api)
     if not Settings or not Settings.RegisterVerticalLayoutCategory or not Settings.RegisterVerticalLayoutSubcategory then
         return nil
     end
 
     local cat, layout = Settings.RegisterVerticalLayoutCategory(L("addon_name"))
-    _category = cat
+    if not api then _category = cat end
 
     -- Only what players change in their first week; everything else is fixed to its best value.
     local b = PageBuilder(cat, layout)
@@ -332,15 +344,17 @@ function Panel.Init()
     Panel.RegisterCategoriesPage(cat)
     Panel.RegisterColorsPage(cat)
     Panel.RegisterGearSellPage(cat)
-    ns.RegisterIntegrationsPage(cat)
+    if not api then ns.RegisterIntegrationsPage(cat) end
     Settings.RegisterAddOnCategory(cat)
-    _categoryID = cat.GetID and cat:GetID() or cat.ID
+    if not api then _categoryID = cat.GetID and cat:GetID() or cat.ID end
     return cat
 end
 
 Panel.RefreshAllUI = RefreshAllUI
+if MonraHub then MonraHub:Register("MonraBagSystem", Panel.Init) end
 
 function Panel.Open()
+    if MonraHub and MonraHub.OpenAt then return MonraHub:OpenAt("MonraBagSystem") end
     if Settings and Settings.OpenToCategory and _categoryID then
         Settings.OpenToCategory(_categoryID)
     else

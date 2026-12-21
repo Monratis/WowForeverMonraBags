@@ -42,9 +42,10 @@ local function Build()
     return f
 end
 
-function GearReport.Show()
+-- `text`: another report to show in the same copy box instead of the gear one.
+function GearReport.Show(text)
     _frame = _frame or Build()
-    _frame.reportText = GearSell.BuildReport()
+    _frame.reportText = text or GearSell.BuildReport()
     _frame.box:SetText(_frame.reportText)
     _frame:Show()
     _frame.box:SetFocus()
