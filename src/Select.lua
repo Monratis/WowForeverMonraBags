@@ -167,6 +167,12 @@ local function EnsureOverlay()
     ov:EnableKeyboard(true)
     ov:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     ov:Hide()
+    -- Keys reach the game from the first press; a fight can start before the overlay has seen one.
+    ov:SetScript("OnShow", function(self)
+        if self.SetPropagateKeyboardInput and not InCombatLockdown() then
+            self:SetPropagateKeyboardInput(true)
+        end
+    end)
 
     local banner = CreateFrame("Frame", nil, ov)
     banner:SetSize(420, 34)
@@ -279,11 +285,19 @@ function Selector.ExitMode()
     NotifyRefresh()
 end
 
+-- The overlay takes the mouse and the keyboard, so it has no place in a fight.
+local function BlockedByCombat()
+    if not InCombatLockdown() then return false end
+    ns.Print(_G.ERR_NOT_IN_COMBAT or "")
+    return true
+end
+
 function Selector.EnterPinSelectMode()
     if _mode == "pin" then
         Selector.ExitMode()
         return
     end
+    if BlockedByCombat() then return end
     local ov = EnsureOverlay()
     _mode = "pin"
     _targetCatIdx = nil
@@ -298,6 +312,7 @@ function Selector.EnterJunkMarkMode()
         Selector.ExitMode()
         return
     end
+    if BlockedByCombat() then return end
     local ov = EnsureOverlay()
     _mode = "junk"
     _targetCatIdx = nil
@@ -312,6 +327,7 @@ function Selector.EnterSortLockMode()
         Selector.ExitMode()
         return
     end
+    if BlockedByCombat() then return end
     local ov = EnsureOverlay()
     _mode = "sortlock"
     _targetCatIdx = nil
@@ -336,6 +352,7 @@ function Selector.EnterAssignSelectMode(categoryIndex)
         Selector.EnterPinSelectMode()
         return
     end
+    if BlockedByCombat() then return end
     local ov = EnsureOverlay()
     _mode = "assign"
     _targetCatIdx = categoryIndex

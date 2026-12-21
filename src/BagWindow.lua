@@ -1446,6 +1446,8 @@ function BagWindow.Refresh(keepTiles)
     _lastGridW = fitW
     _lastWinH = winH
     _frame:SetSize(winW, winH)
+    -- A wider or taller window must not grow over the bank.
+    ns.KeepCompanionsClearOfBag()
     -- Keeps the view on a whole row inside the new content after sections collapse, items
     -- leave, or the window changes height.
     _snap:Finish(contentH, ScrollSnap.GridViewHeight(winH, stickyH))

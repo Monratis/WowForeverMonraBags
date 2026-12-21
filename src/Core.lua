@@ -256,9 +256,35 @@ local function SettleWindowPos(frame, key)
     end
 end
 
--- Companion windows (bank snapshot, keyring) must never cover the bag window.
+-- Companion windows (bank, guild bank, bank snapshot, keyring) must never cover the bag window.
 local COMPANION_GAP = 8
 local _companions = {}
+-- Set while the bag window stands aside for a companion, so it can go back when that one closes.
+local _bagAside = false
+
+local function BagFrame()
+    return ns.BagWindow and ns.BagWindow.GetFrame and ns.BagWindow.GetFrame()
+end
+
+local function IsShrunk(frame)
+    return frame._shrunkTo ~= nil and frame:GetScale() == frame._shrunkTo and frame._shrunkTo ~= frame._ownScale
+end
+
+-- The scale the window gives itself, whatever StandAside made of it since.
+local function OwnScale(frame)
+    if IsShrunk(frame) then return frame._ownScale end
+    return frame:GetScale()
+end
+
+local function ShrinkTo(frame, own, factor)
+    frame._ownScale, frame._shrunkTo = own, own * factor
+    frame:SetScale(own * factor)
+end
+
+-- A window with secure item buttons cannot be moved or scaled in combat.
+local function Locked(frame)
+    return InCombatLockdown() and frame:IsProtected()
+end
 
 -- Frame bounds in UIParent units, so windows with different scales compare correctly.
 local function ScreenRect(frame)
@@ -268,51 +294,96 @@ local function ScreenRect(frame)
     return l * k, r * k, t * k, b * k
 end
 
--- Top-left corner for a w x h window beside the anchor rect: left, right, below, above,
--- else the roomiest side (the window is clamped to the screen there).
+local function PlaceTopLeft(frame, x, top)
+    local k = UIParent:GetEffectiveScale() / frame:GetEffectiveScale()
+    frame:ClearAllPoints()
+    frame:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", Snap(x * k), Snap(top * k))
+end
+
+-- Top-left corner for a w x h window beside the anchor rect (left, right, below, above), or nil when
+-- no side has room for it.
 local function PickSpotBeside(w, h, al, ar, at, ab, curL)
     local screenW, screenH = UIParent:GetWidth(), UIParent:GetHeight()
     local function clampX(x) return math.max(0, math.min(screenW - w, x)) end
     local function clampT(t) return math.max(h, math.min(screenH, t)) end
-    local room = {
-        { al - COMPANION_GAP, w, function() return al - COMPANION_GAP - w, clampT(at) end },
-        { screenW - ar - COMPANION_GAP, w, function() return ar + COMPANION_GAP, clampT(at) end },
-        { ab - COMPANION_GAP, h, function() return clampX(curL), ab - COMPANION_GAP end },
-        { screenH - at - COMPANION_GAP, h, function() return clampX(curL), at + COMPANION_GAP + h end },
-    }
-    local best
-    for _, side in ipairs(room) do
-        if side[1] >= side[2] then return side[3]() end
-        if not best or side[1] - side[2] > best[1] - best[2] then best = side end
+    if al - COMPANION_GAP >= w then return al - COMPANION_GAP - w, clampT(at) end
+    if screenW - ar - COMPANION_GAP >= w then return ar + COMPANION_GAP, clampT(at) end
+    if ab - COMPANION_GAP >= h then return clampX(curL), ab - COMPANION_GAP end
+    if screenH - at - COMPANION_GAP >= h then return clampX(curL), at + COMPANION_GAP + h end
+end
+
+-- No side has room where the bag window stands: it moves to the nearer screen edge with the companion
+-- next to it, and both shrink when the screen is too narrow for the two at their own size.
+local function StandAside(frame, bag)
+    if Locked(bag) then return false end
+    local ownScale, bagScale = OwnScale(frame), OwnScale(bag)
+    frame:SetScale(ownScale)
+    bag:SetScale(bagScale)
+    local al, ar, at, ab = ScreenRect(bag)
+    local fl, fr, ft, fb = ScreenRect(frame)
+    local screenW, screenH = UIParent:GetWidth(), UIParent:GetHeight()
+    local bagW, w = ar - al, fr - fl
+    local shrink = math.min(1, (screenW - COMPANION_GAP) / (bagW + w))
+    if shrink < 1 then
+        ShrinkTo(bag, bagScale, shrink)
+        ShrinkTo(frame, ownScale, shrink)
+        bagW, w = bagW * shrink, w * shrink
     end
-    local x, t = best[3]()
-    return clampX(x), clampT(t)
+    local bagH, h = (at - ab) * shrink, (ft - fb) * shrink
+    local function clampT(t, height) return math.max(height, math.min(screenH, t)) end
+    local onRight = al + ar > screenW
+    local bagX = onRight and screenW - bagW or 0
+    PlaceTopLeft(bag, bagX, clampT(at, bagH))
+    PlaceTopLeft(frame, onRight and bagX - COMPANION_GAP - w or bagW + COMPANION_GAP, clampT(at, h))
+    _bagAside = true
+    return true
 end
 
 -- Returns true when the window had to be moved off the bag window.
 local function KeepClearOfBag(frame)
-    local bag = ns.BagWindow and ns.BagWindow.GetFrame and ns.BagWindow.GetFrame()
+    local bag = BagFrame()
     if not (frame and bag and frame:IsShown() and bag:IsShown()) then return false end
-    if InCombatLockdown() and frame:IsProtected() then return false end
+    -- Never move a window from under the resize grip; the grip's release lays out again.
+    if frame._resizing or bag._resizing or Locked(frame) then return false end
     local fl, fr, ft, fb = ScreenRect(frame)
     local al, ar, at, ab = ScreenRect(bag)
     if not (fl and al) then return false end
     if fr <= al or fl >= ar or ft <= ab or fb >= at then return false end
     local x, top = PickSpotBeside(fr - fl, ft - fb, al, ar, at, ab, fl)
-    local k = UIParent:GetEffectiveScale() / frame:GetEffectiveScale()
-    frame:ClearAllPoints()
-    frame:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", Snap(x * k), Snap(top * k))
+    if not x then return StandAside(frame, bag) end
+    PlaceTopLeft(frame, x, top)
     return true
 end
 
--- onMoved lets a companion persist its new position after being pushed aside.
-local function RegisterBagCompanion(frame, onMoved)
-    _companions[#_companions + 1] = { frame = frame, onMoved = onMoved }
+local function ReturnBagToItsPlace()
+    local bag = BagFrame()
+    if not (_bagAside and bag) or Locked(bag) then return end
+    _bagAside = false
+    bag:SetScale(OwnScale(bag))
+    if not RestoreWindowPos(bag, "bagPos") then
+        bag:ClearAllPoints()
+        bag:SetPoint("BOTTOMRIGHT", UIParent, "BOTTOMRIGHT", -40, 72)
+    end
 end
 
-local function KeepCompanionsClearOfBag()
+local KeepCompanionsClearOfBag
+
+-- Call after the frame's own scripts are set (the hook would be lost otherwise). onMoved lets a companion
+-- persist its new position after being pushed aside; a shrunk one is only there for now.
+local function RegisterBagCompanion(frame, onMoved)
+    _companions[#_companions + 1] = { frame = frame, onMoved = onMoved }
+    frame:HookScript("OnHide", function()
+        if not Locked(frame) then frame:SetScale(OwnScale(frame)) end
+        ReturnBagToItsPlace()
+        KeepCompanionsClearOfBag()
+    end)
+end
+
+function KeepCompanionsClearOfBag()
     for _, c in ipairs(_companions) do
-        if KeepClearOfBag(c.frame) and c.onMoved then c.onMoved(c.frame) end
+        if KeepClearOfBag(c.frame) and c.onMoved and not IsShrunk(c.frame) then
+            c.onMoved(c.frame)
+        end
     end
 end
 
@@ -370,7 +441,7 @@ local function ShowConfirmPopup(opts)
         whileDead = 1,
         hideOnEscape = 1,
         OnAccept = function()
-            if opts.onConfirm then opts.onConfirm(false) end
+            if opts.onConfirm then opts.onConfirm(true) end
         end,
         OnCancel = function()
             if opts.onCancel then opts.onCancel() end

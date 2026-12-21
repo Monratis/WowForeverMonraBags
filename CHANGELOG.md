@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.1.43
+
+- The bank, guild bank and bank snapshot windows never cover the bags any more. When there is no room beside them, the bags step aside (and both windows shrink on a narrow screen) until the other window is closed.
+- Buying a guild bank tab works, and editing a tab no longer replaces its icon.
+- Guild bank gold amounts accept `1g 50s 20c`; before, `50s` moved 50 gold.
+- The delayed repair after selling junk works again.
+- Pin, junk mark and lock modes close when a fight starts, so they cannot hold the keyboard in combat.
+
 ## 0.2.1.42
 
 - Monra - Libraries is now a required dependency (install it from CurseForge); the addon's own copy of the "who does what" conflict handling is gone, the shared one is used.

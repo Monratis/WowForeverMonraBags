@@ -98,7 +98,6 @@ local function EnsureFrame()
         SaveWindowPos(self, "bankSnapshotPos")
     end)
     f:Hide()
-    ns.RegisterBagCompanion(f, function(self) SaveWindowPos(self, "bankSnapshotPos") end)
 
     Theme.ApplyWindowBackground(f)
     Theme.CreateWindowSeam(f)
@@ -254,6 +253,8 @@ local function EnsureFrame()
         if _searchText ~= "" then _searchBox:SetText("") end
         _searchBox:ClearFocus()
     end)
+
+    ns.RegisterBagCompanion(f, function(self) SaveWindowPos(self, "bankSnapshotPos") end)
 
     RegisterEscapeClose(f)
     Theme.OnRestyle(function()

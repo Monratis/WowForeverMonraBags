@@ -693,6 +693,7 @@ local function EnsureFrame()
     f:SetScript("OnDragStop", function(self)
         self:StopMovingOrSizing()
         SaveWindowPos(self, "bankPos")
+        ns.KeepCompanionsClearOfBag()
     end)
     f:Hide()
 
@@ -752,6 +753,7 @@ local function EnsureFrame()
                 if ns.db then ns.db.bankHeight = math.floor(f:GetHeight() + 0.5) end
                 BankWindow.Refresh()
                 SaveWindowPos(f, "bankPos")
+                ns.KeepCompanionsClearOfBag()
             end,
         },
     })
@@ -795,6 +797,8 @@ local function EnsureFrame()
             CloseBankInteraction()
         end
     end)
+
+    ns.RegisterBagCompanion(f, function(self) SaveWindowPos(self, "bankPos") end)
 
     RegisterEscapeClose(f)
     Theme.OnRestyle(function()
@@ -917,6 +921,7 @@ function BankWindow.Refresh(keepTiles)
     _footer:UpdateValue()
     UpdateTabsBar()
     UpdateBaseTabPrompt(scan)
+    ns.KeepCompanionsClearOfBag()
 end
 
 -- Called when a throttled bank value sum catches up.

@@ -406,12 +406,16 @@ local function OnEvent(_, event, arg1, arg2)
         BagWindow.OnCombatEndedSync()
         BankWindow.OnCombatEnded()
         if ns.Keyring and ns.Keyring.OnCombatEnded then ns.Keyring.OnCombatEnded() end
+        -- A window that could not be moved during the fight may still cover the bags.
+        ns.KeepCompanionsClearOfBag()
         ns.BagRouter.Queue()
     elseif event == "PLAYER_REGEN_DISABLED" then
         if ns.Header and ns.Header.ClearActiveSearchFocus then
             ns.Header.ClearActiveSearchFocus(false)
         end
         if ns.BagSorter and ns.BagSorter.Stop then ns.BagSorter.Stop() end
+        -- Its overlay covers the screen and takes the keys.
+        ns.Select.ExitMode()
     elseif event == "TRANSMOG_COLLECTION_UPDATED" then
         Data.ClearTransmogCache()
         QueueWindowRefresh()

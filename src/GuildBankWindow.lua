@@ -275,7 +275,8 @@ local function ShowEditTabPopup(tabIndex)
     if not _liveOpen then return end
     local p = EnsureEditPopup()
     p._tabIndex = tabIndex
-    local name, icon = GetGuildBankTabInfo and GetGuildBankTabInfo(tabIndex)
+    local name, icon
+    if GetGuildBankTabInfo then name, icon = GetGuildBankTabInfo(tabIndex) end
     p._nameBox:SetText(name or "")
     p._selectedIcon = icon or PRESET_ICONS[1]
     for _, ib in ipairs(p._iconBtns) do
@@ -795,11 +796,25 @@ end
 --  Footer Money / Gold Actions
 -------------------------------------------------------------------------------
 
+local COPPER_PER = { g = 10000, s = 100, c = 1 }
+
+-- A bare number is gold; "1g 50s 20c" names the units. Anything else is 0: money is never moved on a guess.
 local function ParseGoldCopper(txt)
     if not txt then return 0 end
-    local num = tonumber((txt:gsub(",", "."):match("[%d%.]+")))
-    if not num or num <= 0 then return 0 end
-    return math.floor(num * 10000 + 0.5)
+    local s = txt:lower():gsub(",", "."):gsub("%s+", " "):match("^ ?(.-) ?$")
+    local plain = tonumber(s)
+    local total = 0
+    if plain then
+        total = plain * COPPER_PER.g
+    else
+        local rest = s:gsub("(%d*%.?%d+) ?([gsc])", function(num, unit)
+            total = total + (tonumber(num) or 0) * COPPER_PER[unit]
+            return ""
+        end)
+        if rest:match("%S") then return 0 end
+    end
+    if total <= 0 then return 0 end
+    return math.floor(total + 0.5)
 end
 
 local function UpdateFooterControls()
@@ -889,6 +904,7 @@ local function EnsureFrame()
     f:SetScript("OnDragStop", function(self)
         self:StopMovingOrSizing()
         SaveWindowPos(self, "guildPos")
+        ns.KeepCompanionsClearOfBag()
     end)
     f:Hide()
 
@@ -1029,6 +1045,7 @@ local function EnsureFrame()
                 if ns.db then ns.db.guildHeight = math.floor(f:GetHeight() + 0.5) end
                 GuildBankWindow.Refresh()
                 SaveWindowPos(f, "guildPos")
+                ns.KeepCompanionsClearOfBag()
             end,
         },
     })
@@ -1094,6 +1111,8 @@ local function EnsureFrame()
         end
     end)
 
+    ns.RegisterBagCompanion(f, function(self) SaveWindowPos(self, "guildPos") end)
+
     RegisterEscapeClose(f)
     Theme.OnRestyle(function()
         Theme.ApplyWindowBackground(f)
@@ -1129,6 +1148,7 @@ function GuildBankWindow.Refresh(keepTiles)
     local winH = math.max(300, math.min(760, Data.GetSetting("guildHeight") or 480))
     _frame:SetSize(winW, winH)
     _content:SetWidth(gridW)
+    ns.KeepCompanionsClearOfBag()
 
     if _logMode and _liveOpen then
         _snap.scroll:Hide()

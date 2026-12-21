@@ -337,7 +337,8 @@ function Merchant.OnMerchantShow()
         elseif pendingTopUp and hasPending and C_Timer and C_Timer.After then
             C_Timer.After(0.3, function()
                 if not _merchantOpen then return end
-                local cost, canRepair = GetRepairAllCost and GetRepairAllCost()
+                local cost, canRepair
+                if GetRepairAllCost then cost, canRepair = GetRepairAllCost() end
                 if canRepair and not IsSecret(cost) and cost and cost > 0 then
                     local myMoney = GetMoney and GetMoney() or 0
                     if not IsSecret(myMoney) and myMoney >= cost then

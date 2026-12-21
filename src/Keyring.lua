@@ -60,7 +60,6 @@ local function EnsureFrame()
         KeepClearOfBag(self)
     end)
     f:Hide()
-    ns.RegisterBagCompanion(f)
 
     Theme.ApplyWindowBackground(f)
     Theme.CreateWindowSeam(f)
@@ -86,6 +85,8 @@ local function EnsureFrame()
             _dirty = true
         end
     end)
+
+    ns.RegisterBagCompanion(f)
 
     RegisterEscapeClose(f)
     Theme.OnRestyle(function()
