@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.1.46
+
+- Setup guide: more room for two-line captions under the pictures.
+- A new player sees the Monra addons' setup guides one at a time (with Monra - Libraries 1.4.0).
+
 ## 0.2.1.45
 
 - Settings (Monra Addons hub): the default bag view and the theme are picked from pictures.

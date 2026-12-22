@@ -79,7 +79,7 @@ do
     assert(type(api.GetHandledConflicts) == "function", "GetHandledConflicts is published")
     local a, b = api.GetHandledConflicts(), api.GetHandledConflicts()
     assert(type(a) == "table" and #a == 0 and a ~= b, "a new empty array when there is no conflict")
-    assert(type(center) == "table" and center.minor == 5, "the shared window is loaded")
+    assert(type(center) == "table" and center.minor >= 5, "the shared window is loaded")
     assert(#center.providers == 2 and center.providers[2].folder == "~Modules", "ours and the window's own")
     local p = center.providers[1]
     assert(p.folder == "MonraBagSystem" and p.title == "Monra - EasyBags" and p.command == "/eb conflicts",
@@ -392,9 +392,10 @@ do
                 { id = "vendor.autoSell", label = "Sell junk at vendors automatically", auto = true,
                     feature = "vendor.autoSell", owner = "Monra - EasyBags", off = "Monra - Quest Buddy" } }
         end })
-    local newer = src:gsub("local MINOR = 4", "local MINOR = 5", 1)
+    local nextMinor = center.minor + 1
+    local newer = src:gsub("local MINOR = %d+", "local MINOR = " .. nextMinor, 1)
     assert(load(newer, "=WhoWonThat/libs/MonraConflictCenter.lua", "t", c.env))()
-    assert(c.env.MonraConflictCenter == center and center.minor == 5, "a newer copy takes over the same table")
+    assert(c.env.MonraConflictCenter == center and center.minor == nextMinor, "a newer copy takes over the same table")
     assert(#center.providers == 3 and center.providers[1].folder == "MonraBagSystem", "providers kept, sorted")
     assert(center.frame == frame and center.events == events, "one window and one event frame")
     center:Open()

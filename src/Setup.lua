@@ -82,7 +82,7 @@ local FEATURES = {
 }
 
 local function BuildFeatures(p)
-    local h = FEATURE_H + 44
+    local h = FEATURE_H + 50
     for i, f in ipairs(FEATURES) do
         local card = Dialog.Card(p, COL_W, h)
         card:SetPoint("TOPLEFT", p, "TOPLEFT", Column(i), p.y)
@@ -99,7 +99,7 @@ local VIEWS = {
 }
 
 local function BuildViewTiles(p)
-    local h = VIEW_H + 32
+    local h = VIEW_H + 44 -- room for a caption of two lines
     local tiles = {}
     for i, v in ipairs(VIEWS) do
         local t = Dialog.Tile(p, COL_W, h, function()
@@ -342,7 +342,7 @@ end
 function Setup.ShowSoon()
     C_Timer.After(LOGIN_DELAY, function()
         if not Setup.IsDue() or (_win and _win:IsShown()) then return end
-        if InCombatLockdown() then
+        if InCombatLockdown() or (_G.MonraGuideOpen and _G.MonraGuideOpen()) then
             Setup.ShowSoon()
             return
         end
