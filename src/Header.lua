@@ -530,7 +530,8 @@ local function CreateCrests(hdr, parent, title, closeBtn)
             self:UpdateEmblems()
         end
     end
-    _crestHeaders[#_crestHeaders + 1] = hdr
+    -- A still picture of the window in another theme keeps its crests as they were drawn.
+    if not Theme.IsFrozen() then _crestHeaders[#_crestHeaders + 1] = hdr end
     EnsureCrestEvents()
     hdr:UpdateEmblems()
 end
@@ -625,6 +626,7 @@ function Header.Create(parent, opts)
 
     hdr._searchWrap = searchWrap
     hdr._searchBox = searchBox
+    function hdr:FocusSearch() searchBox:SetFocus() end
 
     -- Right-aligned action buttons
     local closeBtn = MakeIconButton(hdr, TEX_CLOSE, CLOSE_SIZE, function()

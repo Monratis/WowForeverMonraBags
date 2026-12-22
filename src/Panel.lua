@@ -15,7 +15,9 @@ local _categoryID
 
 -- Where the panel is built: the game's Settings API, or the Monra Addons hub's model of it.
 local Settings, CreateSettingsListSectionHeaderInitializer, CreateSettingsButtonInitializer
+local CreatePictureChoiceInitializer -- the hub only, from Monra - Libraries 1.3
 local function Use(api)
+    CreatePictureChoiceInitializer = api and api.CreatePictureChoiceInitializer
     Settings = api and api.Settings or _G.Settings
     CreateSettingsListSectionHeaderInitializer = api and api.CreateSettingsListSectionHeaderInitializer
         or _G.CreateSettingsListSectionHeaderInitializer
@@ -179,6 +181,25 @@ local function PageBuilder(page, layout)
         Settings.CreateDropdown(page, setting, Options, L(tipKey))
     end
 
+    -- A string setting picked from pictures; `cards` returns them. Where there are none (the game's panel, an older
+    -- library) it is the plain dropdown of the same choices.
+    function b.Picture(key, labelKey, tipKey, cards, access)
+        if not (CreatePictureChoiceInitializer and layout and layout.AddInitializer) then
+            return b.Dropdown(key, labelKey, tipKey, cards, nil, access)
+        end
+        local defVal = DEFAULTS[key]
+        local setting = Settings.RegisterProxySetting(page, "MONRABAG_" .. key, Settings.VarType.String, L(labelKey), defVal,
+            function()
+                if access then return access.get() end
+                return DB()[key] or defVal
+            end,
+            function(val)
+                if access then access.set(val) else DB()[key] = val end
+                RefreshAllUI()
+            end)
+        layout:AddInitializer(CreatePictureChoiceInitializer(setting, cards(), L(tipKey)))
+    end
+
     -- A whole-number slider; `unitKey` is the format text for its label (e.g. "%d s").
     function b.Number(key, labelKey, tipKey, minV, maxV, step, unitKey)
         local defVal = DEFAULTS[key]
@@ -326,8 +347,7 @@ function Panel.AddColorChoices(page)
                 listed = listed or hex == picked
             end
             if picked and not listed then container:Add(picked, Swatch(picked)) end
-            local pad = _G.MonraGamepad
-            if not (pad and pad.IsGamepadStyle and pad.IsGamepadStyle()) then
+            if not ns.IsPadStyle() then
                 container:Add("pick", L("color_custom"))
             end
             return container:GetData()
@@ -342,6 +362,49 @@ local VIEW_CHOICES = {
     { value = "plain", label = "view_plain" },
     { value = "multibag", label = "multibag" },
 }
+
+-- The line under each view's picture.
+local VIEW_NOTES = {
+    all = "su_view_all_sub",
+    onebag = "su_view_onebag_sub",
+    plain = "view_plain_note",
+    multibag = "su_view_multi_sub",
+}
+
+-- A card's picture: the bag window itself, scaled to the card. The crests stick out above the window, and a
+-- card of a wide row must not grow as tall as the window itself.
+local CREST_ROOM, PICTURE_MAX_H = 24, 250
+
+local function BagPicture(frame, width, opts)
+    opts.maxHeight = PICTURE_MAX_H
+    local picture, height = ns.BagWindow.Picture(frame, width, opts)
+    picture:SetPoint("TOP", frame, "TOP", 0, -CREST_ROOM)
+    return height + CREST_ROOM * picture:GetScale()
+end
+
+local function ViewCards()
+    local out = {}
+    for _, choice in ipairs(VIEW_CHOICES) do
+        local plain = choice.value == "plain"
+        local view = plain and "onebag" or choice.value
+        out[#out + 1] = { value = choice.value, label = L(choice.label), note = L(VIEW_NOTES[choice.value]),
+            build = function(frame, width)
+                return BagPicture(frame, width, { view = view, plain = plain })
+            end }
+    end
+    return out
+end
+
+local function ThemeCards()
+    local out = {}
+    for _, id in ipairs(ns.THEME_ORDER) do
+        out[#out + 1] = { value = id, label = L("theme_" .. id),
+            build = function(frame, width)
+                return BagPicture(frame, width, { view = "all", theme = id })
+            end }
+    end
+    return out
+end
 
 local ViewAccess = {
     get = function()
@@ -378,12 +441,8 @@ function Panel.Init(api)
 
     -- Only what players change in their first week; everything else is fixed to its best value.
     local b = PageBuilder(cat, layout)
-    b.Dropdown("defaultBagView", "default_view", "default_view_tip", function()
-        local out = {}
-        for _, choice in ipairs(VIEW_CHOICES) do out[#out + 1] = { value = choice.value, label = L(choice.label) } end
-        return out
-    end, nil, ViewAccess)
-    b.Dropdown("theme", "theme", "theme_tip", Choices("theme_", ns.THEME_ORDER))
+    b.Picture("defaultBagView", "default_view", "default_view_tip", ViewCards, ViewAccess)
+    b.Picture("theme", "theme", "theme_tip", ThemeCards)
     b.Slider("bagScale", "bag_scale", "bag_scale_tip", 0.70, 1.40, 5)
     local function WindowRows(rows)
         rows.Checkbox("showFactionCrest", "show_faction_crest", "show_faction_crest_tip")

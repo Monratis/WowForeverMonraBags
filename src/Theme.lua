@@ -30,6 +30,8 @@ local fontProbe
 local euiSkin
 local restyleHooks = {}
 local restyling = false
+-- True while Frozen builds something that must keep its colors through later theme switches.
+local frozen = false
 -- How opaque the window body is: the world shows through a little.
 local WINDOW_OPACITY = 0.6
 
@@ -382,7 +384,9 @@ end
 local function SetFont(obj, size, flagsOverride, isTitle)
     if not obj then return obj end
     local f = styledFonts[obj]
-    if f then
+    if frozen then
+        styledFonts[obj] = nil
+    elseif f then
         f.size, f.flags, f.title = size, flagsOverride, isTitle
     else
         styledFonts[obj] = { size = size, flags = flagsOverride, title = isTitle }
@@ -624,7 +628,9 @@ local function Paint(obj, kind, role, alpha)
     if not obj then return obj end
     alpha = alpha or 1
     local p = painted[obj]
-    if p then
+    if frozen then
+        painted[obj] = nil
+    elseif p then
         p.kind, p.role, p.alpha = kind, role, alpha
     else
         painted[obj] = { kind = kind, role = role, alpha = alpha }
@@ -742,7 +748,21 @@ local function OnRestyle(tag, fn)
             end
         end
     end
+    -- A tagged hook serves everything of its kind; an untagged one repaints the one thing being built.
+    if frozen and not tag then return end
     restyleHooks[#restyleHooks + 1] = { tag = tag, fn = fn }
+end
+
+-- Runs `build` with theme `id` on: what it paints stays in that theme's colors.
+local function Frozen(id, build)
+    local db = ns.db
+    local was = db and db.theme
+    if db then db.theme = id end
+    frozen = true
+    local ok, err = pcall(build)
+    frozen = false
+    if db then db.theme = was end
+    if not ok then error(err, 0) end
 end
 
 local function Restyle()
@@ -783,6 +803,8 @@ ns.Theme = {
     Contrast = Contrast,
     InkOn = InkOn,
     SetTheme = SetTheme,
+    Frozen = Frozen,
+    IsFrozen = function() return frozen end,
     Kind = Kind,
     Accent = Accent,
     FontInfo = FontInfoTable,

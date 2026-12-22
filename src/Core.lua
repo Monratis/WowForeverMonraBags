@@ -558,3 +558,29 @@ ns.ShowWidgetTooltip, ns.HideWidgetTooltip = ShowWidgetTooltip, HideWidgetToolti
 ns.RegisterEscapeClose = RegisterEscapeClose
 ns.ShowConfirmPopup, ns.ShowInputPopup = ShowConfirmPopup, ShowInputPopup
 ns.CopyTableSafe, ns.ItemStringFromLink, ns.ItemIDFromString, ns.FormatAge = CopyTableSafe, ItemStringFromLink, ItemIDFromString, FormatAge
+
+-------------------------------------------------------------------------------
+--  Controller: the game's Gamepad interface style
+-------------------------------------------------------------------------------
+
+-- Asked of the game directly, so the bags work with a controller whatever version of the shared library is there.
+function ns.IsPadStyle()
+    local api, styles = C_InputInterfaceStyle, Enum and Enum.InputDeviceInterfaceType
+    if not (api and api.GetCurrentStyle and styles) then return false end
+    return api.GetCurrentStyle() == styles.Gamepad
+end
+
+local styleListeners = {}
+local styleWatcher
+
+function ns.OnPadStyleChanged(fn)
+    styleListeners[#styleListeners + 1] = fn
+    if styleWatcher then return end
+    styleWatcher = CreateFrame("Frame")
+    -- pcall: the event only exists on clients that have the Gamepad style
+    pcall(styleWatcher.RegisterEvent, styleWatcher, "INPUT_DEVICE_INTERFACE_TRANSITION")
+    styleWatcher:SetScript("OnEvent", function()
+        local isPad = ns.IsPadStyle()
+        for _, listener in ipairs(styleListeners) do listener(isPad) end
+    end)
+end

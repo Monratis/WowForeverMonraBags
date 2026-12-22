@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.1.45
+
+- Settings (Monra Addons hub): the default bag view and the theme are picked from pictures.
+- Controller: Y opens the item actions (pin, split any amount, open and take all, link in chat, feed to pet, bind to the action bar, destroy), the keyring and the category menus can be walked, LB / RB jump between sections, View goes to the search box.
+- Fixed: opening the bags from the controller radial menu could show nothing.
+
 ## 0.2.1.44
 
 - Controller (new, first version): in the Gamepad interface style your EasyBags window opens instead of the game's bags. D-pad moves, A picks up, X uses / equips / sells, Y pins, B closes. Beside a merchant, mail, bank or trade window: RT to the bags, LT back. Bags that are open when a fight starts stay usable. It can be turned off with "Controller: use this window".

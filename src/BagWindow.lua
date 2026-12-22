@@ -61,6 +61,8 @@ local _dirty = true
 local _hooksInstalled = false
 local _lastGridW = nil
 local _lastWinH = nil
+-- True while Picture draws a still copy of the window.
+local _picture = false
 
 -- The resize grip and the settings slider share these column limits.
 local MIN_COLS, MAX_COLS = 6, 18
@@ -636,7 +638,8 @@ local function PlaceItemTile(data, x, y, slotSize, catName, inSticky)
     if not parent then return end
     -- Combat only runs out of ready buttons; then a read-only tile stands in until it ends.
     local isPreview = false
-    local btn = Slots.AcquireItemButton(parent, data.bag, data.slot, slotSize)
+    -- A still picture takes no secure buttons.
+    local btn = not _picture and Slots.AcquireItemButton(parent, data.bag, data.slot, slotSize)
     if not btn then
         btn = Slots.AcquireDisplayButton(host, slotSize)
         isPreview = true
@@ -645,7 +648,7 @@ local function PlaceItemTile(data, x, y, slotSize, catName, inSticky)
     Slots.PlaceButton(btn, host, x, y)
     _tileOpts.matchesSearch = MatchesSearch(data, _searchQuery, catName)
     Slots.UpdateItemSlot(btn, data, _tileOpts)
-    Select.RegisterSlot(btn, data, false)
+    if not _picture then Select.RegisterSlot(btn, data, false) end
     if isPreview then
         _previewButtons[#_previewButtons + 1] = btn
     else
@@ -1462,6 +1465,138 @@ function BagWindow.Refresh(keepTiles)
     UpdateFirstBagHint()
 end
 
+-------------------------------------------------------------------------------
+--  A still picture of the window (the settings cards)
+-------------------------------------------------------------------------------
+
+local function IgnoreMouse(frame)
+    if frame.EnableMouse then frame:EnableMouse(false) end
+    if frame.EnableMouseWheel then frame:EnableMouseWheel(false) end
+    for _, child in ipairs({ frame:GetChildren() }) do IgnoreMouse(child) end
+end
+
+local function Nothing() end
+
+-- The window's own header, sidebar, footer and view renderers, drawn into `f`; returns its size.
+local function DrawPicture(f, view)
+    Theme.ApplyWindowBackground(f)
+    Theme.CreateWindowSeam(f)
+    local header = Header.Create(f, {
+        isBank = false, title = L("inventory"), onClose = Nothing, onSort = Nothing, onSortRightClick = Nothing,
+        onRefresh = Nothing, onSearchChanged = Nothing, onToggleBagsBar = Nothing,
+        isBagsBarOpen = function() return false end,
+    })
+    local footer = Footer.Create(f, {
+        isBank = false, showValue = "bags",
+        resize = { minCols = MIN_COLS, maxCols = MAX_COLS, minH = 280, step = Nothing, getCols = Nothing,
+            getHeight = Nothing, maxHeight = Nothing, apply = Nothing, finish = Nothing },
+    })
+    _sidebar = Sidebar.Create(f, {
+        collapsedKey = "sidebarCollapsed", isBank = false,
+        onViewChanged = Nothing, onSelectCategory = Nothing, onRefresh = Nothing,
+    })
+    header:AttachSidebar(_sidebar)
+    footer:AttachSidebar(_sidebar)
+    footer:DockSlotButton(ns.Header.MakeIconButton(f, TEX_BANK_ICON, 22, Nothing, L("bank")))
+    footer:EnableAmmo()
+
+    _sticky = CreateFrame("Frame", nil, f)
+    _sticky:SetPoint("TOPLEFT", _sidebar, "TOPRIGHT", 10, -Data.GridTopInset())
+    _snap = ScrollSnap.Create(f, 380)
+    _content = _snap.content
+    for bagID = 0, 5 do
+        local carrier = CreateFrame("Frame", nil, _content)
+        carrier:SetID(bagID)
+        carrier:SetAllPoints(_content)
+        _bagParents[bagID] = carrier
+        local stickyCarrier = CreateFrame("Frame", nil, _sticky)
+        stickyCarrier:SetID(bagID)
+        stickyCarrier:SetAllPoints(_sticky)
+        _stickyParents[bagID] = stickyCarrier
+    end
+
+    local cols = math.max(MIN_COLS, math.min(MAX_COLS, Data.GetSetting("bagColumns") or 12))
+    local slotSize, spacing = Data.SLOT_SIZE, Data.SLOT_SPACING
+    local gridW = cols * slotSize + (cols - 1) * spacing
+    _tileOpts.relayout = false
+    local scan = Data.ScanBags({ onlyReagent = false })
+    _sidebar:SetActiveView(view)
+    _sidebar:Rebuild(scan.counts, scan.totalItems)
+    _content:SetWidth(gridW)
+    _sticky:SetWidth(gridW)
+
+    local stickyH = RenderStickyStrip(scan, view, gridW, slotSize, spacing, {}, {})
+    _sticky:SetHeight(math.max(1, stickyH))
+    _sticky:SetShown(stickyH > 0)
+    _snap.viewport:SetPoint("TOPLEFT", _sidebar, "TOPRIGHT", 10, -Data.GridTopInset() - stickyH)
+    _snap.viewport:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -10, Data.FOOTER_H + 8)
+
+    _snap:Begin()
+    local contentH
+    if view == Data.VIEW_ONEBAG then
+        contentH = RenderOneBagView(scan, cols, slotSize, spacing)
+    elseif view == Data.VIEW_MULTIBAG then
+        contentH = RenderMultiBagView(scan, cols, slotSize, spacing)
+    else
+        contentH = RenderAllItemsView(scan, cols, slotSize, spacing, {})
+    end
+    local fitW = FittedGridW(gridW, cols, slotSize, spacing)
+    _content:SetWidth(fitW)
+    _sticky:SetWidth(fitW)
+
+    local w = _sidebar:GetWidthPx() + fitW + 24
+    local h = math.max(280, math.min(MaxWindowHeight(1), Data.HEADER_H + Data.FOOTER_H + stickyH + contentH + 22))
+    f:SetSize(w, h)
+    _snap:Finish(contentH, ScrollSnap.GridViewHeight(h, stickyH))
+    header:UpdateButtons()
+    footer:UpdateMoney()
+    footer:UpdateCurrencies()
+    footer:UpdateSlotCounts(scan.mainFree, scan.mainTotal, scan.reagFree, scan.reagTotal)
+    footer:UpdateValue()
+    return w, h
+end
+
+-- A still copy of the bag window in `parent`, scaled to `width`, showing the player's bags. opts: view (a
+-- Data.VIEW_*), plain (OneBag without its sections), theme (a theme to keep; nil follows the current one),
+-- maxHeight (the picture shrinks to stay under it).
+-- Returns the frame and its height as seen by `parent`.
+function BagWindow.Picture(parent, width, opts)
+    local f = CreateFrame("Frame", nil, parent)
+    f:SetSize(640, 520)
+
+    -- The renderers draw into the module's window state: lend it a fresh one, then give it back.
+    local live = { _frame, _content, _sticky, _snap, _sidebar, _bagParents, _stickyParents, _stickyHeaders,
+        _sectionHeaders, _buttons, _previewButtons, _emptySlots, _plusButtons, _collapsedSections, _searchQuery,
+        _fit }
+    _frame, _bagParents, _stickyParents, _stickyHeaders, _sectionHeaders = f, {}, {}, {}, {}
+    _buttons, _previewButtons, _emptySlots, _plusButtons, _collapsedSections = {}, {}, {}, {}, {}
+    _searchQuery, _fit = "", { usedCols = 0, stickyW = 0 }
+    local plainWas = ns.db and ns.db.oneBagPlain
+    if ns.db then ns.db.oneBagPlain = opts.plain == true end
+    _picture = true
+
+    local w, h
+    local function Draw() w, h = DrawPicture(f, opts.view) end
+    local ok, err
+    if opts.theme then
+        ok, err = pcall(Theme.Frozen, opts.theme, Draw)
+    else
+        ok, err = pcall(Draw)
+    end
+
+    _picture = false
+    if ns.db then ns.db.oneBagPlain = plainWas end
+    _frame, _content, _sticky, _snap, _sidebar, _bagParents, _stickyParents, _stickyHeaders, _sectionHeaders,
+        _buttons, _previewButtons, _emptySlots, _plusButtons, _collapsedSections, _searchQuery, _fit =
+        (unpack or table.unpack)(live, 1, 16)
+    if not ok then error(err, 0) end
+
+    IgnoreMouse(f)
+    local scale = math.min(width / w, (opts.maxHeight or h) / h)
+    f:SetScale(scale)
+    return f, h * scale
+end
+
 -- A bag value summed later than the last refresh (the sum is throttled) lands here.
 function BagWindow.UpdateValue()
     if _footer and _frame and _frame:IsShown() then
@@ -1520,24 +1655,35 @@ function BagWindow.GetFrame()
     return _frame
 end
 
-function BagWindow.IsShown()
-    return _frame ~= nil and _frame:IsShown()
+-- The shown section titles, top to bottom: where LB / RB jump with a controller (Gamepad.lua).
+function BagWindow.SectionHeaders()
+    local shown = {}
+    for _, header in ipairs(_sectionHeaders) do
+        if header:IsShown() then shown[#shown + 1] = header end
+    end
+    return shown
 end
 
--- True when WoW Forever's Gamepad interface style is active (MonraLibraries helper).
-local function IsGamepadStyle()
-    local mg = _G.MonraGamepad
-    if type(mg) == "table" and type(mg.IsGamepadStyle) == "function" then
-        local ok, isPad = pcall(mg.IsGamepadStyle)
-        if ok then return isPad == true end
-    end
-    return false
+function BagWindow.FocusSearch()
+    if _header then _header:FocusSearch() end
+end
+
+function BagWindow.SearchHasFocus()
+    return _header ~= nil and _header._searchBox:HasFocus() == true
+end
+
+function BagWindow.ClearSearchFocus()
+    if _header then _header._searchBox:ClearFocus() end
+end
+
+function BagWindow.IsShown()
+    return _frame ~= nil and _frame:IsShown()
 end
 
 -- True while the player gave the bag window to another bag addon (see Conflicts.lua) or is using the Gamepad UI style:
 -- the bag key and vendors, mailboxes and the bank then leave our window closed and keep Blizzard's stock bags active.
 local function YieldsWindow()
-    if IsGamepadStyle() then return true end
+    if ns.IsPadStyle() then return true end
     local conflicts = ns.Conflicts
     return conflicts ~= nil and conflicts.Yields("bags.window")
 end
@@ -1654,20 +1800,12 @@ function BagWindow.OnCombatEndedSync()
     if _syncPending then BagWindow.SyncBlizzardBags() end
 end
 
-if type(_G.MonraGamepad) == "table" and type(_G.MonraGamepad.OnStyleChanged) == "function" then
-    _G.MonraGamepad.OnStyleChanged(function(isPad)
-        if isPad and BagWindow.IsShown and BagWindow.IsShown() then
-            BagWindow.Hide()
-        end
-        if isPad and ns.Select and ns.Select.ExitMode then
-            ns.Select.ExitMode()
-        end
-        BagWindow.SyncBlizzardBags()
-        if ns.BagBar and ns.BagBar.Apply then
-            ns.BagBar.Apply()
-        end
-    end)
-end
+ns.OnPadStyleChanged(function(isPad)
+    if isPad and BagWindow.IsShown() then BagWindow.Hide() end
+    if isPad and ns.Select and ns.Select.ExitMode then ns.Select.ExitMode() end
+    BagWindow.SyncBlizzardBags()
+    if ns.BagBar and ns.BagBar.Apply then ns.BagBar.Apply() end
+end)
 
 local _lastKeyringToggle = 0
 

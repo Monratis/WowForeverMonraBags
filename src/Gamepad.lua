@@ -2,7 +2,8 @@
 --
 -- The game still opens its own bags; this window is shown over them and they are faded, so the player only ever
 -- sees ours. While it is up, the pad's buttons are override bindings: the D-pad moves a highlight of ours, and
--- A / X / Y click the highlighted item's own secure button, so using an item runs as a real press.
+-- A / X click the highlighted item's own secure button, so using an item runs as a real press. Y lists the other
+-- actions, LB / RB jump between sections, View goes to the search box.
 -- Never calls into the game's controller cursor (FrameControlsManager, SmartNavigation): that taints its bindings.
 -- Beside a merchant, mail, bank, trade and the like the pad stays with that window: RT comes to the bags, LT goes
 -- back. A fight that starts with the window open hands the D-pad to a secure header (see "In a fight").
@@ -17,7 +18,10 @@ local CHECK_EVERY = 0.1
 local REPEAT_AFTER, REPEAT_EVERY = 0.35, 0.09
 local ITEM_NAME = "^MonraBagItemBtn%d"
 local OTHER_WINDOWS = { "MerchantFrame", "MailFrame", "SendMailFrame", "TradeFrame", "BankFrame", "GuildBankFrame",
-    "AuctionHouseFrame", "CharacterFrame" }
+    "AuctionHouseFrame", "CharacterFrame", "StaticPopup1", "StaticPopup2" }
+-- Our own windows that open off the bags: the pad walks them as it walks the bags.
+local EXTRA_WINDOWS = { "MonraBagKeyringFrame", "MonraBankSnapshotFrame",
+    "MonraBagSidebarMenu", "MonraBagIconPicker" }
 local DIRECTIONS = { UP = "PADDUP", DOWN = "PADDDOWN", LEFT = "PADDLEFT", RIGHT = "PADDRIGHT" }
 
 local owner = CreateFrame("Frame")
@@ -25,21 +29,18 @@ local buttons = {}
 local active, dismissed = false, false
 local away, besides, fighting = false, false, false
 local focused, lastX, lastY, bound, shownTip
-local marker, hints
+local marker, hints, menu
+local menuAt = 0
+local lastExtra
 local faded = {}
 local held, wait
-
-local function IsPadStyle()
-    local pad = _G.MonraGamepad
-    return type(pad) == "table" and type(pad.IsGamepadStyle) == "function" and pad.IsGamepadStyle() == true
-end
 
 local function GameBags()
     return _G.ContainerFrameCombinedBags
 end
 
 local function Wanted()
-    if not (ns.db and ns.db.padWindow ~= false and IsPadStyle()) then return false end
+    if not (ns.db and ns.db.padWindow ~= false and ns.IsPadStyle()) then return false end
     local bags = GameBags()
     if not (bags and bags:IsShown()) then return false end
     return not (ns.Conflicts and ns.Conflicts.Yields("bags.window"))
@@ -90,9 +91,21 @@ local function Collect(frame, out)
     return out
 end
 
+local function ShownExtra()
+    for _, name in ipairs(EXTRA_WINDOWS) do
+        local window = _G[name]
+        if window and window:IsShown() then return window end
+    end
+end
+
 function Pad.Candidates()
     local frame = BagWindow.GetFrame()
-    return frame and Collect(frame, {}) or {}
+    local out = frame and Collect(frame, {}) or {}
+    local extra = ShownExtra()
+    if not extra then return out end
+    -- a pop-up menu takes the pad whole; the keyring stands beside the bags
+    if extra == _G.MonraBagSidebarMenu or extra == _G.MonraBagIconPicker then out = {} end
+    return Collect(extra, out)
 end
 
 -- The nearest widget that way: straight ahead counts for more than off to the side.
@@ -163,9 +176,31 @@ local function ClickOf(name, button)
     return "CLICK " .. name .. ":" .. (button or "LeftButton")
 end
 
--- What A, X, Y and B do where the highlight is. A rebinding only when something changed.
+local function EditingBar()
+    local bars = _G.GamepadActionBarEditFrame
+    return bars ~= nil and bars:IsShown()
+end
+
+-- The game binds its own bag buttons again whenever its frame focus changes, which can land on top of ours.
+local function Overridden()
+    if not (bound and bound ~= "bar" and GetBindingAction) then return false end
+    local key, name = "PADDUP", "CLICK " .. buttons.UP:GetName() .. ":LeftButton"
+    if away then key, name = "PADRTRIGGER", ClickOf("MonraBagPadBack") end
+    local now = GetBindingAction(key, true)
+    return now ~= nil and now ~= name
+end
+
+-- What the face buttons do where the highlight is. A rebinding only when something changed.
 local function Bind()
     if fighting or InCombatLockdown() then return end
+    if EditingBar() then
+        -- every button belongs to the action bar screen
+        if bound ~= "bar" then
+            bound = "bar"
+            ClearOverrideBindings(owner)
+        end
+        return
+    end
     if away then
         if bound == "away" then return end
         bound = "away"
@@ -175,7 +210,9 @@ local function Bind()
     end
     local item = focused and IsItem(focused) and focused:GetName() or nil
     local holding = CursorHasItem() and true or false
-    local key = (item or "") .. (holding and "+" or "") .. (besides and ">" or "")
+    local typing = BagWindow.SearchHasFocus()
+    local key = (typing and "t" or "") .. (item or "") .. (holding and "+" or "") .. (besides and ">" or "") .. (menu:IsShown() and "m" or "")
+        .. (ShownExtra() and "x" or "")
     if key == bound then return end
     bound = key
     ClearOverrideBindings(owner)
@@ -183,12 +220,22 @@ local function Bind()
         SetOverrideBinding(owner, true, pad, ClickOf(buttons[direction]:GetName()))
     end
     local noop = ClickOf("MonraBagPadNothing")
-    SetOverrideBinding(owner, true, "PAD1", item and ClickOf(item) or ClickOf("MonraBagPadConfirm"))
-    SetOverrideBinding(owner, true, "PAD3", item and ClickOf(item, "RightButton") or noop)
-    SetOverrideBinding(owner, true, "PAD4", item and ClickOf(item, "MiddleButton") or noop)
+    local open = menu:IsShown()
+    SetOverrideBinding(owner, true, "PAD1", item and not open and ClickOf(item) or ClickOf("MonraBagPadConfirm"))
+    SetOverrideBinding(owner, true, "PAD3", item and not open and ClickOf(item, "RightButton") or noop)
+    SetOverrideBinding(owner, true, "PAD4", item and ClickOf("MonraBagPadMenu") or noop)
+    SetOverrideBinding(owner, true, "PADLSHOULDER", ClickOf("MonraBagPadPrevious"))
+    SetOverrideBinding(owner, true, "PADRSHOULDER", ClickOf("MonraBagPadNext"))
+    SetOverrideBinding(owner, true, "PADBACK", ClickOf("MonraBagPadSearch"))
+    if typing then
+        SetOverrideBinding(owner, true, "PAD1", ClickOf("MonraBagPadSearch"))
+        SetOverrideBinding(owner, true, "PAD2", ClickOf("MonraBagPadSearch"))
+        return
+    end
     if besides then SetOverrideBinding(owner, true, "PADLTRIGGER", ClickOf("MonraBagPadAway")) end
     -- B puts a held item back, else closes the bags the way the game's own key does
-    SetOverrideBinding(owner, true, "PAD2", holding and ClickOf("MonraBagPadCancel") or "OPENALLBAGS")
+    SetOverrideBinding(owner, true, "PAD2",
+        (holding or open or ShownExtra()) and ClickOf("MonraBagPadCancel") or "OPENALLBAGS")
 end
 
 local function HideTooltip()
@@ -240,6 +287,173 @@ local function Stand(widget)
     ShowTooltip()
 end
 
+-------------------------------------------------------------------------------
+--  Y: what else can be done with the item (the game's "more actions")
+-------------------------------------------------------------------------------
+
+local FEED_PET_SPELL = 6991
+
+local function CanFeed(itemID)
+    return C_Spell and C_Spell.IsSpellUsable and C_PetInfo and C_PetInfo.CanPetEatItem
+        and C_Spell.IsSpellUsable(FEED_PET_SPELL) and C_PetInfo.CanPetEatItem(itemID) == true
+end
+
+local function Actions(bag, slot, info)
+    local list = {}
+    local function Add(label, run, confirm)
+        list[#list + 1] = { label = label, run = run, confirm = confirm }
+    end
+    local widget = focused
+    Add(L("pad_pin"), function() widget:Click("MiddleButton") end)
+    if (info.stackCount or 1) > 1 then
+        -- left / right choose how many come off the stack
+        local split
+        Add(nil, function()
+            ClearCursor()
+            C_Container.SplitContainerItem(bag, slot, split.count)
+        end)
+        split = list[#list]
+        split.count, split.most = math.floor(info.stackCount / 2), info.stackCount - 1
+    end
+    if info.hasLoot then
+        -- the game's "hold X": open and take everything
+        Add(L("pad_open_all"), function()
+            C_AutoLoot.SetUseAutoLootToggle(true)
+            C_Container.UseContainerItem(bag, slot)
+            C_AutoLoot.SetUseAutoLootToggle(false)
+        end)
+    end
+    if info.hyperlink then
+        Add(L("pad_link"), function()
+            if not ChatFrameUtil.InsertLink(info.hyperlink) then ChatFrameUtil.OpenChat(info.hyperlink) end
+        end)
+    end
+    if CanFeed(info.itemID) then
+        Add(L("pad_feed"), function()
+            ClearCursor()
+            C_Container.PickupContainerItem(bag, slot)
+            C_Item.DropItemOnUnit("pet")
+            ClearCursor()
+        end)
+    end
+    local bars = _G.GamepadActionBarEditFrame
+    if bars and C_Item.IsUsableItem and C_Item.IsUsableItem(info.itemID) then
+        -- the game's own "bind to action bar" screen; it takes the pad until it closes
+        Add(L("pad_bind"), function() bars:BindItem(info.itemID) end)
+    end
+    -- A second press destroys: the game's own question is left to the rare items it types a word for.
+    Add(L("pad_destroy"), function()
+        ClearCursor()
+        C_Container.PickupContainerItem(bag, slot)
+        if CursorHasItem() then DeleteCursorItem() end
+    end, L("pad_destroy_sure"))
+    return list
+end
+
+local function PaintMenu()
+    for i, row in ipairs(menu.rows) do
+        local action = menu.actions[i]
+        row:SetShown(action ~= nil)
+        if action then
+            local label = action.count and L("pad_split"):format(action.count) or action.label
+            row.text:SetText(menu.asking == i and action.confirm or label)
+            row.text:SetTextColor(1, i == menuAt and 0.82 or 1, i == menuAt and 0 or 1)
+        end
+    end
+end
+
+local function CloseMenu()
+    if not menu:IsShown() then return end
+    menu:Hide()
+    menu.actions, menu.asking = nil, nil
+    bound = nil
+end
+
+local function OpenMenu()
+    if menu:IsShown() then
+        CloseMenu()
+        Bind()
+        return
+    end
+    if not (focused and IsItem(focused)) or CursorHasItem() then return end
+    local bag, slot = ItemSlot(focused)
+    local info = bag and C_Container.GetContainerItemInfo(bag, slot)
+    if not info then return end
+    menu.actions, menuAt, bound = Actions(bag, slot, info), 1, nil
+    menu:ClearAllPoints()
+    menu:SetPoint("TOPLEFT", focused, "TOPRIGHT", 4, 0)
+    menu:SetHeight(#menu.actions * 20 + 10)
+    menu:Show()
+    HideTooltip()
+    PaintMenu()
+    Bind()
+end
+
+local function RunMenu()
+    local index = menuAt
+    local action = menu.actions[index]
+    if not action then return end
+    if action.confirm and menu.asking ~= index then
+        menu.asking = index
+        PaintMenu()
+        return
+    end
+    CloseMenu()
+    action.run()
+    Bind()
+    if not EditingBar() then ShowTooltip() end
+end
+
+local function MoveMenu(direction)
+    local action = menu.actions[menuAt]
+    if action.count and (direction == "LEFT" or direction == "RIGHT") then
+        local by = direction == "LEFT" and -1 or 1
+        action.count = math.max(1, math.min(action.most, action.count + by))
+        PaintMenu()
+        return
+    end
+    local step = direction == "UP" and -1 or direction == "DOWN" and 1 or 0
+    if step == 0 then return end
+    menuAt = (menuAt - 1 + step) % #menu.actions + 1
+    menu.asking = nil
+    PaintMenu()
+end
+
+-- LB / RB: the first item of the section above or below the one stood in.
+local function Jump(step)
+    if not active or menu:IsShown() then return end
+    local tops = {}
+    for _, header in ipairs(BagWindow.SectionHeaders()) do
+        local _, y = Center(header)
+        if y then tops[#tops + 1] = y end
+    end
+    table.sort(tops, function(a, b) return a > b end)
+    local first, here = {}, nil
+    for _, widget in ipairs(Pad.Candidates()) do
+        if IsItem(widget) then
+            local x, y = Center(widget)
+            local section = 0
+            for i, top in ipairs(tops) do
+                if y < top then section = i end
+            end
+            local best = first[section]
+            if not best or y > best.y + 1 or (y > best.y - 1 and x < best.x) then
+                first[section] = { widget = widget, x = x, y = y }
+            end
+            if widget == focused then here = section end
+        end
+    end
+    local order = {}
+    for section in pairs(first) do order[#order + 1] = section end
+    if #order == 0 then return end
+    table.sort(order)
+    local at = step > 0 and 0 or 1
+    for i, section in ipairs(order) do
+        if section == here then at = i end
+    end
+    Stand(first[order[(at - 1 + step) % #order + 1]].widget)
+end
+
 -- After a repaint the button stood on may be gone: stand on what is nearest to where it was.
 local function Nearest(list)
     local best, bestDistance
@@ -253,6 +467,10 @@ end
 
 local function Move(direction)
     if not active then return end
+    if menu:IsShown() then
+        MoveMenu(direction)
+        return
+    end
     local list = Pad.Candidates()
     if not (focused and focused:IsVisible()) then
         Stand(Nearest(list))
@@ -264,6 +482,7 @@ end
 
 -- The pad to the window beside (its own cursor shows again), or back to the bags.
 local function StepAway(go)
+    CloseMenu()
     away, bound = go, nil
     if go then
         HideTooltip()
@@ -281,9 +500,37 @@ local function StepAway(go)
 end
 
 local function Refresh()
+    if EditingBar() then
+        HideTooltip()
+        marker:Hide()
+        Bind()
+        return
+    end
+    if bound == "bar" then
+        bound = nil
+        Stand(focused and focused:IsVisible() and focused or Nearest(Pad.Candidates()))
+        return
+    end
+    if Overridden() then bound = nil end
+    if menu:IsShown() then
+        if focused and focused:IsVisible() then
+            Bind()
+            return
+        end
+        CloseMenu()
+    end
     if away then
         Bind()
         return
+    end
+    local extra = ShownExtra()
+    if extra ~= lastExtra then
+        lastExtra = extra
+        -- a menu opened or closed: stand inside it, or back where the bags are
+        if extra == _G.MonraBagSidebarMenu or extra == _G.MonraBagIconPicker then
+            Stand(Pad.Candidates()[1])
+            return
+        end
     end
     if focused and not focused:IsVisible() then
         Stand(Nearest(Pad.Candidates()))
@@ -316,14 +563,20 @@ local function Activate()
     Fade(GameBags())
     Fade(_G.SmartNavigation)
     if not hints then
-        local pad = _G.MonraGamepad
-        hints = pad.CreatePromptBar(frame, {
-            { key = "A", label = L("pad_pickup") }, { key = "X", label = L("pad_use") },
-            { key = "Y", label = L("pad_pin") }, { key = "B", label = L("pad_close") },
-            { key = "LT", label = L("pad_window_left") }, { key = "RT", label = L("pad_bags_right") },
-        }, { below = true }) or false
+        hints = CreateFrame("Frame", nil, frame)
+        -- as wide as the window, wrapping: a window in a screen corner must not push the text off it
+        hints:SetPoint("TOPLEFT", frame, "BOTTOMLEFT", 0, -4)
+        hints:SetPoint("TOPRIGHT", frame, "BOTTOMRIGHT", 0, -4)
+        local plate = hints:CreateTexture(nil, "BACKGROUND")
+        plate:SetAllPoints()
+        plate:SetColorTexture(0, 0, 0, 0.85)
+        local text = hints:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        text:SetPoint("TOP", 0, -5)
+        text:SetWidth(frame:GetWidth() - 12)
+        text:SetText(L("pad_hints"))
+        hints:SetHeight((text:GetStringHeight() or 12) + 10)
     end
-    if hints then hints:Show() end
+    hints:Show()
     Refresh()
     -- the window the player walked up to keeps the pad
     if besides then StepAway(true) end
@@ -332,6 +585,7 @@ end
 local function Deactivate()
     if not active then return end
     active, held, away, fighting = false, nil, false, false
+    CloseMenu()
     HideTooltip()
     focused, bound = nil, nil
     -- (in a fight this is B: the secure header has already let the pad go, and ours were cleared as it began)
@@ -399,11 +653,33 @@ for direction in pairs(DIRECTIONS) do
     buttons[direction] = MakeButton("MonraBagPad" .. direction, function() Move(direction) end, true)
 end
 MakeButton("MonraBagPadConfirm", function()
-    if focused and not IsItem(focused) then focused:Click("LeftButton") end
+    if menu:IsShown() then
+        RunMenu()
+    elseif focused and not IsItem(focused) then
+        focused:Click("LeftButton")
+    end
+end)
+MakeButton("MonraBagPadMenu", function() if active then OpenMenu() end end)
+MakeButton("MonraBagPadPrevious", function() Jump(-1) end)
+MakeButton("MonraBagPadNext", function() Jump(1) end)
+MakeButton("MonraBagPadSearch", function()
+    if not active then return end
+    if BagWindow.SearchHasFocus() then BagWindow.ClearSearchFocus() else BagWindow.FocusSearch() end
+    Bind()
 end)
 MakeButton("MonraBagPadAway", function() if active then StepAway(true) end end)
 MakeButton("MonraBagPadBack", function() if active then StepAway(false) end end)
-MakeButton("MonraBagPadCancel", function() ClearCursor() end)
+MakeButton("MonraBagPadCancel", function()
+    if menu:IsShown() then
+        CloseMenu()
+        Bind()
+        ShowTooltip()
+    elseif CursorHasItem() then
+        ClearCursor()
+    elseif ShownExtra() then
+        ShownExtra():Hide()
+    end
+end)
 MakeButton("MonraBagPadNothing", function() end)
 
 marker = CreateFrame("Frame", nil, UIParent)
@@ -415,6 +691,24 @@ for _, edge in ipairs({ { "TOPLEFT", "TOPRIGHT", true }, { "BOTTOMLEFT", "BOTTOM
     line:SetPoint(edge[1])
     line:SetPoint(edge[2])
     if edge[3] then line:SetHeight(3) else line:SetWidth(3) end
+end
+
+menu = CreateFrame("Frame", nil, UIParent)
+menu:Hide()
+menu:SetWidth(190)
+menu:SetFrameStrata("FULLSCREEN_DIALOG")
+menu:SetClampedToScreen(true)
+local menuPlate = menu:CreateTexture(nil, "BACKGROUND")
+menuPlate:SetAllPoints()
+menuPlate:SetColorTexture(0.05, 0.05, 0.05, 0.96)
+menu.rows = {}
+for i = 1, 7 do
+    local row = CreateFrame("Frame", nil, menu)
+    row:SetSize(180, 20)
+    row:SetPoint("TOPLEFT", 8, -5 - (i - 1) * 20)
+    row.text = row:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    row.text:SetPoint("LEFT")
+    menu.rows[i] = row
 end
 
 local elapsedSince = 0

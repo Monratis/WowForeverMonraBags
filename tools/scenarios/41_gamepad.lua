@@ -13,7 +13,8 @@ local c = Wow.new({
     accountDB = { setupRev = 2 },
     bagCap = { [0] = 16, [1] = 0, [2] = 0, [3] = 0, [4] = 0, [5] = 0 },
 })
-c.env.MonraGamepad = { IsGamepadStyle = function() return true end, CreatePromptBar = function() return nil end }
+c.env.Enum.InputDeviceInterfaceType = { Mkb = 0, Gamepad = 1 }
+c.env.C_InputInterfaceStyle = { GetCurrentStyle = function() return 1 end }
 c.load(".")
 local ns, env = c.ns, c.env
 for slot = 1, 4 do c.setItem(0, slot, 9300 + slot) end
@@ -60,6 +61,48 @@ assert(#items >= 2, "item buttons can be stood on")
 for i, widget in ipairs(items) do widget._x, widget._y = i * 40, 100 end
 assert(ns.Pad.Neighbour(items[1], "RIGHT", items) == items[2], "right is the next one")
 assert(ns.Pad.Neighbour(items[1], "LEFT", items) == nil, "nothing left of the first")
+
+-- Y lists what else can be done; A runs it, and destroying asks twice
+local function Press(name) env[name]:GetScript("OnClick")(env[name], "LeftButton", false) end
+-- (places were given after it opened: a repaint of the highlight finds the first item)
+ns.Pad.Move("RIGHT")
+for _ = 1, 40 do
+    if ns.Pad.Focused() and (ns.Pad.Focused():GetName() or ""):find("^MonraBagItemBtn%d") then break end
+    ns.Pad.Move("DOWN")
+end
+ns.Pad.Check()
+assert(Keys().PAD4 == "CLICK MonraBagPadMenu:LeftButton", "Y opens the actions")
+assert(Keys().PADLSHOULDER and Keys().PADRSHOULDER and Keys().PADBACK, "LB, RB and View are ours")
+Press("MonraBagPadMenu")
+assert(Keys().PAD1 == "CLICK MonraBagPadConfirm:LeftButton", "A picks in the list")
+assert(Keys().PAD2 == "CLICK MonraBagPadCancel:LeftButton", "B leaves the list")
+Press("MonraBagPadCancel")
+assert(ns.BagWindow.IsShown() and Keys().PAD2 == "OPENALLBAGS", "back to the bags")
+-- destroy is the last entry, and one press is not enough
+local destroyed = 0
+local realDelete, realPickup, realHas = env.DeleteCursorItem, env.C_Container.PickupContainerItem, env.CursorHasItem
+local holding = false
+env.DeleteCursorItem = function() destroyed, holding = destroyed + 1, false end
+env.C_Container.PickupContainerItem = function() holding = true end
+env.CursorHasItem = function() return holding end
+Press("MonraBagPadMenu")
+ns.Pad.Move("UP")
+Press("MonraBagPadConfirm")
+assert(destroyed == 0, "the first press only asks")
+Press("MonraBagPadConfirm")
+assert(destroyed == 1, "the second press destroys")
+env.DeleteCursorItem, env.C_Container.PickupContainerItem, env.CursorHasItem = realDelete, realPickup, realHas
+Press("MonraBagPadNext")
+Press("MonraBagPadPrevious")
+
+-- the game's action bar screen takes every button, and gives them back when it closes
+local bars = env.CreateFrame("Frame", "GamepadActionBarEditFrame", env.UIParent)
+bars:Show()
+ns.Pad.Check()
+assert(not Keys().PAD1 and not Keys().PADDRIGHT, "the pad is the action bar screen's")
+bars:Hide()
+ns.Pad.Check()
+assert(Keys().PAD1 and Keys().PADDRIGHT, "and ours again")
 
 -- beside a merchant: the merchant keeps the pad, RT comes to the bags
 local merchant = env.CreateFrame("Frame", "MerchantFrame", env.UIParent)
