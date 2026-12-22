@@ -1524,9 +1524,20 @@ function BagWindow.IsShown()
     return _frame ~= nil and _frame:IsShown()
 end
 
--- True while the player gave the bag window to another bag addon (see Conflicts.lua): the bag key and vendors,
--- mailboxes and the bank then leave our window closed. /eb still opens it by hand.
+-- True when WoW Forever's Gamepad interface style is active (MonraLibraries helper).
+local function IsGamepadStyle()
+    local mg = _G.MonraGamepad
+    if type(mg) == "table" and type(mg.IsGamepadStyle) == "function" then
+        local ok, isPad = pcall(mg.IsGamepadStyle)
+        if ok then return isPad == true end
+    end
+    return false
+end
+
+-- True while the player gave the bag window to another bag addon (see Conflicts.lua) or is using the Gamepad UI style:
+-- the bag key and vendors, mailboxes and the bank then leave our window closed and keep Blizzard's stock bags active.
 local function YieldsWindow()
+    if IsGamepadStyle() then return true end
     local conflicts = ns.Conflicts
     return conflicts ~= nil and conflicts.Yields("bags.window")
 end
@@ -1548,6 +1559,14 @@ end
 
 function BagWindow.Hide()
     if _frame then _frame:Hide() end
+end
+
+-- Shown over the game's own bags for a controller (Gamepad.lua): those stay the ones that are open.
+function BagWindow.ShowForPad()
+    local f = EnsureFrame()
+    _dirty = true
+    f:Show()
+    return f
 end
 
 function BagWindow.Toggle()
@@ -1633,6 +1652,21 @@ end
 
 function BagWindow.OnCombatEndedSync()
     if _syncPending then BagWindow.SyncBlizzardBags() end
+end
+
+if type(_G.MonraGamepad) == "table" and type(_G.MonraGamepad.OnStyleChanged) == "function" then
+    _G.MonraGamepad.OnStyleChanged(function(isPad)
+        if isPad and BagWindow.IsShown and BagWindow.IsShown() then
+            BagWindow.Hide()
+        end
+        if isPad and ns.Select and ns.Select.ExitMode then
+            ns.Select.ExitMode()
+        end
+        BagWindow.SyncBlizzardBags()
+        if ns.BagBar and ns.BagBar.Apply then
+            ns.BagBar.Apply()
+        end
+    end)
 end
 
 local _lastKeyringToggle = 0

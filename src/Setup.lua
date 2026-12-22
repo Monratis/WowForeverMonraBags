@@ -116,6 +116,7 @@ local function BuildViewTiles(p)
         t:SetScript("OnLeave", ns.HideWidgetTooltip)
         tiles[v.view] = t
     end
+    p.pad[#p.pad + 1] = { tiles[Data.VIEW_ALL], tiles[Data.VIEW_ONEBAG], tiles[Data.VIEW_MULTIBAG] }
     p.paints[#p.paints + 1] = function()
         local chosen = Data.GetSetting("defaultBagView") or Data.VIEW_ALL
         for view, t in pairs(tiles) do t:SetChosen(view == chosen) end
@@ -134,7 +135,8 @@ local function BuildThemeButtons(p)
     local label = Dialog.Text(p, 13, "text")
     label:SetPoint("TOPLEFT", p, "TOPLEFT", PAD, p.y - 6)
     label:SetText(L("theme"))
-    local tiles = {}
+    local tiles, line = {}, {}
+    p.pad[#p.pad + 1] = line
     for i, id in ipairs(ns.THEME_ORDER) do
         local t = Dialog.Tile(p, COL_W, 26, function()
             Theme.SetTheme(id)
@@ -146,6 +148,7 @@ local function BuildThemeButtons(p)
         name:SetPoint("CENTER")
         name:SetText(L("theme_" .. id))
         tiles[id] = t
+        line[#line + 1] = t
     end
     p.paints[#p.paints + 1] = function()
         for id, t in pairs(tiles) do t:SetChosen(id == ThemeID()) end
@@ -171,6 +174,7 @@ local function Checks(p, defs)
         c:SetWidth(INNER_W)
         c:SetPoint("TOPLEFT", p, "TOPLEFT", PAD, p.y - (i - 1) * ROW)
         p.paints[#p.paints + 1] = function() c:Sync() end
+        p.pad[#p.pad + 1] = { c }
     end
     p.y = p.y - #defs * ROW
 end
@@ -218,7 +222,7 @@ local function BuildBody(f)
     local p = CreateFrame("Frame", nil, f)
     p:SetPoint("TOPLEFT", f, "TOPLEFT", 0, -TOP)
     p:SetSize(W, 10)
-    p.paints, p.y = {}, 0
+    p.paints, p.y, p.pad = {}, 0, {}
 
     local hint = Dialog.Text(p, 11, "muted")
     hint:SetPoint("TOPLEFT", p, "TOPLEFT", PAD, p.y)
@@ -241,6 +245,47 @@ local function BuildBody(f)
     return p
 end
 
+-- Controller: up and down go from line to line, left and right along a line, A presses, B closes.
+local function AttachPad(f)
+    local pad = _G.MonraGamepad
+    if not (type(pad) == "table" and type(pad.AttachNav) == "function") then return end
+    local items, places = {}, {}
+    local lines = {}
+    for _, line in ipairs(f.body.pad) do lines[#lines + 1] = line end
+    lines[#lines + 1] = { f.done }
+    for y, line in ipairs(lines) do
+        for x, widget in ipairs(line) do
+            items[#items + 1] = widget
+            places[#items] = { x = x, y = y }
+        end
+    end
+    local bar = pad.CreatePromptBar and pad.CreatePromptBar(f, { { key = "A", label = _G.OKAY or "OK" },
+        { key = "B", label = _G.CLOSE or "Close" } })
+    if bar then bar:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", PAD, 20) end
+    local nav
+    nav = pad.AttachNav(f, {
+        promptBar = bar,
+        getItems = function() return items end,
+        startIndex = function() return 1 end,
+        onMove = function(dir)
+            local at = places[nav.GetIndex()]
+            if not at then return false end
+            local x, y = at.x, at.y
+            if dir == "LEFT" or dir == "RIGHT" then
+                local count = #lines[y]
+                x = (x - 1 + (dir == "RIGHT" and 1 or -1)) % count + 1
+            else
+                y = (y - 1 + (dir == "DOWN" and 1 or -1)) % #lines + 1
+                x = math.min(x, #lines[y])
+            end
+            for i, place in ipairs(places) do
+                if place.x == x and place.y == y then nav.SetIndex(i) end
+            end
+            return true
+        end,
+    })
+end
+
 local function Build()
     local f = Dialog.NewWindow(FRAME_NAME, W, 400, L("addon_name") .. " - " .. L("setup_title"))
     f:SetPoint("CENTER", UIParent, "CENTER", 0, 40)
@@ -250,6 +295,7 @@ local function Build()
 
     f.done = Dialog.Button(f, L("setup_finish"), 170, function() f:Hide() end)
     f.done:SetPoint("BOTTOM", f, "BOTTOM", 0, 20)
+    AttachPad(f)
 
     -- Closing the guide any way (button, X, Escape) counts as seen; a logout while it is open does not.
     f:SetScript("OnHide", function()
@@ -285,6 +331,7 @@ function Setup.Show()
     _win:Show()
     PlaceBesideBag(_win)
     _win:Raise()
+    return _win
 end
 
 function Setup.IsDue()

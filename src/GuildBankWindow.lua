@@ -26,6 +26,7 @@ local Footer = ns.Footer
 local Offline = ns.Offline
 local Search = ns.Search
 local ScrollSnap = ns.ScrollSnap
+local BagWindow = ns.BagWindow
 
 local GuildBankWindow = {}
 ns.GuildBankWindow = GuildBankWindow
@@ -70,6 +71,9 @@ local _buyTabBtn = nil
 local _collapsedSections = {}
 
 local function YieldsWindow()
+    if BagWindow and BagWindow.YieldsWindow then
+        return BagWindow.YieldsWindow()
+    end
     local conflicts = ns.Conflicts
     return conflicts ~= nil and conflicts.Yields("bags.window")
 end

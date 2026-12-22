@@ -132,7 +132,7 @@ local function PageBuilder(page, layout)
                 if onChanged then onChanged(val) end
                 RefreshAllUI()
             end)
-        Settings.CreateCheckbox(page, setting, L(tipKey))
+        return Settings.CreateCheckbox(page, setting, L(tipKey))
     end
 
     -- bagScale is saved as a fraction (1.0 = 100%); the slider shows percent.
@@ -220,11 +220,14 @@ local function Choices(prefix, ids)
 end
 
 -- Subpage for selling green and blue gear by Who Won That prices (GearSell.lua).
-function Panel.RegisterGearSellPage(parent)
-    if not Settings.RegisterVerticalLayoutSubcategory then return end
-    local sub, subLayout = Settings.RegisterVerticalLayoutSubcategory(parent, L("gear_page_title"))
-    if CreateSettingsListSectionHeaderInitializer and subLayout and subLayout.AddInitializer then
-        subLayout:AddInitializer(CreateSettingsListSectionHeaderInitializer(L("gear_page_header"), L("gear_page_tip")))
+-- (`sub`, `subLayout`: a page that is already there, for the hub's modules)
+function Panel.RegisterGearSellPage(parent, sub, subLayout)
+    if not sub then
+        if not Settings.RegisterVerticalLayoutSubcategory then return end
+        sub, subLayout = Settings.RegisterVerticalLayoutSubcategory(parent, L("gear_page_title"))
+        if CreateSettingsListSectionHeaderInitializer and subLayout and subLayout.AddInitializer then
+            subLayout:AddInitializer(CreateSettingsListSectionHeaderInitializer(L("gear_page_header"), L("gear_page_tip")))
+        end
     end
     local b = PageBuilder(sub, subLayout)
     b.Checkbox("sellGreenGear", "sell_green_gear", "sell_green_gear_tip")
@@ -232,16 +235,20 @@ function Panel.RegisterGearSellPage(parent)
     b.Checkbox("sellBlueGear", "sell_blue_gear", "sell_blue_gear_tip")
     b.Number("blueSellMargin", "blue_sell_margin", "sell_margin_tip", 0, 300, 5, "unit_silver")
     b.Number("gearPriceMaxAge", "gear_price_age", "gear_price_age_tip", 1, 48, 1, "unit_hours")
-    b.Checkbox("sellBoundGear", "sell_bound_gear", "sell_bound_gear_tip")
+    local bound = b.Checkbox("sellBoundGear", "sell_bound_gear", "sell_bound_gear_tip")
+    if bound then bound.noSwitch = true end -- it only widens what the two above sell
 end
 
 -- Subpage with one checkbox per built-in category that can be turned off; turned-off
 -- categories are not in the sidebar, so this is where they come back.
-function Panel.RegisterCategoriesPage(parent)
-    if not Settings.RegisterVerticalLayoutSubcategory then return end
-    local sub, subLayout = Settings.RegisterVerticalLayoutSubcategory(parent, L("cats_page_title"))
-    if CreateSettingsListSectionHeaderInitializer and subLayout and subLayout.AddInitializer then
-        subLayout:AddInitializer(CreateSettingsListSectionHeaderInitializer(L("cats_page_header"), L("cats_page_tip")))
+function Panel.RegisterCategoriesPage(parent, sub)
+    if not sub then
+        if not Settings.RegisterVerticalLayoutSubcategory then return end
+        local subLayout
+        sub, subLayout = Settings.RegisterVerticalLayoutSubcategory(parent, L("cats_page_title"))
+        if CreateSettingsListSectionHeaderInitializer and subLayout and subLayout.AddInitializer then
+            subLayout:AddInitializer(CreateSettingsListSectionHeaderInitializer(L("cats_page_header"), L("cats_page_tip")))
+        end
     end
     for _, entry in ipairs(Categories:GetToggleableCategories()) do
         local key = entry.key
@@ -276,6 +283,56 @@ function Panel.RegisterColorsPage(parent)
         Theme.ResetPartColors()
         RefreshAllUI()
     end)
+end
+
+-- Colors offered in the hub as they are: the game's color picker cannot be worked with a controller.
+local SWATCHES = { "101014", "3a2a1c", "1f3352", "24422b", "4a1f24", "3b2450", "8a8f99", "c9a227", "e8e2d0" }
+
+local function Swatch(hex)
+    local r, g, b = hex:match("^(%x%x)(%x%x)(%x%x)$")
+    if not r then return hex end
+    return ("|TInterface\\Buttons\\WHITE8X8:12:56:0:0:8:8:0:8:0:8:%d:%d:%d|t")
+        :format(tonumber(r, 16), tonumber(g, 16), tonumber(b, 16))
+end
+
+local function PickedColor(part)
+    local db = ns.db
+    if not db then return nil end
+    if part == "bg" then return db.bgCustom end
+    return type(db.colors) == "table" and db.colors[part] or nil
+end
+
+-- One dropdown per part of the windows: the theme's color, a swatch, or (with a mouse) the color picker.
+function Panel.AddColorChoices(page)
+    for _, entry in ipairs(COLOR_PART_BUTTONS) do
+        local part = entry.part
+        local setting = Settings.RegisterProxySetting(page, "MONRABAG_color_" .. part, Settings.VarType.String,
+            L(entry.label), "",
+            function() return PickedColor(part) or "" end,
+            function(val)
+                if val == "pick" then
+                    OpenPartPicker(part)
+                    return
+                end
+                Theme.SetPartColor(part, val ~= "" and val or nil)
+                RefreshAllUI()
+            end)
+        Settings.CreateDropdown(page, setting, function()
+            local container = Settings.CreateControlTextContainer()
+            container:Add("", L("color_theme"))
+            local picked, listed = PickedColor(part), false
+            for _, hex in ipairs(SWATCHES) do
+                container:Add(hex, Swatch(hex))
+                listed = listed or hex == picked
+            end
+            if picked and not listed then container:Add(picked, Swatch(picked)) end
+            local pad = _G.MonraGamepad
+            if not (pad and pad.IsGamepadStyle and pad.IsGamepadStyle()) then
+                container:Add("pick", L("color_custom"))
+            end
+            return container:GetData()
+        end, L(entry.tip))
+    end
 end
 
 -- "Plain bag" is OneBag without sections; it is saved as the OneBag view plus oneBagPlain.
@@ -328,22 +385,71 @@ function Panel.Init(api)
     end, nil, ViewAccess)
     b.Dropdown("theme", "theme", "theme_tip", Choices("theme_", ns.THEME_ORDER))
     b.Slider("bagScale", "bag_scale", "bag_scale_tip", 0.70, 1.40, 5)
-    b.Checkbox("showFactionCrest", "show_faction_crest", "show_faction_crest_tip")
-    b.Checkbox("showGuildCrest", "show_guild_crest", "show_guild_crest_tip")
-    b.Checkbox("hideBagSlots", "hide_bag_slots", "hide_bag_slots_tip", function() ns.BagBar.Apply() end)
-    b.Dropdown("autoOpen", "auto_open", "auto_open_tip", Choices("auto_open_", { "off", "common", "all" }))
-    b.Checkbox("autoSellJunk", "auto_sell_junk", "auto_sell_junk_tip")
-    b.Checkbox("autoRepair", "auto_repair", "auto_repair_tip")
-    b.Dropdown("language", "language", "language_tip", LanguageChoices, function()
-        Print(L("lang_reload"))
-    end)
-    b.Button("setup_btn", "setup_btn_tip", function()
-        ns.Setup.Show()
-    end)
+    local function WindowRows(rows)
+        rows.Checkbox("showFactionCrest", "show_faction_crest", "show_faction_crest_tip")
+        rows.Checkbox("showGuildCrest", "show_guild_crest", "show_guild_crest_tip")
+        rows.Checkbox("hideBagSlots", "hide_bag_slots", "hide_bag_slots_tip", function() ns.BagBar.Apply() end)
+        rows.Checkbox("padWindow", "pad_window", "pad_window_tip")
+        rows.Dropdown("autoOpen", "auto_open", "auto_open_tip", Choices("auto_open_", { "off", "common", "all" }))
+    end
+    local function VendorRows(rows)
+        rows.Checkbox("autoSellJunk", "auto_sell_junk", "auto_sell_junk_tip")
+        rows.Checkbox("autoRepair", "auto_repair", "auto_repair_tip")
+    end
+    local function LanguageAndSetup()
+        b.Dropdown("language", "language", "language_tip", LanguageChoices, function()
+            Print(L("lang_reload"))
+        end)
+        b.Button("setup_btn", "setup_btn_tip", function()
+            -- from the hub: the hub makes room (and gives up the controller), and comes back after
+            local hub = api and MonraHub and MonraHub.frame
+            if hub then hub:Hide() end
+            local win = ns.Setup.Show()
+            if hub and win then
+                Panel.reopenHub = true
+                if not win.mbsHubHook then
+                    win.mbsHubHook = true
+                    win:HookScript("OnHide", function()
+                        if Panel.reopenHub then
+                            Panel.reopenHub = nil
+                            MonraHub.frame:Show()
+                        end
+                    end)
+                end
+            end
+        end)
+    end
 
-    Panel.RegisterCategoriesPage(cat)
-    Panel.RegisterColorsPage(cat)
-    Panel.RegisterGearSellPage(cat)
+    -- With the hub: what changes the look on top, the rest as modules folded until clicked.
+    if api and api.CreateModuleInitializer then
+        LanguageAndSetup()
+        local page, pageLayout = Settings.RegisterVerticalLayoutSubcategory(cat, L("modules_page_title"))
+        local function Module(title, key, plain, tip)
+            pageLayout:AddInitializer(api.CreateModuleInitializer(title, tip, "mbs." .. key, plain))
+        end
+        local rows = PageBuilder(page, pageLayout)
+        Module(L("mod_window"), "window", true)
+        WindowRows(rows)
+        Module(L("mod_vendor"), "vendor")
+        VendorRows(rows)
+        Module(L("gear_page_title"), "gear", false, L("gear_page_tip"))
+        Panel.RegisterGearSellPage(cat, page, pageLayout)
+        Module(L("cats_page_title"), "categories", true, L("cats_page_tip"))
+        Panel.RegisterCategoriesPage(cat, page)
+        Module(L("colors_page_title"), "colors", true)
+        Panel.AddColorChoices(page)
+        rows.Button("colors_reset", "colors_reset_tip", function()
+            Theme.ResetPartColors()
+            RefreshAllUI()
+        end)
+    else
+        WindowRows(b)
+        VendorRows(b)
+        LanguageAndSetup()
+        Panel.RegisterCategoriesPage(cat)
+        Panel.RegisterColorsPage(cat)
+        Panel.RegisterGearSellPage(cat)
+    end
     if not api then ns.RegisterIntegrationsPage(cat) end
     Settings.RegisterAddOnCategory(cat)
     if not api then _categoryID = cat.GetID and cat:GetID() or cat.ID end

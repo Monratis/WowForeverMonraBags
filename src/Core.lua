@@ -32,6 +32,8 @@ local DEFAULTS = {
     -- Junk & vendor automation
     autoSellJunk = true,
     autoRepair = true,
+    -- With a controller: this window over the game's bags (Gamepad.lua); off keeps the game's own
+    padWindow = true,
     -- Green / blue gear sold at merchants by Who Won That prices (see GearSell.lua); margins in silver
     sellGreenGear = true,
     greenSellMargin = 30,

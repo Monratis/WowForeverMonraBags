@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.1.44
+
+- Controller (new, first version): in the Gamepad interface style your EasyBags window opens instead of the game's bags. D-pad moves, A picks up, X uses / equips / sells, Y pins, B closes. Beside a merchant, mail, bank or trade window: RT to the bags, LT back. Bags that are open when a fight starts stay usable. It can be turned off with "Controller: use this window".
+- The setup guide works with a controller.
+- Settings: fewer options at once - grouped into modules under Monra Addons, and custom colors are picked from a list.
+
 ## 0.2.1.43
 
 - The bank, guild bank and bank snapshot windows never cover the bags any more. When there is no room beside them, the bags step aside (and both windows shrink on a narrow screen) until the other window is closed.

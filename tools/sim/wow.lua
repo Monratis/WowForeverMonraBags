@@ -106,11 +106,24 @@ function Wow.new(opts)
             _text      = "",
         }
 
+        if parent and parent._children then parent._children[#parent._children + 1] = f end
+
         function f:GetObjectType() return self._kind end
         function f:GetName() return self._name end
         function f:SetID(id) self._id = id end
         function f:GetID() return self._id end
-        function f:SetParent(p) self._parent = p end
+        -- as in the game, the new parent lists it among its children
+        function f:SetParent(p)
+            local old = self._parent
+            if old == p then return end
+            if old and old._children then
+                for i = #old._children, 1, -1 do
+                    if old._children[i] == self then table.remove(old._children, i) end
+                end
+            end
+            self._parent = p
+            if p and p._children then p._children[#p._children + 1] = self end
+        end
         function f:GetParent() return self._parent end
         function f:Show()
             local was = self._shown
@@ -187,6 +200,11 @@ function Wow.new(opts)
             self._scripts[ev] = prev and function(...) prev(...); fn(...) end or fn
         end
         function f:RegisterEvent(ev) self._events[ev] = true end
+        function f:SetFrameRef(label, frame) self["_ref_" .. label] = frame end
+        function f:SetAttribute(name, value) self._attr = self._attr or {}; self._attr[name] = value end
+        function f:GetAttribute(name) return self._attr and self._attr[name] end
+        function f:GetChildren() return table.unpack(self._children) end
+        function f:GetCenter() if self._x then return self._x, self._y end end
         function f:UnregisterEvent(ev) self._events[ev] = nil end
         function f:CreateTexture(tname, layer)
             local t = CreateWidget("Texture", tname, self)
@@ -403,6 +421,16 @@ function Wow.new(opts)
     env.UnitName = function() return client.name, client.realm end
     env.GetRealmName = function() return client.realm end
     env.InCombatLockdown = function() return client.inCombat end
+    -- override bindings, by the frame that holds them
+    client.bindings = {}
+    local function bind(owner, key, action)
+        client.bindings[owner] = client.bindings[owner] or {}
+        client.bindings[owner][key] = action
+    end
+    env.SetOverrideBinding = function(owner, _, key, action) bind(owner, key, action) end
+    env.SetOverrideBindingClick = function(owner, _, key, name, button) bind(owner, key, "CLICK " .. name .. ":" .. (button or "LeftButton")) end
+    env.ClearOverrideBindings = function(owner) client.bindings[owner] = nil end
+    env.SecureHandlerWrapScript = function() end
     env.IsInInstance = function() return client.inInstance == true, client.instanceType or "none" end
     env.GetInstanceInfo = function()
         local iType = client.instanceInfoType
