@@ -47,6 +47,25 @@ local function Wanted()
     return not (ns.Conflicts and ns.Conflicts.Yields("bags.window"))
 end
 
+-- Controller Forever draws bags of its own under the same style and knows only EllesmereUI as another bag addon:
+-- while this window is the player's, tell it the bags are taken.
+local function ClaimFromControllerForever()
+    local compat = _G.ControllerForever and _G.ControllerForever.Compat
+    if not (compat and compat.takenBy) then return end
+    local theirs = compat.takenBy
+    compat.takenBy = function(part)
+        if part == "bags" and ns.db and ns.db.padWindow ~= false
+            and not (ns.Conflicts and ns.Conflicts.Yields("bags.window")) then
+            return "Monra - EasyBags"
+        end
+        return theirs(part)
+    end
+end
+
+local claim = CreateFrame("Frame")
+claim:RegisterEvent("PLAYER_LOGIN")
+claim:SetScript("OnEvent", ClaimFromControllerForever)
+
 local function BesideAWindow()
     for _, name in ipairs(OTHER_WINDOWS) do
         local window = _G[name]

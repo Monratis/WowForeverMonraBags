@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.1.48
+
+- Controller Forever: its bag window stands down while the EasyBags controller window is on, so the two no longer open together.
+
 ## 0.2.1.47
 
 - Controller: a D-pad press held while the pad moved to another window (or the action bar screen) no longer keeps repeating on its own.
