@@ -117,6 +117,8 @@ merchant:Hide()
 ns.Pad.Check()
 
 -- a fight: bindings move to the secure header, and go again after it
+assert(env.MonraBagPadFight, "the secure header is made out of a fight, ahead of time")
+env.MonraBagPadMenu:GetScript("OnClick")(env.MonraBagPadMenu, "LeftButton", false)
 ns.Pad.StartFight()
 assert(c.bindings[env.MonraBagPadFight] and c.bindings[env.MonraBagPadFight].PADDRIGHT, "the header holds the D-pad")
 c.inCombat = true

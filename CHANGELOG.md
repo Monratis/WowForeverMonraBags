@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.1.47
+
+- Controller: a D-pad press held while the pad moved to another window (or the action bar screen) no longer keeps repeating on its own.
+- Controller: the item actions pop-up closes when a fight starts instead of hanging on screen with nothing driving it.
+- Controller: the secure fight header is made when the window opens, never at the first hit of a fight.
+- Controller: item actions check that the game's API they use is there before offering it; "open and take all" always switches auto-loot back.
+
 ## 0.2.1.46
 
 - Setup guide: more room for two-line captions under the pictures.

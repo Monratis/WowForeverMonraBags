@@ -34,6 +34,7 @@ local menuAt = 0
 local lastExtra
 local faded = {}
 local held, wait
+local BuildFight
 
 local function GameBags()
     return _G.ContainerFrameCombinedBags
@@ -196,14 +197,15 @@ local function Bind()
     if EditingBar() then
         -- every button belongs to the action bar screen
         if bound ~= "bar" then
-            bound = "bar"
+            -- the button's release will never reach us now, so a held repeat would run on for ever
+            bound, held = "bar", nil
             ClearOverrideBindings(owner)
         end
         return
     end
     if away then
         if bound == "away" then return end
-        bound = "away"
+        bound, held = "away", nil
         ClearOverrideBindings(owner)
         SetOverrideBinding(owner, true, "PADRTRIGGER", ClickOf("MonraBagPadBack"))
         return
@@ -315,20 +317,22 @@ local function Actions(bag, slot, info)
         split = list[#list]
         split.count, split.most = math.floor(info.stackCount / 2), info.stackCount - 1
     end
-    if info.hasLoot then
+    if info.hasLoot and C_AutoLoot and C_AutoLoot.SetUseAutoLootToggle then
         -- the game's "hold X": open and take everything
         Add(L("pad_open_all"), function()
             C_AutoLoot.SetUseAutoLootToggle(true)
-            C_Container.UseContainerItem(bag, slot)
+            -- the toggle must go back off even if opening fails
+            local ok, err = pcall(C_Container.UseContainerItem, bag, slot)
             C_AutoLoot.SetUseAutoLootToggle(false)
+            if not ok then error(err, 0) end
         end)
     end
-    if info.hyperlink then
+    if info.hyperlink and ChatFrameUtil and ChatFrameUtil.InsertLink and ChatFrameUtil.OpenChat then
         Add(L("pad_link"), function()
             if not ChatFrameUtil.InsertLink(info.hyperlink) then ChatFrameUtil.OpenChat(info.hyperlink) end
         end)
     end
-    if CanFeed(info.itemID) then
+    if C_Item and C_Item.DropItemOnUnit and CanFeed(info.itemID) then
         Add(L("pad_feed"), function()
             ClearCursor()
             C_Container.PickupContainerItem(bag, slot)
@@ -337,7 +341,7 @@ local function Actions(bag, slot, info)
         end)
     end
     local bars = _G.GamepadActionBarEditFrame
-    if bars and C_Item.IsUsableItem and C_Item.IsUsableItem(info.itemID) then
+    if bars and bars.BindItem and C_Item and C_Item.IsUsableItem and C_Item.IsUsableItem(info.itemID) then
         -- the game's own "bind to action bar" screen; it takes the pad until it closes
         Add(L("pad_bind"), function() bars:BindItem(info.itemID) end)
     end
@@ -483,7 +487,7 @@ end
 -- The pad to the window beside (its own cursor shows again), or back to the bags.
 local function StepAway(go)
     CloseMenu()
-    away, bound = go, nil
+    away, bound, held = go, nil, nil
     if go then
         HideTooltip()
         marker:Hide()
@@ -577,6 +581,8 @@ local function Activate()
         hints:SetHeight((text:GetStringHeight() or 12) + 10)
     end
     hints:Show()
+    -- secure frames can only be made out of a fight, and the first fight starts without warning
+    BuildFight()
     Refresh()
     -- the window the player walked up to keeps the pad
     if besides then StepAway(true) end
@@ -748,7 +754,7 @@ local STEP = [[
 ]]
 
 -- Made at the first fight that needs it (never in combat lockdown, which a /reload in a fight would be).
-local function BuildFight()
+function BuildFight()
     if header then return end
     header = CreateFrame("Frame", "MonraBagPadFight", UIParent, "SecureHandlerBaseTemplate")
     for direction in pairs(DIRECTIONS) do
@@ -792,6 +798,8 @@ local function StartFight()
         return
     end
     BuildFight()
+    -- a pop-up left open would stay on screen with nothing driving it
+    CloseMenu()
     if away then StepAway(false) end
     local index = {}
     for i, widget in ipairs(list) do index[widget] = i end
