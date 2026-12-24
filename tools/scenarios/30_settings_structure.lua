@@ -67,7 +67,7 @@ local function Buttons(page)
     end
     return n
 end
-assert(perPage.Top == 10 and Buttons(c.settingsCats[1]) == 1, "the top page holds ten settings and the setup guide button")
+assert(perPage.Top == 12 and Buttons(c.settingsCats[1]) == 2, "the top page holds twelve settings, window positions and the setup guide")
 assert(perPage[names[1]] == nil and Buttons(c.settingsSubCats[1]) == 0, "Categories: only the per-category switches")
 assert(perPage[names[2]] == nil and Buttons(c.settingsSubCats[2]) == 6 + 1, "Custom colors: one button per part and the reset")
 assert(perPage[names[3]] == 6 and Buttons(c.settingsSubCats[3]) == 0, "Selling gear: two switches, two margins, the scan age and bound gear")
@@ -80,7 +80,7 @@ assert(ns.DEFAULTS.greenSellMargin == 30 and ns.DEFAULTS.blueSellMargin == 30, "
 
 -- The top page lists, in order, what players look for first; the Blizzard bag bar switch is on it.
 local TOP_ORDER = { "defaultBagView", "theme", "bagScale", "showFactionCrest",
-    "showGuildCrest", "hideBagSlots", "padWindow", "autoOpen", "autoSellJunk", "autoRepair",
+    "showGuildCrest", "hideBagSlots", "padWindow", "autoOpen", "sortToBottom", "autoSellJunk", "autoRepair",
     "language" }
 local topInits = c.settingsCats[1]._inits
 local controlsSeen = 0
