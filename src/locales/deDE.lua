@@ -141,7 +141,7 @@ ns.locales.deDE = {
     default_view = "Standardansicht",
     default_view_tip = "Welche Ansicht beim Öffnen standardmäßig angezeigt wird.",
     bag_scale = "Fensterskalierung (%)",
-    bag_scale_tip = "Skalierung von Taschen- und Bankfenster.",
+    bag_scale_tip = "Skalierung von Taschen- und Bankfenster, zusätzlich zur gemeinsamen Monra-Fenstergröße.",
     trade_offers = "Zum Handeln",
     cat_class_reagents = "Klassenreagenzien",
 
@@ -173,7 +173,7 @@ ns.locales.deDE = {
     gear_price_age_tip = "Ausrüstung wird nur nach Preis verkauft, wenn der letzte Auctionator-Scan jünger ist.",
     sell_bound_gear = "Auch seelengebundene Ausrüstung verkaufen",
     sell_bound_gear_tip = "Seelengebundenes lässt sich nicht versteigern und wird zum Händlerpreis verkauft (Verbesserungen und lohnendere Entzauberung bleiben).",
-    unit_silver = "%d s",
+    unit_silver = "%d Silber",
     unit_hours = "%d h",
     sold_list = "Verkauft: %s für %s",
 
@@ -332,4 +332,9 @@ ns.locales.deDE = {
     int_conf_title = "Doppelte Funktionen",
     int_conf_n = "%d derzeit geregelt.",
     int_conf_btn = "Wer macht was",
+    cats_reset = "Kategorien",
+    cats_reset_tip = "Stellt die Kategorien so wieder her, wie das Addon sie mitbringt.",
+    sort_to_bottom_tip = "Der Sortierknopf sammelt Gegenstände unten statt oben in den Taschen.",
+    window_reset = "Fensterpositionen",
+    window_reset_tip = "Setzt Taschen- und Bankfenster an ihren Ausgangsort zurück.",
 }

@@ -178,7 +178,7 @@ local function PageBuilder(page, layout)
             end
             return container:GetData()
         end
-        Settings.CreateDropdown(page, setting, Options, L(tipKey))
+        return Settings.CreateDropdown(page, setting, Options, L(tipKey))
     end
 
     -- A string setting picked from pictures; `cards` returns them. Where there are none (the game's panel, an older
@@ -217,12 +217,13 @@ local function PageBuilder(page, layout)
                 return L(unitKey, math.floor(v + 0.5))
             end)
         end
-        Settings.CreateSlider(page, setting, opts, L(tipKey))
+        return Settings.CreateSlider(page, setting, opts, L(tipKey))
     end
 
-    function b.Button(labelKey, tipKey, onClick)
+    -- `text`: what stands on the button, where it is not the label
+    function b.Button(labelKey, tipKey, onClick, text)
         if CreateSettingsButtonInitializer and layout and layout.AddInitializer then
-            layout:AddInitializer(CreateSettingsButtonInitializer(L(labelKey), L(labelKey), onClick, L(tipKey), true))
+            layout:AddInitializer(CreateSettingsButtonInitializer(L(labelKey), text or L(labelKey), onClick, L(tipKey), true))
         end
     end
 
@@ -251,13 +252,20 @@ function Panel.RegisterGearSellPage(parent, sub, subLayout)
         end
     end
     local b = PageBuilder(sub, subLayout)
-    b.Checkbox("sellGreenGear", "sell_green_gear", "sell_green_gear_tip")
-    b.Number("greenSellMargin", "green_sell_margin", "sell_margin_tip", 0, 300, 5, "unit_silver")
-    b.Checkbox("sellBlueGear", "sell_blue_gear", "sell_blue_gear_tip")
-    b.Number("blueSellMargin", "blue_sell_margin", "sell_margin_tip", 0, 300, 5, "unit_silver")
-    b.Number("gearPriceMaxAge", "gear_price_age", "gear_price_age_tip", 1, 48, 1, "unit_hours")
+    local function Under(init, parent, applies)
+        if init and init.SetParentInitializer and parent then init:SetParentInitializer(parent, applies) end
+    end
+    local function Green() return ns.db and ns.db.sellGreenGear and true or false end
+    local function Blue() return ns.db and ns.db.sellBlueGear and true or false end
+    local function Either() return Green() or Blue() end
+    local green = b.Checkbox("sellGreenGear", "sell_green_gear", "sell_green_gear_tip")
+    Under(b.Number("greenSellMargin", "green_sell_margin", "sell_margin_tip", 0, 300, 5, "unit_silver"), green, Green)
+    local blue = b.Checkbox("sellBlueGear", "sell_blue_gear", "sell_blue_gear_tip")
+    Under(b.Number("blueSellMargin", "blue_sell_margin", "sell_margin_tip", 0, 300, 5, "unit_silver"), blue, Blue)
+    Under(b.Number("gearPriceMaxAge", "gear_price_age", "gear_price_age_tip", 1, 48, 1, "unit_hours"), green, Either)
     local bound = b.Checkbox("sellBoundGear", "sell_bound_gear", "sell_bound_gear_tip")
     if bound then bound.noSwitch = true end -- it only widens what the two above sell
+    Under(bound, green, Either)
 end
 
 -- Subpage with one checkbox per built-in category that can be turned off; turned-off
@@ -450,15 +458,18 @@ function Panel.Init(api)
         rows.Checkbox("hideBagSlots", "hide_bag_slots", "hide_bag_slots_tip", function() ns.BagBar.Apply() end)
         rows.Checkbox("padWindow", "pad_window", "pad_window_tip")
         rows.Dropdown("autoOpen", "auto_open", "auto_open_tip", Choices("auto_open_", { "off", "common", "all" }))
+        rows.Checkbox("sortToBottom", "sort_to_bottom", "sort_to_bottom_tip")
+        rows.Button("window_reset", "window_reset_tip", function() ns.Slash.ResetPositions() end, "Reset")
     end
     local function VendorRows(rows)
         rows.Checkbox("autoSellJunk", "auto_sell_junk", "auto_sell_junk_tip")
         rows.Checkbox("autoRepair", "auto_repair", "auto_repair_tip")
     end
     local function LanguageAndSetup()
-        b.Dropdown("language", "language", "language_tip", LanguageChoices, function()
+        local language = b.Dropdown("language", "language", "language_tip", LanguageChoices, function()
             Print(L("lang_reload"))
         end)
+        if language then language.reload = true end
         b.Button("setup_btn", "setup_btn_tip", function()
             -- from the hub: the hub makes room (and gives up the controller), and comes back after
             local hub = api and MonraHub and MonraHub.frame
@@ -476,7 +487,7 @@ function Panel.Init(api)
                     end)
                 end
             end
-        end)
+        end, "Open")
     end
 
     -- With the hub: what changes the look on top, the rest as modules folded until clicked.
@@ -495,12 +506,17 @@ function Panel.Init(api)
         Panel.RegisterGearSellPage(cat, page, pageLayout)
         Module(L("cats_page_title"), "categories", true, L("cats_page_tip"))
         Panel.RegisterCategoriesPage(cat, page)
+        rows.Button("cats_reset", "cats_reset_tip", function()
+            ns.CategoryManager:ResetCategories()
+            Print(L("cats_reset_done"))
+            RefreshAllUI()
+        end, "Reset")
         Module(L("colors_page_title"), "colors", true)
         Panel.AddColorChoices(page)
         rows.Button("colors_reset", "colors_reset_tip", function()
             Theme.ResetPartColors()
             RefreshAllUI()
-        end)
+        end, "Reset")
     else
         WindowRows(b)
         VendorRows(b)

@@ -1116,6 +1116,13 @@ local function EnsureFrame()
     end)
 
     ns.RegisterBagCompanion(f, function(self) SaveWindowPos(self, "guildPos") end)
+    if MonraScale then
+        MonraScale.Register(f, { apply = function()
+            if not (InCombatLockdown() and f:IsProtected()) then ns.SetWindowScale(f, 1)
+                ns.KeepCompanionsClearOfBag() -- (which had it shrunk beside the bags)
+            end
+        end })
+    end
 
     RegisterEscapeClose(f)
     Theme.OnRestyle(function()

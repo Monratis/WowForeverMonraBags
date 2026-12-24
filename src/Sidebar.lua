@@ -71,6 +71,7 @@ local function EnsureContextMenu()
     menu:SetFrameLevel(150)
     menu:EnableMouse(true)
     menu:Hide()
+    if MonraScale then MonraScale.Register(menu) end
     Theme.ApplyWindowBackground(menu, 0.96)
     menu._border = Theme.PaintBorder(CreateInsetBorder(menu, 1), "edge", 0.95)
     menu._rows = {}
@@ -259,6 +260,7 @@ local function ShowIconPicker(catIndex, onChosen)
         f:SetFrameLevel(160)
         f:EnableMouse(true)
         f:Hide()
+        if MonraScale then MonraScale.Register(f) end
         Theme.ApplyWindowBackground(f, 0.97)
         f._border = CreateInsetBorder(f, 1, Theme.Accent())
 

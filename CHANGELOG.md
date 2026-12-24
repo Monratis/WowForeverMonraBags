@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.2.1.51
+
+- Selling green and blue gear by price is now off unless you turn it on.
+- In Monra Addons: sort to bottom, and resetting window positions and categories. The client sorter stays in the sort button's menu.
+- Selling gear: the options under a switch belong to it; margins read in silver.
+
+## 0.2.1.50
+
+- Bags, bank and the other windows follow the shared Monra window size (Monra - Libraries 1.4.1.3) on top of the bag scale, and never grow past the screen.
+
+## 0.2.1.49
+
+- Controller: the "bags are full" pop-up and the /eb gearcheck report can be driven with the pad.
+- Controller: the bag window opened by /eb, its key or "Open bags" takes the pad too (B closes it).
+
 ## 0.2.1.48
 
 - Controller Forever: its bag window stands down while the EasyBags controller window is on, so the two no longer open together.

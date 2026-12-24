@@ -141,7 +141,7 @@ ns.locales.koKR = {
     default_view = "기본 보기",
     default_view_tip = "가방을 열 때 표시할 기본 보기.",
     bag_scale = "창 크기 비율 (%)",
-    bag_scale_tip = "가방 및 은행 창 배율.",
+    bag_scale_tip = "가방 및 은행 창 배율. Monra 공통 창 크기에 추가로 적용됩니다.",
     trade_offers = "거래용",
     cat_class_reagents = "직업 재료",
 
@@ -332,4 +332,9 @@ ns.locales.koKR = {
     int_conf_title = "중복 기능",
     int_conf_n = "현재 %d개 처리됨.",
     int_conf_btn = "누가 무엇을 하는가",
+    cats_reset = "분류",
+    cats_reset_tip = "분류를 애드온 기본 상태로 되돌립니다.",
+    sort_to_bottom_tip = "정렬 버튼이 아이템을 가방 위쪽이 아닌 아래쪽에 모읍니다.",
+    window_reset = "창 위치",
+    window_reset_tip = "가방 창과 은행 창을 처음 위치로 되돌립니다.",
 }

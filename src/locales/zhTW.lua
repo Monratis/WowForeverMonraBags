@@ -141,7 +141,7 @@ ns.locales.zhTW = {
     default_view = "預設檢視",
     default_view_tip = "開啟背包時預設顯示的檢視。",
     bag_scale = "視窗縮放 (%)",
-    bag_scale_tip = "背包和銀行視窗的縮放比例。",
+    bag_scale_tip = "背包和銀行視窗的縮放比例，在 Monra 通用視窗大小之上疊加。",
     trade_offers = "可交易",
     cat_class_reagents = "職業材料",
 
@@ -332,4 +332,9 @@ ns.locales.zhTW = {
     int_conf_title = "重複功能",
     int_conf_n = "目前已處理 %d 項。",
     int_conf_btn = "誰做什麼",
+    cats_reset = "分類",
+    cats_reset_tip = "將分類恢復為插件預設值。",
+    sort_to_bottom_tip = "整理按鈕將物品集中到背包底部而非頂部。",
+    window_reset = "視窗位置",
+    window_reset_tip = "將背包和銀行視窗放回初始位置。",
 }

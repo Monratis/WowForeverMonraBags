@@ -141,7 +141,7 @@ ns.locales.itIT = {
     default_view = "Vista predefinita",
     default_view_tip = "Vista iniziale all'apertura.",
     bag_scale = "Scala finestra (%)",
-    bag_scale_tip = "Scala di borse e banca.",
+    bag_scale_tip = "Scala di borse e banca, oltre alla dimensione comune delle finestre Monra.",
     trade_offers = "Da scambiare",
     cat_class_reagents = "Reagenti di classe",
 
@@ -332,4 +332,9 @@ ns.locales.itIT = {
     int_conf_title = "Funzioni duplicate",
     int_conf_n = "%d gestite ora.",
     int_conf_btn = "Chi fa cosa",
+    cats_reset = "Categorie",
+    cats_reset_tip = "Riporta le categorie come le fornisce l'addon.",
+    sort_to_bottom_tip = "Il pulsante di ordinamento raccoglie gli oggetti in fondo alle borse invece che in cima.",
+    window_reset = "Posizione delle finestre",
+    window_reset_tip = "Rimette le finestre di borse e banca dove si trovavano all'inizio.",
 }

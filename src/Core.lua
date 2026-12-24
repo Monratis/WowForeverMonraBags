@@ -35,9 +35,9 @@ local DEFAULTS = {
     -- With a controller: this window over the game's bags (Gamepad.lua); off keeps the game's own
     padWindow = true,
     -- Green / blue gear sold at merchants by Who Won That prices (see GearSell.lua); margins in silver
-    sellGreenGear = true,
+    sellGreenGear = false,
     greenSellMargin = 30,
-    sellBlueGear = true,
+    sellBlueGear = false,
     blueSellMargin = 30,
     gearPriceMaxAge = 10,       -- hours since the last auction house scan
     sellBoundGear = false,      -- soulbound pieces have no auction price: sold by the vendor price alone
@@ -139,6 +139,13 @@ local function Snap(v)
     return math.floor((tonumber(v) or 0) + 0.5)
 end
 
+-- borders stay at one screen pixel or more when the shared Monra size scales the windows down
+local bordered = setmetatable({}, { __mode = "k" }) -- frame -> the thickness asked for
+local function Thickness(frame, px)
+    if MonraScale and MonraScale.Get() < 1 then return math.max(px, MonraScale.Pixel(frame, 1)) end
+    return px
+end
+
 local function CreateInsetBorder(frame, px, cr, cg, cb, ca)
     px = px or 1
     cr, cg, cb, ca = cr or 0.16, cg or 0.16, cb or 0.19, ca or 1
@@ -172,6 +179,12 @@ local function CreateInsetBorder(frame, px, cr, cg, cb, ca)
     l:SetVertexColor(cr, cg, cb, ca)
     r:SetVertexColor(cr, cg, cb, ca)
     frame._brdR_, frame._brdG_, frame._brdB_, frame._brdA_, frame._brdPx = cr, cg, cb, ca, px
+    bordered[frame] = px
+    local thick = Thickness(frame, px)
+    t:SetHeight(thick)
+    b:SetHeight(thick)
+    l:SetWidth(thick)
+    r:SetWidth(thick)
     return frame
 end
 
@@ -188,11 +201,19 @@ end
 local function SetInsetBorderThickness(frame, px)
     if not frame._brdT then return end
     px = px or 1
-    frame._brdT:SetHeight(px)
-    frame._brdB:SetHeight(px)
-    frame._brdL:SetWidth(px)
-    frame._brdR:SetWidth(px)
+    bordered[frame] = px
+    local thick = Thickness(frame, px)
+    frame._brdT:SetHeight(thick)
+    frame._brdB:SetHeight(thick)
+    frame._brdL:SetWidth(thick)
+    frame._brdR:SetWidth(thick)
     frame._brdPx = px
+end
+
+if MonraScale then
+    MonraScale.OnChanged(function()
+        for frame, px in pairs(bordered) do SetInsetBorderThickness(frame, px) end
+    end)
 end
 
 local function GetInsetBorderStyle(frame)
@@ -221,16 +242,32 @@ local function AnchorWindowToCorner(frame)
     return { point = point, relativePoint = point, x = x, y = y, corner = true }
 end
 
+-- How far the window's scale is from its own one (the shared Monra size, and fitting the screen).
+local function ScaleFactor(frame)
+    local own = frame._monraOwn
+    if not (own and own > 0 and frame.GetScale) then return 1 end
+    local scale = frame:GetScale()
+    if frame._shrunkTo and math.abs(scale - frame._shrunkTo) < 0.0001 then scale = frame._ownScale end
+    return scale / own
+end
+
+-- Saved positions are kept in the units of the window's own scale.
+local function ScaledPos(pos, k)
+    if k ~= 1 then pos.x, pos.y = pos.x * k, pos.y * k end
+    return pos
+end
+
 local function SaveWindowPos(frame, key)
     if not (ns.db and frame) then return end
     if ns.db.anchorCorner ~= false then
         local pos = AnchorWindowToCorner(frame)
-        if pos then ns.db[key] = pos end
+        if pos then ns.db[key] = ScaledPos(pos, ScaleFactor(frame)) end
     else
         local left, top = frame:GetLeft(), frame:GetTop()
         if not (left and top) then return end
         left, top = Snap(left), Snap(top)
-        ns.db[key] = { point = "TOPLEFT", relativePoint = "BOTTOMLEFT", x = left, y = top }
+        local k = ScaleFactor(frame)
+        ns.db[key] = { point = "TOPLEFT", relativePoint = "BOTTOMLEFT", x = left * k, y = top * k }
         frame:ClearAllPoints()
         frame:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", left, top)
     end
@@ -238,11 +275,32 @@ end
 
 local function RestoreWindowPos(frame, key)
     if not (ns.db and frame) then return false end
+    frame._posKey = key
     local pos = ns.db[key]
     if type(pos) ~= "table" or not pos.point then return false end
     frame:ClearAllPoints()
-    frame:SetPoint(pos.point, UIParent, pos.relativePoint or pos.point, tonumber(pos.x) or 0, tonumber(pos.y) or 0)
+    local k = ScaleFactor(frame)
+    frame:SetPoint(pos.point, UIParent, pos.relativePoint or pos.point, (tonumber(pos.x) or 0) / k,
+        (tonumber(pos.y) or 0) / k)
     return true
+end
+
+-- The window's own scale times the shared Monra size, never past the screen. Returns the scale it got.
+local function SetWindowScale(frame, own)
+    local scale = own
+    if MonraScale then scale = MonraScale.Factor(own, frame:GetWidth(), frame:GetHeight()) end
+    local before = frame.GetScale and frame:GetScale() or scale
+    if frame._shrunkTo and math.abs(before - frame._shrunkTo) < 0.0001 then before = frame._ownScale end
+    frame._monraOwn = own
+    frame:SetScale(scale)
+    if MonraScale and frame._posKey and math.abs(before - scale) > 0.0001 then
+        RestoreWindowPos(frame, frame._posKey)
+    end
+    -- (borders are measured against the scale the window has now)
+    if MonraScale and math.abs(before - scale) > 0.0001 then
+        for bordering, px in pairs(bordered) do SetInsetBorderThickness(bordering, px) end
+    end
+    return scale
 end
 
 local function SettleWindowPos(frame, key)
@@ -269,7 +327,7 @@ local function BagFrame()
 end
 
 local function IsShrunk(frame)
-    return frame._shrunkTo ~= nil and frame:GetScale() == frame._shrunkTo and frame._shrunkTo ~= frame._ownScale
+    return frame._shrunkTo ~= nil and math.abs(frame:GetScale() - frame._shrunkTo) < 0.0001 and frame._shrunkTo ~= frame._ownScale
 end
 
 -- The scale the window gives itself, whatever StandAside made of it since.
@@ -552,6 +610,7 @@ ns.SetInsetBorderThickness, ns.GetInsetBorderStyle = SetInsetBorderThickness, Ge
 ns.PinItemButtonLevel = PinItemButtonLevel
 ns.AnchorWindowToCorner, ns.SaveWindowPos, ns.RestoreWindowPos, ns.SettleWindowPos =
     AnchorWindowToCorner, SaveWindowPos, RestoreWindowPos, SettleWindowPos
+ns.SetWindowScale = SetWindowScale
 ns.KeepClearOfBag, ns.RegisterBagCompanion, ns.KeepCompanionsClearOfBag =
     KeepClearOfBag, RegisterBagCompanion, KeepCompanionsClearOfBag
 ns.ShowWidgetTooltip, ns.HideWidgetTooltip = ShowWidgetTooltip, HideWidgetTooltip

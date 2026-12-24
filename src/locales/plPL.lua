@@ -141,7 +141,7 @@ ns.locales.plPL = {
     default_view = "Domyślny widok plecaka",
     default_view_tip = "Który widok otwiera się domyślnie po otwarciu plecaka.",
     bag_scale = "Skala okna (%)",
-    bag_scale_tip = "Ogólna skala okien plecaka i banku.",
+    bag_scale_tip = "Skala okien plecaka i banku, dodatkowo do wspólnej wielkości okien Monra.",
     trade_offers = "Do wymiany",
     cat_class_reagents = "Reagenty klasowe",
 
@@ -332,4 +332,9 @@ ns.locales.plPL = {
     int_conf_title = "Dublujące się funkcje",
     int_conf_n = "Teraz obsłużono: %d",
     int_conf_btn = "Kto co robi",
+    cats_reset = "Kategorie",
+    cats_reset_tip = "Przywraca kategorie do stanu, w jakim dostarcza je addon.",
+    sort_to_bottom_tip = "Przycisk sortowania zbiera przedmioty na dole toreb zamiast na górze.",
+    window_reset = "Położenie okien",
+    window_reset_tip = "Przywraca okna toreb i banku na miejsce początkowe.",
 }

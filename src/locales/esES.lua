@@ -141,7 +141,7 @@ ns.locales.esES = {
     default_view = "Vista predeterminada",
     default_view_tip = "Vista inicial al abrir las bolsas.",
     bag_scale = "Escala (%)",
-    bag_scale_tip = "Escala de bolsas y banco.",
+    bag_scale_tip = "Escala de bolsas y banco, además del tamaño común de las ventanas Monra.",
     trade_offers = "Para comerciar",
     cat_class_reagents = "Componentes de clase",
 
@@ -332,4 +332,9 @@ ns.locales.esES = {
     int_conf_title = "Funciones duplicadas",
     int_conf_n = "%d gestionadas ahora.",
     int_conf_btn = "Quién hace qué",
+    cats_reset = "Categorías",
+    cats_reset_tip = "Devuelve las categorías a como vienen con el addon.",
+    sort_to_bottom_tip = "El botón de ordenar junta los objetos en la parte inferior de las bolsas en vez de arriba.",
+    window_reset = "Posición de las ventanas",
+    window_reset_tip = "Devuelve las ventanas de bolsas y banco a su sitio inicial.",
 }

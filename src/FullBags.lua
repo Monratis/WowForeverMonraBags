@@ -258,6 +258,7 @@ local function Build()
     f.no:SetPoint("BOTTOMLEFT", f, "BOTTOM", 5, 18)
 
     f:SetScript("OnHide", function() GameTooltip:Hide() end)
+    Dialog.AttachPad(f, { beside = true, onCancel = Keep })
     return f
 end
 

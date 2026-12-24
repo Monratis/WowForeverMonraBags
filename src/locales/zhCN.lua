@@ -141,7 +141,7 @@ ns.locales.zhCN = {
     default_view = "默认视图",
     default_view_tip = "打开背包时默认显示的视图。",
     bag_scale = "窗口缩放 (%)",
-    bag_scale_tip = "背包和银行窗口的缩放比例。",
+    bag_scale_tip = "背包和银行窗口的缩放比例，在 Monra 通用窗口大小之上叠加。",
     trade_offers = "可交易",
     cat_class_reagents = "职业材料",
 
@@ -332,4 +332,9 @@ ns.locales.zhCN = {
     int_conf_title = "重复功能",
     int_conf_n = "当前已处理 %d 项。",
     int_conf_btn = "谁做什么",
+    cats_reset = "分类",
+    cats_reset_tip = "将分类恢复为插件默认设置。",
+    sort_to_bottom_tip = "整理按钮将物品集中到背包底部而不是顶部。",
+    window_reset = "窗口位置",
+    window_reset_tip = "将背包和银行窗口放回初始位置。",
 }

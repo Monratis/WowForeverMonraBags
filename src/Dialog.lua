@@ -35,6 +35,7 @@ function Dialog.NewWindow(name, width, height, title)
     f:SetScript("OnDragStart", f.StartMoving)
     f:SetScript("OnDragStop", f.StopMovingOrSizing)
     f:Hide()
+    if MonraScale then MonraScale.Register(f, { fit = true }) end
 
     Theme.ApplyWindowBackground(f, MIN_OPACITY)
     Theme.CreateWindowSeam(f)
@@ -54,6 +55,20 @@ function Dialog.NewWindow(name, width, height, title)
         Theme.ApplyWindowBackground(f, MIN_OPACITY)
     end)
     return f
+end
+
+-- Controller (Monra - Libraries' MonraGamepad): the D-pad walks the dialog's own buttons, A clicks, LT / RT scroll,
+-- B closes. Call it once the dialog is built: a later SetScript on OnShow / OnHide would drop its hooks.
+-- opts.beside: a pop-up that comes by itself takes the pad only when the player hands it over.
+function Dialog.AttachPad(f, opts)
+    local pad = _G.MonraGamepad
+    if not (type(pad) == "table" and type(pad.AttachNav) == "function") then return end
+    opts = opts or {}
+    opts.auto = true
+    f.close.padSkip = true -- B does that
+    opts.promptBar = pad.CreatePromptBar and pad.CreatePromptBar(f, { { key = "A", label = _G.OKAY or "OK" },
+        { key = "B", label = _G.CLOSE or "Close" } }, { height = 24, below = true })
+    f.gamepadNav = pad.AttachNav(f, opts)
 end
 
 -- A flat card: darker plate with a faint edge, used to group content inside a dialog.

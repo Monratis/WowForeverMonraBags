@@ -1200,7 +1200,7 @@ local function EnsureFrame()
                 return math.floor(((_lastGridW or 0) + spacing) / pitch + 0.5)
             end,
             getHeight = function() return math.floor(f:GetHeight() + 0.5) end,
-            maxHeight = function() return MaxWindowHeight(Data.GetSetting("bagScale") or 1.0) end,
+            maxHeight = function() return MaxWindowHeight(f:GetScale()) end,
             apply = function(cols, h)
                 if not ns.db then return end
                 ns.db.bagColumns, ns.db.bagHeight = cols, h
@@ -1366,8 +1366,8 @@ function BagWindow.Refresh(keepTiles)
         return
     end
 
-    local scale = Data.GetSetting("bagScale") or 1.0
-    _frame:SetScale(scale)
+    local ownScale = Data.GetSetting("bagScale") or 1.0
+    local scale = ns.SetWindowScale(_frame, ownScale)
 
     local cols = math.max(MIN_COLS, math.min(MAX_COLS, Data.GetSetting("bagColumns") or 12))
     local slotSize = Data.SLOT_SIZE
@@ -1449,6 +1449,7 @@ function BagWindow.Refresh(keepTiles)
     _lastGridW = fitW
     _lastWinH = winH
     _frame:SetSize(winW, winH)
+    ns.SetWindowScale(_frame, ownScale) -- the new size may no longer fit the screen
     -- A wider or taller window must not grow over the bank.
     ns.KeepCompanionsClearOfBag()
     -- Keeps the view on a whole row inside the new content after sections collapse, items
@@ -1722,6 +1723,7 @@ function BagWindow.Toggle()
     else
         _dirty = true
         f:Show()
+        if ns.IsPadStyle() and ns.Pad then ns.Pad.Open() end
     end
 end
 
@@ -1907,4 +1909,8 @@ function BagWindow.OnBagsUpdated()
     if ns.Keyring and ns.Keyring.Refresh then
         ns.Keyring.Refresh()
     end
+end
+
+if MonraScale then
+    MonraScale.OnChanged(function() BagWindow.Refresh() end)
 end

@@ -315,8 +315,8 @@ function OfflineView.Refresh(keepTiles)
     ReleaseWidgets(relayout)
     Data.ReleaseAllSlotTables("offline")
 
-    local scale = Data.GetSetting("bagScale") or 1.0
-    _frame:SetScale(scale)
+    local ownScale = Data.GetSetting("bagScale") or 1.0
+    local scale = ns.SetWindowScale(_frame, ownScale)
 
     local snap = Offline.GetSnapshot()
     local slotSize = Data.SLOT_SIZE
@@ -327,6 +327,7 @@ function OfflineView.Refresh(keepTiles)
     local winH = math.max(280, math.min(720, Data.GetSetting("bankHeight") or 520))
 
     _frame:SetSize(winW, winH)
+    ns.SetWindowScale(_frame, ownScale) -- the new size may no longer fit the screen
     _content:SetWidth(gridW)
 
     local groupByCat = Data.GetSetting("bankGroupByCategory") ~= false
@@ -531,4 +532,8 @@ function OfflineView.Toggle()
     else
         ShowBesideBag(f)
     end
+end
+
+if MonraScale then
+    MonraScale.OnChanged(function() OfflineView.Refresh() end)
 end

@@ -39,6 +39,7 @@ local function Build()
     end)
     scroll:SetScrollChild(box)
     f.box = box
+    Dialog.AttachPad(f)
     return f
 end
 

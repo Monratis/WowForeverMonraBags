@@ -855,8 +855,8 @@ end
 function BankWindow.Refresh(keepTiles)
     if not _frame or not _frame:IsShown() or not _bankOpen then return end
 
-    local scale = Data.GetSetting("bagScale") or 1.0
-    _frame:SetScale(scale)
+    local ownScale = Data.GetSetting("bagScale") or 1.0
+    local scale = ns.SetWindowScale(_frame, ownScale)
 
     local cols = math.max(MIN_COLS, math.min(MAX_COLS, Data.GetSetting("bankColumns") or 14))
     local slotSize = Data.SLOT_SIZE
@@ -914,6 +914,7 @@ function BankWindow.Refresh(keepTiles)
     _lastGridW = gridW
     _lastWinH = winH
     _frame:SetSize(winW, winH)
+    ns.SetWindowScale(_frame, ownScale) -- the new size may no longer fit the screen
     _snap:Finish(contentH, ScrollSnap.GridViewHeight(winH))
 
     _header:UpdateButtons()
@@ -1069,4 +1070,8 @@ function BankWindow.Toggle()
     else
         OfflineView.Toggle()
     end
+end
+
+if MonraScale then
+    MonraScale.OnChanged(function() BankWindow.Refresh() end)
 end

@@ -145,3 +145,15 @@ assert(c.bindings[env.MonraBagPadFight] == nil and Keys().PADDRIGHT, "back to th
 bags:Hide()
 ns.Pad.Check()
 assert(not ns.Pad.IsActive() and not ns.BagWindow.IsShown() and next(c.bindings) == nil, "closing the bags gives it all back")
+
+-- Opened on its own (/eb, "Open bags"): the pad drives it without the game's bags, and B closes it.
+ns.BagWindow.Hide()
+bags:Hide()
+ns.Pad.Check()
+assert(not ns.Pad.IsActive() and not ns.BagWindow.IsShown(), "closed before opening it alone")
+ns.BagWindow.Toggle()
+assert(ns.Pad.IsActive() and ns.BagWindow.IsShown(), "the pad drives a window opened alone")
+assert(Keys().PADDRIGHT and Keys().PAD2 ~= "OPENALLBAGS", "B closes it rather than opening the game's bags")
+env.MonraBagPadCancel:GetScript("OnClick")(env.MonraBagPadCancel)
+assert(not ns.Pad.IsActive() and not ns.BagWindow.IsShown(), "B closed it")
+assert(not Keys().PADDRIGHT, "the pad is given back")

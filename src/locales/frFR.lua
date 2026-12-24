@@ -141,7 +141,7 @@ ns.locales.frFR = {
     default_view = "Vue par défaut",
     default_view_tip = "Vue affichée à l'ouverture des sacs.",
     bag_scale = "Échelle (%)",
-    bag_scale_tip = "Échelle des fenêtres de sacs et banque.",
+    bag_scale_tip = "Échelle des sacs et de la banque, en plus de la taille commune des fenêtres Monra.",
     trade_offers = "À échanger",
     cat_class_reagents = "Composants de classe",
 
@@ -332,4 +332,9 @@ ns.locales.frFR = {
     int_conf_title = "Fonctions en double",
     int_conf_n = "%d gérées actuellement.",
     int_conf_btn = "Qui fait quoi",
+    cats_reset = "Catégories",
+    cats_reset_tip = "Remet les catégories telles que l'addon les fournit.",
+    sort_to_bottom_tip = "Le bouton de tri rassemble les objets en bas des sacs au lieu du haut.",
+    window_reset = "Position des fenêtres",
+    window_reset_tip = "Replace les fenêtres des sacs et de la banque à leur position de départ.",
 }

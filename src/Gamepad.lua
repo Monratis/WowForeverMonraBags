@@ -27,6 +27,7 @@ local DIRECTIONS = { UP = "PADDUP", DOWN = "PADDDOWN", LEFT = "PADDLEFT", RIGHT 
 local owner = CreateFrame("Frame")
 local buttons = {}
 local active, dismissed = false, false
+local asked = false -- the player opened this window by itself (/eb, its key, "Open bags"), without the game's bags
 local away, besides, fighting = false, false, false
 local focused, lastX, lastY, bound, shownTip
 local marker, hints, menu
@@ -43,7 +44,7 @@ end
 local function Wanted()
     if not (ns.db and ns.db.padWindow ~= false and ns.IsPadStyle()) then return false end
     local bags = GameBags()
-    if not (bags and bags:IsShown()) then return false end
+    if not (asked or bags and bags:IsShown()) then return false end
     return not (ns.Conflicts and ns.Conflicts.Yields("bags.window"))
 end
 
@@ -255,8 +256,10 @@ local function Bind()
     end
     if besides then SetOverrideBinding(owner, true, "PADLTRIGGER", ClickOf("MonraBagPadAway")) end
     -- B puts a held item back, else closes the bags the way the game's own key does
+    local bags = GameBags()
+    local alone = asked and not (bags and bags:IsShown())
     SetOverrideBinding(owner, true, "PAD2",
-        (holding or open or ShownExtra()) and ClickOf("MonraBagPadCancel") or "OPENALLBAGS")
+        (holding or open or ShownExtra() or alone) and ClickOf("MonraBagPadCancel") or "OPENALLBAGS")
 end
 
 local function HideTooltip()
@@ -609,7 +612,7 @@ end
 
 local function Deactivate()
     if not active then return end
-    active, held, away, fighting = false, nil, false, false
+    active, held, away, fighting, asked = false, nil, false, false, false
     CloseMenu()
     HideTooltip()
     focused, bound = nil, nil
@@ -631,7 +634,7 @@ local function Check()
         local frame = BagWindow.GetFrame()
         if wanted and not (frame and frame:IsShown()) then
             -- closed by its own button: the game's bags are the player's until they are closed
-            dismissed = true
+            dismissed = bags and bags:IsShown() or false
             wanted = false
         end
         if wanted then
@@ -649,6 +652,12 @@ local function Check()
     end
 end
 Pad.Check = Check
+
+-- This window was opened on its own: the pad drives it as it does over the game's bags.
+function Pad.Open()
+    asked, dismissed = true, false
+    Check()
+end
 
 function Pad.IsActive() return active end
 function Pad.Focused() return focused end
@@ -703,6 +712,9 @@ MakeButton("MonraBagPadCancel", function()
         ClearCursor()
     elseif ShownExtra() then
         ShownExtra():Hide()
+    elseif asked then
+        asked = false
+        Check()
     end
 end)
 MakeButton("MonraBagPadNothing", function() end)
@@ -723,6 +735,7 @@ menu:Hide()
 menu:SetWidth(190)
 menu:SetFrameStrata("FULLSCREEN_DIALOG")
 menu:SetClampedToScreen(true)
+if MonraScale then MonraScale.Register(menu) end
 local menuPlate = menu:CreateTexture(nil, "BACKGROUND")
 menuPlate:SetAllPoints()
 menuPlate:SetColorTexture(0.05, 0.05, 0.05, 0.96)
