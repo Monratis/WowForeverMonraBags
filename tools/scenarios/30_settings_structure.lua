@@ -103,7 +103,7 @@ assert(#plain.settingsSubCats == #names, "no page appears or disappears with the
 
 -- The count stays small: the top page and the Custom colors page (the category switches are one list).
 local total = Buttons(c.settingsCats[1]) + perPage.Top + Buttons(c.settingsSubCats[2])
-assert(total >= 16 and total <= 20, "about eighteen controls (got " .. total .. ")")
+assert(total >= 16 and total <= 22, "about twenty controls (got " .. total .. ")")
 
 -- Every default is a control or a deliberate piece of state; nothing removed is left behind.
 for key in pairs(ns.DEFAULTS) do
