@@ -9,7 +9,7 @@ local STATE_KEYS = {
     bagHeight = true, bankHeight = true, bankColumns = true, guildColumns = true, guildHeight = true,
     guildGroupByCategory = true, sidebarCollapsed = true, bankSidebarCollapsed = true,
     bagColumns = true,          -- saved when the player resizes the bag window
-    sortToBottom = true, useClientSorter = true, bankSnapshotEnabled = true, autoSize = true, bgCustom = true,
+    useClientSorter = true, bankSnapshotEnabled = true, autoSize = true, bgCustom = true,
     oneBagPlain = true,         -- half of the default view choice ("Plain bag")
     bankGroupByCategory = true, -- the snapshot window's remembered view
 }
