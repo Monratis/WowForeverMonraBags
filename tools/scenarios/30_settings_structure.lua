@@ -5,6 +5,7 @@ local Wow = require("wow")
 
 -- Saved settings that are not controls: window state, the sort menu's switches and values only code changes.
 local STATE_KEYS = {
+    useClientSorter = true, -- switched from the sort button's menu
     bagHeight = true, bankHeight = true, bankColumns = true, guildColumns = true, guildHeight = true,
     guildGroupByCategory = true, sidebarCollapsed = true, bankSidebarCollapsed = true,
     bagColumns = true,          -- saved when the player resizes the bag window
@@ -66,12 +67,12 @@ local function Buttons(page)
     end
     return n
 end
-assert(perPage.Top == 11 and Buttons(c.settingsCats[1]) == 1, "the top page holds eleven settings and the setup guide button")
+assert(perPage.Top == 10 and Buttons(c.settingsCats[1]) == 1, "the top page holds ten settings and the setup guide button")
 assert(perPage[names[1]] == nil and Buttons(c.settingsSubCats[1]) == 0, "Categories: only the per-category switches")
 assert(perPage[names[2]] == nil and Buttons(c.settingsSubCats[2]) == 6 + 1, "Custom colors: one button per part and the reset")
 assert(perPage[names[3]] == 6 and Buttons(c.settingsSubCats[3]) == 0, "Selling gear: two switches, two margins, the scan age and bound gear")
 for _, key in ipairs({ "sellGreenGear", "sellBlueGear" }) do
-    assert(ns.DEFAULTS[key] == true, key .. " is on by default")
+    assert(ns.DEFAULTS[key] == false, key .. " is off by default")
 end
 
 assert(ns.DEFAULTS.sellBoundGear == false, "soulbound gear is kept by default")
@@ -222,7 +223,7 @@ local rev10 = { accent = "custom", accentCustom = "ff0000", windowTexture = "mar
 db, acct = Migrate(rev10, { setupRev = 3, charTemplate = { accent = "gold", slotSize = 40, bagScale = 1.2 } }, 9)
 assert(db.settingsRev == 11, "revision 9 profile reaches 11")
 for _, key in ipairs(REV10_KEYS) do assert(db[key] == nil, key .. " is dropped from a revision 9 profile") end
-assert(db.autoSellJunk == true and db.sellGreenGear == true and db.greenSellMargin == 30 and db.sellBoundGear == false,
+assert(db.autoSellJunk == true and db.sellGreenGear == false and db.greenSellMargin == 30 and db.sellBoundGear == false,
     "revision 11 puts the auto-sell choices back to their defaults")
 assert(db.theme == "dark" and db.bagScale == 1.2 and db.bagColumns == 9,
     "the settings that remain keep their values, including the saved window columns")

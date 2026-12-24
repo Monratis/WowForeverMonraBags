@@ -176,6 +176,7 @@ end
 local okLoot, whyLoot = ns.GearSell.Explain(c.env.C_Container.GetContainerItemInfo(0, 4),
     c.env.C_Container.GetContainerItemLink(0, 4), 0, 4)
 assert(okLoot == false and whyLoot == "contains loot", "GearSell.Explain must reject hasLoot containers")
+ns.db.sellGreenGear, ns.db.sellBlueGear = true, true
 local report = ns.GearSell.BuildReport()
 assert(report:find("disenchant ", 1, true), "GearSell report must show disenchant value when higher")
 

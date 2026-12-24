@@ -74,7 +74,7 @@ local function Has(slot) return c.env.C_Container.GetContainerItemInfo(0, slot) 
 
 -- 1. On by default with a 30 s margin; switched off, nothing is sold.
 ns.db.autoSellJunk = true
-assert(Data.GetSetting("sellGreenGear") == true and Data.GetSetting("sellBlueGear") == true, "gear selling is on by default")
+assert(Data.GetSetting("sellGreenGear") == false and Data.GetSetting("sellBlueGear") == false, "gear selling is off by default")
 assert(Data.GetSetting("greenSellMargin") == 30 and Data.GetSetting("blueSellMargin") == 30, "30 s by default")
 ns.db.sellGreenGear, ns.db.sellBlueGear = false, false
 ns.db.greenSellMargin = 10

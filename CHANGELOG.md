@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.1.52
+
+- First published build of 0.2.1.51: its tests follow the new defaults.
+
 ## 0.2.1.51
 
 - Selling green and blue gear by price is now off unless you turn it on.
