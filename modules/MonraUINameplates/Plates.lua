@@ -434,8 +434,11 @@ end
 
 local function updateAuras(f)
     local set = Plates.Settings()
-    local hostile = known(UnitCanAttack("player", f.unit))
-    f.list:Refresh(hostile and f.unit or nil, set)
+    local canAttack = UnitCanAttack("player", f.unit)
+    if not UI.Secret(canAttack) and not canAttack then
+        return f.list:Refresh(nil, set)
+    end
+    f.list:Refresh(f.unit, set)
 end
 
 -- "3/8" or "45%" of the first quest objective this unit still counts for, from its tooltip

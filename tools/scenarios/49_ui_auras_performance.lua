@@ -61,8 +61,8 @@ do
 
     local parent = widget()
     local list = UI.Auras.List(parent, 20, 132)
-    world.set("HARMFUL|PLAYER", 3)
-    world.set("HELPFUL", 2)
+    world.set("HARMFUL|PLAYER|INCLUDE_NAME_PLATE_ONLY", 3)
+    world.set("HELPFUL|INCLUDE_NAME_PLATE_ONLY", 2)
     list:Refresh("target")
 
     clear(calls)
@@ -80,16 +80,16 @@ do
     assert(mine[3].point[2] == 44 and buffs[2].point[2] == -17, "the icons stand in a row from both ends")
 
     -- counts change: every group is placed again, the surplus is hidden
-    world.set("HARMFUL|PLAYER", 1)
-    world.set("HARMFUL|CROWD_CONTROL", 2)
+    world.set("HARMFUL|PLAYER|INCLUDE_NAME_PLATE_ONLY", 1)
+    world.set("HARMFUL|CROWD_CONTROL|INCLUDE_NAME_PLATE_ONLY", 2)
     list:Refresh("target")
     local control = list.icons.cc
     assert(mine[1].shown and not mine[2].shown and not mine[3].shown, "surplus icons hide")
     assert(control[1].point and control[2].point and control[1].point[4] == -control[2].point[4],
         "new icons are placed, around the middle")
     assert(control[1].point[5] == 24, "over the row below")
-    world.set("HARMFUL|PLAYER", 0)
-    world.set("HELPFUL", 0)
+    world.set("HARMFUL|PLAYER|INCLUDE_NAME_PLATE_ONLY", 0)
+    world.set("HELPFUL|INCLUDE_NAME_PLATE_ONLY", 0)
     list:Refresh("target")
     assert(control[1].point[5] == 0, "with that row empty the crowd control comes down")
 
@@ -119,10 +119,21 @@ do
     parent.GetWidth = function() return SECRET end
     local wide = UI.Auras.List(parent, 26)
     function wide:GetParent() return parent end
-    world.set("HELPFUL", 1)
+    world.set("HELPFUL|INCLUDE_NAME_PLATE_ONLY", 1)
     wide:Refresh("target")
     wide:Refresh("target")
     assert(wide.sized[1] == SECRET and wide.icons.buffs[1].point, "a hidden width is not compared")
+
+    -- C_UnitAuras.GetUnitAuras (used by Blizzard in WoW Forever 16001) is preferred when present
+    world.globals.C_UnitAuras.GetUnitAuras = function(_, filter)
+        if filter == "HARMFUL|PLAYER|INCLUDE_NAME_PLATE_ONLY" then
+            return { { auraInstanceID = 999, icon = 77, duration = 18 } }
+        end
+        return {}
+    end
+    list:Refresh("target")
+    assert(list.icons.mine[1].shown, "GetUnitAuras shows player debuffs")
+    world.globals.C_UnitAuras.GetUnitAuras = nil
 end
 
 -- The unit frames ----------------------------------------------------------
@@ -197,7 +208,7 @@ do
     work.row = world.asked
     assert(row.icons[2].shown, "the row is drawn at the frame's end")
 
-    world.set("HARMFUL|PLAYER", 2)
+    world.set("HARMFUL|PLAYER|INCLUDE_NAME_PLATE_ONLY", 2)
     world.set("HARMFUL", 0)
     world.asked = 0
     for _ = 1, 5 do world.fire(list, "UNIT_AURA") end
@@ -206,7 +217,7 @@ do
     assert(list.icons.mine[2].shown, "the target's effects are drawn at the frame's end")
 
     -- a new target: at once, and nothing left over for the frame's end
-    world.set("HARMFUL|PLAYER", 0)
+    world.set("HARMFUL|PLAYER|INCLUDE_NAME_PLATE_ONLY", 0)
     world.fire(list, "UNIT_AURA")
     world.fire(list, "PLAYER_TARGET_CHANGED")
     assert(not list.icons.mine[1].shown and not list.icons.mine[2].shown, "the old target's effects are gone at once")

@@ -1,7 +1,7 @@
 -- What the target frame and the nameplates agree on about effects, so the two never tell different things: crowd
 -- control from anyone, the player's own debuffs, and what an enemy has on itself.
 local UI = MonraUI.UI
-local Auras = { CC = "HARMFUL|CROWD_CONTROL", PURGE = "HELPFUL|RAID_PLAYER_DISPELLABLE" }
+local Auras = { CC = "HARMFUL|CROWD_CONTROL|INCLUDE_NAME_PLATE_ONLY", PURGE = "HELPFUL|RAID_PLAYER_DISPELLABLE" }
 UI.Auras = Auras
 
 -- whether the game counts this aura among those of a filter
@@ -24,8 +24,8 @@ local MEDIA = "Interface\\AddOns\\MonraUI\\media\\"
 local LIT = { 0.85, 0.97, 1 }
 local GROUPS = {
     { key = "cc", set = "cc", filter = Auras.CC, scale = 1.4, most = 3, color = { 1, 0.58, 0.08 } },
-    { key = "mine", set = "debuffs", filter = "HARMFUL|PLAYER", skip = "cc", scale = 1, most = 6, color = { 0.66, 0.30, 0.95 } },
-    { key = "buffs", set = "buffs", filter = "HELPFUL", scale = 0.75, most = 4, color = { 0.22, 0.48, 0.86 } },
+    { key = "mine", set = "debuffs", filter = "HARMFUL|PLAYER|INCLUDE_NAME_PLATE_ONLY", skip = "cc", scale = 1, most = 6, color = { 0.66, 0.30, 0.95 } },
+    { key = "buffs", set = "buffs", filter = "HELPFUL|INCLUDE_NAME_PLATE_ONLY", scale = 0.75, most = 4, color = { 0.22, 0.48, 0.86 } },
 }
 
 local function makeIcon(list, group)
@@ -167,25 +167,58 @@ local function tick(list)
     if not any then list:SetScript("OnUpdate", nil) end
 end
 
+-- Prefer C_UnitAuras.GetUnitAuras (what Blizzard uses in WoW Forever 16001) and fall back to GetAuraDataByIndex.
+local function readAuras(unit, filter, most, skip)
+    local out = {}
+    local listAll = C_UnitAuras and C_UnitAuras.GetUnitAuras
+    if listAll then
+        local ok, data = pcall(listAll, unit, filter)
+        if ok and type(data) == "table" then
+            for i = 1, #data do
+                local aura = data[i]
+                if aura and not (skip and skip(aura)) then
+                    out[#out + 1] = aura
+                    if #out >= most then break end
+                end
+            end
+            return out
+        end
+    end
+    local get = C_UnitAuras and C_UnitAuras.GetAuraDataByIndex
+    if not get then return out end
+    local index = 0
+    while #out < most do
+        index = index + 1
+        local ok, aura = pcall(get, unit, index, filter)
+        if not ok or not aura then break end
+        if not (skip and skip(aura)) then
+            out[#out + 1] = aura
+        end
+    end
+    return out
+end
+
 -- show: the switches { cc, debuffs, buffs, dispel }; without it everything is shown
 local function refresh(list, unit, show)
     -- nothing to show and nothing shown, as on a friend's plate at each of its aura events
     local used = list.used
     if not unit and list.laid.width and used.cc + used.mine + used.buffs == 0 then return end
     local counts, hasTimed = { cc = 0, mine = 0, buffs = 0 }, false
-    local get = C_UnitAuras and C_UnitAuras.GetAuraDataByIndex
-    local exists = unit and UnitExists(unit)
+    local rawExists = unit and UnitExists(unit)
+    local exists = unit ~= nil and (UI.Secret(rawExists) or rawExists == true)
     local hostile = exists and UnitCanAttack("player", unit)
-    hostile = not UI.Secret(hostile) and hostile and true or false
+    hostile = not UI.Secret(hostile) and hostile == true or false
     local dispel = hostile and (not show or show.dispel)
     for _, group in ipairs(GROUPS) do
-        local index, shown = 0, 0
-        while get and exists and (not show or show[group.set]) and shown < group.most do
-            index = index + 1
-            local ok, aura = pcall(get, unit, index, group.filter)
-            if not ok or not aura then break end
-            -- what stands among the crowd control is not said twice, unless that group is switched off
-            if not (group.skip and (not show or show.cc) and Auras.In(unit, aura.auraInstanceID, Auras.CC)) then
+        local shown = 0
+        if exists and (not show or show[group.set]) then
+            local skip = group.skip and (not show or show.cc) and function(aura)
+                -- what stands among the crowd control is not said twice, unless that group is switched off
+                return Auras.In(unit, aura.auraInstanceID, Auras.CC)
+            end or nil
+            local found = readAuras(unit, group.filter, group.most, skip)
+            for i = 1, #found do
+                local aura = found[i]
                 shown = shown + 1
                 local icon = iconAt(list, group, shown)
                 fill(icon, unit, aura, group, group.key == "buffs" and dispel and Auras.In(unit, aura.auraInstanceID, Auras.PURGE))

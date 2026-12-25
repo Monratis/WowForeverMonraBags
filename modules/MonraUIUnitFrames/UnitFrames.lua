@@ -563,7 +563,11 @@ function Units.Preview(parent)
             self.power:SetValue(60)
         end
         local name = unit == "player" and UnitName("player") or spec.label
-        self.name:SetText((set.level and "18 " or "") .. name)
+        if set.level and not set.portrait then
+            self.name:SetText((unit == "target" and "|cffff804018|r " or "18 ") .. name)
+        else
+            self.name:SetText(name)
+        end
         self.percent:SetText(set.text == "value" and "1250" or set.text == "both" and "1250 | 72%" or "72%")
         sizeCast(cast, set.w, set.castHeight)
         cast:SetShown(spec.cast ~= nil and set.cast)
@@ -659,7 +663,9 @@ function Units.CreateSingles(pad)
 end
 
 function Units.SetPortraits(on)
-    for unit in pairs(Units.SPECS) do Units.Settings(unit).portrait = on end
+    for unit, spec in pairs(Units.SPECS) do
+        Units.Settings(unit).portrait = on and not spec.center and spec.unit ~= "focus" or false
+    end
 end
 
 UI.Module("units", Units.CreateSingles)

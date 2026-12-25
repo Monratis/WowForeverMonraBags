@@ -319,24 +319,58 @@ local function updatePower(f)
     f.power:SetValue(UnitPower(unit))
 end
 
+local BADGE_TEXT = { 0.96, 0.87, 0.67 }
+
+-- Difficulty (con) color for attackable targets so the player sees danger at a glance.
+local function levelColor(unit, level)
+    if not unit or unit == "player" or unit == "pet" then
+        return BADGE_TEXT[1], BADGE_TEXT[2], BADGE_TEXT[3], false
+    end
+    local canAttack = UnitCanAttack and UnitCanAttack("player", unit)
+    if UI.Secret(canAttack) or not canAttack then
+        return BADGE_TEXT[1], BADGE_TEXT[2], BADGE_TEXT[3], false
+    end
+    if level < 0 then return 1, 0.15, 0.15, true end
+    local c = GetQuestDifficultyColor and GetQuestDifficultyColor(level)
+    if c and c.r then
+        -- slightly brighten pure trivial grey so it stays readable on the dark badge
+        if c.r == c.g and c.g == c.b and c.r < 0.62 then return 0.62, 0.62, 0.62, true end
+        return c.r, c.g, c.b, true
+    end
+    return BADGE_TEXT[1], BADGE_TEXT[2], BADGE_TEXT[3], false
+end
+
+local function colorHex(r, g, b)
+    local function ch(v) return math.floor(math.max(0, math.min(1, v)) * 255 + 0.5) end
+    return ("%02x%02x%02x"):format(ch(r), ch(g), ch(b))
+end
+
 local function updateName(f)
     local unit = f.unit
     local name = UnitName(unit)
     local badge = f.portrait and f.portrait.badge
     local level = UnitLevel(unit)
     local known = not UI.Secret(level) and level ~= nil
+    local levelText = known and (level < 0 and "??" or level) or ""
+    local lr, lg, lb, con = BADGE_TEXT[1], BADGE_TEXT[2], BADGE_TEXT[3], false
+    if known then lr, lg, lb, con = levelColor(unit, level) end
     if badge then
-        badge.text:SetText(known and (level < 0 and "??" or level) or "")
+        badge.text:SetText(levelText)
+        badge.text:SetTextColor(lr, lg, lb)
+        if badge.rim then
+            if con then badge.rim:SetVertexColor(lr, lg, lb) else badge.rim:SetVertexColor(1, 1, 1) end
+        end
         badge:SetShown(f.set and f.set.portrait and known or false)
     end
     if f.withLevel and not (badge and badge:IsShown()) then
         if type(name) == "nil" then
             f.name:SetText("")
-        elseif not known then
+        elseif not known or UI.Secret(name) then
             f.name:SetText(name)
+        elseif con then
+            f.name:SetFormattedText("|cff%s%s|r %s", colorHex(lr, lg, lb), levelText, name)
         else
-            if level < 0 then level = "??" end
-            f.name:SetFormattedText("%s %s", level, name)
+            f.name:SetFormattedText("%s %s", levelText, name)
         end
     else
         if type(name) == "nil" then name = "" end
@@ -390,6 +424,7 @@ local function listen(f)
     f:RegisterEvent("PLAYER_ENTERING_WORLD")
     if unit:find("target", 1, true) then f:RegisterEvent("PLAYER_TARGET_CHANGED") end
     if unit:find("focus", 1, true) then f:RegisterEvent("PLAYER_FOCUS_CHANGED") end
+    if unit ~= "player" and unit ~= "pet" then f:RegisterEvent("PLAYER_LEVEL_UP") end
     f:RegisterEvent("GROUP_ROSTER_UPDATE")
     if unit == "pet" then pcall(f.RegisterUnitEvent, f, "UNIT_PET", "player") end
 end
@@ -556,9 +591,10 @@ function Frames.Badge(holder)
     rim:SetTexture(MEDIA .. "ring.tga")
     rim:SetSize(26, 26)
     rim:SetPoint("CENTER")
-    badge.text = UI.Font(badge, 10, "CENTER")
+    badge.rim = rim
+    badge.text = UI.Font(badge, 11, "CENTER")
     badge.text:SetPoint("CENTER")
-    badge.text:SetTextColor(0.96, 0.87, 0.67)
+    badge.text:SetTextColor(BADGE_TEXT[1], BADGE_TEXT[2], BADGE_TEXT[3])
     holder.badge = badge
 end
 

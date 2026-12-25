@@ -139,6 +139,12 @@ local function lookPage(api, parent)
         get("texture"), set("texture"))
     C.check("look_class", "Health in class colours", get("class"), set("class"))
     C.check("look_dark", "Dark health bars", get("dark"), set("dark"))
+    C.check("look_portraits", "Show portraits", function() return UI.DB().portraits and true or false end,
+        function(on)
+            if InCombatLockdown() then return UI.Say("Not in combat.") end
+            UI.DB().portraits = on
+            UI.Frames.ShowPortraits(on)
+        end, "Turns the portrait circles on or off on every unit frame.")
     C.number("look_border", "Border thickness", 0, 3, 1, get("border"), set("border"))
     C.number("look_font", "Font size change", -3, 5, 1, get("font"), set("font"))
     if UI.THEME and MonraTheme then

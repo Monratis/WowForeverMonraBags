@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.1.82
+
+- Unit frames: enemy level badges (and inline levels when portraits are off) now show quest difficulty (con) colors, including red for boss/skull (`??`) targets.
+- Look and theme: added a **Show portraits** toggle to turn all unit frame portrait circles off or on in one click.
+- Action bars / Nameplates & Target frame: fixed missing player debuffs/DoTs by adding `INCLUDE_NAME_PLATE_ONLY` and preferring `C_UnitAuras.GetUnitAuras` (matching WoW Forever 16001), and stopped hiding nameplate auras when `UnitCanAttack` is secret in combat.
+
 ## 0.2.1.81
 
 - Pinned items work again and stay after a restart: the bags load your saved settings at login when the game does not report the addon as loaded.
