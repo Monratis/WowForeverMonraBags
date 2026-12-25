@@ -63,7 +63,7 @@ local function row(button)
         UI.Tint(hover, STYLE.accent, 0.2)
     end
     local r, g, b = button.name:GetTextColor()
-    if r and not UI.Secret(r) and not UI.Secret(g) and not UI.Secret(b) then ours.mark:SetColorTexture(r, g, b, 1) end
+    if not UI.Secret(r) and r and not UI.Secret(g) and not UI.Secret(b) then ours.mark:SetColorTexture(r, g, b, 1) end
     for key in pairs(MARKS) do
         if button[key] then travel(button[key], ours, key) end
     end

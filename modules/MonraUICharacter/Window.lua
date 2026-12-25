@@ -95,7 +95,7 @@ local function wearable(slotName)
             local link = info and safeStr(info.hyperlink)
             if link then
                 local _, _, _, loc = C_Item.GetItemInfoInstant(link)
-                if loc and not UI.Secret(loc) and fits[loc] then
+                if not UI.Secret(loc) and loc and fits[loc] then
                     local itemName = safeStr(C_Item.GetItemInfo(link)) or link:match("%[(.-)%]") or "?"
                     list[#list + 1] = { bag = bag, slot = i, link = link, icon = info.iconFileID,
                         quality = safeNum(info.quality), name = itemName }
@@ -459,11 +459,11 @@ end
 local function paintStats()
     for _, row in ipairs(rows) do
         local ok, value = pcall(row.read)
-        if not ok or value == nil or UI.Secret(value) then value = "-" end
+        if not ok or UI.Secret(value) or value == nil then value = "-" end
         row.value:SetText(value)
         if type(row.name) == "function" then
             local okN, label = pcall(row.name)
-            row.label:SetText((okN and label and not UI.Secret(label)) and label or "")
+            row.label:SetText((okN and not UI.Secret(label) and label) and label or "")
         else
             row.label:SetText(row.name or "")
         end

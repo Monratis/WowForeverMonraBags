@@ -238,8 +238,8 @@ end
 
 local function safeKey(item)
     if not item then return nil end
-    if item.questID ~= nil and not UI.Secret(item.questID) then return item.questID end
-    if item.name ~= nil and not UI.Secret(item.name) then return item.name end
+    if not UI.Secret(item.questID) and item.questID ~= nil then return item.questID end
+    if not UI.Secret(item.name) and item.name ~= nil then return item.name end
     return nil
 end
 

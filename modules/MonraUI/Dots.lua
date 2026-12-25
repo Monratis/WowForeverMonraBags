@@ -66,7 +66,7 @@ local function sweep(now)
 end
 
 function Dots.Cast(spell, now)
-    if not spell or UI.Secret(spell) or not (C_Spell and C_Spell.GetSpellDescription) then return end
+    if UI.Secret(spell) or not spell or not (C_Spell and C_Spell.GetSpellDescription) then return end
     local canAttack = UnitCanAttack and UnitCanAttack("player", "target")
     if UI.Secret(canAttack) or not canAttack then return end
     -- a channel's damage stops with the channel

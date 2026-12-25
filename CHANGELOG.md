@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.1.80
+
+- Controller: "Destroy" in the bag menu can no longer destroy another item when the bags change while the menu is open.
+- Macro window: Save, Pick up and Delete stay with the macro you see, also when another addon adds one meanwhile.
+- More stable: an error in one part of Monra UI no longer stops the rest, and values the game hides in combat no longer cause Lua errors.
+
 ## 0.2.1.79
 
 - Effects on enemies are told apart by where they stand and their size: crowd control large on top, your debuffs on the left, the enemy's buffs small on the right (lit when they can be removed).

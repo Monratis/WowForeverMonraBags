@@ -60,7 +60,7 @@ local function heading(header)
         ours:SetPoint("BOTTOMLEFT", header, "BOTTOMLEFT", 0, 0)
     end
     local w = header:GetWidth()
-    if not w or UI.Secret(w) or type(w) ~= "number" then w = 0 end
+    if UI.Secret(w) or not w or type(w) ~= "number" then w = 0 end
     ours:SetWidth(math.max(0, w - 92))
     UI.Paint(ours, STYLE.trim, 0.8)
     if header.Text then

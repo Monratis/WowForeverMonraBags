@@ -17,12 +17,12 @@ local SLOTS = { { 1, "Head" }, { 2, "Neck" }, { 3, "Shoulders" }, { 15, "Back" }
 local function safeGUID(u)
     if not (u and UnitExists and UnitExists(u) and UnitGUID) then return nil end
     local g = UnitGUID(u)
-    if not g or UI.Secret(g) then return nil end
+    if UI.Secret(g) or not g then return nil end
     return g
 end
 
 local function matchesGUID(u, expected)
-    if not expected or UI.Secret(expected) then return false end
+    if UI.Secret(expected) or not expected then return false end
     local g = safeGUID(u)
     return g ~= nil and g == expected
 end
@@ -82,10 +82,10 @@ local gear = {
             local link = GetInventoryItemLink(unit, slot[1])
             local item = { id = slot[1], slot = slot[2], name = "|cff555555empty|r" }
             item.icon = GetInventoryItemTexture(unit, slot[1])
-            if link and not UI.Secret(link) then
+            if not UI.Secret(link) and link then
                 item.name = link:gsub("%[", ""):gsub("%]", "")
                 local level = select(4, C_Item.GetItemInfo(link))
-                if level and not UI.Secret(level) and type(level) == "number" then
+                if not UI.Secret(level) and level and type(level) == "number" then
                     item.level = level
                 end
             elseif item.icon then
@@ -145,7 +145,7 @@ UI.Module("skinchar", function()
             return
         end
         local answer = arg1
-        if not answer or UI.Secret(answer) then return end
+        if UI.Secret(answer) or not answer then return end
         if askedGUID and answer == askedGUID then
             local resolved = (askedUnit and matchesGUID(askedUnit, askedGUID)) and askedUnit or nil
             if not resolved then

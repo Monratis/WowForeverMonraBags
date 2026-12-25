@@ -113,7 +113,7 @@ end
 local function lift(text)
     if not (text and text.GetTextColor) then return end
     local r, g, b = text:GetTextColor()
-    if r and not UI.Secret(r) and not UI.Secret(g) and not UI.Secret(b)
+    if not UI.Secret(r) and r and not UI.Secret(g) and not UI.Secret(b)
         and math.max(r, g, b) < 0.7 and math.abs(r - b) < 0.05 then
         UI.Color(text, STYLE.dim)
     end

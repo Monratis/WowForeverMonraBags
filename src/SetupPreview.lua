@@ -50,7 +50,7 @@ local function ReadBags()
         sizes[bag] = (C and C.GetContainerNumSlots and C.GetContainerNumSlots(bag)) or 0
         for slot = 1, sizes[bag] do
             local info = C.GetContainerItemInfo(bag, slot)
-            if info and info.itemID and not Secret(info.itemID) then
+            if info and not Secret(info.itemID) and info.itemID then
                 local link = info.hyperlink or C.GetContainerItemLink(bag, slot)
                 entries[#entries + 1] = { bag = bag, slot = slot, info = info, itemLink = link,
                     pinned = ns.IsItemPinned(link, info.itemID) }

@@ -96,7 +96,7 @@ function Skin.Heading(frame, text)
     end
     if not text then return end
     local width = text.GetStringWidth and text:GetStringWidth()
-    if not width or UI.Secret(width) then width = 120 end
+    if UI.Secret(width) or not width then width = 120 end
     local justify = text.GetJustifyH and text:GetJustifyH() or "CENTER"
     local on = width > 0 and text:IsShown() and true or false
     -- asked on every pass: anchors that would come out the same are left alone
@@ -484,7 +484,7 @@ local function skinCheck(b)
         made = {}
         checks[b] = made
         local w = b:GetWidth()
-        local size = math.min(16, (w and not UI.Secret(w) and w or 20) - 4)
+        local size = math.min(16, (not UI.Secret(w) and w and w or 20) - 4)
         if size < 4 then size = 12 end
         made.box = b:CreateTexture(nil, "BACKGROUND", nil, -6)
         made.box:SetSize(size, size)
@@ -617,7 +617,7 @@ end
 -- dark ink was written for parchment: on our panels it turns into the theme's light text
 local function lighten(text)
     local words = text:GetText()
-    if words and not UI.Secret(words) and words:find("|cff000000", 1, true) then
+    if not UI.Secret(words) and words and words:find("|cff000000", 1, true) then
         -- black written into the text itself (quest titles in a conversation): drop it, the font's colour shows
         text:SetText((words:gsub("|cff000000(.-)|r", "%1")))
     end
@@ -781,7 +781,7 @@ local function walk(frame, opts, depth)
         for _, row in ipairs({ target:GetChildren() }) do
             if not (row.IsForbidden and row:IsForbidden()) then
                 local h = row:GetHeight()
-                if h and not UI.Secret(h) and h >= 14 and h <= 60 and isType(row, "Button") then Skin.Band(row) end
+                if not UI.Secret(h) and h and h >= 14 and h <= 60 and isType(row, "Button") then Skin.Band(row) end
             end
         end
     end
@@ -850,7 +850,7 @@ local function largeTitle(frame, text, size, x, y)
     end
     text:SetAlpha(0)
     local raw = text:GetText()
-    local words = raw ~= nil and raw or ""
+    local words = (UI.Secret(raw) or raw ~= nil) and raw or ""
     if UI.Secret(words) or label._text ~= words then
         label:SetText(words)
         label._text = UI.Secret(words) and nil or words
@@ -877,7 +877,7 @@ local function title(frame, centred)
         return
     end
     local width = frame:GetWidth()
-    local narrow = width and not UI.Secret(width) and width < 420
+    local narrow = not UI.Secret(width) and width and width < 420
     -- (high in the band: the game's own search boxes and choices start some 26 down)
     largeTitle(frame, text, narrow and 16 or 18, 16, -6)
 end
@@ -1058,7 +1058,7 @@ local function tabsOf(frame)
         if tab.IsForbidden and tab:IsForbidden() then return end
         if not (tab.LeftActive and tab:IsShown()) then return end
         local left = tab.GetLeft and tab:GetLeft()
-        if not left or UI.Secret(left) then return end
+        if UI.Secret(left) or not left then return end
         seen[tab] = true
         list[#list + 1] = tab
     end
@@ -1067,12 +1067,12 @@ local function tabsOf(frame)
     end
     -- tabs another addon hung in the same row (Auctionator)
     local row = list[1] and list[1]:GetTop()
-    if row and not UI.Secret(row) then
+    if not UI.Secret(row) and row then
         local function near(parent, depth)
             for _, child in ipairs({ parent:GetChildren() }) do
                 if not (child.IsForbidden and child:IsForbidden()) then
                     local top = child.LeftActive and child:GetTop()
-                    if top and not UI.Secret(top) and math.abs(top - row) < 12 then add(child) end
+                    if not UI.Secret(top) and top and math.abs(top - row) < 12 then add(child) end
                     if depth > 0 then near(child, depth - 1) end
                 end
             end
@@ -1172,7 +1172,7 @@ local function menu(frame)
     local header = frame.Header
     local width = frame:GetWidth()
     -- a narrow menu: the large title on a brush stroke at its top (a wide window keeps its own title)
-    if header and header.Text and width and not UI.Secret(width) and width < 420 then
+    if header and header.Text and not UI.Secret(width) and width and width < 420 then
         clear(header.LeftBG) clear(header.CenterBG) clear(header.RightBG)
         Skin.Heading(frame, header.Text)
     elseif header then
@@ -1324,7 +1324,7 @@ local function onClockUpdate(_, elapsed)
             window.since = 0
             local ok, err = pcall(window.parts.dress or dress, window.frame, window.parts)
             if not ok then reportError(err) end
-            if window.parts.tabs and not InCombatLockdown() then shoulder(window.frame) end
+            if window.parts.tabs and not InCombatLockdown() then UI.Try(shoulder, window.frame) end
         elseif not shown and window.shown and owner == window.frame then
             release()
         end
@@ -1383,11 +1383,14 @@ end
 local pendingWait = {}
 local waiter = CreateFrame("Frame")
 waiter:SetScript("OnEvent", function(self)
+    -- (taken out first: what runs here may wait for another frame, which adds to the table)
+    local ready = {}
     for name, list in pairs(pendingWait) do
-        if _G[name] then
-            pendingWait[name] = nil
-            for _, fn in ipairs(list) do fn() end
-        end
+        if _G[name] then ready[name] = list end
+    end
+    for name in pairs(ready) do pendingWait[name] = nil end
+    for _, list in pairs(ready) do
+        for _, fn in ipairs(list) do UI.Try(fn) end
     end
     if not next(pendingWait) then self:UnregisterEvent("ADDON_LOADED") end
 end)

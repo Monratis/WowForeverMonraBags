@@ -10,12 +10,12 @@ local gameProfessions
 local useGameProfessions
 
 local function safeNum(val, fallback)
-    if val == nil or UI.Secret(val) or type(val) ~= "number" then return fallback or 0 end
+    if UI.Secret(val) or val == nil or type(val) ~= "number" then return fallback or 0 end
     return val
 end
 
 local function safeStr(val, fallback)
-    if val == nil or UI.Secret(val) or type(val) ~= "string" then return fallback or "" end
+    if UI.Secret(val) or val == nil or type(val) ~= "string" then return fallback or "" end
     return val
 end
 
@@ -57,7 +57,7 @@ local function needed(recipeID)
     for _, slot in ipairs(schematic and schematic.reagentSlotSchematics or {}) do
         local reagent = slot.reagents and slot.reagents[1]
         local need = safeNum(slot.quantityRequired, 0)
-        if reagent and reagent.itemID and not UI.Secret(reagent.itemID) and slot.required ~= false and need > 0 then
+        if reagent and not UI.Secret(reagent.itemID) and reagent.itemID and slot.required ~= false and need > 0 then
             local have = safeNum(C_Item.GetItemCount(reagent.itemID, true), 0)
             local name = safeStr(C_Item.GetItemNameByID(reagent.itemID), "...")
             ids[reagent.itemID] = true
@@ -131,7 +131,7 @@ local recipes = {
         local itemInfo = CreateFrame("Frame", nil, page)
         itemInfo:RegisterEvent("GET_ITEM_INFO_RECEIVED")
         itemInfo:SetScript("OnEvent", function(_, _, itemID)
-            if craft and craft:IsShown() and itemID and not UI.Secret(itemID)
+            if craft and craft:IsShown() and not UI.Secret(itemID) and itemID
                 and page.reagentIDs and page.reagentIDs[itemID] then
                 craft:Refresh()
             end
@@ -232,7 +232,7 @@ local pets = {
         page.list:Set(items)
         local pet = C_StableInfo.GetStablePetInfo(page.picked)
         page.model:SetShown(pet ~= nil)
-        if pet and pet.displayID and not UI.Secret(pet.displayID) and pet.displayID > 0 then
+        if pet and not UI.Secret(pet.displayID) and pet.displayID and pet.displayID > 0 then
             page.model:SetDisplayInfo(pet.displayID)
         else
             page.model:ClearModel()

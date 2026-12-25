@@ -185,7 +185,7 @@ local function metalBars(frame)
     for _, region in ipairs({ frame:GetRegions() }) do
         if region:GetObjectType() == "Texture" then
             local tex = region:GetTexture()
-            if tex and not UI.Secret(tex) and tostring(tex) == "130968" then
+            if not UI.Secret(tex) and tex and tostring(tex) == "130968" then
                 region:SetAlpha(0)
             end
         end

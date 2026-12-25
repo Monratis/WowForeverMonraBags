@@ -97,7 +97,7 @@ function Offline.CaptureBankSnapshot()
         for slot = 1, t.numSlots do
             totalSlots = totalSlots + 1
             local info = GetContainerItemInfoFn and GetContainerItemInfoFn(t.bagID, slot)
-            if info and info.itemID and not IsSecret(info.itemID) then
+            if info and not IsSecret(info.itemID) and info.itemID then
                 usedSlots = usedSlots + 1
                 local count = (not IsSecret(info.stackCount) and type(info.stackCount) == "number" and info.stackCount) or 1
                 local quality = (not IsSecret(info.quality) and type(info.quality) == "number" and info.quality) or 1
@@ -177,7 +177,7 @@ end
 -------------------------------------------------------------------------------
 
 local function ExtractItemID(itemLink)
-    if not itemLink or IsSecret(itemLink) then return nil end
+    if IsSecret(itemLink) or not itemLink then return nil end
     return (C_Item.GetItemInfoInstant(itemLink))
 end
 
@@ -351,7 +351,7 @@ local function AppendBankCountToTooltip(tooltip, itemLink, itemID)
     if not itemID and itemLink then
         itemID = ExtractItemID(itemLink)
     end
-    if not itemID or IsSecret(itemID) then return end
+    if IsSecret(itemID) or not itemID then return end
 
     local lines = {}
     if Data.GetSetting("bankSnapshotEnabled") ~= false

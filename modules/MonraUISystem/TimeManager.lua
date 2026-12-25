@@ -69,7 +69,7 @@ local function dress(frame)
     for _, region in ipairs({ frame:GetRegions() }) do
         if region.GetObjectType and region:GetObjectType() == "FontString" then
             local words = region:GetText()
-            if title and words and not UI.Secret(words) and words == title then UI.Color(region, STYLE.heading) end
+            if title and not UI.Secret(words) and words and words == title then UI.Color(region, STYLE.heading) end
         end
     end
     local ticker = _G.TimeManagerFrameTicker

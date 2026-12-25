@@ -155,8 +155,8 @@ local function heading(frame, buyback)
         name = _G.ITEMS
         count = GetMerchantNumItems and GetMerchantNumItems()
     end
-    local safeName = (name and not UI.Secret(name)) and name or ""
-    local safeCount = (count and not UI.Secret(count) and type(count) == "number") and count or nil
+    local safeName = (not UI.Secret(name) and name) and name or ""
+    local safeCount = (not UI.Secret(count) and count and type(count) == "number") and count or nil
     ours.text:SetText(safeCount and ("%s (%d)"):format(safeName, math.floor(safeCount)) or safeName)
     -- both ends at the same height: the choice sits at the right and takes its width off the line
     local choice = frame.FilterDropdown
@@ -222,7 +222,7 @@ local function arrange(frame)
         if price and price:IsShown() then priceMask = priceMask + (2 ^ (i - 1)) end
     end
     local coins = _G.MerchantMoneyFrame and _G.MerchantMoneyFrame:GetWidth()
-    if not coins or UI.Secret(coins) or type(coins) ~= "number" then coins = 110 end
+    if UI.Secret(coins) or not coins or type(coins) ~= "number" then coins = 110 end
     coins = math.floor(coins + 0.5)
     local tab = frame.selectedTab or 1
     local key = ("%d:%d:%d:%d:%d"):format(currency, tab, toolMask, priceMask, coins)

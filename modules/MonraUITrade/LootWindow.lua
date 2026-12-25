@@ -13,8 +13,8 @@ local window
 local function kind(link)
     if not (not UI.Secret(link) and link and C_Item and C_Item.GetItemInfoInstant) then return "" end
     local _, sort, sub = C_Item.GetItemInfoInstant(link)
-    if not sort or UI.Secret(sort) then return "" end
-    if sub and not UI.Secret(sub) and sub ~= "" and sub ~= sort then
+    if UI.Secret(sort) or not sort then return "" end
+    if not UI.Secret(sub) and sub and sub ~= "" and sub ~= sort then
         return sort .. "  \194\183  " .. sub
     end
     return sort
@@ -203,14 +203,14 @@ local function lootTitle()
         local name = UnitName("target")
         local targetGUID = UnitGUID("target")
         local matches = true
-        if GetLootSourceInfo and targetGUID and not UI.Secret(targetGUID) then
+        if GetLootSourceInfo and not UI.Secret(targetGUID) and targetGUID then
             local num = GetNumLootItems and GetNumLootItems() or 0
             if not UI.Secret(num) and num > 0 then
                 local src = GetLootSourceInfo(1)
-                if src and not UI.Secret(src) and src ~= targetGUID then matches = false end
+                if not UI.Secret(src) and src and src ~= targetGUID then matches = false end
             end
         end
-        if matches and name and not UI.Secret(name) and name ~= "" then
+        if matches and not UI.Secret(name) and name and name ~= "" then
             return name
         end
     end
@@ -311,7 +311,7 @@ UI.Module("skintrade", function()
         elseif event == "LOOT_CLOSED" then
             close()
         elseif event == "UI_ERROR_MESSAGE" then
-            if window:IsShown() and message and not UI.Secret(message) and ERR_INV_FULL
+            if window:IsShown() and not UI.Secret(message) and message and ERR_INV_FULL
                 and message == ERR_INV_FULL then
                 window.errText:SetText(ERR_INV_FULL)
                 window.errText:Show()

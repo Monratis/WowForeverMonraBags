@@ -9,7 +9,7 @@ local skipped = {} -- quests skipped this session (the game's log has no route t
 
 local function yards(questID)
     local squared = C_QuestLog.GetDistanceSqToQuest and C_QuestLog.GetDistanceSqToQuest(questID)
-    if squared and not UI.Secret(squared) and squared > 0 then return math.sqrt(squared) end
+    if not UI.Secret(squared) and squared and squared > 0 then return math.sqrt(squared) end
 end
 
 function Data.Distance(yd)

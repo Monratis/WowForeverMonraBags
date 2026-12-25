@@ -72,8 +72,8 @@ local function categoryRow(row)
     local icon
     local rowType = row.type
     local catIndex = row.categoryIndex
-    if rowType and not UI.Secret(rowType) and rowType == "category"
-        and catIndex and not UI.Secret(catIndex) then
+    if not UI.Secret(rowType) and rowType and rowType == "category"
+        and not UI.Secret(catIndex) and catIndex then
         local info = AuctionCategories and AuctionCategories[catIndex]
         local first = info and info.filters and info.filters[1]
         icon = first and ICONS[first.classID]
@@ -83,7 +83,7 @@ local function categoryRow(row)
 
     local text = row.Text
     if text then
-        local safeType = (rowType and not UI.Secret(rowType)) and rowType or nil
+        local safeType = (not UI.Secret(rowType) and rowType) and rowType or nil
         text:ClearAllPoints()
         text:SetPoint("LEFT", row, "LEFT", (safeType and INDENT[safeType]) or 8, 0)
         text:SetPoint("RIGHT", row, "RIGHT", -4, 0)
@@ -203,7 +203,7 @@ local function topTabs(frame)
     local first = _G.AuctionHouseFrameBuyTab or frame.BuyTab
     if forbidden(first) then return end
     local point, _, _, _, y = first:GetPoint(1)
-    if point and not UI.Secret(point) and y and not UI.Secret(y)
+    if not UI.Secret(point) and point and not UI.Secret(y) and y
         and point == "TOPLEFT" and math.abs(y + 2) < 0.5 then return end
     first:ClearAllPoints()
     first:SetPoint("TOPLEFT", frame, "TOPLEFT", 16, -2)

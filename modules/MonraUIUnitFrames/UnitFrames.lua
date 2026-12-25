@@ -212,7 +212,7 @@ local ORB_ART = "Interface\\AddOns\\MonraUIUnitFrames\\media\\orb"
 local REGEN_WAIT = 5
 
 local function spentMana(spell)
-    if not spell or UI.Secret(spell) then return false end
+    if UI.Secret(spell) or not spell then return false end
     local costs = C_Spell and C_Spell.GetSpellPowerCost and C_Spell.GetSpellPowerCost(spell)
     for _, cost in ipairs(costs or {}) do
         -- a cost the game hides is taken as paid
@@ -307,7 +307,9 @@ local function createResources()
         local showCombo = known and token == "ENERGY" or false
         combo:SetShown(showCombo)
         if showCombo then
-            local count = GetComboPoints and GetComboPoints("player", "target") or UnitPower("player", 4)
+            -- (the count may be secret: never asked whether it is there)
+            local count
+            if GetComboPoints then count = GetComboPoints("player", "target") else count = UnitPower("player", 4) end
             for _, p in ipairs(points) do p:SetValue(count) end
         end
         local showMana = druid and known and token ~= "MANA" or false

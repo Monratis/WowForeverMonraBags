@@ -576,8 +576,8 @@ function Bars.Create()
     end
     events:SetScript("OnEvent", function(_, event)
         if event == "PLAYER_REGEN_ENABLED" then
-            if pendingMicro then layMicro(pendingMicro) end
-            for n in pairs(pendingApply) do Bars.Apply(n) end
+            if pendingMicro then UI.Try(layMicro, pendingMicro) end
+            for n in pairs(pendingApply) do UI.Try(Bars.Apply, n) end
             bindKeys()
         elseif event == "UPDATE_BINDINGS" then
             bindKeys()
@@ -598,10 +598,10 @@ function Bars.Create()
             since, full = 0, 0
             wipe(due)
             for _, b in ipairs(buttons) do
-                if b:IsVisible() then refresh(b) end
+                if b:IsVisible() then UI.Try(refresh, b) end
             end
-            updatePet()
-            updateStance()
+            UI.Try(updatePet)
+            UI.Try(updateStance)
             return
         end
         if since >= 0.2 then due.usable = true end

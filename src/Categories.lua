@@ -577,7 +577,7 @@ local function BuildSetGearLookup(includeBank)
         for bag = 0, 5 do
             for slot = 1, C_Container.GetContainerNumSlots(bag) or 0 do
                 local id = C_Container.GetContainerItemID(bag, slot)
-                if id and not IsSecret(id) and _itemIDSetLookup[id] then
+                if not IsSecret(id) and id and _itemIDSetLookup[id] then
                     _setGearLookup[bag * 1000 + slot] = _itemIDSetLookup[id]
                 end
             end
@@ -587,7 +587,7 @@ local function BuildSetGearLookup(includeBank)
                 if type(bag) == "number" and bag > 5 then
                     for slot = 1, C_Container.GetContainerNumSlots(bag) or 0 do
                         local id = C_Container.GetContainerItemID(bag, slot)
-                        if id and not IsSecret(id) and _itemIDSetLookup[id] then
+                        if not IsSecret(id) and id and _itemIDSetLookup[id] then
                             _setGearLookup[bag * 1000 + slot] = _itemIDSetLookup[id]
                         end
                     end
@@ -666,7 +666,7 @@ function CategoryManager:RecordWornGear()
     db.wornGear = worn
     for slot = 1, LAST_EQUIP_SLOT do
         local id = GetInventoryItemID("player", slot)
-        if id and not IsSecret(id) then
+        if not IsSecret(id) and id then
             local list = worn[slot] or {}
             worn[slot] = list
             for i = #list, 1, -1 do
@@ -747,7 +747,7 @@ local function HasUseSpell(itemID, itemLink)
     local getSpell = C_Item and C_Item.GetItemSpell
     if not getSpell then return false end
     local query = (type(itemLink) == "string" and not IsSecret(itemLink) and itemLink) or itemID
-    if not query or IsSecret(query) then return false end
+    if IsSecret(query) or not query then return false end
     local ok, spellName = pcall(getSpell, query)
     if not ok then return false end
     if IsSecret(spellName) then return true end
@@ -785,7 +785,7 @@ end
 -- Trinkets, items with an active "Use:" spell, and Unique / Unique-Equipped items are never auto-junked
 -- or auto-sold by price rules, keeping quest rewards and utility items safe.
 function CategoryManager:IsSpecialUtilityGear(itemID, itemLink, bag, slot)
-    if not itemID or IsSecret(itemID) then return false end
+    if IsSecret(itemID) or not itemID then return false end
     if HasUseSpell(itemID, itemLink) then return true end
     if IsUniqueItem(bag, slot, itemLink) then return true end
     return false
@@ -873,7 +873,7 @@ local function IsGearUpgrade(itemLink, classID)
 end
 
 local function IsAutoQualityJunk(itemLink, itemID, bag, slot, slotQuality, classID, subClassID, equipSlot)
-    if not itemID or IsSecret(itemID) then return false end
+    if IsSecret(itemID) or not itemID then return false end
     if not classID and GetItemInfoInstantFn then
         local queryInst = (type(itemLink) == "string" and not IsSecret(itemLink) and itemLink) or itemID
         local _, _, _, eq, _, cid, scid = GetItemInfoInstantFn(queryInst)
@@ -891,8 +891,8 @@ local function IsAutoQualityJunk(itemLink, itemID, bag, slot, slotQuality, class
     local query = (type(itemLink) == "string" and not IsSecret(itemLink) and itemLink) or itemID
     if C_Item and C_Item.GetItemInfo and query then
         local _, _, iq, _, _, _, _, _, _, _, sp = C_Item.GetItemInfo(query)
-        if iq ~= nil and not IsSecret(iq) then itemQuality = iq end
-        if sp ~= nil and not IsSecret(sp) then sellPrice = sp end
+        if not IsSecret(iq) and iq ~= nil then itemQuality = iq end
+        if not IsSecret(sp) and sp ~= nil then sellPrice = sp end
     end
 
     -- Fail closed: take the higher of container quality and item quality, never junk if unknown.
@@ -954,7 +954,7 @@ function CategoryManager:IsObsoleteQuestItem(itemID, bag, slot)
 end
 
 function CategoryManager:IsJunk(itemID, quality, bag, slot, itemLink)
-    if not itemID or IsSecret(itemID) then return false end
+    if IsSecret(itemID) or not itemID then return false end
     local assignments = DB().itemAssignments
     local assigned = assignments and assignments[itemID]
     if assigned == JUNK_KEY then return true end
@@ -965,7 +965,7 @@ end
 
 -- Sold without asking: what the player marked as junk by hand, and items gray by both the slot and the item data.
 function CategoryManager:IsSureJunk(itemID, quality, itemLink)
-    if not itemID or IsSecret(itemID) then return false end
+    if IsSecret(itemID) or not itemID then return false end
     local assignments = DB().itemAssignments
     if assignments and assignments[itemID] == JUNK_KEY then return true end
     if IsSecret(quality) or quality ~= 0 or not (C_Item and C_Item.GetItemInfo) then return false end
@@ -1065,7 +1065,7 @@ local function ResolveItemIDAndClass(data)
     if not data then return nil, nil, nil end
     local info = data.info
     local itemID = (info and info.itemID) or (data.itemLink and ns.ItemIDFromString(data.itemLink))
-    if itemID and IsSecret(itemID) then itemID = nil end
+    if IsSecret(itemID) then itemID = nil end
     local classID = data._sortClassID
     local subClassID = data._sortSubClassID
     if (not classID or classID == 99 or subClassID == nil) and GetItemInfoInstantFn then
@@ -1177,7 +1177,7 @@ function CategoryManager:ClassifyItem(itemLink, itemID, bag, slot, quality, sepa
 
     if not skipQuestContainerQuery and bag and slot and C_Container and C_Container.GetContainerItemQuestInfo then
         local qinfo = C_Container.GetContainerItemQuestInfo(bag, slot)
-        if qinfo and not IsSecret(qinfo.isQuestItem) and (qinfo.isQuestItem or (qinfo.questID and not IsSecret(qinfo.questID))) then
+        if qinfo and not IsSecret(qinfo.isQuestItem) and (qinfo.isQuestItem or (not IsSecret(qinfo.questID) and qinfo.questID)) then
             local qi = QuestCategoryIndex(cats)
             if qi then return qi end
         end

@@ -83,15 +83,32 @@ local destroyed = 0
 local realDelete, realPickup, realHas = env.DeleteCursorItem, env.C_Container.PickupContainerItem, env.CursorHasItem
 local holding = false
 env.DeleteCursorItem = function() destroyed, holding = destroyed + 1, false end
-env.C_Container.PickupContainerItem = function() holding = true end
-env.CursorHasItem = function() return holding end
+env.C_Container.PickupContainerItem = function(bag, slot) holding = env.C_Container.GetContainerItemID(bag, slot) end
+env.CursorHasItem = function() return holding and true or false end
+local realInfo = env.GetCursorInfo
+env.GetCursorInfo = function()
+    if holding then return "item", holding end
+end
 Press("MonraBagPadMenu")
 ns.Pad.Move("UP")
 Press("MonraBagPadConfirm")
 assert(destroyed == 0, "the first press only asks")
 Press("MonraBagPadConfirm")
 assert(destroyed == 1, "the second press destroys")
+-- the bags change while the list is open: what lies in the slot now is not what the list was opened for
+local held = ns.Pad.Focused()
+local bag, slot = held:GetParent():GetID(), held:GetID()
+local old = env.C_Container.GetContainerItemID(bag, slot)
+local another = old == 9301 and 9302 or 9301
+Press("MonraBagPadMenu")
+ns.Pad.Move("UP")
+Press("MonraBagPadConfirm")
+c.setItem(bag, slot, another)
+Press("MonraBagPadConfirm")
+assert(destroyed == 1, "another item in the slot is never destroyed")
+c.setItem(bag, slot, old)
 env.DeleteCursorItem, env.C_Container.PickupContainerItem, env.CursorHasItem = realDelete, realPickup, realHas
+env.GetCursorInfo = realInfo
 Press("MonraBagPadNext")
 Press("MonraBagPadPrevious")
 

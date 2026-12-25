@@ -5,12 +5,12 @@ local text, color, tex = Kit.Text, Kit.Color, Kit.Tex
 local GOLD_TEXT, TEXT, MUTED = Kit.GOLD_TEXT, Kit.TEXT, Kit.MUTED
 
 local function safeNum(val, fallback)
-    if val == nil or UI.Secret(val) or type(val) ~= "number" then return fallback or 0 end
+    if UI.Secret(val) or val == nil or type(val) ~= "number" then return fallback or 0 end
     return val
 end
 
 local function safeStr(val, fallback)
-    if val == nil or UI.Secret(val) or type(val) ~= "string" then return fallback or "" end
+    if UI.Secret(val) or val == nil or type(val) ~= "string" then return fallback or "" end
     return val
 end
 
@@ -284,7 +284,7 @@ local pvp = {
                 ("%d / %d rank points"):format(math.floor(earned), math.floor(max)), 0.62, 0.22, 0.18)
         end
         local kills = GetPVPLifetimeStats and GetPVPLifetimeStats()
-        if kills and not UI.Secret(kills) and type(kills) == "number" then
+        if not UI.Secret(kills) and kills and type(kills) == "number" then
             page.kills:SetText(("Honorable kills: %d"):format(math.floor(kills)))
         else
             page.kills:SetText("")
@@ -316,7 +316,7 @@ local currency = {
             selected(row, not data.isHeader and page.picked ~= nil and data.currencyID == page.picked)
         end, function(data)
             if data.isHeader then C_CurrencyInfo.ExpandCurrencyList(data.index, not data.isHeaderExpanded)
-            elseif data.currencyID and not UI.Secret(data.currencyID) then page.picked = data.currencyID end
+            elseif not UI.Secret(data.currencyID) and data.currencyID then page.picked = data.currencyID end
             page.window:Refresh()
         end)
     end,
@@ -328,7 +328,7 @@ local currency = {
             if data then
                 data.index = i
                 items[#items + 1] = data
-                if not data.isHeader and data.currencyID and not UI.Secret(data.currencyID)
+                if not data.isHeader and not UI.Secret(data.currencyID) and data.currencyID
                     and data.currencyID == page.picked then
                     chosen = data
                 end
@@ -336,7 +336,7 @@ local currency = {
         end
         if not chosen then
             for _, data in ipairs(items) do
-                if not data.isHeader and data.currencyID and not UI.Secret(data.currencyID) then
+                if not data.isHeader and not UI.Secret(data.currencyID) and data.currencyID then
                     chosen, page.picked = data, data.currencyID
                     break
                 end
@@ -428,7 +428,7 @@ local statistics = {
             local quantity, skip, id = GetStatistic(page.picked, i)
             if not skip and id then
                 local value
-                if quantity == nil or UI.Secret(quantity) then
+                if UI.Secret(quantity) or quantity == nil then
                     value = "--"
                 elseif quantity == 0 or quantity == "0" then
                     value = "--"

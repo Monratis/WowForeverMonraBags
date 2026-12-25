@@ -14,7 +14,7 @@ end
 -- the state a name is in, from the colour the game gave it (nil: already ours, or not one of the three)
 local function stateOf(text)
     local r, g, b = text:GetTextColor()
-    if not r or UI.Secret(r) or UI.Secret(g) or UI.Secret(b) then return nil end
+    if UI.Secret(r) or not r or UI.Secret(g) or UI.Secret(b) then return nil end
     if r > 0.98 and g > 0.7 and g < 0.88 and b < 0.03 then return "loadable" end
     if r > 0.98 and g < 0.2 and b < 0.2 then return "faulty" end
     if math.abs(r - 0.5) < 0.02 and math.abs(g - r) < 0.02 and math.abs(b - r) < 0.02 then return "off" end

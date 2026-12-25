@@ -37,7 +37,7 @@ end
 local function ink(text, role)
     if not isKind(text, "FontString") then return end
     local r, g, b = text:GetTextColor()
-    if r == nil or UI.Secret(r) or UI.Secret(g) or UI.Secret(b) then return end
+    if UI.Secret(r) or r == nil or UI.Secret(g) or UI.Secret(b) then return end
     local last = made[text]
     local ours = last and math.abs(r - last.r) + math.abs(g - last.g) + math.abs(b - last.b) < 0.02
     local state = role

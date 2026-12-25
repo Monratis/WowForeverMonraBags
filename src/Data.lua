@@ -118,7 +118,8 @@ function Hold.Release()
     Hold.events.bags = false
     Hold.events.bank = false
     for _, cb in ipairs(Hold._callbacks) do
-        cb(dirtyBags, dirtyBank)
+        local ok, err = pcall(cb, dirtyBags, dirtyBank)
+        if not ok then geterrorhandler()(err) end
     end
 end
 
@@ -614,7 +615,7 @@ local function ScanLinkLines(itemLink, callback)
 end
 
 local function IsRedColor(c)
-    return c and c.r and not IsSecret(c.r) and c.r > 0.85 and (c.g or 0) < 0.28 and (c.b or 0) < 0.28
+    return c and not IsSecret(c.r) and c.r and c.r > 0.85 and (c.g or 0) < 0.28 and (c.b or 0) < 0.28
 end
 
 -- Turns a Blizzard format string ("Requires Level %d", "%1$s") into an anchored Lua pattern.
@@ -1008,8 +1009,8 @@ do
 
         local link = data.itemLink or (info and info.hyperlink)
         local itemID = (info and info.itemID) or (link and ItemIDFromString(link))
-        if itemID and IsSecret(itemID) then itemID = nil end
-        if link and IsSecret(link) then link = nil end
+        if IsSecret(itemID) then itemID = nil end
+        if IsSecret(link) then link = nil end
 
         if classFile == "MAGE" then
             if IsMageConjuredFoodOrWater(data.bag, data.slot, link, itemID, data) then

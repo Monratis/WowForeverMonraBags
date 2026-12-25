@@ -76,6 +76,7 @@ do
     local UI = blank({
         DB = function() return { pos = {} } end,
         Secret = secret,
+        Try = function(fn, ...) fn(...) return true end,
         Fill = function() return widget() end,
         Font = function() return widget() end,
         Border = function() return { widget(), widget(), widget(), widget() } end,
@@ -193,6 +194,7 @@ do
     local UI = blank({
         DB = function() return db end,
         Secret = secret,
+        Try = function(fn, ...) fn(...) return true end,
         Module = function(_, fn) start = fn end,
         GroupButtons = group,
         Healer = false,
@@ -328,6 +330,7 @@ do
     local UI = blank({
         DB = function() return {} end,
         Secret = secret,
+        Try = function(fn, ...) fn(...) return true end,
         Fill = function() return widget() end,
         Module = function(_, fn) start = fn end,
         GroupButtons = group,

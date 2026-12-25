@@ -51,6 +51,7 @@ do
     local SECRET = {}
     local UI = blank({
         Secret = function(v) return v == SECRET end,
+        Try = function(fn, ...) fn(...) return true end,
         Border = function() return { widget(), widget(), widget(), widget() } end,
         Font = widget,
     })
@@ -142,6 +143,7 @@ local function frames(class)
         Frames = Frames,
         DB = function() return db end,
         Secret = function() return false end,
+        Try = function(fn, ...) fn(...) return true end,
         Border = function() return { widget(), widget(), widget(), widget() } end,
         Font = widget,
         Module = function(_, fn) start = fn end,

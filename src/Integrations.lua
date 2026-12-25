@@ -84,7 +84,7 @@ local function BagCounts()
         for slot = 1, (GetSlotsFn and GetSlotsFn(bag) or 0) do
             local info = GetContainerItemInfoFn and GetContainerItemInfoFn(bag, slot)
             local id = info and info.itemID
-            if id and not ns.IsSecret(id) then
+            if not ns.IsSecret(id) and id then
                 counts[id] = (counts[id] or 0) + (tonumber(info.stackCount) or 1)
             end
         end

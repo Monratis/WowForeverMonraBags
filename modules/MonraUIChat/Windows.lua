@@ -328,7 +328,7 @@ local function flatten(frame, depth)
                 local atlas = region.GetAtlas and region:GetAtlas()
                 local tex = not atlas and region.GetTexture and region:GetTexture() or nil
                 local val = atlas or tex
-                if val and not UI.Secret(val) then
+                if not UI.Secret(val) and val then
                     local file = tostring(val):lower()
                     if file:find("dialogbox", 1, true) or file:find("diamondmetal", 1, true) then region:SetAlpha(0) end
                 end

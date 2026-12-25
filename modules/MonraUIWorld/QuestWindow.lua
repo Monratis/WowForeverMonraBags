@@ -151,7 +151,7 @@ local quests = {
             end,
             click = function(info)
                 if info.header then
-                    if info.title ~= nil and not UI.Secret(info.title) then
+                    if not UI.Secret(info.title) and info.title ~= nil then
                         page.closed[info.title] = not page.closed[info.title] or nil
                     end
                 else

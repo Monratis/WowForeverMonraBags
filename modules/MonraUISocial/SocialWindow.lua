@@ -16,7 +16,7 @@ local function plain(value)
 end
 
 local function classColor(name)
-    if not name or UI.Secret(name) then return nil end
+    if UI.Secret(name) or not name then return nil end
     local direct = RAID_CLASS_COLORS and RAID_CLASS_COLORS[name]
     if direct then return { direct.r, direct.g, direct.b } end
     for token, words in pairs(LOCALIZED_CLASS_NAMES_MALE or {}) do
@@ -334,7 +334,7 @@ local function clubMembers(club)
     if not club then return out end
     local offline = Enum.ClubMemberPresence and Enum.ClubMemberPresence.Offline or 3
     local ids = C_Club.GetClubMembers(club)
-    if not ids or UI.Secret(ids) then return out end
+    if UI.Secret(ids) or not ids then return out end
     for _, id in ipairs(ids) do
         local m = C_Club.GetMemberInfo(club, id)
         local name = m and plain(m.name)
@@ -391,7 +391,7 @@ local asked = {} -- streams whose older messages were already requested
 local function communities()
     local out = {}
     local list = C_Club and C_Club.GetSubscribedClubs and C_Club.GetSubscribedClubs()
-    if not list or UI.Secret(list) then return out end
+    if UI.Secret(list) or not list then return out end
     local guildType = Enum.ClubType and Enum.ClubType.Guild or 2
     for _, club in ipairs(list) do
         local id, name = plain(club.clubId), plain(club.name)
@@ -404,7 +404,7 @@ end
 local function channels(club)
     local out = {}
     local list = club and C_Club.GetStreams(club)
-    if not list or UI.Secret(list) then return out end
+    if UI.Secret(list) or not list then return out end
     for _, stream in ipairs(list) do
         local id, name = plain(stream.streamId), plain(stream.name)
         if id then out[#out + 1] = { id = id, name = name or "Chat" } end
@@ -443,7 +443,7 @@ end
 
 local function history(club, stream)
     local ranges = C_Club.GetMessageRanges(club, stream)
-    if not ranges or UI.Secret(ranges) or #ranges == 0 then
+    if UI.Secret(ranges) or not ranges or #ranges == 0 then
         local key = tostring(club) .. ":" .. tostring(stream)
         if not asked[key] then
             asked[key] = true

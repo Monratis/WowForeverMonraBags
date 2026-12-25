@@ -253,7 +253,7 @@ local function layoutTabs()
             local text = tab.Text
             if set.tabPad > 0 and text then
                 local w = text:GetStringWidth()
-                if w and not UI.Secret(w) then tab:SetWidth(w + 2 * set.tabPad) end
+                if not UI.Secret(w) and w then tab:SetWidth(w + 2 * set.tabPad) end
             end
             if set.tabGap > 0 and previous and tab:GetParent() == previous:GetParent() then
                 tab:ClearAllPoints()

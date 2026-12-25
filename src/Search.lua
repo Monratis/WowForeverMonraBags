@@ -136,7 +136,7 @@ local BIND_QUEST      = BIND_ENUM.Quest or 4
 local function GetItemNameClean(data)
     if data._cleanName ~= nil then return data._cleanName end
     local name = data._sortName or ""
-    if name == "" and data.itemLink and not IsSecret(data.itemLink) then
+    if name == "" and not IsSecret(data.itemLink) and data.itemLink then
         name = data.itemLink:match("%[(.-)%]") or ""
     end
     local cleaned = Clean(name)
@@ -249,7 +249,7 @@ local function ItemIsQuest(data, isReadOnly)
     local info = data.info or {}
     if not isReadOnly and data.bag and data.slot and C_Container and C_Container.GetContainerItemQuestInfo then
         local q = C_Container.GetContainerItemQuestInfo(data.bag, data.slot)
-        if q and not IsSecret(q.isQuestItem) and (q.isQuestItem or (q.questID and not IsSecret(q.questID))) then
+        if q and not IsSecret(q.isQuestItem) and (q.isQuestItem or (not IsSecret(q.questID) and q.questID)) then
             return true
         end
     end

@@ -32,7 +32,7 @@ end
 -- quality colours of items and the class colours of units keep their meaning.
 local function legible(text)
     local r, g, b = text:GetTextColor()
-    if not r or UI.Secret(r) or UI.Secret(g) or UI.Secret(b) then return end
+    if UI.Secret(r) or not r or UI.Secret(g) or UI.Secret(b) then return end
     if ratioToGround(r, g, b) >= WCAG then return end
     for step = 1, 20 do
         local t = step * 0.05
@@ -47,7 +47,7 @@ end
 local PAD = 2 -- beside the lines, for the bar; above and below the game's own margin is enough
 
 local function usable(value)
-    return value ~= nil and not UI.Secret(value)
+    return not UI.Secret(value) and value ~= nil
 end
 
 -- A unit's name in its class colour (a player) or how it takes to us (anyone else); a player's guild steps back.
@@ -215,9 +215,9 @@ local function addIcon(tooltip, data, find)
     local id = data and data.id
     if not (first and id) or UI.Secret(id) then return end
     local text = first:GetText()
-    if not text or UI.Secret(text) or text:find("|T", 1, true) or text:find("|A", 1, true) then return end
+    if UI.Secret(text) or not text or text:find("|T", 1, true) or text:find("|A", 1, true) then return end
     local icon = find(id)
-    if not icon or UI.Secret(icon) then return end
+    if UI.Secret(icon) or not icon then return end
     first:SetText("|T" .. icon .. ":20:20:0:0:64:64:5:59:5:59|t " .. text)
 end
 
@@ -235,7 +235,7 @@ local function watch()
     processor.AddTooltipPostCall(processor.AllTypes, function(tooltip, data)
         if not ours[tooltip] then return end
         local dtype = data and data.type
-        if dtype ~= nil and not UI.Secret(dtype) then
+        if not UI.Secret(dtype) and dtype ~= nil then
             local find = iconByType[dtype]
             if find then addIcon(tooltip, data, find) end
         end

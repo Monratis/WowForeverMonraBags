@@ -56,6 +56,7 @@ env.MonraUI = { UI = {
     WHITE = "white",
     STYLE = setmetatable({}, { __index = function() return color end }),
     Secret = function() return false end,
+    Try = function(fn, ...) fn(...) return true end,
     Paint = function() count("paint") end,
     Color = function() end,
     Tint = function() end,

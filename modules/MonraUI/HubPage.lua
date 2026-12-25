@@ -189,7 +189,7 @@ local function build(api)
 
     if UI.Units then framesPage(api, cat) end
     if UI.ModuleOn("units") or UI.ModuleOn("group") then lookPage(api, cat) end
-    for _, page in ipairs(modules) do page(api, cat) end
+    for _, page in ipairs(modules) do UI.Try(page, api, cat) end
 end
 
 if MonraHub then MonraHub:Register("MonraUI", build) end

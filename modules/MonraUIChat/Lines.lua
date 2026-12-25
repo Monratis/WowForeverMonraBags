@@ -122,7 +122,7 @@ local function watch(frame)
         if not self.TransformMessages then return end
         local num = self.GetNumMessages and self:GetNumMessages() or 0
         local last = num > 0 and self.GetMessageInfo and self:GetMessageInfo(num)
-        if last == nil or UI.Secret(last) or last ~= text then return end
+        if UI.Secret(last) or last == nil or last ~= text then return end
         -- Fallback when historyBuffer layout differs: rewrite a single matching message
         local done = false
         self:TransformMessages(function(message)

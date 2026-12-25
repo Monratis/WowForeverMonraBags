@@ -76,6 +76,19 @@ function UI.Secret(value)
     return issecretvalue ~= nil and issecretvalue(value) or false
 end
 
+-- Runs one part of a shared pass: its error is told once, and never stops the parts after it.
+local told = {}
+function UI.Try(fn, ...)
+    local ok, err = pcall(fn, ...)
+    if ok then return true end
+    local key = UI.Secret(err) and "secret" or tostring(err)
+    if not told[key] then
+        told[key] = true
+        geterrorhandler()(err)
+    end
+    return false
+end
+
 function UI.Font(parent, size, justify)
     local text = parent:CreateFontString(nil, "OVERLAY")
     text:SetFont(STANDARD_TEXT_FONT, size, "OUTLINE")
@@ -188,7 +201,7 @@ screen:SetScript("OnEvent", function(self, event)
         self:UnregisterEvent("PLAYER_REGEN_ENABLED")
         if pendingPlace then
             pendingPlace = false
-            for _, mover in ipairs(movers) do place(mover) end
+            for _, mover in ipairs(movers) do UI.Try(place, mover) end
         end
         if next(pendingHide) then
             local todo = pendingHide
@@ -202,13 +215,13 @@ screen:SetScript("OnEvent", function(self, event)
         self:RegisterEvent("PLAYER_REGEN_ENABLED")
         return
     end
-    for _, mover in ipairs(movers) do place(mover) end
+    for _, mover in ipairs(movers) do UI.Try(place, mover) end
 end)
 
 function UI.ResetPlaces()
     if InCombatLockdown() then return UI.Say("Not in combat.") end
     wipe(UI.DB().pos)
-    for _, mover in ipairs(movers) do place(mover) end
+    for _, mover in ipairs(movers) do UI.Try(place, mover) end
     if MonraEditMode then MonraEditMode.Refresh() end
 end
 

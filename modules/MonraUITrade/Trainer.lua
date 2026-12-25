@@ -31,7 +31,7 @@ end
 
 local function recolourWords(text)
     local words = text:GetText()
-    if not words or UI.Secret(words) then return end
+    if UI.Secret(words) or not words then return end
     if words:find(RED, 1, true) or words:find(GREY, 1, true) then
         local bad = hex(STYLE.bad or { 1, 0.38, 0.32 })
         local fixed = words:gsub("|cff808080(.-)|r", "%1"):gsub("|cffff0000", function() return bad end)

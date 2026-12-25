@@ -61,8 +61,8 @@ local function columns(talents)
     local w = talents:GetWidth()
     local h = talents:GetHeight()
     local tTop = talents:GetTop()
-    if not w or UI.Secret(w) or w <= 0 then return end
-    if not h or UI.Secret(h) then h = 0 end
+    if UI.Secret(w) or not w or w <= 0 then return end
+    if UI.Secret(h) or not h then h = 0 end
     if UI.Secret(tTop) then tTop = nil end
     local height = h - 40
     local heads = talents.treeHeaders or {}
@@ -72,7 +72,7 @@ local function columns(talents)
         local headTop = 76
         if head and not forbidden(head) and tTop then
             local hTop = head:GetTop()
-            if hTop and not UI.Secret(hTop) then headTop = tTop - hTop end
+            if not UI.Secret(hTop) and hTop then headTop = tTop - hTop end
         end
         if col.left ~= left or col.right ~= right or col.headTop ~= headTop or col.height ~= height then
             col.left, col.right, col.headTop, col.height = left, right, headTop, height
@@ -102,7 +102,7 @@ local function columns(talents)
                 info.topTexCoord, info.bottomTexCoord)
         end
         local rawSpent = head and not forbidden(head) and head.Text and head.Text:GetText()
-        local spent = (rawSpent and not UI.Secret(rawSpent) and tonumber(rawSpent)) or 0
+        local spent = (not UI.Secret(rawSpent) and rawSpent and tonumber(rawSpent)) or 0
         local dim = spent < 1
         if col.dim ~= dim then
             col.dim = dim
@@ -114,15 +114,15 @@ end
 
 -- the school's own picture from the spellbook: the game leaves a tree head without one
 local function schoolIcon(name)
-    if not name or UI.Secret(name) then return nil end
+    if UI.Secret(name) or not name then return nil end
     local cached = iconCache[name]
     if cached ~= nil then return cached or nil end
     if not (C_SpellBook and C_SpellBook.GetNumSpellBookSkillLines) then return nil end
     local count = C_SpellBook.GetNumSpellBookSkillLines()
-    if not count or UI.Secret(count) then return nil end
+    if UI.Secret(count) or not count then return nil end
     for i = 1, count do
         local line = C_SpellBook.GetSpellBookSkillLineInfo(i)
-        if line and line.name and not UI.Secret(line.name) and line.name == name then
+        if line and not UI.Secret(line.name) and line.name and line.name == name then
             iconCache[name] = line.iconID or false
             return line.iconID
         end
@@ -157,14 +157,14 @@ local function treeHeads(talents)
             clear(head.Icon)
             clear(head.Text)
             local name = head.Name and head.Name:GetText()
-            local texID = (name and not UI.Secret(name) and schoolIcon(name))
+            local texID = (not UI.Secret(name) and name and schoolIcon(name))
                 or (head.Icon and head.Icon:GetTexture()) or 134400
             if ours.texID ~= texID then
                 ours.texID = texID
                 ours.icon:SetTexture(texID)
             end
             local rawSpent = head.Text and head.Text:GetText()
-            local spent = (rawSpent and not UI.Secret(rawSpent) and tonumber(rawSpent)) or 0
+            local spent = (not UI.Secret(rawSpent) and rawSpent and tonumber(rawSpent)) or 0
             if ours.spent ~= spent then
                 ours.spent = spent
                 ours.icon:SetDesaturated(spent < 1)
@@ -225,8 +225,8 @@ local function node(button)
     local info = button:GetNodeInfo()
     local rank = info and (info.currentRank or info.ranksPurchased)
     local most = info and info.maxRanks
-    if not rank or UI.Secret(rank) or type(rank) ~= "number" then rank = 0 end
-    if not most or UI.Secret(most) or type(most) ~= "number" then most = 1 end
+    if UI.Secret(rank) or not rank or type(rank) ~= "number" then rank = 0 end
+    if UI.Secret(most) or not most or type(most) ~= "number" then most = 1 end
     -- the game greys the picture of what cannot be taken yet: we follow it
     local shut = button.Icon:IsDesaturated() and rank == 0
     if ours.lastRank == rank and ours.lastMost == most and ours.lastShut == shut then return end

@@ -43,7 +43,7 @@ Slots.Meta = Meta
 -------------------------------------------------------------------------------
 
 function Slots.FormatStackCount(count, isRecentGained)
-    if not count or IsSecret(count) or count <= 1 then
+    if IsSecret(count) or not count or count <= 1 then
         if isRecentGained and not IsSecret(count) and count == 1 then return "+1" end
         return ""
     end

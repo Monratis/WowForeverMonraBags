@@ -29,7 +29,7 @@ end
 local function ink(text)
     if not isType(text, "FontString") then return end
     local r, g, b = text:GetTextColor()
-    if not r or UI.Secret(r) or UI.Secret(g) or UI.Secret(b) then return end
+    if UI.Secret(r) or not r or UI.Secret(g) or UI.Secret(b) then return end
     local grey = math.abs(r - g) < 0.06 and math.abs(g - b) < 0.06
     if grey and r > 0.2 and r < 0.7 then UI.Color(text, STYLE.dim) end
 end

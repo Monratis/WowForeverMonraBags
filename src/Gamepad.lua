@@ -393,7 +393,13 @@ local function Actions(bag, slot, info)
     Add(L("pad_destroy"), function()
         ClearCursor()
         C_Container.PickupContainerItem(bag, slot)
-        if CursorHasItem() then DeleteCursorItem() end
+        -- only ever the item the list was opened for
+        local kind, itemID = GetCursorInfo()
+        if kind == "item" and itemID == info.itemID then
+            DeleteCursorItem()
+        else
+            ClearCursor()
+        end
     end, L("pad_destroy_sure"))
     return list
 end
@@ -413,8 +419,19 @@ end
 local function CloseMenu()
     if not menu:IsShown() then return end
     menu:Hide()
-    menu.actions, menu.asking = nil, nil
+    menu.actions, menu.asking, menu.item = nil, nil, nil
     bound = nil
+end
+
+-- The bags change by themselves (loot, a sort, a finished quest): the open list belongs to one item, and must
+-- never be run on whatever has taken its slot since.
+local function MenuItemMoved()
+    local item = menu.item
+    if not (item and focused and IsItem(focused)) then return true end
+    local bag, slot = ItemSlot(focused)
+    if bag ~= item.bag or slot ~= item.slot then return true end
+    local info = C_Container.GetContainerItemInfo(bag, slot)
+    return not info or info.itemID ~= item.itemID or info.hyperlink ~= item.hyperlink
 end
 
 local function OpenMenu()
@@ -428,6 +445,7 @@ local function OpenMenu()
     local info = bag and C_Container.GetContainerItemInfo(bag, slot)
     if not info then return end
     menu.actions, menuAt, bound = Actions(bag, slot, info), 1, nil
+    menu.item = { bag = bag, slot = slot, itemID = info.itemID, hyperlink = info.hyperlink }
     menu:ClearAllPoints()
     menu:SetPoint("TOPLEFT", focused, "TOPRIGHT", 4, 0)
     menu:SetHeight(#menu.actions * 20 + 10)
@@ -441,6 +459,12 @@ local function RunMenu()
     local index = menuAt
     local action = menu.actions[index]
     if not action then return end
+    if MenuItemMoved() then
+        CloseMenu()
+        Bind()
+        ShowTooltip()
+        return
+    end
     if action.confirm and menu.asking ~= index then
         menu.asking = index
         PaintMenu()
@@ -561,7 +585,7 @@ local function Refresh()
     end
     if Overridden() then bound = nil end
     if menu:IsShown() then
-        if focused and focused:IsVisible() then
+        if focused and focused:IsVisible() and not MenuItemMoved() then
             Bind()
             return
         end

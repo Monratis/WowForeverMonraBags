@@ -37,12 +37,36 @@ local function field(page, x, y, width, height, multi)
     return box
 end
 
+-- The game keeps macros in the order of their names: when one is made, renamed or deleted (here, in the game's
+-- window or by another addon) the numbers of the others move. The number the shown macro has now; nil when it is gone.
+local function current(page)
+    local held = page.held
+    if not held or not page.picked then return page.picked end
+    local name, _, body = GetMacroInfo(page.picked)
+    if name == held.name and body == held.body then return page.picked end
+    local shared, mine = GetNumMacros()
+    local first, last = 1, shared or 0
+    if page.picked > account() then first, last = account() + 1, account() + (mine or 0) end
+    local named, count
+    for i = first, last do
+        local other, _, text_ = GetMacroInfo(i)
+        if other == held.name then
+            if text_ == held.body then return i end
+            named, count = i, (count or 0) + 1
+        end
+    end
+    -- its text was changed elsewhere: still the same macro, when no other has that name
+    return count == 1 and named or nil
+end
+
 local function save(page)
-    local i = page.picked
-    if not i or inFight() then return end
+    if not page.picked or inFight() then return end
+    local i = current(page)
+    if not i then return Kit.Say("That macro is no longer there: nothing was saved.") end
     local name = page.name:GetText()
     if name == "" then name = "Macro" end
     local _, icon = GetMacroInfo(i)
+    page.held = nil
     page.picked = EditMacro(i, name, icon or ICON, page.text:GetText()) or i
     page.loaded = nil
 end
@@ -63,7 +87,7 @@ StaticPopupDialogs.MONRAUI_DELETE_MACRO = {
     OnAccept = function(_, data)
         if InCombatLockdown() or not data or not data.index then return end
         local curName = GetMacroInfo(data.index)
-        if curName ~= data.name then return end
+        if curName ~= data.name or select(3, GetMacroInfo(data.index)) ~= data.body then return end
         DeleteMacro(data.index)
         data.page.picked, data.page.loaded = nil, nil
         data.page.window:Refresh()
@@ -126,16 +150,18 @@ local macros = {
         end
         page.save = button(1, "Save", function() save(page) end)
         page.take = button(2, "Pick up", function()
-            if page.picked and not inFight() then PickupMacro(page.picked) end
+            local i = current(page)
+            if i and not inFight() then PickupMacro(i) end
         end)
         page.drop = button(3, "Delete", function()
-            if page.picked and not inFight() then
-                local name = GetMacroInfo(page.picked)
+            local i = current(page)
+            if i and not inFight() then
+                local name, _, body = GetMacroInfo(i)
                 if not name then return end
                 local display = name:gsub("%%", "%%%%")
                 local popup = StaticPopup_Show("MONRAUI_DELETE_MACRO", display)
                 if popup then
-                    popup.data = { index = page.picked, name = name, isCharacter = page.picked > account(), page = page }
+                    popup.data = { index = i, name = name, body = body, page = page }
                 end
             end
         end)
@@ -144,6 +170,10 @@ local macros = {
     end,
     refresh = function(page)
         local items, chosen = {}, nil
+        if page.loaded then -- the shown macro may have another number now: it is followed, its typed text kept
+            page.picked = current(page)
+            page.loaded = page.picked
+        end
         local shared, mine = GetNumMacros()
         local function add(i)
             local name, icon, body = GetMacroInfo(i)
@@ -162,6 +192,7 @@ local macros = {
         -- only when another macro is picked: typing is not overwritten by a refresh
         if page.loaded ~= page.picked then
             page.loaded = page.picked
+            page.held = chosen and { name = chosen.name, body = chosen.body }
             page.name:SetText(chosen and chosen.name or "")
             page.text:SetText(chosen and chosen.body or "")
         end

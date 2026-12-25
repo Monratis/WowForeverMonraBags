@@ -319,7 +319,7 @@ local function sideNotes(title)
     for _, region in ipairs({ title:GetRegions() }) do
         if region ~= title.Text and region.GetObjectType and region:GetObjectType() == "FontString" then
             local words = region:GetText()
-            if region == title.TagText or (words and not UI.Secret(words) and words:find("^%d+/%d+$")) then
+            if region == title.TagText or (not UI.Secret(words) and words and words:find("^%d+/%d+$")) then
                 region:SetTextColor(STYLE.dim[1], STYLE.dim[2], STYLE.dim[3])
             end
         end
@@ -385,7 +385,7 @@ local function questRows()
     if objectives then
         for line in objectives:EnumerateActive() do
             local id, bottom = line.questID, line:GetBottom()
-            if id and bottom and not UI.Secret(bottom) and (not lowest[id] or bottom < lowest[id]) then
+            if id and not UI.Secret(bottom) and bottom and (not lowest[id] or bottom < lowest[id]) then
                 lowest[id] = bottom
             end
         end
@@ -394,7 +394,7 @@ local function questRows()
     local rows = {}
     for title in titles:EnumerateActive() do
         local top = title:GetTop()
-        if top and not UI.Secret(top) then rows[#rows + 1] = title end
+        if not UI.Secret(top) and top then rows[#rows + 1] = title end
     end
     table.sort(rows, function(a, b) return a:GetTop() > b:GetTop() end)
     for _, title in ipairs(rows) do

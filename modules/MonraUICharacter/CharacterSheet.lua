@@ -80,7 +80,7 @@ local function banner(scene)
     end
     local side = Skin.Side()
     local width = scene:GetWidth()
-    if not width or UI.Secret(width) or type(width) ~= "number" then width = 0 end
+    if UI.Secret(width) or not width or type(width) ~= "number" then width = 0 end
     if art.side == side and art.width == width then return end
     art.side, art.width = side, width
     art.paint:SetShown(side and true or false)
