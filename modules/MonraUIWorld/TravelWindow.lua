@@ -402,8 +402,14 @@ UI.Module("skinworld", function()
     events:RegisterEvent("PLAYER_MONEY")
     events:RegisterEvent("TAXIMAP_OPENED")
     events:RegisterEvent("TAXIMAP_CLOSED")
+    -- WoW Forever routes flight masters through ShowTaxiMapFrame / ShowFlightMapFrame (FlightMapFrame)
+    ShowTaxiMapFrame = function() open(taxi, "fly") end
+    ShowFlightMapFrame = ShowTaxiMapFrame
     if _G.TaxiFrame and not InCombatLockdown() then
         pcall(_G.TaxiFrame.UnregisterEvent, _G.TaxiFrame, "TAXIMAP_OPENED")
+    end
+    if _G.FlightMapFrame and not InCombatLockdown() then
+        pcall(_G.FlightMapFrame.UnregisterEvent, _G.FlightMapFrame, "TAXIMAP_OPENED")
     end
     if ItemTextFrame then
         for _, event in ipairs({ "ITEM_TEXT_BEGIN", "ITEM_TEXT_TRANSLATION", "ITEM_TEXT_READY", "ITEM_TEXT_CLOSED" }) do
