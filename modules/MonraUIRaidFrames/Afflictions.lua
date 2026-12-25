@@ -104,10 +104,21 @@ UI.HubPage(function(api, parent)
     end))
 end)
 
-local function isGroupUnit(unit)
-    return type(unit) == "string"
-        and (unit == "player" or unit:find("^party%d+$") ~= nil or unit:find("^raid%d+$") ~= nil)
-end
+local GROUP_UNITS = { player = true }
+for i = 1, 4 do GROUP_UNITS["party" .. i] = true end
+for i = 1, 40 do GROUP_UNITS["raid" .. i] = true end
+
+-- auras change many times in one frame of a big pull: each unit is redrawn once, at the frame's end
+local stale = {}
+local flusher = CreateFrame("Frame")
+flusher:Hide()
+flusher:SetScript("OnUpdate", function(self)
+    self:Hide()
+    for _, f in ipairs(buttons) do
+        if f.unit and stale[f.unit] then update(f) end
+    end
+    wipe(stale)
+end)
 
 local function build()
     local group = UI.GroupButtons
@@ -127,9 +138,13 @@ local function build()
     events:RegisterEvent("GROUP_ROSTER_UPDATE")
     events:RegisterEvent("PLAYER_ENTERING_WORLD")
     events:SetScript("OnEvent", function(_, event, unit)
-        if event == "UNIT_AURA" and not isGroupUnit(unit) then return end
-        for _, f in ipairs(buttons) do
-            if f:IsVisible() and (event ~= "UNIT_AURA" or f.unit == unit) then update(f) end
+        -- a unit the game will not name could be any of them
+        if event ~= "UNIT_AURA" or UI.Secret(unit) then
+            wipe(stale)
+            updateAll()
+        elseif GROUP_UNITS[unit] then
+            stale[unit] = true
+            flusher:Show()
         end
     end)
     updateAll()

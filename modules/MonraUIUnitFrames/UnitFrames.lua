@@ -39,10 +39,15 @@ local function updateCast(cb)
             cb:SetTimerDuration(cb.duration, Enum.StatusBarInterpolation.Immediate,
                 channel and direction.RemainingTime or direction.ElapsedTime)
         end
-    elseif type(startMs) ~= "nil" and type(endMs) ~= "nil" and not UI.Secret(startMs) and not UI.Secret(endMs) then
+    end
+    -- the game may have no duration to give although it has the function for it
+    if not cb.duration and type(startMs) ~= "nil" and type(endMs) ~= "nil"
+        and not UI.Secret(startMs) and not UI.Secret(endMs) then
         cb.from, cb.to = startMs / 1000, endMs / 1000
         cb:SetMinMaxValues(0, cb.to - cb.from)
     end
+    -- nothing to count: the last cast's seconds must not stay
+    if not cb.duration and not cb.to then cb.time:SetText("") end
     cb.textTimer = 1
     cb:Show()
 end
@@ -63,7 +68,7 @@ end
 local function sizeCast(cb, width, height)
     cb:SetSize(width - height - 3, height)
     cb.icon:SetSize(height, height)
-    cb.spark:SetSize(12, height * 2)
+    if cb.spark then cb.spark:SetSize(12, height * 2) end -- the preview's bar has none
 end
 
 local function castBar(unit, width, height)
@@ -102,6 +107,32 @@ local function castBar(unit, width, height)
     cb:SetScript("OnUpdate", tickCast)
     updateCast(cb)
     return cb
+end
+
+---------------------------------------------------------------------------
+-- One redraw a frame
+---------------------------------------------------------------------------
+-- Effects and power change several times within one frame: each owner is redrawn once, at the frame's end.
+local stale = {} -- owner -> its redraw
+local flusher = CreateFrame("Frame")
+flusher:Hide()
+flusher:SetScript("OnUpdate", function(self)
+    self:Hide()
+    for owner, redraw in pairs(stale) do
+        stale[owner] = nil
+        redraw(owner)
+    end
+end)
+
+local function later(owner, redraw)
+    stale[owner] = redraw
+    flusher:Show()
+end
+
+-- at once, e.g. on a new target: the last one's effects must not be seen on it
+local function now(owner, redraw)
+    stale[owner] = nil
+    redraw(owner)
 end
 
 ---------------------------------------------------------------------------
@@ -146,7 +177,7 @@ local function updateAuras(row)
         icon.texture:SetTexture(aura.icon)
         local id = aura.auraInstanceID
         local counted, count = pcall(C_UnitAuras.GetAuraApplicationDisplayCount, unit, id, 2)
-        icon.count:SetText(counted and count or "")
+        if counted and type(count) ~= "nil" then icon.count:SetText(count) else icon.count:SetText("") end
         local timed, duration = pcall(C_UnitAuras.GetAuraDuration, unit, id)
         if timed and duration then icon.cooldown:SetCooldownFromDurationObject(duration) else icon.cooldown:Clear() end
         icon:Show()
@@ -164,7 +195,10 @@ local function auraRow(f, unit, harmful, y, fromRight)
     row:RegisterUnitEvent("UNIT_AURA", unit)
     row:RegisterEvent("PLAYER_ENTERING_WORLD")
     if unit == "target" then row:RegisterEvent("PLAYER_TARGET_CHANGED") end
-    row:SetScript("OnEvent", updateAuras)
+    row:SetScript("OnEvent", function(self, event)
+        if event == "UNIT_AURA" then return later(self, updateAuras) end
+        now(self, updateAuras)
+    end)
     updateAuras(row)
 end
 
@@ -264,6 +298,8 @@ local function createResources()
     border(mana)
 
     local druid = select(2, UnitClass("player")) == "DRUID"
+    local POWER_EVENTS = { "UNIT_POWER_UPDATE", "UNIT_POWER_FREQUENT", "UNIT_MAXPOWER" }
+    local listening = false
     local function update()
         local _, token = UnitPowerType("player")
         local known = type(token) ~= "nil" and not UI.Secret(token)
@@ -280,13 +316,29 @@ local function createResources()
             mana:SetMinMaxValues(0, UnitPowerMax("player", 0))
             mana:SetValue(UnitPower("player", 0))
         end
+        -- power is only heard while something here shows it; most classes never do
+        local wanted = showCombo or showMana
+        if wanted ~= listening then
+            listening = wanted
+            for _, event in ipairs(POWER_EVENTS) do
+                if wanted then
+                    block:RegisterUnitEvent(event, "player")
+                else
+                    block:UnregisterEvent(event)
+                end
+            end
+        end
     end
-    for _, event in ipairs({ "UNIT_POWER_UPDATE", "UNIT_POWER_FREQUENT", "UNIT_MAXPOWER", "UNIT_DISPLAYPOWER" }) do
-        block:RegisterUnitEvent(event, "player")
-    end
+    block:RegisterUnitEvent("UNIT_DISPLAYPOWER", "player")
     block:RegisterEvent("PLAYER_TARGET_CHANGED")
     block:RegisterEvent("PLAYER_ENTERING_WORLD")
-    block:SetScript("OnEvent", update)
+    -- one change of power is told by more than one event: they make one redraw
+    block:SetScript("OnEvent", function(self, event)
+        if event == "UNIT_POWER_UPDATE" or event == "UNIT_POWER_FREQUENT" or event == "UNIT_MAXPOWER" then
+            return later(self, update)
+        end
+        now(self, update)
+    end)
     update()
     block.mana = mana
     return block
@@ -543,13 +595,17 @@ function Units.CreateSingles(pad)
             Units.casts[spec.unit] = cast
         end
         if spec.unit == "target" then
-            -- the target's effects, the same row its nameplate carries
-            local list = UI.Auras.List(f)
+            -- the target's effects, laid out as on its nameplate
+            local list = UI.Auras.List(f, 26)
             list:SetPoint("BOTTOMLEFT", f, "TOPLEFT", 0, 6)
             list:RegisterUnitEvent("UNIT_AURA", "target")
             list:RegisterEvent("PLAYER_TARGET_CHANGED")
             list:RegisterEvent("PLAYER_ENTERING_WORLD")
-            list:SetScript("OnEvent", function(self) self:Refresh("target") end)
+            local function redraw(self) self:Refresh("target") end
+            list:SetScript("OnEvent", function(self, event)
+                if event == "UNIT_AURA" then return later(self, redraw) end
+                now(self, redraw)
+            end)
             list:Refresh("target")
         elseif spec.auras then
             -- debuffs nearest; the player's own buffs are already in the corner by the map

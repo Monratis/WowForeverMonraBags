@@ -14,7 +14,7 @@ local DEFAULTS = {
     face = "game", font = 0, outline = "shadow", spacing = 2, fade = true, top = false, editHeight = 32, editSize = 0,
     -- lines
     channels = "short", trade = true, stampAll = false, namesInText = false, hover = true, history = true, keep = 100,
-    rolls = false, rollStarts = true, clock = "24",
+    rolls = false, rollStarts = true,
     -- whispers
     whisper = "none", alert = false, alertText = true, alertTime = 5,
     -- tabs

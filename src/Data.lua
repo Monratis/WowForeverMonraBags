@@ -68,10 +68,6 @@ local function DB()
     return ns.db or DEFAULTS
 end
 
-local function AccountDB()
-    return ns.accountDB or {}
-end
-
 local function GetSetting(key)
     local d = ns.db
     if d and d[key] ~= nil then return d[key] end
@@ -273,26 +269,13 @@ local function NormalizePinKey(itemLink, itemID)
     return nil
 end
 
-local function PinnedItems(create)
-    local adb = AccountDB()
-    local db = DB()
-    if db.pinnedItems then
-        return db.pinnedItems
-    end
-    if not create then
-        return adb.pinnedItems or {}
-    end
-    db.pinnedItems = {}
-    if adb.pinnedItems then
-        for k, v in pairs(adb.pinnedItems) do
-            if v then db.pinnedItems[k] = true end
-        end
-    end
-    return db.pinnedItems
+-- The character's saved pins; nil until the saved variables are loaded.
+local function PinnedItems()
+    return DB().pinnedItems
 end
 
 local function IsItemPinned(itemLink, itemID)
-    local pins = PinnedItems(false)
+    local pins = PinnedItems()
     if not pins or next(pins) == nil then return false end
     if itemLink then
         local nk = NormalizePinKey(itemLink, itemID)
@@ -309,7 +292,8 @@ end
 local function TogglePin(itemLink, itemID)
     local nk = NormalizePinKey(itemLink, itemID)
     if not nk then return false end
-    local pins = PinnedItems(true)
+    local pins = PinnedItems()
+    if not pins then return false end
     local plainID = tonumber(nk:match("^p(%d+)")) or itemID
     local plainKey = plainID and ("p" .. plainID) or nil
 
@@ -326,7 +310,7 @@ local function TogglePin(itemLink, itemID)
 end
 
 local function ClearAllPins()
-    local pins = PinnedItems(false)
+    local pins = PinnedItems()
     if not pins then return end
     for k in pairs(pins) do pins[k] = nil end
 end

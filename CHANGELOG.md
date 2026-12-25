@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.2.1.79
+
+- Effects on enemies are told apart by where they stand and their size: crowd control large on top, your debuffs on the left, the enemy's buffs small on the right (lit when they can be removed).
+- Nameplates: lighter in big fights (the game's hidden plates stop reading events, and health, auras and threat are redrawn once a frame). Threat in words beside the plate: how close you are to pulling, AGGRO, and for tanks LOSING, OFF (another tank has it) or the name of whoever a lost enemy turned on. The quest count sits inside the health bar.
+- Effects on enemies no longer stop appearing in combat (a hidden stack count broke the list).
+- Health bars repainted, and the confirmation boxes got the painted window look.
+- Much less work in the background: game windows open lighter, action buttons are no longer redrawn at every cooldown, and buffs, raid frames, effects and power are redrawn only when something changed.
+- Chat conversations keep their scroll place, and nameplates follow a unit that turns friendly or hostile.
+- Pinned items are saved per character again, and pinning works on items whose link has not loaded yet.
+
+## 0.2.1.78
+
+- Flight master: the game's own flight map functions are restored correctly.
+
 ## 0.2.1.77
 
 - Unit frames: enemies and pets are painted with their own brush strokes, and the target frame and nameplates show the same effects (crowd control, your debuffs, buffs to purge, damage over time still to come). On the target frame and the current target's nameplate they are the same row of icons with the seconds left.
@@ -10,7 +24,7 @@
 - All Monra UI settings are in Monra Addons (Esc menu); the separate /mui window is gone and /mui opens them there.
 - Talents: a new look with a painted column per tree, the points spent in each head and framed icons with their rank.
 - Group finder: opens in the middle and can be dragged by its header (right click the header to reset).
-- Chat: the time on lines has its own "Clock" setting, 24-hour or 12-hour with AM/PM (Chat, Lines). "Time on lines"
+- Chat: the time on lines has its own "Clock" setting, 24-hour or 12-hour with AM/PM (Chat, Lines), which the minimap clock follows. "Time on lines"
   now picks only off, minutes or seconds.
 - Flight master: how long each flight takes (measured on your flights, guessed with a "~" for new routes), a countdown bar while you fly, reachable places grouped apart and the whole continent in view with flight master, zeppelin, ship and tram icons for your faction.
 - Social, spellbook, flight master and game menu: flat buttons, hairline lists, friends grouped online / offline, a Talents button under the windows and in the spellbook, and tidier talent tree heads.

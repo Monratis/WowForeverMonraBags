@@ -367,7 +367,7 @@ local function createArt(map)
     ring(art.words, 1, 0.85, GOLD)
     ring(art.words, 2, 1)
     art.zone = stroke(art.words, "TOP", map:GetWidth() - 40, 18, 13)
-    art.clock = stroke(art.words, "BOTTOM", 120, 14, 11)
+    art.clock = stroke(art.words, "BOTTOM", 160, 14, 11)
 end
 
 local ZONE_COLORS = { sanctuary = { 0.41, 0.80, 0.94 }, friendly = { 0.35, 0.95, 0.35 },
@@ -415,10 +415,11 @@ local function refreshArt()
     if place then x, y = place:GetXY() end
     -- an instance gives no place
     local clockText
+    local now = date(UI.Clock() == "12" and "%I:%M %p" or "%H:%M")
     if type(x) ~= "nil" and type(y) ~= "nil" and not UI.Secret(x) and not UI.Secret(y) then
-        clockText = string.format("%s   %.1f, %.1f", date("%H:%M"), x * 100, y * 100)
+        clockText = string.format("%s   %.1f, %.1f", now, x * 100, y * 100)
     else
-        clockText = date("%H:%M")
+        clockText = now
     end
     if lastClock ~= clockText then
         lastClock = clockText

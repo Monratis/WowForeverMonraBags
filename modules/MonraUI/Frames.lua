@@ -52,10 +52,11 @@ local function paintBar(bar)
     if r then bar:SetStatusBarColor(r, g, b, a) end
 end
 
+-- edges.off: their owner hides them for now (a name without a bar), whatever the look says
 local function paintBorder(edges)
     local size = Frames.Look().border
     for i, edge in ipairs(edges) do
-        edge:SetShown(size > 0)
+        edge:SetShown(size > 0 and not edges.off)
         if i <= 2 then edge:SetHeight(math.max(size, 1)) else edge:SetWidth(math.max(size, 1)) end
     end
 end
@@ -132,7 +133,7 @@ local function paintHealth(f, r, g, b, reaction)
     local look = Frames.Look()
     Frames.Brush(f.health, f.unit)
     if f.plated and look.texture == "painted" and not look.class and not look.dark then
-        if reaction == nil then
+        if type(reaction) == "nil" then
             reaction = f.unit and UnitReaction and UnitReaction(f.unit, "player")
         end
         if not UI.Secret(reaction) and reaction and reaction <= 3 then
@@ -202,7 +203,7 @@ local function updateMarks(f)
     local exists = UnitExists(unit)
     local index = exists and set.marker and GetRaidTargetIndex and GetRaidTargetIndex(unit)
     -- the index may be secret: only asked whether it is present (and not false), then handed on
-    local marked = index ~= nil and (UI.Secret(index) or index ~= false)
+    local marked = type(index) ~= "nil" and (UI.Secret(index) or index ~= false)
         and pcall(SetRaidTargetIconTexture, marks.marker, index)
     marks.marker:SetShown(marked and true or false)
     local leader = exists and set.leader and UnitIsGroupLeader(unit)
@@ -239,13 +240,13 @@ local function unitColor(unit)
     local isPlayer = UnitIsPlayer(unit)
     if not UI.Secret(isPlayer) and isPlayer then
         local _, class = UnitClass(unit)
-        if class and not UI.Secret(class) then
+        if not UI.Secret(class) and class then
             local c = (CUSTOM_CLASS_COLORS or RAID_CLASS_COLORS)[class]
             if c then return c.r, c.g, c.b end
         end
     end
     local reaction = UnitReaction(unit, "player")
-    if reaction and not UI.Secret(reaction) then
+    if not UI.Secret(reaction) and reaction then
         if reaction <= 3 then return 0.72, 0.20, 0.17, reaction end
         if reaction == 4 then return 0.80, 0.68, 0.16, reaction end
     end
@@ -258,8 +259,9 @@ local function setPercent(text, unit, maxHp)
         return
     end
     local now = UnitHealth(unit)
-    local max = maxHp ~= nil and maxHp or UnitHealthMax(unit)
-    if now == nil or max == nil or UI.Secret(now) or UI.Secret(max) or max == 0 then return text:SetText("") end
+    local max = maxHp
+    if type(max) == "nil" then max = UnitHealthMax(unit) end
+    if UI.Secret(now) or UI.Secret(max) or not now or not max or max == 0 then return text:SetText("") end
     text:SetFormattedText("%.0f%%", now / max * 100)
 end
 
@@ -271,8 +273,9 @@ local function setHealthText(text, unit, mode, maxHp)
                 UnitHealthPercent(unit, true, CurveConstants.ScaleTo100))
         end
         local now = UnitHealth(unit)
-        local max = maxHp ~= nil and maxHp or UnitHealthMax(unit)
-        if now == nil or max == nil or UI.Secret(now) or UI.Secret(max) or max == 0 then return text:SetText("") end
+        local max = maxHp
+        if type(max) == "nil" then max = UnitHealthMax(unit) end
+        if UI.Secret(now) or UI.Secret(max) or not now or not max or max == 0 then return text:SetText("") end
         return text:SetFormattedText("%d | %.0f%%", now, now / max * 100)
     end
     setPercent(text, unit, maxHp)
@@ -310,7 +313,7 @@ local function updatePower(f)
     local unit = f.unit
     if not unit or not UnitExists(unit) then return end
     local _, token = UnitPowerType(unit)
-    local c = token and not UI.Secret(token) and POWER[token] or POWER.MANA
+    local c = not UI.Secret(token) and token and POWER[token] or POWER.MANA
     f.power:SetStatusBarColor(c[1], c[2], c[3])
     f.power:SetMinMaxValues(0, UnitPowerMax(unit))
     f.power:SetValue(UnitPower(unit))
@@ -321,13 +324,13 @@ local function updateName(f)
     local name = UnitName(unit)
     local badge = f.portrait and f.portrait.badge
     local level = UnitLevel(unit)
-    local known = level ~= nil and not UI.Secret(level)
+    local known = not UI.Secret(level) and level ~= nil
     if badge then
         badge.text:SetText(known and (level < 0 and "??" or level) or "")
         badge:SetShown(f.set and f.set.portrait and known or false)
     end
     if f.withLevel and not (badge and badge:IsShown()) then
-        if name == nil then
+        if type(name) == "nil" then
             f.name:SetText("")
         elseif not known then
             f.name:SetText(name)
@@ -336,7 +339,8 @@ local function updateName(f)
             f.name:SetFormattedText("%s %s", level, name)
         end
     else
-        f.name:SetText(name or "")
+        if type(name) == "nil" then name = "" end
+        f.name:SetText(name)
     end
     local r, g, b, reaction = unitColor(unit)
     paintHealth(f, r, g, b, reaction)

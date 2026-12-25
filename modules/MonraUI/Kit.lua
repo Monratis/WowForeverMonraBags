@@ -657,6 +657,37 @@ function Kit.Keys(keys)
     bind()
 end
 
+-- The game has just opened a window that ours stands for: theirs goes. In a fight only a window that is not protected
+-- may be hidden by an addon; false when theirs has to stay.
+function Kit.Dismiss(frame)
+    if not (frame and frame:IsShown()) then return false end
+    if not InCombatLockdown() then HideUIPanel(frame)
+    elseif frame:IsProtected() then return false
+    else frame:Hide() end
+    return true
+end
+
+-- A micro menu button opens ours: a button of our own lies over it, so the game's function is never called and there
+-- is nothing of the game's to close again, in a fight too. The game's tooltip still shows.
+function Kit.Cover(name, open)
+    local under = _G[name]
+    if not under or InCombatLockdown() then return end
+    local over = CreateFrame("Button", nil, under)
+    over:SetAllPoints()
+    over:SetFrameLevel(under:GetFrameLevel() + 2)
+    over:SetScript("OnClick", open)
+    over:SetScript("OnEnter", function()
+        under:LockHighlight()
+        local enter = under:GetScript("OnEnter")
+        if enter then enter(under) end
+    end)
+    over:SetScript("OnLeave", function()
+        under:UnlockHighlight()
+        local leave = under:GetScript("OnLeave")
+        if leave then leave(under) end
+    end)
+end
+
 -- A text button of ours: a flat plate with a gold line under the words. :SetText
 function Kit.Button(parent, label, width, onClick)
     local button = CreateFrame("Button", nil, parent)

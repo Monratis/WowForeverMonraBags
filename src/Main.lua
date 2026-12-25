@@ -191,6 +191,8 @@ local function InitDatabases()
     if type(adb.itemAssignments) ~= "table" then adb.itemAssignments = {} end
     if type(adb.disabledCategories) ~= "table" then adb.disabledCategories = {} end
     if type(adb.pinnedItems) ~= "table" then adb.pinnedItems = {} end
+    -- Pins are per character; the first load copies the ones older versions kept for the whole account.
+    if type(cdb.pinnedItems) ~= "table" then cdb.pinnedItems = CopyTableSafe(adb.pinnedItems) end
 
     ns.accountDB = adb
     ns.db = cdb

@@ -222,7 +222,7 @@ function Chat.ColorTrade(msg)
 end
 
 local function wordFilter(_, _, msg, ...)
-    if msg == nil or UI.Secret(msg) then return false end
+    if type(msg) == "nil" or UI.Secret(msg) then return false end
     local set, new = Chat.Settings(), msg
     if set.namesInText then new = Chat.ColorNames(new) end
     if set.trade then new = Chat.ColorTrade(new) end

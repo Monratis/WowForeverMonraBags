@@ -81,6 +81,23 @@ function Bars.ShowUsable(b, slot)
     end
 end
 
+-- Parts of a slot with something on it, so an event redraws only what it can have changed.
+local function showCount(b, slot)
+    if C_ActionBar.GetActionDisplayCount then
+        b.count:SetText(C_ActionBar.GetActionDisplayCount(slot))
+    else
+        local n = GetActionCount(slot)
+        b.count:SetText((not UI.Secret(n) and n and n > 1) and n or "")
+    end
+end
+
+local function showActive(b, slot)
+    local cur = IsCurrentAction(slot)
+    local rep = IsAutoRepeatAction(slot)
+    local active = (not UI.Secret(cur) and cur) or (not UI.Secret(rep) and rep) or false
+    Bars.SetActive(b, active)
+end
+
 -- What an action slot shows right now.
 function Bars.ShowSlot(b, slot)
     if not slot or not HasAction(slot) then
@@ -92,17 +109,9 @@ function Bars.ShowSlot(b, slot)
         return
     end
     b.icon:SetTexture(GetActionTexture(slot))
-    if C_ActionBar.GetActionDisplayCount then
-        b.count:SetText(C_ActionBar.GetActionDisplayCount(slot))
-    else
-        local n = GetActionCount(slot)
-        b.count:SetText((not UI.Secret(n) and n and n > 1) and n or "")
-    end
+    showCount(b, slot)
     Bars.ShowUsable(b, slot)
-    local cur = IsCurrentAction(slot)
-    local rep = IsAutoRepeatAction(slot)
-    local active = (not UI.Secret(cur) and cur) or (not UI.Secret(rep) and rep) or false
-    Bars.SetActive(b, active)
+    showActive(b, slot)
 end
 
 function Bars.ShowCooldown(b, slot)
@@ -517,6 +526,21 @@ function Bars.CreateBagButton()
     update()
 end
 
+-- What an event can have changed. One which is not listed redraws everything: slots, targets, forms, macros.
+-- The stance buttons show what can be cast and which form is on, so those two events reach them too.
+local PARTS = {
+    ACTIONBAR_UPDATE_COOLDOWN = { "cooldown" },
+    ACTIONBAR_UPDATE_USABLE = { "usable", "stance" },
+    ACTIONBAR_UPDATE_STATE = { "active", "stance" },
+    START_AUTOREPEAT_SPELL = { "active" },
+    STOP_AUTOREPEAT_SPELL = { "active" },
+    SPELL_UPDATE_CHARGES = { "count", "cooldown" },
+    BAG_UPDATE_DELAYED = { "count", "cooldown" },
+    UPDATE_SHAPESHIFT_USABLE = { "stance" },
+    PET_BAR_UPDATE = { "pet", "active" }, -- a pet's spell can sit on our bars too
+    PET_BAR_UPDATE_COOLDOWN = { "pet" },
+}
+
 function Bars.Create()
     for n = 1, #ACTION_BARS do actionBar(n) end
     styleMicroMenu()
@@ -541,13 +565,14 @@ function Bars.Create()
         "ACTIONBAR_UPDATE_STATE", "ACTIONBAR_UPDATE_USABLE", "SPELL_UPDATE_CHARGES", "BAG_UPDATE_DELAYED",
         "PLAYER_TARGET_CHANGED", "PET_BAR_UPDATE", "PET_BAR_UPDATE_COOLDOWN",
         "UPDATE_SHAPESHIFT_FORMS", "UPDATE_SHAPESHIFT_FORM", "UPDATE_BINDINGS", "PLAYER_REGEN_ENABLED",
-        "UPDATE_MACROS", "MODIFIER_STATE_CHANGED" }) do
+        "UPDATE_MACROS", "MODIFIER_STATE_CHANGED", "SPELL_UPDATE_ICON", "UPDATE_SHAPESHIFT_USABLE",
+        "START_AUTOREPEAT_SPELL", "STOP_AUTOREPEAT_SPELL" }) do
         pcall(events.RegisterEvent, events, event)
     end
     pcall(events.RegisterUnitEvent, events, "UNIT_PET", "player")
-    local dirty = true
+    local due = { all = true } -- what the next frame has to redraw
     for _, header in ipairs(headers) do
-        header:HookScript("OnShow", function() dirty = true end)
+        header:HookScript("OnShow", function() due.all = true end)
     end
     events:SetScript("OnEvent", function(_, event)
         if event == "PLAYER_REGEN_ENABLED" then
@@ -557,24 +582,47 @@ function Bars.Create()
         elseif event == "UPDATE_BINDINGS" then
             bindKeys()
         end
-        dirty = true
+        local parts = PARTS[event]
+        if not parts then
+            due.all = true
+            return
+        end
+        for _, part in ipairs(parts) do due[part] = true end
     end)
-    -- At most one full redraw per frame, after an event; once a second anyway, for what has none. Range has no
-    -- event either: only the tint is asked for, five times a second.
+    -- At most one redraw per frame, after an event, and only of what it changed; everything once a second anyway,
+    -- for what has no event. Range has none either: only the tint is asked for, five times a second.
     local since, full = 0, 0
     events:SetScript("OnUpdate", function(_, elapsed)
         since, full = since + elapsed, full + elapsed
-        if dirty or full >= 1 then
-            since, full, dirty = 0, 0, false
+        if due.all or full >= 1 then
+            since, full = 0, 0
+            wipe(due)
             for _, b in ipairs(buttons) do
                 if b:IsVisible() then refresh(b) end
             end
             updatePet()
             updateStance()
-        elseif since >= 0.2 then
-            since = 0
-            for _, b in ipairs(buttons) do
-                if b:IsVisible() then Bars.ShowUsable(b, b:GetAttribute("action")) end
+            return
+        end
+        if since >= 0.2 then due.usable = true end
+        if not next(due) then return end
+        local cooldown, count, active, usable = due.cooldown, due.count, due.active, due.usable
+        local petDue, stanceDue = due.pet, due.stance
+        wipe(due)
+        if petDue then updatePet() end
+        if stanceDue then updateStance() end
+        -- other events must not put off the range check
+        if usable then since = 0 end
+        if not (cooldown or count or active or usable) then return end
+        for _, b in ipairs(buttons) do
+            if b:IsVisible() then
+                local slot = b:GetAttribute("action")
+                if (count or active) and slot and HasAction(slot) then
+                    if count then showCount(b, slot) end
+                    if active then showActive(b, slot) end
+                end
+                if usable then Bars.ShowUsable(b, slot) end
+                if cooldown then Bars.ShowCooldown(b, slot) end
             end
         end
     end)

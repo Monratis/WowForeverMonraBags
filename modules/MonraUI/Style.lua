@@ -63,6 +63,14 @@ function UI.Say(msg)
     F.say(msg)
 end
 
+-- "12" or "24", for every clock of ours. The game's time on chat lines says it while that is on; otherwise it is
+-- the choice kept from the chat's settings.
+function UI.Clock()
+    local stamp = C_CVar.GetCVar("showTimestamps")
+    if stamp and stamp ~= "none" then return stamp:find("%I", 1, true) and "12" or "24" end
+    return UI.DB().clock or "24"
+end
+
 -- A value the game hides from addons in a fight: it can be handed to a widget, never compared or computed with.
 function UI.Secret(value)
     return issecretvalue ~= nil and issecretvalue(value) or false

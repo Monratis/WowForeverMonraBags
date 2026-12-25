@@ -224,7 +224,7 @@ local EVENTS = { "SAY", "YELL", "EMOTE", "TEXT_EMOTE", "GUILD", "OFFICER", "PART
     "BN_WHISPER_INFORM", "CHANNEL", "COMMUNITIES_CHANNEL", "SYSTEM", "AFK", "DND" }
 
 local function filter(_, _, msg, ...)
-    if msg == nil or UI.Secret(msg) then return false end
+    if type(msg) == "nil" or UI.Secret(msg) then return false end
     local new = Chat.LinkAddresses(msg)
     if new == msg then return false end
     return false, new, ...

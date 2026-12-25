@@ -205,7 +205,7 @@ end
 -- Where it stands. The game docks it at the side of the screen and again whenever another window opens: it goes to the
 -- middle instead, or where it was last dragged by its header (right click there: back to the middle).
 ---------------------------------------------------------------------------
-local dragging
+local dragging, placing
 
 local function validPos(at)
     return type(at) == "table" and type(at[1]) == "number" and type(at[2]) == "number"
@@ -213,7 +213,7 @@ local function validPos(at)
 end
 
 local function place(frame, force)
-    if dragging or InCombatLockdown() then return end
+    if dragging or placing or (InCombatLockdown() and frame:IsProtected()) then return end
     local at = UI.DB().lfgAt
     if validPos(at) then
         local left, top = frame:GetLeft(), frame:GetTop()
@@ -221,14 +221,17 @@ local function place(frame, force)
             and math.abs(left - at[1]) < 1 and math.abs(top - at[2]) < 1 then
             return
         end
+        placing = true
         frame:ClearAllPoints()
         frame:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", at[1], at[2])
     else
         local point = frame:GetPoint(1)
         if not force and point == "CENTER" then return end
+        placing = true
         frame:ClearAllPoints()
         frame:SetPoint("CENTER", UIParent, "CENTER")
     end
+    placing = false
 end
 
 local function drop(frame)
@@ -264,11 +267,6 @@ local function handle(frame)
         UI.DB().lfgAt = nil
         place(frame, true)
     end)
-    if _G.UpdateUIPanelPositions then
-        hooksecurefunc("UpdateUIPanelPositions", function()
-            if frame:IsShown() then place(frame, true) end
-        end)
-    end
 end
 
 ---------------------------------------------------------------------------
@@ -425,7 +423,16 @@ local function dress(frame)
     buttonInk(frame, 4)
 end
 
+-- Moved in the same instant the game docks it: waiting for the dressing's clock showed it at the side first, then
+-- jumping to its place.
+local function keepPlace(frame)
+    hooksecurefunc(frame, "SetPoint", function() place(frame, true) end)
+    frame:HookScript("OnShow", function() place(frame, true) end)
+    place(frame, true)
+end
+
 UI.Module("skinsocial", function()
+    Skin.When("LFGParentFrame", function() keepPlace(LFGParentFrame) end)
     UI.Skin.Window("LFGParentFrame", { tabs = true,
         primary = { "LFGListingFrame.PostButton", "LFGBrowseFrame.SendMessageButton" },
         hide = { "groupfinder-background", "groupfinder-stat-stonebg", "groupfinder-scrollline", "common-insideframe", "374155" } })

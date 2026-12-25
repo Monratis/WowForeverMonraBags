@@ -95,26 +95,64 @@ function Buffs.Known()
     return known
 end
 
--- reusable per-unit aura lookup tables so each unit is scanned at most once per filter
-local helpfulSet, playerHelpfulSet = {}, {}
+-- the names a unit's auras were last read as, kept until the game says they changed: reading them again for every
+-- frame twice a second made about a thousand tables a time in a raid. By GUID, as one person has several tokens
+-- (target, party1, raid3) and a change may be told about only one of them.
+local scans = { ["HELPFUL"] = {}, ["HELPFUL|PLAYER"] = {} }
+local MAX_AGE = 10 -- read again after this long anyway, in case a change went untold
 
-local function scanAuras(unit, filter, out)
-    wipe(out)
-    local get = C_UnitAuras and C_UnitAuras.GetAuraDataByIndex
-    if not get then return false end
-    for i = 1, 40 do
-        local ok, aura = pcall(get, unit, i, filter)
-        if not ok then return false end
-        if not aura then return true end
-        local name = aura.name
-        if UI.Secret(name) then return false end
-        out[name] = true
-    end
-    return true
+-- the tokens with a UNIT_AURA of their own that our frames show
+local HEARD = { player = true, pet = true, target = true, focus = true }
+for i = 1, 4 do HEARD["party" .. i] = true end
+for i = 1, 40 do HEARD["raid" .. i] = true end
+
+local function dropScans(guid)
+    for _, byGuid in pairs(scans) do byGuid[guid] = nil end
 end
 
-local function hasIn(set, ok, names)
-    if not ok then return nil end
+local function dropAllScans()
+    for _, byGuid in pairs(scans) do wipe(byGuid) end
+end
+
+local function guidOf(unit)
+    local guid = UnitGUID and UnitGUID(unit)
+    if not UI.Secret(guid) then return guid end
+end
+
+-- nil where the auras cannot all be read
+local function readAuras(unit, filter)
+    local get = C_UnitAuras and C_UnitAuras.GetAuraDataByIndex
+    if not get then return end
+    local names = {}
+    for i = 1, 40 do
+        local ok, aura = pcall(get, unit, i, filter)
+        if not ok then return end
+        if not aura then return names end
+        local name = aura.name
+        if UI.Secret(name) then return end
+        names[name] = true
+    end
+    return names
+end
+
+local function scanAuras(unit, filter)
+    local guid = HEARD[unit] and guidOf(unit)
+    if not guid then return readAuras(unit, filter) end
+    local byGuid = scans[filter]
+    -- the client may hear nothing about a unit out of sight
+    if UnitIsVisible and not safeBool(UnitIsVisible(unit)) then
+        byGuid[guid] = nil
+        return readAuras(unit, filter)
+    end
+    local kept, now = byGuid[guid], GetTime()
+    if kept and now - kept.at < MAX_AGE then return kept.names end
+    local names = readAuras(unit, filter)
+    byGuid[guid] = names and { names = names, at = now } or nil
+    return names
+end
+
+local function hasIn(set, names)
+    if not set then return nil end
     for name in pairs(names) do
         if set[name] then return true end
     end
@@ -166,9 +204,9 @@ local function allBlessingNames()
     return set
 end
 
-local function ready(entry, unit, known, helpfulOk)
+local function ready(entry, unit, known, helpful)
     local name = spellName(entry.id)
-    if name and known[name] and wanted(entry) and hasIn(helpfulSet, helpfulOk, cachedNames(entry)) == false
+    if name and known[name] and wanted(entry) and hasIn(helpful, cachedNames(entry)) == false
         and canCast(name, unit) then
         return name
     end
@@ -176,15 +214,14 @@ end
 
 -- what a paladin can give this unit: one name for the left click, or several to pick from
 local function blessings(unit, class, known)
-    local playerOk = scanAuras(unit, "HELPFUL|PLAYER", playerHelpfulSet)
     -- one of ours on them is enough: a second would only replace it
-    if hasIn(playerHelpfulSet, playerOk, allBlessingNames()) ~= false then return end
-    local helpfulOk = scanAuras(unit, "HELPFUL", helpfulSet)
-    if not helpfulOk then return end
+    if hasIn(scanAuras(unit, "HELPFUL|PLAYER"), allBlessingNames()) ~= false then return end
+    local helpful = scanAuras(unit, "HELPFUL")
+    if not helpful then return end
     if class and ONLY[class] then
         for _, key in ipairs(ONLY[class]) do
             for _, entry in ipairs(BLESSINGS) do
-                local name = entry.key == key and ready(entry, unit, known, helpfulOk)
+                local name = entry.key == key and ready(entry, unit, known, helpful)
                 if name then return name end
             end
         end
@@ -192,11 +229,27 @@ local function blessings(unit, class, known)
     end
     local rules, list = (class and CHOICE[class]) or {}, {}
     for _, entry in ipairs(BLESSINGS) do
-        local name = rules[entry.key] ~= false and ready(entry, unit, known, helpfulOk)
+        local name = rules[entry.key] ~= false and ready(entry, unit, known, helpful)
         if name then list[#list + 1] = name end
     end
     if #list > 1 then return nil, list end
     return list[1]
+end
+
+-- a class with nothing to give, or one which has learnt none of it yet, has no reason to read any aura
+local function canOffer(known)
+    local buffs, class = mine()
+    for _, buff in ipairs(class == "PALADIN" and BLESSINGS or buffs) do
+        if buff.any then
+            for name in pairs(cachedNames(buff)) do
+                if known[name] then return true end
+            end
+        else
+            local name = spellName(buff.id)
+            if name and known[name] then return true end
+        end
+    end
+    return false
 end
 
 local function isTank(unit)
@@ -228,8 +281,8 @@ function Buffs.Missing(unit, known)
     if UI.Secret(theirs) then theirs = nil end
     local me = safeBool(UnitIsUnit(unit, "player"))
     if class == "PALADIN" then return blessings(unit, theirs, known) end
-    local helpfulOk = scanAuras(unit, "HELPFUL", helpfulSet)
-    if not helpfulOk then return end
+    local helpful = scanAuras(unit, "HELPFUL")
+    if not helpful then return end
     local list = {}
     local function add(name)
         if name and known[name] and #list < 4 and canCast(name, unit) then list[#list + 1] = name end
@@ -237,7 +290,7 @@ function Buffs.Missing(unit, known)
     for _, buff in ipairs(buffs) do
         if offeredTo(buff, unit, me) and (not buff.self or me) and (not buff.classes or (theirs and buff.classes[theirs])) then
             if buff.any then
-                if hasIn(helpfulSet, helpfulOk, cachedNames(buff)) == false then
+                if hasIn(helpful, cachedNames(buff)) == false then
                     for _, ids in ipairs(buff.any) do
                         for _, id in ipairs(ids) do
                             local name = spellName(id)
@@ -245,7 +298,7 @@ function Buffs.Missing(unit, known)
                         end
                     end
                 end
-            elseif hasIn(helpfulSet, helpfulOk, cachedNames(buff)) == false then
+            elseif hasIn(helpful, cachedNames(buff)) == false then
                 add(spellName(buff.id))
             end
         end
@@ -412,6 +465,7 @@ local unitResults = {}
 function Buffs.Refresh(combat)
     if not built or InCombatLockdown() then return end
     local known = not combat and Buffs.Known() or nil
+    if known and not canOffer(known) then known = nil end -- the frames are still given back below
     local covered = false
     wipe(unitResults)
     eachFrame(function(f)
@@ -466,14 +520,38 @@ UI.Module("buffs", function()
     UI.Selector.Use("buffs")
     local watch = CreateFrame("Frame")
     for _, event in ipairs({ "UNIT_AURA", "GROUP_ROSTER_UPDATE", "PLAYER_REGEN_ENABLED", "PLAYER_REGEN_DISABLED",
-        "PLAYER_ENTERING_WORLD", "SPELLS_CHANGED", "PLAYER_TARGET_CHANGED", "PLAYER_FOCUS_CHANGED" }) do
+        "PLAYER_ENTERING_WORLD", "SPELLS_CHANGED", "PLAYER_TARGET_CHANGED", "PLAYER_FOCUS_CHANGED", "UNIT_PET" }) do
         pcall(watch.RegisterEvent, watch, event)
     end
     local dirty, since = true, 0
     watch:SetScript("OnEvent", function(_, event, unit)
+        if event == "UNIT_AURA" then
+            -- nothing is read in a fight and everything afresh after it
+            if InCombatLockdown() then return dropAllScans() end
+            if UI.Secret(unit) then
+                dropAllScans()
+            else
+                -- a nameplate may be someone we show under another token, so what is kept of them goes too
+                local guid = guidOf(unit)
+                if guid then
+                    dropScans(guid)
+                elseif HEARD[unit] then
+                    dropAllScans()
+                end
+                -- but only our own tokens are worth a redraw: nameplates, arena and bosses have no frame here
+                if not HEARD[unit] then return end
+            end
+        elseif event == "PLAYER_TARGET_CHANGED" or event == "PLAYER_FOCUS_CHANGED" then
+            -- nothing was heard about them while they were neither
+            local guid = guidOf(event == "PLAYER_TARGET_CHANGED" and "target" or "focus")
+            if guid then dropScans(guid) end
+        elseif event == "UNIT_PET" then
+            local guid = guidOf("pet")
+            if guid then dropScans(guid) end
+        elseif event ~= "SPELLS_CHANGED" then
+            dropAllScans() -- roster, loading screen, start and end of a fight
+        end
         if event == "SPELLS_CHANGED" or event == "PLAYER_ENTERING_WORLD" then Buffs.Forget() end
-        -- nameplates have auras too, and no frame of ours
-        if event == "UNIT_AURA" and type(unit) == "string" and unit:find("^nameplate") then return end
         if event == "PLAYER_REGEN_DISABLED" then return Buffs.Refresh(true) end
         dirty = true
     end)

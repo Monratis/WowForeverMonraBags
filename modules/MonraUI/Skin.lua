@@ -98,6 +98,10 @@ function Skin.Heading(frame, text)
     local width = text.GetStringWidth and text:GetStringWidth()
     if not width or UI.Secret(width) then width = 120 end
     local justify = text.GetJustifyH and text:GetJustifyH() or "CENTER"
+    local on = width > 0 and text:IsShown() and true or false
+    -- asked on every pass: anchors that would come out the same are left alone
+    if h.width == width and h.justify == justify and h.on == on then return end
+    h.width, h.justify, h.on = width, justify, on
     local stroke, line = h[1], h[2]
     stroke:ClearAllPoints()
     line:ClearAllPoints()
@@ -110,7 +114,6 @@ function Skin.Heading(frame, text)
     end
     stroke:SetWidth(width + 90)
     line:SetWidth(width + 70)
-    local on = width > 0 and text:IsShown() and true or false
     stroke:SetShown(on)
     line:SetShown(on)
 end
@@ -510,6 +513,9 @@ local function skinCheck(b)
         clear(b[get] and b[get](b))
     end
     local on, ticked = (not b.IsEnabled or b:IsEnabled()) and true or false, b:GetChecked() and true or false
+    -- only our own pieces from here: a theme change repaints them by itself (UI.Paint remembers the colour)
+    if made._on == on and made._ticked == ticked then return end
+    made._on, made._ticked = on, ticked
     UI.Paint(made.box, ticked and (STYLE.strong or STYLE.accent) or STYLE.field, 1)
     for _, edge in ipairs(made.edges) do UI.Paint(edge, STYLE.edge, on and 1 or 0.5) end
     made.tick:SetShown(ticked)
@@ -563,19 +569,49 @@ local function stripBorder(frame)
     if type(slice) == "table" and slice.SetAlpha then slice:SetAlpha(0) end
 end
 
-local function matches(region, list)
+-- Every texture of every open window is judged on every pass, so an answer is kept: by the art, not the region (the
+-- game gives a region new art), and by the list's table (a list is never changed once it is in use).
+local lowered = {} -- art -> its name in lower case; no more of them than the game has pictures
+local judged = setmetatable({}, { __mode = "k" }) -- pattern list -> art -> true / false
+
+local function artOf(region)
     local art = region.GetAtlas and region:GetAtlas()
-    if UI.Secret(art) then return false end
+    if UI.Secret(art) then return nil end
     if type(art) ~= "string" then
         art = region.GetTexture and region:GetTexture()
-        if UI.Secret(art) then return false end
+        if UI.Secret(art) then return nil end
     end
-    if type(art) ~= "string" and type(art) ~= "number" then return false end
-    art = tostring(art):lower()
-    for _, pattern in ipairs(list) do
-        if art:find(pattern, 1, true) then return true end
+    if type(art) == "string" or type(art) == "number" then return art end
+end
+
+local function has(art, list)
+    if not art then return false end
+    local known = judged[list]
+    if not known then
+        known = {}
+        judged[list] = known
     end
-    return false
+    local hit = known[art]
+    if hit == nil then
+        local name = lowered[art]
+        if not name then
+            name = tostring(art):lower()
+            lowered[art] = name
+        end
+        hit = false
+        for _, pattern in ipairs(list) do
+            if name:find(pattern, 1, true) then
+                hit = true
+                break
+            end
+        end
+        known[art] = hit
+    end
+    return hit
+end
+
+local function matches(region, list)
+    return has(artOf(region), list)
 end
 
 -- dark ink was written for parchment: on our panels it turns into the theme's light text
@@ -627,30 +663,31 @@ local function regions(frame, opts)
     for _, region in ipairs({ frame:GetRegions() }) do
         local kind = region:GetObjectType()
         if kind == "Texture" then
-            if opts.tint and matches(region, opts.tint) then
+            local art = artOf(region)
+            if opts.tint and has(art, opts.tint) then
                 region:SetDesaturated(true)
                 region:SetVertexColor(0.3, 0.3, 0.34)
-            elseif opts.hide and matches(region, opts.hide) then
+            elseif opts.hide and has(art, opts.hide) then
                 region:SetAlpha(0)
-            elseif opts.fade and matches(region, opts.fade) then
+            elseif opts.fade and has(art, opts.fade) then
                 region:SetAlpha(0.3)
-            elseif matches(region, ARROW_PAT) then
+            elseif has(art, ARROW_PAT) then
                 region:SetAlpha(0)
-            elseif matches(region, TRACK_PAT) then
+            elseif has(art, TRACK_PAT) then
                 region:SetAlpha(0.25)
-            elseif matches(region, THUMB_PAT) then
+            elseif has(art, THUMB_PAT) then
                 region:SetDesaturated(true)
                 UI.Tint(region, STYLE.muted or STYLE.edge, 1)
-            elseif matches(region, GONE) then
+            elseif has(art, GONE) then
                 region:SetAlpha(0)
                 -- a dropdown loses its art and gets the control's plate
-                if button and matches(region, DROPDOWN_PAT) then
+                if button and has(art, DROPDOWN_PAT) then
                     local box = plate(frame, STYLE.panel, nil, 2, opts.flat and STYLE.edge or STYLE.trim)
                     if opts.flat and box.shades[1] then box.shades[1]:SetShown(false) end
                 end
-            elseif matches(region, CONTROLS) then
+            elseif has(art, CONTROLS) then
                 region:SetDesaturated(true)
-                UI.Tint(region, matches(region, SELECTED_PAT) and STYLE.trim or STYLE.edge, 1)
+                UI.Tint(region, has(art, SELECTED_PAT) and STYLE.trim or STYLE.edge, 1)
             end
         elseif kind == "FontString" then
             if opts.ink then lighten(region) end
@@ -966,7 +1003,6 @@ local function dress(frame, parts)
     else
         title(frame, centred)
     end
-    local own = { skip = {}, flat = flat }
     if not parts.primaryResolved then
         local allFound = true
         for _, opts in ipairs(parts) do
@@ -978,15 +1014,26 @@ local function dress(frame, parts)
         end
         if allFound then parts.primaryResolved = true end
     end
-    for _, key in ipairs(parts.shared or {}) do
-        if frame[key] then own.skip[frame[key]] = true end
+    -- what the window's own frame is walked with: put together once (apply drops it when a module adds to it)
+    local own = parts.own
+    if not own then
+        own = { skip = {} }
+        for _, opts in ipairs(parts) do
+            if not opts.part then
+                own.hide = appendList(own.hide, opts.hide)
+                own.fade = appendList(own.fade, opts.fade)
+                own.tint = appendList(own.tint, opts.tint)
+                own.ink = own.ink or opts.ink
+            end
+        end
+        parts.own = own
     end
-    for _, opts in ipairs(parts) do
-        if not opts.part then
-            own.hide = appendList(own.hide, opts.hide)
-            own.fade = appendList(own.fade, opts.fade)
-            own.tint = appendList(own.tint, opts.tint)
-            own.ink = own.ink or opts.ink
+    own.flat = flat
+    -- (the pages can arrive after the window, so these are looked up again)
+    for frameSkipped in pairs(own.skip) do own.skip[frameSkipped] = nil end
+    if parts.shared then
+        for _, key in ipairs(parts.shared) do
+            if frame[key] then own.skip[frame[key]] = true end
         end
     end
     walk(frame, own, 0)
@@ -1213,9 +1260,11 @@ local windows = {} -- the game frames to dress: { frame, parts, shown, slow }
 -- never closed, so dressing them as often as a window would go on for the whole session
 local SLOW = { Minimap = true, BuffFrame = true, DebuffFrame = true }
 local SLOW_EVERY = 1
--- for this long after a window opens, after a click and when its contents arrive, it is dressed on every frame, so
--- the game's own look is not seen before ours
+-- for this long after a window opens, after a click and when its contents arrive, it is dressed often: on the first
+-- frames, so the game's own look is not seen before ours, then every GAP, and once more at the end
 local BURST = 0.4
+local QUICK = 2 -- frames dressed one by one after the opening, the click or the event
+local GAP = 0.05
 local LATE = { "MERCHANT_SHOW", "MERCHANT_UPDATE", "MAIL_SHOW", "MAIL_INBOX_UPDATE", "AUCTION_HOUSE_SHOW",
     "AUCTION_HOUSE_BROWSE_RESULTS_UPDATED", "COMMODITY_SEARCH_RESULTS_UPDATED", "ITEM_SEARCH_RESULTS_UPDATED",
     "OWNED_AUCTIONS_UPDATED" }
@@ -1232,10 +1281,15 @@ local function isMouseOver(frame)
     return MouseIsOver and MouseIsOver(frame)
 end
 
-local burst = 0
+local bursting = 0 -- what is left of the newest burst; without one an idle frame leaves the windows alone
 local clock = CreateFrame("Frame")
 local wait, slowWait = 0, 0
 local clockActive = false
+
+local function hurry(window)
+    window.burst, window.quick, window.since = BURST, QUICK, 0
+    bursting = BURST
+end
 
 local function onClockUpdate(_, elapsed)
     wait = wait + elapsed
@@ -1244,28 +1298,30 @@ local function onClockUpdate(_, elapsed)
     slowWait = slowWait + elapsed
     local slowDue = slowWait >= SLOW_EVERY
     if slowDue then slowWait = 0 end
-    local hurried = burst > 0
-    if hurried then burst = math.max(0, burst - elapsed) end
-    local anyBurst = hurried
-    if not due and not slowDue and not hurried then
-        for _, window in ipairs(windows) do
-            if window.burst and window.burst > 0 then anyBurst = true break end
-        end
-        if not anyBurst then return end
+    local hurried = bursting > 0
+    if hurried then
+        bursting = math.max(0, bursting - elapsed)
+    elseif not due and not slowDue then
+        return
     end
     for _, window in ipairs(windows) do
-        local winBurst = window.burst or 0
-        local winHurried = hurried or winBurst > 0
-        if winBurst > 0 then window.burst = math.max(0, winBurst - elapsed) end
+        local step = false -- a burst's own pass
+        if window.burst > 0 then
+            window.burst = math.max(0, window.burst - elapsed)
+            window.since = window.since + elapsed
+            step = window.quick > 0 or window.since >= GAP or window.burst == 0
+            window.quick = math.max(0, window.quick - 1)
+        end
         local shown = window.frame:IsVisible() and true or false
         -- at once when it opens, then now and again for what the game adds as it is used
-        local now = due or winHurried
+        local now = due or step
         if window.slow then now = slowDue end
         if shown and not window.shown and not window.slow then
-            window.burst = BURST
+            hurry(window)
             now = true
         end
         if shown and (now or not window.shown) then
+            window.since = 0
             local ok, err = pcall(window.parts.dress or dress, window.frame, window.parts)
             if not ok then reportError(err) end
             if window.parts.tabs and not InCombatLockdown() then shoulder(window.frame) end
@@ -1292,12 +1348,15 @@ clock:SetScript("OnEvent", function(_, event)
         -- only burst the visible window actually under the cursor
         for _, window in ipairs(windows) do
             if not window.slow and window.frame:IsVisible() and isMouseOver(window.frame) then
-                window.burst = BURST
+                hurry(window)
             end
         end
         return
     end
-    burst = BURST
+    bursting = BURST -- a window this event opens is seen on the next frame
+    for _, window in ipairs(windows) do
+        if not window.slow then hurry(window) end
+    end
 end)
 
 local function apply(name, opts)
@@ -1310,11 +1369,12 @@ local function apply(name, opts)
             window.parts.shared = appendList(window.parts.shared, opts.shared)
             window.parts.tabs = window.parts.tabs or opts.tabs
             window.parts.primaryResolved = nil
+            window.parts.own = nil
             window.shown = false
             return
         end
     end
-    windows[#windows + 1] = { frame = frame, burst = 0,
+    windows[#windows + 1] = { frame = frame, burst = 0, quick = 0, since = 0,
         parts = { opts, shared = appendList(nil, opts.shared), tabs = opts.tabs } }
     wakeClock()
 end
@@ -1347,6 +1407,7 @@ end
 Skin.Button, Skin.PlainButton, Skin.Tab, Skin.EditBox = skinButton, skinPlainButton, skinTab, skinEditBox
 Skin.Close, Skin.Border, Skin.Walk = skinClose, stripBorder, walk
 Skin.Check, Skin.Primary, Skin.SideTab = skinCheck, primary, skinSideTab
+Skin.When = whenThere -- runs a function once the game's frame of that name exists
 
 -- opts: hide / fade / tint = pieces of texture names (gone, faint, darkened), ink = text written for parchment is made
 -- light, art = the header band's painting ("inn" / "hall") with face = "npc" / "player", primary = names of the
@@ -1362,7 +1423,7 @@ local KINDS = { popup = popup, menu = menu, tooltip = tooltip, map = map,
 function Skin.Frame(name, kind)
     whenThere(name, function()
         -- a module may hand in a dresser of its own
-        windows[#windows + 1] = { frame = _G[name], slow = SLOW[name], burst = 0,
+        windows[#windows + 1] = { frame = _G[name], slow = SLOW[name], burst = 0, quick = 0, since = 0,
             parts = { dress = type(kind) == "function" and kind or KINDS[kind] } }
         wakeClock()
     end)

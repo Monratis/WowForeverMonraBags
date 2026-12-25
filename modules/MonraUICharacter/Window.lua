@@ -60,12 +60,12 @@ end
 local WEAPON_IDS = { [16] = true, [17] = true, [18] = true }
 
 local function safeNum(val)
-    if val == nil or UI.Secret(val) or type(val) ~= "number" then return nil end
+    if UI.Secret(val) or type(val) ~= "number" then return nil end
     return val
 end
 
 local function safeStr(val)
-    if val == nil or UI.Secret(val) or type(val) ~= "string" then return nil end
+    if UI.Secret(val) or type(val) ~= "string" then return nil end
     return val
 end
 
@@ -390,19 +390,19 @@ end
 local function stat(i)
     return function()
         local _, value = UnitStat("player", i)
-        return value and whole(value)
+        return whole(value)
     end
 end
 
 local STATS = {
     { "General", {
         { "Health", function() return whole(UnitHealthMax("player")) end },
-        { function() local _, token = UnitPowerType("player") return (token and not UI.Secret(token) and _G[token]) or "Power" end,
+        { function() local _, token = UnitPowerType("player") return (not UI.Secret(token) and token and _G[token]) or "Power" end,
             function() return whole(UnitPowerMax("player")) end },
         { "Item level", function()
             if not GetAverageItemLevel then return nil end
             local _, worn = GetAverageItemLevel()
-            return worn and whole(worn)
+            return whole(worn)
         end },
         { "Movement speed", function()
             local _, run = GetUnitSpeed("player")
@@ -432,7 +432,7 @@ local STATS = {
         { "Critical strike", percent(GetCritChance) },
     } },
     { "Defense", {
-        { "Armor", function() local _, armor = UnitArmor("player") return armor and whole(armor) end },
+        { "Armor", function() local _, armor = UnitArmor("player") return whole(armor) end },
         { "Dodge", percent(GetDodgeChance) },
         { "Parry", percent(GetParryChance) },
         { "Block", percent(GetBlockChance) },
@@ -670,10 +670,11 @@ UI.Module("skinchar", function()
         { "TOGGLECHARACTER4", "MonraPvPToggle", function() toggle("PVPRankFrame") end },
     })
     -- the micro menu, the pad's menu and everything else that asks the game for one of these pages
+    UI.Kit.Cover("CharacterMicroButton", function() own:Toggle("PaperDollFrame") end)
     hooksecurefunc("ToggleCharacter", function(tab, onlyShow)
-        if InCombatLockdown() then return end
         if own:Page(tab) then
-            if CharacterFrame and CharacterFrame:IsShown() then HideUIPanel(CharacterFrame) end
+            -- in a fight theirs may have to stay (protected): ours still comes up over it
+            UI.Kit.Dismiss(CharacterFrame)
             if onlyShow then
                 own:Go(tab)
                 own:Show()

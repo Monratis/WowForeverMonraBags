@@ -11,7 +11,7 @@ local window
 
 -- what the thing is, under its name: its kind and sort as the game names them
 local function kind(link)
-    if not (link and not UI.Secret(link) and C_Item and C_Item.GetItemInfoInstant) then return "" end
+    if not (not UI.Secret(link) and link and C_Item and C_Item.GetItemInfoInstant) then return "" end
     local _, sort, sub = C_Item.GetItemInfoInstant(link)
     if not sort or UI.Secret(sort) then return "" end
     if sub and not UI.Secret(sub) and sub ~= "" and sub ~= sort then
@@ -27,7 +27,7 @@ local function paint(row, slot)
     if UI.Secret(count) or type(count) ~= "number" then count = 0 end
     local isLocked = (not UI.Secret(locked)) and locked and true or false
     local isQuest = (not UI.Secret(quest)) and quest and true or false
-    local hasLink = link and (UI.Secret(link) or link ~= "") and true or false
+    local hasLink = (UI.Secret(link) or link and link ~= "") and true or false
 
     local c = ITEM_QUALITY_COLORS and ITEM_QUALITY_COLORS[quality]
     local r, g, b = 0.62, 0.62, 0.62
@@ -51,10 +51,12 @@ local function paint(row, slot)
     row.wash:SetShown(fine)
 
     -- coins come as several lines
-    if name and not UI.Secret(name) then
+    if UI.Secret(name) then
+        row.name:SetText(name)
+    elseif name then
         row.name:SetText(name:gsub("\n", ", "))
     else
-        row.name:SetText(name or "")
+        row.name:SetText("")
     end
     -- plain things and coins (no link to them) are written in the window's own white
     if (quality == 1 or not hasLink) and not isQuest then r, g, b = TEXT[1], TEXT[2], TEXT[3] end

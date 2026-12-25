@@ -488,8 +488,8 @@ local function SkinBlizzardItemButton(btn)
             Slots.BroadcastFlashFind(itemID)
             return
         end
-        if mouseBtn == "MiddleButton" and meta.data and meta.data.itemLink then
-            local nowPinned = Data.TogglePin(meta.data.itemLink, itemID)
+        if mouseBtn == "MiddleButton" and itemID then
+            local nowPinned = Data.TogglePin(meta.data and meta.data.itemLink, itemID)
             if ns.BagWindow and ns.BagWindow.RefreshIfShown then ns.BagWindow.RefreshIfShown() end
             if ns.BankWindow and ns.BankWindow.RefreshIfShown then ns.BankWindow.RefreshIfShown() end
             if nowPinned then
@@ -970,8 +970,8 @@ function Slots.AcquireDisplayButton(parent, size, bag, slot)
             if m.customOnClick and m.customOnClick(self, m, mouseBtn) then
                 return
             end
-            if mouseBtn == "MiddleButton" and m.data and m.data.itemLink then
-                local nowPinned = Data.TogglePin(m.data.itemLink, itemID)
+            if mouseBtn == "MiddleButton" and itemID then
+                local nowPinned = Data.TogglePin(m.data and m.data.itemLink, itemID)
                 if ns.BagWindow and ns.BagWindow.RefreshIfShown then ns.BagWindow.RefreshIfShown() end
                 if ns.BankWindow and ns.BankWindow.RefreshIfShown then ns.BankWindow.RefreshIfShown() end
                 if nowPinned then

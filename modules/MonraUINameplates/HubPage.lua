@@ -56,7 +56,7 @@ local ALL = {
     { "absorb", "Shield on the bar" }, { "marker", "Raid marker" }, { "cast", "Cast bar" },
     { "castTarget", "Who a cast is aimed at" }, { "interrupter", "Who interrupted a cast" },
     { "debuffs", "Your debuffs" }, { "cc", "Crowd control, larger" }, { "buffs", "Enemy buffs" },
-    { "dispel", "Mark buffs you can remove" }, { "quest", "Quest progress" }, { "questColour", "Quest mobs in orange" },
+    { "dispel", "Mark buffs you can remove" }, { "threatText", "Threat in words beside the plate" }, { "quest", "Quest progress" }, { "questColour", "Quest mobs in orange" },
     { "combo", "Combo points on the target" }, { "mobTarget", "Who the enemy is attacking" },
     { "class", "Enemy players in class colour" }, { "highlight", "Frame the target" }, { "focus", "Frame the focus" },
     { "mouseover", "Light up under the mouse" },
@@ -130,7 +130,7 @@ local function build(api, parent)
         { "debuffs", "cc", "buffs", "dispel" })
     both("CASTS", "Casts", "The cast bar, who it is aimed at and who interrupted it.",
         { "cast", "castTarget", "interrupter" })
-    both("QUESTS", "Quest progress", "The count beside a quest mob, and its colour.", { "quest", "questColour" })
+    both("QUESTS", "Quest progress", "The count on a quest mob's bar, and its colour.", { "quest", "questColour" })
     S.CreateDropdown(page, proxy("FRIENDS", "Friendly units", "name",
         function() return Plates.Settings().friends end,
         function(value) apply({ friends = value }) end),

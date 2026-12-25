@@ -9,8 +9,15 @@ local side
 -- in the order they stand until the player moves them
 Chat.ICONS = {
     { key = "copy", label = "Copy the chat text", click = function() Chat.CopyWindow() end },
-    { key = "friends", label = "Friends", click = function() if ToggleFriendsFrame then ToggleFriendsFrame() end end },
-    { key = "guild", label = "Guild", click = function() if ToggleGuildFrame then ToggleGuildFrame() end end },
+    { key = "friends", label = "Friends", click = function()
+        -- ours directly: the game's function cannot open anything for an addon in a fight
+        if UI.socialWindow then UI.socialWindow:Toggle("friends")
+        elseif ToggleFriendsFrame then ToggleFriendsFrame() end
+    end },
+    { key = "guild", label = "Guild", click = function()
+        if UI.socialWindow then UI.socialWindow:Toggle(IsInGuild() and "guild" or "communities")
+        elseif ToggleGuildFrame then ToggleGuildFrame() end
+    end },
     { key = "durability", label = "Durability of your gear",
         click = function() if ToggleCharacter then ToggleCharacter("PaperDollFrame") end end },
     { key = "menu", label = "Chat menu", game = "ChatFrameMenuButton" },

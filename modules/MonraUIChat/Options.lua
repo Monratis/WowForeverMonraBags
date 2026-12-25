@@ -80,7 +80,7 @@ local COLOR_NAMES = { white = "White", gold = "Gold", theme = "Theme", accent = 
     grey = "Grey", subtle = "Faint white", custom = "Your own..." }
 
 -- The game keeps the time on lines as one format string (none = off). The page shows it as two choices: what is
--- written and on which clock. The clock is also kept by us, so it is not forgotten while the time is off.
+-- written and on which clock. The clock is also kept by us (the minimap shows it too).
 local STAMPS = {
     ["24"] = { min = "%H:%M ", sec = "%H:%M:%S " },
     ["12"] = { min = "%I:%M %p ", sec = "%I:%M:%S %p " },
@@ -92,12 +92,6 @@ local function stamp()
     if value and value ~= "none" then return value end
 end
 
-local function clock()
-    local value = stamp()
-    if value then return value:find("%I", 1, true) and "12" or "24" end
-    return Chat.Settings().clock
-end
-
 local function precision()
     local value = stamp()
     if not value then return "off" end
@@ -105,7 +99,7 @@ local function precision()
 end
 
 local function setStamp(hours, what)
-    Chat.Settings().clock = hours
+    UI.DB().clock = hours
     C_CVar.SetCVar("showTimestamps", what == "off" and "none" or STAMPS[hours][what])
 end
 
@@ -166,15 +160,15 @@ local PAGES = {
                 local ok, out = pcall(date, value, time())
                 return ok and out or value
             end,
-            click = function(mouse) setStamp(clock(), step({ "off", "min", "sec" }, precision(), mouse)) end },
+            click = function(mouse) setStamp(UI.Clock(), step({ "off", "min", "sec" }, precision(), mouse)) end },
         { label = "Clock",
             text = function()
-                local hours = clock()
+                local hours = UI.Clock()
                 local ok, out = pcall(date, STAMPS[hours].min, time())
                 local sample = ok and type(out) == "string" and (out:gsub(" $", "")) or ""
                 return ("%s (%s)"):format(CLOCK_NAMES[hours], sample)
             end,
-            click = function(mouse) setStamp(step({ "24", "12" }, clock(), mouse), precision()) end },
+            click = function(mouse) setStamp(step({ "24", "12" }, UI.Clock(), mouse), precision()) end },
         switch("Time on system and loot lines too", "stampAll"),
         { label = "Class colours on the speaker's name",
             text = function() return onOff(Chat.ClassNames()) end,

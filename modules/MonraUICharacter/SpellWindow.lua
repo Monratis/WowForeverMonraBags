@@ -182,4 +182,17 @@ UI.Module("skinchar", function()
     window = Kit.Window({ name = "MonraSpellFrame", pages = { book }, title = title })
     UI.spellWindow = window
     Kit.Keys({ { "TOGGLESPELLBOOK", "MonraSpellToggle", function() window:Toggle("spells") end } })
+    -- the micro menu asks the game for its spellbook: ours takes its place; talents stay the game's
+    local function takeOver()
+        local theirs = PlayerSpellsFrame
+        if not (theirs and theirs:IsShown()) then return end
+        if not theirs:IsFrameTabActive(PlayerSpellsUtil.FrameTabs.SpellBook) then return end
+        if Kit.Dismiss(theirs) then window:Toggle("spells") end
+    end
+    Kit.Cover("SpellbookMicroButton", function() window:Toggle("spells") end)
+    if PlayerSpellsUtil then
+        for _, name in ipairs({ "TogglePlayerSpellsFrame", "ToggleSpellBookFrame" }) do
+            if PlayerSpellsUtil[name] then hooksecurefunc(PlayerSpellsUtil, name, takeOver) end
+        end
+    end
 end)

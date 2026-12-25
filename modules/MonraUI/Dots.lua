@@ -115,7 +115,7 @@ local function update(view, now)
     view.bite:SetValue(pending)
     -- in words only while the game lets the health be read; the covered bar says it either way
     local left = UnitHealth(unit)
-    view.words:SetShown(left ~= nil and not UI.Secret(left) and left > 0 and pending >= left)
+    view.words:SetShown(not UI.Secret(left) and left ~= nil and left > 0 and pending >= left)
 end
 
 local function updateAll(now)

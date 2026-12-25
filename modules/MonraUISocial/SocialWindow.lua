@@ -76,7 +76,9 @@ local function redrawSelection(page)
     showDetails(page, chosen)
 end
 
-local function column(page)
+-- `top`: room left above the list for a page's own controls
+local function column(page, top)
+    top = top or 0
     Kit.Panel(page, 14, -92, 584, 494)
     Kit.Panel(page, 610, -92, 294, 494)
     page.head = Kit.Heading(page, SIDE_X - 4, -100, SIDE_W + 4, "")
@@ -85,7 +87,7 @@ local function column(page)
     page.body:SetHeight(200)
     page.empty = text(page, 13, MUTED, "CENTER")
     page.empty:SetPoint("CENTER", page, "TOPLEFT", 306, -260)
-    page.list = Kit.List(page, { x = 22, y = -100, width = 560, rows = ROWS, height = ROW_H,
+    page.list = Kit.List(page, { x = 22, y = -100 - top, width = 560, rows = ROWS - math.ceil(top / ROW_H), height = ROW_H,
         build = function(row)
             row.pick = Kit.Picked(row)
             -- "Online" and "Offline" over their names
@@ -257,6 +259,26 @@ StaticPopupDialogs.MONRAUI_REMOVE_FRIEND = {
     timeout = 0, whileDead = true, hideOnEscape = true,
 }
 
+-- the game's own window, for what ours does not do
+local function openGames(frame)
+    if InCombatLockdown() then return Kit.Say(ERR_NOT_IN_COMBAT or "Not in combat.") end
+    if not frame then return end
+    window:Hide()
+    ShowUIPanel(frame)
+end
+
+-- joining, creating and settings of guilds and communities are only in the game's window
+local function openCommunities()
+    if C_AddOns and C_AddOns.LoadAddOn then C_AddOns.LoadAddOn("Blizzard_Communities") end
+    openGames(CommunitiesFrame)
+end
+
+-- The pad's menu and the like call the game's functions, not the keys: when one of those has just opened the game's
+-- window, ours takes its place.
+local function takeOver(frame, key)
+    if Kit.Dismiss(frame) then window:Toggle(key) end
+end
+
 local friends = {
     key = "friends", label = "Friends",
     events = { "FRIENDLIST_UPDATE", "BN_CONNECTED", "BN_DISCONNECTED", "BN_FRIEND_INFO_CHANGED",
@@ -271,6 +293,8 @@ local friends = {
                 if who and who.name then StaticPopup_Show("MONRAUI_REMOVE_FRIEND", who.name, nil, who.name) end
             end },
             { "Add a friend", function() StaticPopup_Show("MONRAUI_ADD_FRIEND") end, true },
+            -- ignore list, Battle.net requests and the rest live only there
+            { "Game's friends window", function() openGames(FriendsFrame) end, true },
         })
         page.afterSelect = function(p, who)
             if who and who.bnet then
@@ -305,12 +329,13 @@ local friends = {
     end,
 }
 
-local function guildMembers()
+local function clubMembers(club)
     local out = {}
-    local club = C_Club and C_Club.GetGuildClubId and C_Club.GetGuildClubId()
     if not club then return out end
     local offline = Enum.ClubMemberPresence and Enum.ClubMemberPresence.Offline or 3
-    for _, id in ipairs(C_Club.GetClubMembers(club) or {}) do
+    local ids = C_Club.GetClubMembers(club)
+    if not ids or UI.Secret(ids) then return out end
+    for _, id in ipairs(ids) do
         local m = C_Club.GetMemberInfo(club, id)
         local name = m and plain(m.name)
         if name then
@@ -347,11 +372,224 @@ local guild = {
     prompts = { { key = "A", label = "Select" }, { key = "B", label = "Close" } },
     build = function(page)
         column(page)
-        buttons(page, { { "Whisper", whisper }, { "Invite to group", invite } })
+        buttons(page, { { "Whisper", whisper }, { "Invite to group", invite },
+            { "Guild finder and settings", openCommunities, true } })
         page:HookScript("OnShow", requestGuildRoster)
     end,
     refresh = function(page)
-        fill(page, guildMembers(), IsInGuild() and "The roster is on its way." or "You are not in a guild.")
+        local club = C_Club and C_Club.GetGuildClubId and C_Club.GetGuildClubId()
+        fill(page, clubMembers(club), IsInGuild() and "The roster is on its way." or "You are not in a guild.")
+    end,
+}
+
+---------------------------------------------------------------------------
+-- Communities: the ones you are in, their chat and their members
+---------------------------------------------------------------------------
+local HISTORY = 60
+local asked = {} -- streams whose older messages were already requested
+
+local function communities()
+    local out = {}
+    local list = C_Club and C_Club.GetSubscribedClubs and C_Club.GetSubscribedClubs()
+    if not list or UI.Secret(list) then return out end
+    local guildType = Enum.ClubType and Enum.ClubType.Guild or 2
+    for _, club in ipairs(list) do
+        local id, name = plain(club.clubId), plain(club.name)
+        if id and name and plain(club.clubType) ~= guildType then out[#out + 1] = { id = id, name = name } end
+    end
+    table.sort(out, function(a, b) return a.name < b.name end)
+    return out
+end
+
+local function channels(club)
+    local out = {}
+    local list = club and C_Club.GetStreams(club)
+    if not list or UI.Secret(list) then return out end
+    for _, stream in ipairs(list) do
+        local id, name = plain(stream.streamId), plain(stream.name)
+        if id then out[#out + 1] = { id = id, name = name or "Chat" } end
+    end
+    return out
+end
+
+-- the entry with the chosen id, or the first one; `step` moves on to the next
+local function pick(list, id, step)
+    local at = 1
+    for i, entry in ipairs(list) do
+        if entry.id == id then at = i end
+    end
+    return list[(at - 1 + (step or 0)) % math.max(1, #list) + 1]
+end
+
+local function blur(page)
+    if page.focus and C_Club.UnfocusStream then C_Club.UnfocusStream(page.focus[1], page.focus[2]) end
+    page.focus = nil
+end
+
+-- the game only sends a stream's messages while it is focused
+local function focus(page, club, stream)
+    if page.focus and page.focus[1] == club and page.focus[2] == stream then return end
+    blur(page)
+    if C_Club.FocusStream then C_Club.FocusStream(club, stream) end
+    if C_Club.SetClubPresenceSubscription then C_Club.SetClubPresenceSubscription(club) end
+    page.focus = { club, stream }
+end
+
+local function leave(page)
+    page.input:ClearFocus()
+    blur(page)
+    if C_Club.ClearClubPresenceSubscription then C_Club.ClearClubPresenceSubscription() end
+end
+
+local function history(club, stream)
+    local ranges = C_Club.GetMessageRanges(club, stream)
+    if not ranges or UI.Secret(ranges) or #ranges == 0 then
+        local key = tostring(club) .. ":" .. tostring(stream)
+        if not asked[key] then
+            asked[key] = true
+            C_Club.RequestMoreMessagesBefore(club, stream, nil, HISTORY)
+        end
+        return {}
+    end
+    return C_Club.GetMessagesBefore(club, stream, ranges[#ranges].newestMessageId, HISTORY) or {}
+end
+
+-- which message a line is, so the same one is found again after its words were edited
+local function messageKey(message)
+    local id = message.messageId
+    local epoch, position = id and plain(id.epoch), id and plain(id.position)
+    return epoch and (epoch .. ":" .. (position or 0))
+end
+
+-- Member and presence events refresh the page too: the log is only rewritten when what it shows has changed,
+-- or a player reading older lines would be thrown to the bottom. Keys hold readable values only.
+local function writeChat(log, stream, messages)
+    local lines, keys = {}, {}
+    for _, message in ipairs(messages) do
+        local words = not message.destroyed and plain(message.content)
+        if words then
+            local author = message.author or {}
+            local classID = plain(author.classID)
+            local token = classID and GetClassInfo and select(2, GetClassInfo(classID))
+            local c = token and RAID_CLASS_COLORS and RAID_CLASS_COLORS[token]
+            local when = message.messageId and plain(message.messageId.epoch)
+            local line = ("|cff8a8d96%s|r |c%s%s|r: %s"):format(when and date("%H:%M", when / 1000000) or "",
+                c and c.colorStr or "ffffffff", plain(author.name) or "?", words)
+            lines[#lines + 1], keys[#keys + 1] = line, messageKey(message) or line
+        end
+    end
+    local shown = tostring(stream) .. "\n" .. table.concat(lines, "\n")
+    if log.shown == shown then return end
+    -- scrolled up: the offset counts from the newest line, so the line at the foot is looked up again
+    local offset = log.stream == stream and log.GetScrollOffset and log:GetScrollOffset() or 0
+    local foot = offset > 0 and log.keys[#log.keys - offset]
+    log.shown, log.stream, log.keys = shown, stream, keys
+    log:Clear()
+    for _, line in ipairs(lines) do log:AddMessage(line) end
+    if offset == 0 then return end
+    for i = #keys, 1, -1 do
+        if keys[i] == foot then
+            offset = #keys - i
+            break
+        end
+    end
+    log:SetScrollOffset(offset)
+end
+
+local function chatBox(page)
+    local log = CreateFrame("ScrollingMessageFrame", nil, page)
+    log:SetPoint("TOPLEFT", 24, -134)
+    log:SetSize(556, 406)
+    log:SetFont(STANDARD_TEXT_FONT, 13, "")
+    log:SetJustifyH("LEFT")
+    log:SetFading(false)
+    log:SetMaxLines(HISTORY)
+    log:SetSpacing(2)
+    log:EnableMouseWheel(true)
+    log:SetScript("OnMouseWheel", function(self, delta)
+        if delta > 0 then self:ScrollUp() else self:ScrollDown() end
+    end)
+    log:SetHyperlinksEnabled(true)
+    log:SetScript("OnHyperlinkClick", function(_, link, words, button) SetItemRef(link, words, button) end)
+    page.log = log
+
+    local box = CreateFrame("EditBox", nil, page)
+    box:SetSize(560, 28)
+    box:SetPoint("TOPLEFT", 22, -548)
+    box:SetAutoFocus(false)
+    box:SetFont(STANDARD_TEXT_FONT, 13, "")
+    box:SetTextInsets(8, 8, 0, 0)
+    box:SetMaxLetters(255)
+    local back = tex(box, "BACKGROUND", 0, 0, 0, 0, 0.6)
+    back:SetAllPoints()
+    Kit.Lines(box, GOLD[1], GOLD[2], GOLD[3], 0.4)
+    box:SetScript("OnEscapePressed", box.ClearFocus)
+    box:SetScript("OnEnterPressed", function(self)
+        local words = self:GetText()
+        if words ~= "" and page.focus then C_Club.SendMessage(page.focus[1], page.focus[2], words) end
+        self:SetText("")
+        self:ClearFocus()
+    end)
+    page.input = box
+end
+
+local communitiesPage = {
+    key = "communities", label = "Communities",
+    events = { "INITIAL_CLUBS_LOADED", "CLUB_ADDED", "CLUB_REMOVED", "CLUB_STREAMS_LOADED", "CLUB_MESSAGE_ADDED",
+        "CLUB_MESSAGE_HISTORY_RECEIVED", "CLUB_MEMBER_UPDATED", "CLUB_MEMBER_PRESENCE_UPDATED" },
+    prompts = { { key = "A", label = "Select" }, { key = "B", label = "Close" } },
+    build = function(page)
+        column(page, 34)
+        buttons(page, { { "Whisper", whisper }, { "Invite to group", invite },
+            { "Join or manage", openCommunities, true } })
+        chatBox(page)
+        -- also when another tab takes its place; the next refresh focuses the stream again
+        page:HookScript("OnHide", leave)
+        page.showChat = true
+        page.clubButton = Kit.Button(page, "", 230, function()
+            local club = pick(communities(), page.club, 1)
+            page.club, page.stream, page.picked = club and club.id, nil, nil
+            window:Refresh()
+        end)
+        page.clubButton:SetPoint("TOPLEFT", 22, -100)
+        page.streamButton = Kit.Button(page, "", 180, function()
+            local stream = pick(channels(page.club), page.stream, 1)
+            page.stream = stream and stream.id
+            window:Refresh()
+        end)
+        page.streamButton:SetPoint("TOPLEFT", 258, -100)
+        page.viewButton = Kit.Button(page, "", 138, function()
+            page.showChat = not page.showChat
+            window:Refresh()
+        end)
+        page.viewButton:SetPoint("TOPLEFT", 444, -100)
+    end,
+    refresh = function(page)
+        local club = pick(communities(), page.club)
+        page.club = club and club.id
+        local stream = club and pick(channels(club.id), page.stream)
+        page.stream = stream and stream.id
+        local chat = stream and page.showChat and true or false
+        page.clubButton:SetText(club and club.name or "No community")
+        page.streamButton:SetText(stream and ("# " .. stream.name) or "")
+        page.streamButton:SetShown(stream ~= nil)
+        page.viewButton:SetText(page.showChat and "Show members" or "Show chat")
+        page.viewButton:SetShown(club ~= nil)
+        fill(page, clubMembers(page.club),
+            club and "The members are on their way." or "You are in no community yet.")
+        page.list:SetShown(not chat)
+        page.log:SetShown(chat)
+        page.input:SetShown(chat)
+        if not chat then return end
+        page.empty:SetText("")
+        if C_ChatInfo and C_ChatInfo.InChatMessagingLockdown and C_ChatInfo.InChatMessagingLockdown() then
+            page.log.shown = nil
+            page.log:Clear()
+            page.log:AddMessage("The game hides chat during this encounter.")
+            return
+        end
+        focus(page, page.club, page.stream)
+        writeChat(page.log, page.club .. ":" .. page.stream, history(page.club, page.stream))
     end,
 }
 
@@ -513,7 +751,7 @@ end
 
 UI.Module("skinsocial", function()
     if window then return end
-    local pages = { friends, guild, whoPage, groupPage }
+    local pages = { friends, guild, communitiesPage, whoPage, groupPage }
     if PrivateFriendsListAPI then table.insert(pages, 2, privatePage) end
     window = Kit.Window({ name = "MonraSocialFrame", pages = pages, title = title })
     UI.socialWindow = window
@@ -527,6 +765,21 @@ UI.Module("skinsocial", function()
     Kit.Keys({
         { "TOGGLESOCIAL", "MonraSocialToggle", function() window:Toggle("friends") end },
         { "TOGGLEFRIENDSTAB", "MonraFriendsToggle", function() window:Toggle("friends") end },
-        { "TOGGLEGUILDTAB", "MonraGuildToggle", function() window:Toggle("guild") end },
+        { "TOGGLEGUILDTAB", "MonraGuildToggle", function() window:Toggle(IsInGuild() and "guild" or "communities") end },
     })
+    local function guildKey() return IsInGuild() and "guild" or "communities" end
+    Kit.Cover("GuildMicroButton", function() window:Toggle(guildKey()) end)
+    -- a client without one of these must not stop the rest of the setup
+    if ToggleGuildFrame then
+        hooksecurefunc("ToggleGuildFrame", function() takeOver(CommunitiesFrame, guildKey()) end)
+    end
+    if ToggleFriendsFrame then
+        hooksecurefunc("ToggleFriendsFrame", function(tab)
+            -- the raid and quick join tabs stay the game's
+            local key = (tab == nil or tab == FRIEND_TAB_FRIENDS) and "friends" or (tab == FRIEND_TAB_WHO and "who")
+            if not key then return end
+            takeOver(FriendsFrame, key)
+            takeOver(SocialUIFrame, key)
+        end)
+    end
 end)
