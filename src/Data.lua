@@ -273,9 +273,11 @@ local function NormalizePinKey(itemLink, itemID)
     return nil
 end
 
--- The character's saved pins; nil until the saved variables are loaded.
+-- The character's pins. The list is made here when it is missing, so pinning never silently does nothing.
 local function PinnedItems()
-    return DB().pinnedItems
+    local db = DB()
+    if type(db.pinnedItems) ~= "table" then db.pinnedItems = {} end
+    return db.pinnedItems
 end
 
 local function IsItemPinned(itemLink, itemID)

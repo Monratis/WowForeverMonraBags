@@ -323,13 +323,21 @@ pcall(eventFrame.RegisterEvent, eventFrame, "PLAYER_INTERACTION_MANAGER_FRAME_HI
 eventFrame:RegisterEvent("AUCTION_HOUSE_SHOW")
 eventFrame:RegisterEvent("AUCTION_HOUSE_CLOSED")
 
+-- The saved settings must be attached before anything reads or writes them. ADDON_LOADED does it; on some clients
+-- that event never reaches this addon, so login does it then. Only a failure is worth a chat line.
+local _loaded
+
+local function LoadSettings()
+    InitDatabases()
+    Categories:InitCategories()
+    Theme.Restyle()
+    Offline.InitTooltipHook()
+end
+
 local function OnEvent(_, event, arg1, arg2)
     if event == "ADDON_LOADED" then
         if not IsSecret(arg1) and arg1 == addonName then
-            InitDatabases()
-            Categories:InitCategories()
-            Theme.Restyle()
-            Offline.InitTooltipHook()
+            _loaded = pcall(LoadSettings)
         elseif not IsSecret(arg1) and arg1 == "Pawn" then
             Integrations.RegisterPawn()
         elseif not IsSecret(arg1) and arg1 == "GearQuestForever" then
@@ -337,6 +345,10 @@ local function OnEvent(_, event, arg1, arg2)
             ns.Upgrades.HookQuestTracker()
         end
     elseif event == "PLAYER_LOGIN" then
+        if not (_loaded and ns.db) then
+            local ok, err = pcall(LoadSettings)
+            if not ok then ns.Print("saved settings could not be loaded: " .. tostring(err)) end
+        end
         Companions.Init()
         Categories:RecordWornGear()
         if Categories.SetPendingJunkCallback then

@@ -150,12 +150,12 @@ function UI.Command(rest)
         if value == "on" or value == "off" then db.portraits = value == "on" else db.portraits = not db.portraits end
         UI.Frames.ShowPortraits(db.portraits)
         UI.Say("portraits: " .. (db.portraits and "on" or "off"))
-    elseif word == "move" then
+    elseif word == "edit" or word == "move" then
         UI.SetUnlocked(not UI.IsUnlocked())
     elseif word == "reset" then
         UI.ResetPlaces()
     else
-        UI.Say("/mui (settings) | easybags | units | group | healer | buffs | chat | plates | autopad | padback | bars | skinchar | skintrade | skinworld | skinsocial | skinsystem | skinhud | skinmail | pad | portraits | bar N ... | move | reset | conflicts")
+        UI.Say("/mui (settings) | easybags | units | group | healer | buffs | chat | plates | autopad | padback | bars | skinchar | skintrade | skinworld | skinsocial | skinsystem | skinhud | skinmail | pad | portraits | bar N ... | edit | reset | conflicts")
     end
 end
 

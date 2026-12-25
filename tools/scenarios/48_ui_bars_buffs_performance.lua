@@ -173,6 +173,80 @@ do
         frame(0.07)
     end
     assert(of("texture") >= 95, "the safety net still redraws everything")
+    -- MicroMenu: never write childXPadding or call Layout() (both taint Blizzard's grid layout state in combat),
+    -- and re-adopt MicroMenu after combat if ResetMicroMenuPosition fired while locked down.
+    do
+        local w, c, created = widgets()
+        local combat = false
+        local micro = w()
+        micro.childXPadding = -5
+        local microContainer = w()
+        micro.parent = microContainer
+        local layoutCalls = 0
+        function micro:Layout() layoutCalls = layoutCalls + 1 end
+        function micro:SetParent(p) self.parent = p end
+        function micro:GetParent() return self.parent end
+        local hooks = {}
+        local microEnv
+        microEnv = environment({
+            MonraUI = { UI = blank({
+                DB = function() return { pos = {} } end,
+                Secret = secret,
+                Try = function(fn, ...) fn(...) return true end,
+                Fill = function() return w() end,
+                Font = function() return w() end,
+                Border = function() return { w(), w(), w(), w() } end,
+                STYLE = { bg = {}, accent = {} },
+            }) },
+            CreateFrame = function(kind, name, ...)
+                local f = c(kind, name, ...)
+                if name then microEnv[name] = f end
+                return f
+            end,
+            UIParent = w(),
+            C_ActionBar = {},
+            C_Container = { GetContainerNumFreeSlots = function() return 4, 0 end },
+            InCombatLockdown = function() return combat end,
+            hooksecurefunc = function(obj, method, fn)
+                hooks[obj] = hooks[obj] or {}
+                hooks[obj][method] = fn
+            end,
+            RegisterStateDriver = function() end,
+            ClearOverrideBindings = function() end,
+            GetBindingKey = function() end,
+            MicroMenu = micro, MicroMenuContainer = microContainer, MonraEditMode = false,
+            HasAction = function() return false end,
+            GetPetActionInfo = function() end,
+            GetPetActionCooldown = function() return 0, 0 end,
+            GetShapeshiftFormInfo = function() return nil end,
+            GetNumShapeshiftForms = function() return 0 end,
+        })
+        load("modules/MonraUIActionBars/Bars.lua", microEnv)
+        microEnv.MonraUI.UI.Bars.Create()
+        measured("MicroMenu.childXPadding untouched", micro.childXPadding, -5)
+        measured("MicroMenu:Layout never called by addon", layoutCalls, 0)
+        measured("MicroMenu adopted into MonraUI_Micro", micro.parent, microEnv.MonraUI_Micro)
+        -- simulate combat ResetMicroMenuPosition moving MicroMenu back to MicroMenuContainer
+        combat = true
+        micro.parent = microContainer
+        hooks[micro].ResetMicroMenuPosition()
+        measured("MicroMenu stays on container during combat", micro.parent, microContainer)
+        local eventsFrame
+        for _, f in ipairs(created) do
+            if f.scripts.OnEvent and f.scripts.OnUpdate then eventsFrame = f end
+        end
+        combat = false
+        eventsFrame.scripts.OnEvent(eventsFrame, "PLAYER_REGEN_ENABLED")
+        measured("MicroMenu re-adopted after combat", micro.parent, microEnv.MonraUI_Micro)
+        -- a vehicle or pet battle override (different parent) must not be stolen back
+        combat = true
+        local overrideParent = w()
+        micro.parent = overrideParent
+        hooks[micro].ResetMicroMenuPosition()
+        combat = false
+        eventsFrame.scripts.OnEvent(eventsFrame, "PLAYER_REGEN_ENABLED")
+        measured("MicroMenu not stolen from override parent", micro.parent, overrideParent)
+    end
 end
 
 -- Missing buffs ------------------------------------------------------------

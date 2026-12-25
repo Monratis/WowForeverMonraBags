@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.2.1.81
+
+- Pinned items work again and stay after a restart: the bags load your saved settings at login when the game does not report the addon as loaded.
+- Gamepad: every button goes back to the game when a fight starts.
+- Guild bank: tab descriptions can be edited, the withdraw limit is shown right and the log is translated.
+- The full bags prompt never destroys a pinned item; collapsed sections follow their category after reordering.
+- Fixes in chat, healer, mail, nameplates, social and macro windows.
+- "Who does what" also asks about EllesmereUI Friends and Group Finder.
+- Action bars: fixed `ADDON_ACTION_BLOCKED (MonraUIActionBars): MicroMenuContainer:SetSize()` in combat by leaving Blizzard's `MicroMenu` layout fields untouched, and re-adopt the micro menu after combat if the game reset its position during a fight.
+
 ## 0.2.1.80
 
 - Controller: "Destroy" in the bag menu can no longer destroy another item when the bags change while the menu is open.

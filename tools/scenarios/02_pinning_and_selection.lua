@@ -21,6 +21,11 @@ local Select = ns.Select
 local linkHero = c.env.C_Container.GetContainerItemLink(0, 1)
 local linkVet  = c.env.C_Container.GetContainerItemLink(0, 2)
 
+-- A profile without a pin list can still pin
+ns.db.pinnedItems = nil
+assert(Data.TogglePin(linkHero, 211001) == true and Data.IsItemPinned(linkHero, 211001), "pinning must make the list")
+Data.ClearAllPins()
+
 -- Pin Heroic version ONLY
 local pinned = Data.TogglePin(linkHero, 211001)
 assert(pinned == true)

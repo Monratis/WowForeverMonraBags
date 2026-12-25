@@ -152,6 +152,45 @@ local function lookPage(api, parent)
         function() UI.Frames.ResetLook() end))
 end
 
+-- a card of the experience bar's look: the game's own bar with sample numbers, its length in proportion
+local function xpCard(style, label, note)
+    return { value = style, label = label, note = note, build = function(frame, width)
+        local bar = UI.XPBarArt(frame)
+        bar:SetPoint("CENTER")
+        local function paint()
+            local longest = math.max(UI.XPWidth("full"), UI.XPWidth("light"))
+            bar:Style(style)
+            bar:SetWidth(math.max(60, ((width or 300) - 50) * UI.XPWidth(style) / longest))
+            bar:Fill(620, 1000, 150, 24)
+        end
+        paint()
+        return 46, paint
+    end }
+end
+
+local function xpSetting(api, page, layout)
+    local S = api.Settings
+    local setting = S.RegisterProxySetting(page, "MUI_xpStyle", S.VarType.String, "Experience bar", "full",
+        UI.XPStyle, function(style)
+            UI.DB().xpStyle = style
+            UI.ApplyXPStyle()
+        end)
+    local tip = "Its place, length and size: Edit UI."
+    if api.CreatePictureChoiceInitializer and UI.Frames then
+        layout:AddInitializer(api.CreatePictureChoiceInitializer(setting, {
+            xpCard("full", "Full", "Level badge and percent"),
+            xpCard("light", "Light", "Thin and quiet, numbers on hover"),
+        }, tip))
+    else
+        S.CreateDropdown(page, setting, function()
+            local out = S.CreateControlTextContainer()
+            out:Add("full", "Full")
+            out:Add("light", "Light")
+            return out:GetData()
+        end, tip)
+    end
+end
+
 local function build(api)
     local Settings = api.Settings
     local cat, layout = Settings.RegisterVerticalLayoutCategory("Monra UI")
@@ -174,6 +213,8 @@ local function build(api)
     reload(layout)
     layout:AddInitializer(api.CreateSettingsButtonInitializer("Moved frames", "Reset places",
         function() UI.ResetPlaces() end, "Every frame back where it started."))
+    -- the unit frames and the action bars show it
+    if UI.ModuleOn("units") or UI.ModuleOn("bars") then xpSetting(api, cat, layout) end
     -- (on until switched off; kept in our settings also while the module is not loaded)
     local back = Settings.RegisterProxySetting(experimental, "MUI_padback", Settings.VarType.Boolean,
         "Automatic Gamepad UI: back with the keyboard", true,

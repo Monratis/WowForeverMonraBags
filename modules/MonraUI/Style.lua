@@ -141,9 +141,11 @@ end
 local function place(mover)
     local saved = UI.DB().pos[mover.key]
     local x, y = mover.x, mover.y
+    -- the player's own size on top (blocks that can be scaled); the default place stays where it was
     local k = fit()
-    if saved then x, y = saved[1] / k, saved[2] / k end
-    mover.frame:SetScale(k)
+    local own = mover.size and mover.size.get() or 1
+    if saved then x, y = saved[1] / (k * own), saved[2] / (k * own) else x, y = x / own, y / own end
+    mover.frame:SetScale(k * own)
     mover.frame:ClearAllPoints()
     if not saved and mover.stick then return mover.stick(mover.frame) end
     mover.frame:SetPoint("CENTER", UIParent, "CENTER", x, y)
@@ -157,10 +159,22 @@ local function shown(mover)
 end
 
 -- sizes: optional { width = { get, set }, height = { get, set } } in the screen's units, for the edit mode, and
--- stick(frame): where it sits until the player places it, for a block that hangs on another
+-- stick(frame): where it sits until the player places it, for a block that hangs on another; scale = true: the
+-- player can make the whole block smaller or bigger
 function UI.Movable(frame, key, label, x, y, sizes)
     local mover = { frame = frame, key = key, label = label, x = x, y = y, stick = sizes and sizes.stick }
     movers[#movers + 1] = mover
+    if sizes and sizes.scale then
+        mover.size = {
+            get = function() return (UI.DB().scale or {})[key] or 1 end,
+            set = function(value)
+                local db = UI.DB()
+                db.scale = db.scale or {}
+                db.scale[key] = math.abs(value - 1) > 0.001 and value or nil
+                place(mover)
+            end,
+        }
+    end
     place(mover)
     if not MonraEditMode then return end
     MonraEditMode.Register({
@@ -175,12 +189,12 @@ function UI.Movable(frame, key, label, x, y, sizes)
         end,
         shown = function() return shown(mover) end,
         settings = function() UI.OpenSettings() end,
-        width = sizes and sizes.width, height = sizes and sizes.height,
+        width = sizes and sizes.width, height = sizes and sizes.height, scale = mover.size,
     })
 end
 
 function UI.SetUnlocked(on)
-    if not MonraEditMode then return UI.Say("Update Monra Libraries to move the frames.") end
+    if not MonraEditMode then return UI.Say("Update Monra Libraries to use Edit UI.") end
     if not on then return MonraEditMode.Close() end
     if MonraEditMode.IsOpen() then MonraEditMode.Refresh() else MonraEditMode.Open() end
 end

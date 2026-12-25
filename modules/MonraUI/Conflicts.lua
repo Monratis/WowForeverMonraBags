@@ -37,6 +37,8 @@ local WHOLE = {
     { "ui.nameplates", "Platynator", "Platynator" },
     { "ui.skin.hud", "EllesmereUIMinimap", "EllesmereUI Minimap" },
     { "ui.mail", "Posty_Forever", "Posty" },
+    { "ui.skin.social", "EllesmereUIFriends", "EllesmereUI Friends" },
+    { "ui.skin.social", "EllesmereUIGroupFinder", "EllesmereUI Group Finder" },
     { WINDOWS, "EllesmereUIBlizzardSkin", "EllesmereUI Blizzard Skin", "ui.skin@EllesmereUIBlizzardSkin" },
     { WINDOWS, "ControllerForever_WindowSkins", "Controller Forever window skins",
         "ui.skin@ControllerForever_WindowSkins" },

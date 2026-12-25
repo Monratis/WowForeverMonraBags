@@ -414,11 +414,12 @@ local function freeSlots()
     return free
 end
 
--- the micro buttons' pictures are far narrower and lower than the buttons themselves
-local MICRO_PADDING, MICRO_PANEL = -10, 32
+-- Height of the micro menu / bag button panel.
+local MICRO_PANEL = 32
 
 -- The game's micro menu in our look: its ornate frame and the tile behind each button are made see-through, and
--- one flat panel lies under them all. The buttons themselves stay the game's.
+-- one flat panel lies under them all. The buttons themselves stay the game's. Do not write menu.childXPadding or
+-- call menu:Layout(): both taint Blizzard's grid layout state and block MicroMenuContainer:SetSize() in combat.
 local function styleMicroMenu()
     local menu = MicroMenu
     if not menu or Bars.microStyled then return end
@@ -435,14 +436,10 @@ local function styleMicroMenu()
         if button.Background then button.Background:SetAlpha(0) end
         if button.PushedBackground then button.PushedBackground:SetAlpha(0) end
     end
-    if not InCombatLockdown() then
-        menu.childXPadding = MICRO_PADDING
-        menu:Layout()
-    end
     backdrop(menu, 1, (MICRO_PANEL - 40) / 2)
 end
 
-local pendingMicro
+local pendingMicro, pendingAdopt
 
 -- The bag button and the micro menu are one block for the edit mode. The menu is moved into it; the game takes it
 -- away for a vehicle or a pet battle and hands it back through ResetMicroMenuPosition.
@@ -477,7 +474,14 @@ local function createMicroBlock(bags)
         block.docking = false
     end
     local function adopt()
-        if MicroMenu and not InCombatLockdown() then MicroMenu:SetParent(block) end
+        if MicroMenu then
+            if InCombatLockdown() then
+                pendingAdopt = block
+            else
+                pendingAdopt = nil
+                MicroMenu:SetParent(block)
+            end
+        end
         layMicro(block)
     end
     UI.Movable(block, "micro", "Menu and bags", 0, -530)
@@ -576,6 +580,12 @@ function Bars.Create()
     end
     events:SetScript("OnEvent", function(_, event)
         if event == "PLAYER_REGEN_ENABLED" then
+            if pendingAdopt then
+                local block = pendingAdopt
+                pendingAdopt = nil
+                if MicroMenu and MicroMenu:GetParent() == MicroMenuContainer then MicroMenu:SetParent(block) end
+                pendingMicro = pendingMicro or block
+            end
             if pendingMicro then UI.Try(layMicro, pendingMicro) end
             for n in pairs(pendingApply) do UI.Try(Bars.Apply, n) end
             bindKeys()

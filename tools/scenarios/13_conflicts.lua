@@ -80,7 +80,9 @@ do
     local a, b = api.GetHandledConflicts(), api.GetHandledConflicts()
     assert(type(a) == "table" and #a == 0 and a ~= b, "a new empty array when there is no conflict")
     assert(type(center) == "table" and center.minor >= 5, "the shared window is loaded")
-    assert(#center.providers == 2 and center.providers[2].folder == "~Modules", "ours and the window's own")
+    local folders = {}
+    for i, p in ipairs(center.providers) do folders[i] = p.folder end
+    assert(table.concat(folders, " ") == "MonraUIBags ~Detected ~Modules", "ours and the window's own")
     local p = center.providers[1]
     assert(p.folder == "MonraUIBags" and p.title == "Monra UI Bags" and p.command == "/eb conflicts",
         "provider names")
@@ -384,7 +386,7 @@ do
     assert(load(src, "=QuestTrackerPro/libs/MonraConflictCenter.lua", "t", c.env))()
     assert(c.env.MonraConflictCenter == center and center.Register == nil, "the same MINOR returns early")
     center.Register = register
-    assert(#center.providers == 2 and center.providers[1].folder == "MonraUIBags", "providers kept")
+    assert(#center.providers == 3 and center.providers[1].folder == "MonraUIBags", "providers kept")
 
     center:Register({ folder = "QuestTrackerPro", title = "Monra - Quest Buddy", command = "/qtp conflicts",
         Rows = function()
@@ -396,7 +398,7 @@ do
     local newer = src:gsub("local MINOR = %d+", "local MINOR = " .. nextMinor, 1)
     assert(load(newer, "=WhoWonThat/libs/MonraConflictCenter.lua", "t", c.env))()
     assert(c.env.MonraConflictCenter == center and center.minor == nextMinor, "a newer copy takes over the same table")
-    assert(#center.providers == 3 and center.providers[1].folder == "MonraUIBags", "providers kept, sorted")
+    assert(#center.providers == 4 and center.providers[1].folder == "MonraUIBags", "providers kept, sorted")
     assert(center.frame == frame and center.events == events, "one window and one event frame")
     center:Open()
     assert(WindowRow(center, "Party quest progress", "Monra - Quest Buddy"), "another addon's row in the same window")
