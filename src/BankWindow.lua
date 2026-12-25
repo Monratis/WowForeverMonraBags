@@ -1004,7 +1004,10 @@ function BankWindow.OnBankOpened()
     _bankOpen = true
     Data.SetItemPanelOpen("bank", true)
     -- the bank snapshot is still taken on every visit; only the window is left to the chosen bag addon
-    if BagWindow and BagWindow.YieldsWindow and BagWindow.YieldsWindow() then
+    -- with a controller the bag key stays the game's, but the bank is ours when the player uses our pad window
+    local pad = ns.IsPadStyle() and ns.db and ns.db.padWindow ~= false
+        and not (ns.Conflicts and ns.Conflicts.Yields("bags.window"))
+    if not pad and BagWindow and BagWindow.YieldsWindow and BagWindow.YieldsWindow() then
         Offline.CaptureBankSnapshot()
         return
     end
@@ -1035,6 +1038,9 @@ function BankWindow.OnBankOpened()
             Data.MarkAutoOpened("bank")
         end
         BagWindow.Show()
+    end
+    if pad and ns.Pad then
+        ns.Pad.Open()
     end
 end
 

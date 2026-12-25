@@ -1,8 +1,8 @@
--- MonraBagSystem: Korean translations.
+-- MonraUIBags: Korean translations.
 local _, ns = ...
 
 ns.locales.koKR = {
-    addon_name = "Monra - EasyBags",
+    addon_name = "Monra UI",
     inventory = "가방",
     bank = "은행",
     bank_snapshot = "은행 (스냅샷)",
@@ -106,7 +106,7 @@ ns.locales.koKR = {
     theme = "테마",
     theme_tip = "가방, 은행, 사이드바 창의 색 구성입니다.",
     theme_dark = "어두움",
-    theme_rustic = "Monra - EasyBags",
+    theme_rustic = "Monra UI",
     for_the_horde = "호드를 위하여!",
     for_the_alliance = "얼라이언스를 위하여!",
     bg_pick = "창 배경",
@@ -217,12 +217,12 @@ ns.locales.koKR = {
     conf_feat_bags = "가방 및 은행 창",
     conf_row_off = "%s: %s의 기능은 꺼졌고 %s이(가) 담당합니다",
     conf_row_ask = "%s: %s도 이 기능을 합니다 - 아직 답변 없음, 둘 다 켜져 있습니다.",
-    conf_row_both = "%s: Monra - EasyBags이 유지합니다. %s도 여전히 이 기능을 합니다 (해당 애드온 설정에서 끄세요).",
+    conf_row_both = "%s: Monra UI이 유지합니다. %s도 여전히 이 기능을 합니다 (해당 애드온 설정에서 끄세요).",
     conf_reset_done = "충돌 답변이 초기화되었습니다.",
     conf_note_auto = "%s은(는) 양보하고 %s이(가) 처리합니다.",
     conf_note_off = "%s의 기능이 꺼져 있습니다.",
     conf_hint_both = "둘 다 아직 하고 있습니다: %s 자체 옵션에서 끄세요.",
-    conf_note_core = "%s을(를) 선택하면 Monra - EasyBags 창은 닫힌 채로 있습니다. /eb로는 계속 열 수 있습니다.",
+    conf_note_core = "%s을(를) 선택하면 Monra UI 창은 닫힌 채로 있습니다. /eb로는 계속 열 수 있습니다.",
     conf_note_new = "%s: %s은(는) 양보하고 %s이(가) 처리합니다.",
     slash_help_conflicts = "/eb conflicts - 누가 무엇을 하나: 다른 애드온도 하는 기능 (/eb conflicts list로 채팅에 출력)",
 
@@ -317,8 +317,13 @@ ns.locales.koKR = {
     su_view_onebag_sub = "하나의 격자. 화살통과 전문 기술 가방은 별도 줄.",
     su_view_multi_sub = "가방마다 별도 구역.",
     su_comp_copy = "Ctrl+C로 링크를 복사한 뒤 브라우저에 붙여넣으세요.",
+    su_exp_title = "실험적 모듈을 사용해 볼까요?",
+    su_exp_warn = "아직 완성되지 않았습니다. 사용에 따른 책임은 본인에게 있습니다. 변경 사항은 다시 불러온 후 적용됩니다.",
+    su_exp_no = "아니요, 완료",
+    su_exp_reload = "다시 불러와 설정",
+    su_tour_next = "다음",
     int_title = "연동",
-    int_intro = "Monra - EasyBags과 함께 작동하는 애드온, 각 애드온이 추가하는 기능과 현재 활성 여부입니다.",
+    int_intro = "Monra UI과 함께 작동하는 애드온, 각 애드온이 추가하는 기능과 현재 활성 여부입니다.",
     int_hdr_companions = "동반 애드온",
     int_hdr_items = "아이템과 업그레이드",
     int_hdr_others = "기타 가방·UI 애드온",

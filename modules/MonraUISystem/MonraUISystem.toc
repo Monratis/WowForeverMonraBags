@@ -1,0 +1,21 @@
+## Interface: 16001
+## Title: Monra UI: Menus and tooltips
+## Category: Monra Addons
+## Group: MonraUI
+## Notes: New look: game menu, settings, confirmation boxes, tooltips, addon list, clock and help.
+## Version: 0.2.1.75
+## Author: Monratis
+## X-License: MIT
+## LoadOnDemand: 1
+## Dependencies: MonraUI
+## IconTexture: Interface/AddOns/MonraUIBags/icon.tga
+
+System.lua
+Extra.lua
+GameMenu.lua
+Settings.lua
+AddonList.lua
+TimeManager.lua
+Help.lua
+Popups.lua
+Tooltips.lua

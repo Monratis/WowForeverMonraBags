@@ -1,4 +1,4 @@
--- MonraBagSystem: setup guide. Shown once to every account a few seconds after login (again after REV goes up).
+-- MonraUIBags: setup guide. Shown once to every account a few seconds after login (again after REV goes up).
 -- It is a single screen on purpose: players skip a guide with several pages. Small pictures drawn from the
 -- player's own bags (SetupPreview.lua) explain the main features and the layouts, and the few choices are written to the saved settings and applied
 -- at once to the bag window, which opens beside the guide. Closing it any way keeps what was chosen.
@@ -135,25 +135,30 @@ local function BuildThemeButtons(p)
     local label = Dialog.Text(p, 13, "text")
     label:SetPoint("TOPLEFT", p, "TOPLEFT", PAD, p.y - 6)
     label:SetText(L("theme"))
-    local tiles, line = {}, {}
-    p.pad[#p.pad + 1] = line
+    -- two to a line beside the heading (the shared themes are more than one line holds)
+    local tiles, line = {}, nil
     for i, id in ipairs(ns.THEME_ORDER) do
+        local at = (i - 1) % 2
+        if at == 0 then
+            line = {}
+            p.pad[#p.pad + 1] = line
+        end
         local t = Dialog.Tile(p, COL_W, 26, function()
             Theme.SetTheme(id)
             if ns.Panel and ns.Panel.RefreshAllUI then ns.Panel.RefreshAllUI() end
             Repaint(p)
         end)
-        t:SetPoint("TOPLEFT", p, "TOPLEFT", Column(i + 1), p.y)
+        t:SetPoint("TOPLEFT", p, "TOPLEFT", Column(at + 2), p.y - math.floor((i - 1) / 2) * 30)
         local name = Dialog.Text(t, 12, "text")
         name:SetPoint("CENTER")
-        name:SetText(L("theme_" .. id))
+        name:SetText(ns.ThemeName(id))
         tiles[id] = t
         line[#line + 1] = t
     end
     p.paints[#p.paints + 1] = function()
         for id, t in pairs(tiles) do t:SetChosen(id == ThemeID()) end
     end
-    p.y = p.y - 26 - 14
+    p.y = p.y - math.ceil(#ns.THEME_ORDER / 2) * 30 - 10
 end
 
 -- Switches bound to settings, one under another so long translations fit; labels and tooltips are the /eb ones.
@@ -214,6 +219,160 @@ local function ShowLink(name, url)
 end
 
 Setup.ShowLink = ShowLink
+
+---------------------------------------------------------------------------
+-- The last step, with Monra UI: "want one of the experimental modules?". No: done. Yes: the interface reloads and
+-- the settings page of each chosen module is opened in turn, with a strip under it to go on.
+---------------------------------------------------------------------------
+local EXP_W, EXP_COL = 560, 250
+-- a module's page in Monra UI's settings window; the window looks have nothing to set
+local PAGES = { units = "frame", group = "frame", healer = "heal", buffs = "buffs", bars = "bars", chat = "chat",
+    autopad = "experimental" }
+
+local _exp, _tour
+
+local function Modules()
+    local ui = _G.MonraUI and _G.MonraUI.UI
+    if ui and ui.MODULES and ui.SwitchModule and ui.ModuleOn then return ui end
+end
+
+local function Chosen(ui)
+    local list = {}
+    for _, m in ipairs(ui.MODULES) do
+        if m.flag and ui.ModuleOn(m.key) then list[#list + 1] = m end
+    end
+    return list
+end
+
+local function Finish(ui)
+    local keys = {}
+    for _, m in ipairs(Chosen(ui)) do keys[#keys + 1] = m.key end
+    _exp:Hide()
+    if not ui.pendingReload then return end
+    ui.pendingReload = nil
+    if ns.db then ns.db.setupTour = keys end
+    ReloadUI()
+end
+
+local function BuildQuestion(ui)
+    local f = Dialog.NewWindow(FRAME_NAME .. "Experimental", EXP_W, 200, L("su_exp_title"))
+    f:SetPoint("CENTER", UIParent, "CENTER", 0, 40)
+
+    local warn = Dialog.Text(f, 11, "muted")
+    warn:SetPoint("TOPLEFT", f, "TOPLEFT", PAD, -TOP)
+    warn:SetWidth(EXP_W - 2 * PAD)
+    warn:SetWordWrap(true)
+    warn:SetJustifyH("CENTER")
+    warn:SetText(L("su_exp_warn"))
+    local top = -TOP - math.ceil(warn:GetStringHeight() or 12) - 14
+
+    local list = {}
+    for _, m in ipairs(ui.MODULES) do
+        if m.flag then list[#list + 1] = m end
+    end
+    local rows = math.ceil(#list / 2)
+    f.checks = {}
+    local function Sync()
+        for _, c in ipairs(f.checks) do c:Sync() end
+        f.done:SetLabel(L(ui.pendingReload and "su_exp_reload" or "su_exp_no"))
+    end
+    for i, m in ipairs(list) do
+        local c = Dialog.Check(f, m.label, nil,
+            function() return ui.ModuleOn(m.key) == true end,
+            function(on)
+                ui.SwitchModule(m.key, on)
+                -- one switch can turn another on with it (the healer needs the group frames)
+                Sync()
+            end)
+        c:SetWidth(EXP_COL)
+        c:SetPoint("TOPLEFT", f, "TOPLEFT", PAD + (i > rows and EXP_COL + GAP or 0), top - ((i - 1) % rows) * ROW)
+        f.checks[#f.checks + 1] = c
+    end
+    f:SetHeight(-top + rows * ROW + FOOT)
+
+    f.done = Dialog.Button(f, L("su_exp_no"), 260, function() Finish(ui) end)
+    f.done:SetPoint("BOTTOM", f, "BOTTOM", 0, 20)
+    f.Sync = Sync
+    Dialog.AttachPad(f)
+    return f
+end
+
+function Setup.ShowExperimental()
+    local ui = Modules()
+    if not ui then return end
+    _exp = _exp or BuildQuestion(ui)
+    _exp.Sync()
+    _exp:Show()
+    _exp:Raise()
+    return _exp
+end
+
+---------------------------------------------------------------------------
+-- After the reload: one page per chosen module
+---------------------------------------------------------------------------
+local function TourPage(ui)
+    local m = _tour.list[_tour.at]
+    ui.Options.Show()
+    ui.Options.Open(PAGES[m.key])
+    _tour.title:SetText(("%s  (%d / %d)"):format(m.label, _tour.at, #_tour.list))
+    _tour.next:SetLabel(L(_tour.at < #_tour.list and "su_tour_next" or "setup_finish"))
+end
+
+local function BuildTour(ui)
+    local f = Dialog.NewWindow(FRAME_NAME .. "Tour", 660, 92, "")
+    f:SetFrameStrata("FULLSCREEN_DIALOG")
+    f.next = Dialog.Button(f, L("su_tour_next"), 200, function()
+        if f.at < #f.list then
+            f.at = f.at + 1
+            TourPage(ui)
+        else
+            f:Hide()
+            if _G.MonraUIOptions then _G.MonraUIOptions:Hide() end
+        end
+    end)
+    f.next:SetPoint("BOTTOM", f, "BOTTOM", 0, 16)
+    Dialog.AttachPad(f)
+    f:HookScript("OnHide", function()
+        if not _leaving and ns.db then ns.db.setupTour = nil end
+    end)
+    return f
+end
+
+-- after login: the pages of the modules picked before the reload
+function Setup.ContinueTour()
+    local ui, keys = Modules(), ns.db and ns.db.setupTour
+    if not (ui and keys and ui.Options and ui.Options.Show) then return end
+    if InCombatLockdown() then
+        C_Timer.After(LOGIN_DELAY, Setup.ContinueTour)
+        return
+    end
+    local wanted, list, taken = {}, {}, {}
+    for _, key in ipairs(keys) do wanted[key] = true end
+    for _, m in ipairs(Chosen(ui)) do
+        local page = PAGES[m.key]
+        if wanted[m.key] and page and not taken[page] then
+            taken[page] = true
+            list[#list + 1] = m
+        end
+    end
+    if #list == 0 then
+        ns.db.setupTour = nil
+        return
+    end
+    _tour = _tour or BuildTour(ui)
+    _tour.list, _tour.at = list, 1
+    TourPage(ui)
+    local options = _G.MonraUIOptions
+    _tour:ClearAllPoints()
+    if options then
+        _tour:SetPoint("TOP", options, "BOTTOM", 0, -6)
+    else
+        _tour:SetPoint("BOTTOM", UIParent, "BOTTOM", 0, 80)
+    end
+    _tour:Show()
+    _tour:Raise()
+    return _tour
+end
 
 ---------------------------------------------------------------------------
 -- The window
@@ -293,7 +452,10 @@ local function Build()
     f.body = BuildBody(f)
     f:SetHeight(TOP + f.body:GetHeight() + FOOT)
 
-    f.done = Dialog.Button(f, L("setup_finish"), 170, function() f:Hide() end)
+    f.done = Dialog.Button(f, L(Modules() and "su_tour_next" or "setup_finish"), 170, function()
+        f:Hide()
+        Setup.ShowExperimental() -- the last step; nothing without Monra UI
+    end)
     f.done:SetPoint("BOTTOM", f, "BOTTOM", 0, 20)
     AttachPad(f)
 
@@ -352,4 +514,11 @@ end
 
 local watcher = CreateFrame("Frame")
 watcher:RegisterEvent("PLAYER_LOGOUT")
-watcher:SetScript("OnEvent", function() _leaving = true end)
+watcher:RegisterEvent("PLAYER_LOGIN")
+watcher:SetScript("OnEvent", function(_, event)
+    if event == "PLAYER_LOGOUT" then
+        _leaving = true
+    else
+        C_Timer.After(LOGIN_DELAY + 1, Setup.ContinueTour)
+    end
+end)

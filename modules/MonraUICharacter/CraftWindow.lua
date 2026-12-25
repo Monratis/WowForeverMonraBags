@@ -1,0 +1,252 @@
+-- Our own crafting window and pet stable (with "New look: character windows"). The game's professions window is one
+-- button away, for what ours does not do (enchanting a chosen item, recrafting, orders).
+local UI = MonraUI.UI
+local Kit = UI.Kit
+local text, tex = Kit.Text, Kit.Tex
+local GOLD, TEXT, MUTED = Kit.GOLD, Kit.TEXT, Kit.MUTED
+
+local craft, stable
+local ending
+local gameProfessions
+
+local function leave(window)
+    ending = true
+    window:Hide()
+    ending = nil
+end
+
+local function open(window, key)
+    window:Go(key)
+    window:Show()
+    window:Refresh()
+    if window.nav then window.nav.SetIndex(1) end
+end
+
+local function pickRow(row)
+    row.pick = tex(row, "BACKGROUND", 1, GOLD[1], GOLD[2], GOLD[3], 0.22)
+    row.pick:SetAllPoints()
+    row.icon = tex(row, "ARTWORK", 0)
+    row.icon:SetSize(22, 22)
+    row.icon:SetPoint("LEFT", 6, 0)
+    row.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
+    row.name = text(row, 12, TEXT)
+    row.name:SetPoint("LEFT", 36, 0)
+    row.name:SetWidth(200)
+    row.note = text(row, 11, MUTED, "RIGHT")
+    row.note:SetPoint("RIGHT", -8, 0)
+end
+
+---------------------------------------------------------------------------
+-- Crafting
+---------------------------------------------------------------------------
+local X = 330
+
+local function needed(recipeID)
+    local list = {}
+    local schematic = C_TradeSkillUI.GetRecipeSchematic(recipeID, false)
+    for _, slot in ipairs(schematic and schematic.reagentSlotSchematics or {}) do
+        local reagent = slot.reagents and slot.reagents[1]
+        if reagent and reagent.itemID and slot.required ~= false and (slot.quantityRequired or 0) > 0 then
+            local have = C_Item.GetItemCount(reagent.itemID, true) or 0
+            list[#list + 1] = { id = reagent.itemID, need = slot.quantityRequired, have = have,
+                name = C_Item.GetItemNameByID(reagent.itemID) or "...",
+                icon = C_Item.GetItemIconByID(reagent.itemID) }
+        end
+    end
+    return list
+end
+
+local recipes = {
+    key = "craft", label = "Recipes",
+    events = { "TRADE_SKILL_LIST_UPDATE", "BAG_UPDATE_DELAYED", "GET_ITEM_INFO_RECEIVED" },
+    prompts = { { key = "A", label = "Select" }, { key = "B", label = "Close" } },
+    build = function(page)
+        Kit.Panel(page, 14, -92, 300, 494)
+        Kit.Panel(page, 322, -92, 582, 494)
+        page.list = Kit.List(page, { x = 22, y = -100, width = 280, rows = 17, height = 28, build = pickRow,
+            draw = function(row, recipe)
+                row.icon:SetTexture(recipe.icon or 134400)
+                row.name:SetText(recipe.can > 0 and recipe.name or ("|cff888888" .. recipe.name .. "|r"))
+                row.note:SetText(recipe.can > 0 and tostring(recipe.can) or "")
+                row.pick:SetShown(page.picked == recipe.id)
+            end,
+            click = function(recipe)
+                page.picked = recipe.id
+                craft:Refresh()
+            end })
+        page.lists[1] = page.list
+        page.empty = text(page, 13, MUTED, "CENTER")
+        page.empty:SetPoint("CENTER", page, "TOPLEFT", 162, -300)
+
+        Kit.Heading(page, X, -136, 566, "Needs")
+        page.name = text(page, 18, Kit.GOLD_TEXT)
+        page.name:SetPoint("TOPLEFT", X, -102)
+        page.reagents = Kit.List(page, { x = X, y = -164, width = 560, rows = 8, height = 30, build = pickRow,
+            draw = function(row, item)
+                row.pick:Hide()
+                row.icon:SetTexture(item.icon or 134400)
+                row.name:SetText(item.name)
+                row.note:SetText((item.have >= item.need and "|cff73d973" or "|cffd96a5a") .. item.have .. " / " ..
+                    item.need .. "|r")
+            end,
+            click = function() end,
+            enter = function(row, item)
+                GameTooltip:SetOwner(row, "ANCHOR_RIGHT")
+                if pcall(GameTooltip.SetItemByID, GameTooltip, item.id) then GameTooltip:Show() end
+            end })
+
+        local function button(x, width, label, act)
+            local b = Kit.Button(page, label, width, act)
+            b:SetPoint("TOPLEFT", x, -542)
+            return b
+        end
+        page.one = button(X, 130, "Create", function()
+            if page.picked then C_TradeSkillUI.CraftRecipe(page.picked, 1) end
+        end)
+        page.all = button(X + 138, 160, "Create all", function()
+            if page.picked and page.most > 0 then C_TradeSkillUI.CraftRecipe(page.picked, page.most) end
+        end)
+        button(X + 390, 176, "Game window", function()
+            if not gameProfessions then return end
+            ending = true -- the profession stays open for the game's window
+            craft:Hide()
+            ending = nil
+            gameProfessions()
+        end)
+    end,
+    refresh = function(page)
+        local items, chosen = {}, nil
+        for _, id in ipairs(C_TradeSkillUI.GetFilteredRecipeIDs() or {}) do
+            local info = C_TradeSkillUI.GetRecipeInfo(id)
+            if info and info.learned then
+                local recipe = { id = id, name = info.name, icon = info.icon, can = info.numAvailable or 0 }
+                items[#items + 1] = recipe
+                if id == page.picked then chosen = recipe end
+            end
+        end
+        table.sort(items, function(a, b)
+            if (a.can > 0) ~= (b.can > 0) then return a.can > 0 end
+            return a.name < b.name
+        end)
+        chosen = chosen or items[1]
+        page.picked, page.most = chosen and chosen.id, chosen and chosen.can or 0
+        page.list:Set(items)
+        page.empty:SetText(#items == 0 and "No recipes learned yet." or "")
+        page.name:SetText(chosen and chosen.name or "")
+        page.reagents:Set(chosen and needed(chosen.id) or {})
+        page.one:SetShown(page.most > 0)
+        page.all:SetShown(page.most > 1)
+        if page.most > 1 then page.all:SetText("Create all (" .. page.most .. ")") end
+    end,
+    hidden = function()
+        if not ending then C_TradeSkillUI.CloseTradeSkill() end
+    end,
+}
+
+---------------------------------------------------------------------------
+-- The hunter's stable
+---------------------------------------------------------------------------
+local function slots() return Constants and Constants.PetConsts and Constants.PetConsts.NUM_PET_SLOTS_HUNTER or 3 end
+
+StaticPopupDialogs.MONRAUI_STABLE_SLOT = {
+    text = "Buy a stable slot for %s?", button1 = YES or "Yes", button2 = NO or "No",
+    OnAccept = function() C_StableInfo.BuyStableSlot() end,
+    timeout = 0, whileDead = true, hideOnEscape = true,
+}
+
+local pets = {
+    key = "pets", label = "Pets", events = { "PET_STABLE_UPDATE", "UNIT_PET", "PLAYER_MONEY" },
+    prompts = { { key = "A", label = "Select" }, { key = "B", label = "Close" } },
+    build = function(page)
+        Kit.Panel(page, 14, -92, 300, 494)
+        local model = CreateFrame("PlayerModel", nil, page)
+        model:SetPoint("TOPLEFT", 330, -96)
+        model:SetSize(566, 440)
+        page.model = model
+        page.list = Kit.List(page, { x = 22, y = -100, width = 280, rows = 8, height = 34, build = pickRow,
+            draw = function(row, slot)
+                row.icon:SetShown(slot.pet ~= nil)
+                if slot.pet then row.icon:SetTexture(slot.pet.icon) end
+                row.name:SetText(slot.pet and slot.pet.name or ("|cff666666" .. slot.empty .. "|r"))
+                row.note:SetText(slot.pet and ("level " .. (slot.pet.level or 0)) or "")
+                row.pick:SetShown(page.picked == slot.index)
+            end,
+            click = function(slot)
+                page.picked = slot.index
+                stable:Refresh()
+            end })
+        page.lists[1] = page.list
+        local function button(x, label, act)
+            local b = Kit.Button(page, label, 180, act)
+            b:SetPoint("TOPLEFT", x, -546)
+            return b
+        end
+        page.take = button(330, "Take with you", function() C_StableInfo.SetPetSlot(page.picked, 1) end)
+        page.keep = button(330, "Leave in stable", function()
+            if page.free then C_StableInfo.SetPetSlot(1, page.free) else Kit.Say("No free stable slot.") end
+        end)
+        page.buy = button(716, "Buy a slot", function()
+            StaticPopup_Show("MONRAUI_STABLE_SLOT", Kit.Coins(C_StableInfo.GetNextStableSlotCost() or 0))
+        end)
+    end,
+    refresh = function(page)
+        local items, owned = {}, C_StableInfo.GetNumStableSlots() or 0
+        page.free = nil
+        for i = 1, math.min(slots(), owned + 1) do
+            local pet = C_StableInfo.GetStablePetInfo(i)
+            items[#items + 1] = { index = i, pet = pet, empty = i == 1 and "no pet with you" or "empty slot" }
+            if i > 1 and not pet then page.free = page.free or i end
+        end
+        page.picked = page.picked or 1
+        page.list:Set(items)
+        local pet = C_StableInfo.GetStablePetInfo(page.picked)
+        page.model:SetShown(pet ~= nil)
+        if pet and pet.displayID then page.model:SetDisplayInfo(pet.displayID) end
+        page.take:SetShown(pet ~= nil and page.picked > 1)
+        page.keep:SetShown(pet ~= nil and page.picked == 1)
+        page.buy:SetShown(owned < slots() - 1)
+    end,
+    hidden = function(page)
+        page.picked = nil
+        if not ending then C_StableInfo.ClosePetStables() end
+    end,
+}
+
+UI.Module("skinchar", function()
+    if craft then return end
+    craft = Kit.Window({ name = "MonraCraftFrame", pages = { recipes }, alone = true, title = function()
+        local info = C_TradeSkillUI.GetBaseProfessionInfo and C_TradeSkillUI.GetBaseProfessionInfo()
+        if not info then return "Professions", "" end
+        return info.professionName or "Professions",
+            ("Skill %d / %d"):format(info.skillLevel or 0, info.maxSkillLevel or 0)
+    end })
+    stable = Kit.Window({ name = "MonraStableFrame", pages = { pets }, alone = true,
+        title = function() return UnitName("npc") or "Stable", "" end })
+
+    if ShowProfessionsFrame and C_TradeSkillUI then
+        local original = ShowProfessionsFrame
+        gameProfessions = original
+        -- the game's event handler calls this by name: ours takes its place
+        ShowProfessionsFrame = function() open(craft, "craft") end
+    end
+    local events = CreateFrame("Frame")
+    for _, event in ipairs({ "TRADE_SKILL_CLOSE", "PET_STABLE_SHOW", "PET_STABLE_CLOSED" }) do
+        pcall(events.RegisterEvent, events, event)
+    end
+    events:SetScript("OnEvent", function(_, event)
+        if event == "PET_STABLE_SHOW" then open(stable, "pets")
+        elseif event == "PET_STABLE_CLOSED" then leave(stable)
+        else leave(craft) end
+    end)
+    -- the game's stable may be loaded after us
+    local function mute()
+        if not StableFrame then return false end
+        StableFrame:UnregisterEvent("PET_STABLE_SHOW")
+        return true
+    end
+    if not mute() then
+        local wait = CreateFrame("Frame")
+        wait:RegisterEvent("ADDON_LOADED")
+        wait:SetScript("OnEvent", function(self) if mute() then self:UnregisterAllEvents() end end)
+    end
+end)

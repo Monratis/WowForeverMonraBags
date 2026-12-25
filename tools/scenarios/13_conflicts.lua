@@ -82,7 +82,7 @@ do
     assert(type(center) == "table" and center.minor >= 5, "the shared window is loaded")
     assert(#center.providers == 2 and center.providers[2].folder == "~Modules", "ours and the window's own")
     local p = center.providers[1]
-    assert(p.folder == "MonraBagSystem" and p.title == "Monra - EasyBags" and p.command == "/eb conflicts",
+    assert(p.folder == "MonraUIBags" and p.title == "Monra UI Bags" and p.command == "/eb conflicts",
         "provider names")
     assert(#p.Rows() == 0, "no rows alone")
     assert(not WindowShown(center), "the window does not open without a question")
@@ -102,19 +102,19 @@ do
     local api = c.env.MonraBagSystemAPI
     local list = api.GetHandledConflicts()
     local sell = Find(list, "vendor.autoSell", "QuestTrackerPro")
-    assert(sell and sell.owner == "MonraBagSystem" and sell.auto == true and type(sell.note) == "string",
+    assert(sell and sell.owner == "MonraUIBags" and sell.auto == true and type(sell.note) == "string",
         "auto-sell: QTP's copy is off, ours runs")
     local repair = Find(list, "vendor.autoRepair", "QuestTrackerPro")
-    assert(repair and repair.owner == "MonraBagSystem" and repair.auto == true, "auto-repair entry")
+    assert(repair and repair.owner == "MonraUIBags" and repair.auto == true, "auto-repair entry")
     local tip = Find(list, "tooltip.bankCount", "WhoWonThat")
-    assert(tip and tip.owner == "MonraBagSystem" and tip.auto == true, "bank count tooltip entry")
+    assert(tip and tip.owner == "MonraUIBags" and tip.auto == true, "bank count tooltip entry")
 
     local rows = ns.Conflicts.CenterRows()
     assert(#rows == 3, "three automatic rows")
     local row = RowById(rows, "vendor.autoSell>QuestTrackerPro")
     assert(row and row.auto == true and row.label == "Auto-sell junk" and row.us == nil and row.choice == nil,
         "automatic row: localized label, no choice")
-    assert(row.note == "Monra - Quest Buddy steps aside, Monra - EasyBags does it.", "automatic row note")
+    assert(row.note == "Monra - Quest Buddy steps aside, Monra UI Bags does it.", "automatic row note")
 
     assert(not WindowShown(center), "siblings are never asked about")
     assert(ChatCount(c, "/eb conflicts") == 1, "one chat line for all new sibling conflicts")
@@ -132,7 +132,7 @@ do
     -- the window lists them as settled, with no buttons
     c.slash("conflicts")
     assert(ShownHeaders(center)["Settled automatically"], "automatic section")
-    local w = WindowRow(center, "Auto-repair", "Monra - EasyBags")
+    local w = WindowRow(center, "Auto-repair", "Monra UI Bags")
     assert(w and (w.us == nil or not (w.us:IsShown() or w.them:IsShown())), "automatic rows have no choice buttons")
     siblingCharDB = ns.db
 end
@@ -156,10 +156,10 @@ do
     local c, ns, center = NewClient({ loaded = { EllesmereUIQoL = true }, globals = { EllesmereUIDB = eui } })
     local api = c.env.MonraBagSystemAPI
     assert(WindowShown(center), "the window opens for a new question")
-    assert(ShownHeaders(center)["Monra - EasyBags"], "a section for our addon")
+    assert(ShownHeaders(center)["EllesmereUI"], "a card for the other addon")
     local rows = ns.Conflicts.CenterRows()
     local sell = RowById(rows, "vendor.autoSell@EllesmereUIQoL")
-    assert(sell and sell.us == "Monra - EasyBags" and sell.them == "EllesmereUI" and sell.choice == nil
+    assert(sell and sell.us == "Monra UI Bags" and sell.them == "EllesmereUI" and sell.choice == nil
         and not sell.auto, "external row: us, them, no choice yet")
     assert(sell.asked == true, "shown rows are marked asked")
     assert(ns.db.conflictAsked["vendor.autoRepair@EllesmereUIQoL"] == true, "asked is kept per character")
@@ -168,7 +168,7 @@ do
     assert(#api.GetHandledConflicts() == 0, "nothing handled before the answer")
 
     local w = WindowRow(center, "Auto-sell junk")
-    assert(w and w.us.label:GetText() == "Monra - EasyBags" and w.them.label:GetText() == "EllesmereUI",
+    assert(w and w.us.label:GetText() == "Monra UI Bags" and w.them.label:GetText() == "EllesmereUI",
         "the row's buttons name both addons")
     assert(not w.us.selected and not w.them.selected and w.mark:IsShown(), "the row asks who does it")
 
@@ -176,16 +176,16 @@ do
     w.them:GetScript("OnClick")(w.them)
     assert(ns.db.conflictChoices["vendor.autoSell@EllesmereUIQoL"] == "them", "the window's button answers")
     center:Open()
-    assert(ShownHeaders(center)["Monra - EasyBags"], "opened again, the answer stays in our section")
+    assert(ShownHeaders(center)["EllesmereUI"], "opened again, the answer stays in its card")
     w = WindowRow(center, "Auto-sell junk")
     assert(w.them.selected and not w.us.selected and w.again:IsShown(), "their button is selected, ask again shown")
     assert(not center.needReload, "auto-sell needs no reload")
     assert(ns.Conflicts.Yields("vendor.autoSell") == true, "yield on after choosing them")
     assert(not SellsAtVendor(c), "ours does not sell once they do it")
     assert(api.SellsJunk() == true, "SellsJunk still keeps Monra - Quest Buddy out of it")
-    local e = Find(api.GetHandledConflicts(), "vendor.autoSell", "MonraBagSystem")
+    local e = Find(api.GetHandledConflicts(), "vendor.autoSell", "MonraUIBags")
     assert(e and e.owner == "EllesmereUIQoL" and e.auto == false, "entry: theirs runs, player's choice")
-    assert(RowById(ns.Conflicts.CenterRows(), "vendor.autoSell@EllesmereUIQoL").note == "Monra - EasyBags's copy is off.")
+    assert(RowById(ns.Conflicts.CenterRows(), "vendor.autoSell@EllesmereUIQoL").note == "Monra UI Bags's copy is off.")
 
     -- their option off: ours comes back by itself
     eui.autoSellJunk = false
@@ -197,7 +197,7 @@ do
     assert(eui.autoSellJunk == false, "their option turned off for a player who picked us")
     assert(ns.Conflicts.Yields("vendor.autoSell") == false)
     e = Find(api.GetHandledConflicts(), "vendor.autoSell", "EllesmereUIQoL")
-    assert(e and e.owner == "MonraBagSystem" and e.auto == false, "entry: ours runs, theirs off")
+    assert(e and e.owner == "MonraUIBags" and e.auto == false, "entry: ours runs, theirs off")
     ns.Conflicts.Choose("vendor.autoSell@EllesmereUIQoL", "them")
     assert(eui.autoSellJunk == nil, "their old value comes back")
     assert(ns.Conflicts.Yields("vendor.autoSell") == true)
@@ -294,7 +294,7 @@ do
     assert(row.offFolder == "Bagnon", "the row names the addon that stops")
     assert(WindowShown(center), "the window asks")
     local w = WindowRow(center, "Bag and bank window")
-    assert(w.note:GetText():find("Picking Monra - EasyBags turns Bagnon off for this character", 1, true),
+    assert(w.note:GetText():find("Picking Monra UI Bags turns Bagnon off for this character", 1, true),
         "the question says what picking us does")
     w.us:GetScript("OnClick")(w.us)
     assert(calls[1] == "off Bagnon@Player-1-00000001", "Bagnon off for this character, named by GUID as the game's list does")
@@ -355,7 +355,7 @@ do
     c.slash("")
     assert(ns.BagWindow.IsShown() == true, "/eb opens it by hand")
     c.slash("")
-    local e = Find(c.env.MonraBagSystemAPI.GetHandledConflicts(), "bags.window", "MonraBagSystem")
+    local e = Find(c.env.MonraBagSystemAPI.GetHandledConflicts(), "bags.window", "MonraUIBags")
     assert(e and e.owner == "Bagnon" and e.auto == false, "bags entry is the player's choice")
 
     -- /eb conflicts list prints it; reset forgets the answers and opens the window again
@@ -384,51 +384,51 @@ do
     assert(load(src, "=QuestTrackerPro/libs/MonraConflictCenter.lua", "t", c.env))()
     assert(c.env.MonraConflictCenter == center and center.Register == nil, "the same MINOR returns early")
     center.Register = register
-    assert(#center.providers == 2 and center.providers[1].folder == "MonraBagSystem", "providers kept")
+    assert(#center.providers == 2 and center.providers[1].folder == "MonraUIBags", "providers kept")
 
     center:Register({ folder = "QuestTrackerPro", title = "Monra - Quest Buddy", command = "/qtp conflicts",
         Rows = function()
             return { { id = "x", label = "Party quest progress", auto = true, note = "Monra - Who Won That leaves it." },
                 { id = "vendor.autoSell", label = "Sell junk at vendors automatically", auto = true,
-                    feature = "vendor.autoSell", owner = "Monra - EasyBags", off = "Monra - Quest Buddy" } }
+                    feature = "vendor.autoSell", owner = "Monra UI Bags", off = "Monra - Quest Buddy" } }
         end })
     local nextMinor = center.minor + 1
     local newer = src:gsub("local MINOR = %d+", "local MINOR = " .. nextMinor, 1)
     assert(load(newer, "=WhoWonThat/libs/MonraConflictCenter.lua", "t", c.env))()
     assert(c.env.MonraConflictCenter == center and center.minor == nextMinor, "a newer copy takes over the same table")
-    assert(#center.providers == 3 and center.providers[1].folder == "MonraBagSystem", "providers kept, sorted")
+    assert(#center.providers == 3 and center.providers[1].folder == "MonraUIBags", "providers kept, sorted")
     assert(center.frame == frame and center.events == events, "one window and one event frame")
     center:Open()
     assert(WindowRow(center, "Party quest progress", "Monra - Quest Buddy"), "another addon's row in the same window")
-    assert(WindowRow(center, "Auto-sell junk", "Monra - EasyBags"), "our row next to it")
+    assert(WindowRow(center, "Auto-sell junk", "Monra UI Bags"), "our row next to it")
     -- the same hand-over told by both addons is one line, with the owner's label and whom it replaces
     assert(not WindowRow(center, "Sell junk at vendors automatically"), "no second line for the same hand-over")
-    local w = WindowRow(center, "Auto-sell junk", "Monra - EasyBags")
+    local w = WindowRow(center, "Auto-sell junk", "Monra UI Bags")
     assert(w.offs:IsShown() and w.offs:GetText() == "instead of Monra - Quest Buddy", "instead of whom")
     local _, _, auto = center:Collect()
     local sells = 0
     for _, item in ipairs(auto) do
-        if item.key == "auto:vendor.autoSell>Monra - EasyBags" then sells = sells + 1 end
+        if item.key == "auto:vendor.autoSell>Monra UI Bags" then sells = sells + 1 end
     end
     assert(sells == 1, "one automatic item for the hand-over")
 
-    -- one section per addon; its "<addon> for all" button gives that addon every one of its jobs
+    -- one card per other addon; its "Ours for all" button gives ours every job the two share
     local picked = { b = "them" }
     local demo = { folder = "ZDemo", title = "Demo",
         Rows = function()
-            return { { id = "a", label = "A", us = "Demo", them = "X", choice = picked.a },
-                { id = "b", label = "B", us = "Demo", them = "Y", choice = picked.b } }
+            return { { id = "a", label = "A", us = "Demo", them = "Other", choice = picked.a },
+                { id = "b", label = "B", us = "Demo", them = "Other", choice = picked.b } }
         end,
         Choose = function(id, choice) picked[id] = choice end }
     center:Register(demo)
     center:Open()
     local h
     for k, w in pairs(center.frame.pool) do
-        if k:sub(1, 1) == "h" and w:IsShown() and w.text:GetText() == "Demo" then h = w end
+        if k:sub(1, 1) == "h" and w:IsShown() and w.text:GetText() == "Other" then h = w end
     end
-    assert(h and h.all:IsShown() and h.all.label:GetText() == "Demo for all", "the addon's section has its button")
+    assert(h and h.all:IsShown() and h.all.label:GetText() == "Ours for all", "the other addon's card has its button")
     h.all:GetScript("OnClick")(h.all)
-    assert(picked.a == "us" and picked.b == "us", "every job of that addon, answered or not, goes to it")
+    assert(picked.a == "us" and picked.b == "us", "every shared job, answered or not, goes to ours")
     assert(not h.all:IsShown(), "nothing left to give it: the button hides")
 
     -- at login: a question shown before stays quiet, but one that went away and came back opens the window again

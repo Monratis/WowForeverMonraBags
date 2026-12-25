@@ -12,7 +12,7 @@ local SetInsetBorderColor = ns.SetInsetBorderColor
 local Footer = {}
 ns.Footer = Footer
 
-local ADDON_MEDIA = "Interface\\AddOns\\MonraBagSystem\\media\\"
+local ADDON_MEDIA = "Interface\\AddOns\\MonraUIBags\\media\\"
 local TEX_RESIZE = ADDON_MEDIA .. "resize"
 local TEX_SLOT_BG = ADDON_MEDIA .. "slot-bg"
 -- Square action button at the footer's left end, framed like an item slot.

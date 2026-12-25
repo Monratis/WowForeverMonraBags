@@ -1,8 +1,8 @@
--- MonraBagSystem: Italian translations.
+-- MonraUIBags: Italian translations.
 local _, ns = ...
 
 ns.locales.itIT = {
-    addon_name = "Monra - EasyBags",
+    addon_name = "Monra UI",
     inventory = "Inventario",
     bank = "Banca",
     bank_snapshot = "Banca (Istantanea)",
@@ -106,7 +106,7 @@ ns.locales.itIT = {
     theme = "Tema",
     theme_tip = "Combinazione di colori delle finestre di borse, banca e barra laterale.",
     theme_dark = "Scuro",
-    theme_rustic = "Monra - EasyBags",
+    theme_rustic = "Monra UI",
     for_the_horde = "Per l'Orda!",
     for_the_alliance = "Per l'Alleanza!",
     bg_pick = "Sfondo finestra",
@@ -217,12 +217,12 @@ ns.locales.itIT = {
     conf_feat_bags = "Finestra borse e banca",
     conf_row_off = "%s: la copia di %s è disattivata, se ne occupa %s",
     conf_row_ask = "%s: anche %s lo fa - nessuna risposta, restano attivi entrambi.",
-    conf_row_both = "%s: resta a Monra - EasyBags; anche %s lo fa ancora (disattivalo nelle sue opzioni).",
+    conf_row_both = "%s: resta a Monra UI; anche %s lo fa ancora (disattivalo nelle sue opzioni).",
     conf_reset_done = "Le tue risposte sui conflitti sono state azzerate.",
     conf_note_auto = "%s si fa da parte, %s lo fa.",
     conf_note_off = "La copia di %s è disattivata.",
     conf_hint_both = "Lo fanno ancora entrambi: disattivalo in %s, nelle sue opzioni.",
-    conf_note_core = "Scegliere %s lascia chiusa la finestra di Monra - EasyBags; /eb la apre comunque.",
+    conf_note_core = "Scegliere %s lascia chiusa la finestra di Monra UI; /eb la apre comunque.",
     conf_note_new = "%s: %s si fa da parte, %s lo fa.",
     slash_help_conflicts = "/eb conflicts - chi fa cosa: funzioni che fa anche un altro addon (/eb conflicts list le mostra in chat)",
 
@@ -317,8 +317,13 @@ ns.locales.itIT = {
     su_view_onebag_sub = "Una griglia; faretre e borse da professione in righe proprie.",
     su_view_multi_sub = "Ogni borsa nella sua sezione.",
     su_comp_copy = "Premi Ctrl+C per copiare il link, poi incollalo nel browser.",
+    su_exp_title = "Provare un modulo sperimentale?",
+    su_exp_warn = "Non ancora finiti: usali a tuo rischio. Le modifiche valgono dopo il ricaricamento.",
+    su_exp_no = "No, ho finito",
+    su_exp_reload = "Ricarica e configura",
+    su_tour_next = "Avanti",
     int_title = "Integrazioni",
-    int_intro = "Addon con cui funziona Monra - EasyBags, cosa aggiunge ciascuno e se è attivo adesso.",
+    int_intro = "Addon con cui funziona Monra UI, cosa aggiunge ciascuno e se è attivo adesso.",
     int_hdr_companions = "Addon compagni",
     int_hdr_items = "Oggetti e potenziamenti",
     int_hdr_others = "Altri addon di borse e interfaccia",

@@ -1,4 +1,4 @@
--- MonraBagSystem: client-side bag & bank sorter supporting sort-locked slots,
+-- MonraUIBags: client-side bag & bank sorter supporting sort-locked slots,
 -- stack consolidation, specialty bags, and bottom-packing layout.
 local _, ns = ...
 

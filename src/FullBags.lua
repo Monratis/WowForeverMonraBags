@@ -1,4 +1,4 @@
--- MonraBagSystem: when the game says the inventory is full (looting, quest rewards, buying...), offer an item
+-- MonraUIBags: when the game says the inventory is full (looting, quest rewards, buying...), offer an item
 -- from the general bags for destruction to make room: the cheapest junk first, then the cheapest other item.
 -- "Cheapest" uses Who Won That's value (auction, disenchant or vendor) when it is loaded, else the vendor price.
 -- Nothing is destroyed without the green check; pinned, set, quest and refundable items and
@@ -27,7 +27,7 @@ local GetQuestInfoFn = C_Container.GetContainerItemQuestInfo
 local PickupFn = C_Container.PickupContainerItem
 local GetItemInfoFn = C_Item.GetItemInfo
 
-local TEX_ARROW = "Interface\\AddOns\\MonraBagSystem\\media\\arrow-left"
+local TEX_ARROW = "Interface\\AddOns\\MonraUIBags\\media\\arrow-left"
 local SEP = "  \194\183  "
 -- After "keep", repeated full-bag errors (looting a whole corpse, spam-clicking a reward) stay quiet a while.
 local MUTE_SECONDS = 60

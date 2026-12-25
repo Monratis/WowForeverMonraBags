@@ -1,4 +1,4 @@
--- MonraBagSystem: theme palettes (painted Monra Bag System default plus a flat Dark theme).
+-- MonraUIBags: theme palettes (painted Monra Bag System default plus a flat Dark theme).
 local _, ns = ...
 
 local COLORS = {
@@ -70,6 +70,9 @@ local THEMES = {
 -- tints grey stone toward the leather browns so it keeps its grain without turning cold.
 local BACKDROPS = {
     rock = { file = "Interface\\FrameGeneral\\UI-Background-Rock", gain = 0.9, warm = true },
+    -- the brush strokes of Monra UI's windows: one picture over the window, neutral grey
+    canvas = { file = "Interface\\AddOns\\MonraUIBags\\media\\paint.tga", stretch = true,
+        tint = { 0.42, 0.42, 0.44 }, alpha = 0.5 },
 }
 local BACKDROP_WARM = { 1, 0.86, 0.66 }
 -- How strongly the window texture shows over the background color (0-1).

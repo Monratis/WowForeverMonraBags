@@ -2,7 +2,7 @@
 -- shape, and each text keeps the same format specifiers (%s / %d) as the English one, so string.format never fails.
 local ns = { locales = {} }
 local function Load(path)
-    assert(loadfile(path))("MonraBagSystem", ns)
+    assert(loadfile(path))("MonraUIBags", ns)
 end
 
 Load("src/Locale.lua")
@@ -25,7 +25,7 @@ local function Problem(locale, id, message)
     print(string.format("  %s.%s: %s", locale, id, message))
 end
 
-local toc = io.open("MonraBagSystem.toc"):read("a")
+local toc = io.open("MonraUIBags.toc"):read("a")
 local found = 0
 for file in toc:gmatch("src/locales/(%a+)%.lua") do
     if file ~= "enUS" then

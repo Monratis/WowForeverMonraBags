@@ -1,4 +1,4 @@
--- MonraBagSystem: hides Blizzard's keyring button and optionally the extra bag-slot buttons,
+-- MonraUIBags: hides Blizzard's keyring button and optionally the extra bag-slot buttons,
 -- so only the main backpack button stays.
 local _, ns = ...
 
@@ -75,6 +75,38 @@ local function HookShow(frame)
     frame:HookScript("OnShow", Recheck)
 end
 
+-- The stock bar keeps its border and dividers at full width when its buttons are hidden, which leaves a row of
+-- empty sockets. While they are hidden, the border goes around the backpack alone and the dividers are not drawn.
+local trimmed = false
+
+local function SetDividersAlpha(bar, alpha)
+    for _, pool in ipairs({ bar.HorizontalDividersPool, bar.VerticalDividersPool }) do
+        for divider in pool:EnumerateActive() do divider:SetAlpha(alpha) end
+    end
+end
+
+local function TrimArt()
+    local bar, backpack = _G.BagsBar, _G.MainMenuBarBackpackButton
+    if not (bar and bar.BorderArt and backpack) then return end
+    local trim = Data.GetSetting("hideBagSlots") == true
+    if not (trim or trimmed) then return end
+    trimmed = trim
+    local around = trim and backpack or bar
+    bar.BorderArt:ClearAllPoints()
+    bar.BorderArt:SetPoint("TOPLEFT", around, "TOPLEFT", -6, 6)
+    bar.BorderArt:SetPoint("BOTTOMRIGHT", around, "BOTTOMRIGHT", 5, -5)
+    SetDividersAlpha(bar, trim and 0 or 1)
+end
+
+local artHooked = false
+
+local function HookArt()
+    local bar = _G.BagsBar
+    if artHooked or not (bar and bar.UpdateDividers) then return end
+    artHooked = true
+    hooksecurefunc(bar, "UpdateDividers", TrimArt)
+end
+
 function BagBar.Apply()
     needsRetry = false
     for _, group in ipairs(GROUPS) do
@@ -86,6 +118,8 @@ function BagBar.Apply()
             end
         end
     end
+    HookArt()
+    TrimArt()
 end
 
 -- The game UI keeps laying its bars out for a few seconds after a login or zone change, and not every

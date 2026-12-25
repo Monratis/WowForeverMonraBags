@@ -1,4 +1,4 @@
--- MonraBagSystem: locale-safe item categorization (Enum.ItemClass), groups, custom categories, and Junk Marker logic.
+-- MonraUIBags: locale-safe item categorization (Enum.ItemClass), groups, custom categories, and Junk Marker logic.
 local _, ns = ...
 
 local L, SpecialBags, FifthSlotFamily = ns.L, ns.SpecialBags, ns.FifthSlotFamily

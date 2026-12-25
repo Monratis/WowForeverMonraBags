@@ -68,7 +68,7 @@ local _picture = false
 local MIN_COLS, MAX_COLS = 6, 18
 -- The window never narrows below this many columns, so header and footer keep their room.
 local FIT_MIN_COLS = 8
-local TEX_BANK_ICON = "Interface\\AddOns\\MonraBagSystem\\media\\bank"
+local TEX_BANK_ICON = "Interface\\AddOns\\MonraUIBags\\media\\bank"
 
 -- The live bank at a banker, otherwise the saved Bank Snapshot.
 local function ToggleBankView()
@@ -1139,6 +1139,7 @@ end
 local function EnsureFrame()
     if _frame then return _frame end
 
+    Data.Metrics(Theme.Canvas())
     local f = CreateFrame("Frame", "MonraBagFrame", UIParent)
     f:SetSize(640, 520)
     if not RestoreWindowPos(f, "bagPos") then
@@ -1458,6 +1459,13 @@ function BagWindow.Refresh(keepTiles)
     Slots.HideStaleButtons()
 
     _header:UpdateButtons()
+    if _header._sub then
+        local used, all = 0, 0
+        for bag, n in pairs(scan.capPerBag or {}) do
+            all, used = all + n, used + n - (scan.freePerBag[bag] or 0)
+        end
+        _header._sub:SetText(used .. " / " .. all .. " slots used")
+    end
     _footer:UpdateMoney()
     _footer:UpdateCurrencies()
     _footer:UpdateSlotCounts(scan.mainFree, scan.mainTotal, scan.reagFree, scan.reagTotal)

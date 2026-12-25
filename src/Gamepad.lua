@@ -57,7 +57,7 @@ local function ClaimFromControllerForever()
     compat.takenBy = function(part)
         if part == "bags" and ns.db and ns.db.padWindow ~= false
             and not (ns.Conflicts and ns.Conflicts.Yields("bags.window")) then
-            return "Monra - EasyBags"
+            return "Monra UI"
         end
         return theirs(part)
     end
@@ -67,10 +67,29 @@ local claim = CreateFrame("Frame")
 claim:RegisterEvent("PLAYER_LOGIN")
 claim:SetScript("OnEvent", ClaimFromControllerForever)
 
+-- Our own bank or guild bank window, while it is up: the pad walks it together with the bags.
+local function Bank()
+    for _, name in ipairs({ "MonraBankFrame", "MonraGuildBankFrame" }) do
+        local window = _G[name]
+        if window and window:IsShown() then return window end
+    end
+end
+
+-- A guild bank slot is a plain button of ours, not the game's item button: X has to right-click it.
+local function InGuildBank(widget)
+    local parent = widget and widget:GetParent()
+    while parent do
+        if parent == _G.MonraGuildBankFrame then return true end
+        parent = parent:GetParent()
+    end
+    return false
+end
+
 local function BesideAWindow()
     for _, name in ipairs(OTHER_WINDOWS) do
         local window = _G[name]
-        if window and window:IsShown() then return true end
+        -- the game's bank is parked unseen while ours is up: nothing to step over to
+        if window and window:IsShown() and not ((name == "BankFrame" or name == "GuildBankFrame") and Bank()) then return true end
     end
     return false
 end
@@ -122,6 +141,7 @@ end
 function Pad.Candidates()
     local frame = BagWindow.GetFrame()
     local out = frame and Collect(frame, {}) or {}
+    if Bank() then Collect(Bank(), out) end
     local extra = ShownExtra()
     if not extra then return out end
     -- a pop-up menu takes the pad whole; the keyring stands beside the bags
@@ -197,9 +217,10 @@ local function ClickOf(name, button)
     return "CLICK " .. name .. ":" .. (button or "LeftButton")
 end
 
+-- (the action bar screen, or the on-screen chat keyboard: every button is theirs)
 local function EditingBar()
-    local bars = _G.GamepadActionBarEditFrame
-    return bars ~= nil and bars:IsShown()
+    local bars, keyboard = _G.GamepadActionBarEditFrame, _G.MonraKeyboardFrame
+    return (bars ~= nil and bars:IsShown()) or (keyboard ~= nil and keyboard:IsShown()) or false
 end
 
 -- The game binds its own bag buttons again whenever its frame focus changes, which can land on top of ours.
@@ -234,7 +255,7 @@ local function Bind()
     local holding = CursorHasItem() and true or false
     local typing = BagWindow.SearchHasFocus()
     local key = (typing and "t" or "") .. (item or "") .. (holding and "+" or "") .. (besides and ">" or "") .. (menu:IsShown() and "m" or "")
-        .. (ShownExtra() and "x" or "")
+        .. (ShownExtra() and "x" or "") .. (Bank() and "b" or "") .. (InGuildBank(focused) and "g" or "")
     if key == bound then return end
     bound = key
     ClearOverrideBindings(owner)
@@ -244,7 +265,8 @@ local function Bind()
     local noop = ClickOf("MonraBagPadNothing")
     local open = menu:IsShown()
     SetOverrideBinding(owner, true, "PAD1", item and not open and ClickOf(item) or ClickOf("MonraBagPadConfirm"))
-    SetOverrideBinding(owner, true, "PAD3", item and not open and ClickOf(item, "RightButton") or noop)
+    SetOverrideBinding(owner, true, "PAD3", item and not open and ClickOf(item, "RightButton")
+        or not open and InGuildBank(focused) and ClickOf("MonraBagPadTake") or noop)
     SetOverrideBinding(owner, true, "PAD4", item and ClickOf("MonraBagPadMenu") or noop)
     SetOverrideBinding(owner, true, "PADLSHOULDER", ClickOf("MonraBagPadPrevious"))
     SetOverrideBinding(owner, true, "PADRSHOULDER", ClickOf("MonraBagPadNext"))
@@ -259,7 +281,7 @@ local function Bind()
     local bags = GameBags()
     local alone = asked and not (bags and bags:IsShown())
     SetOverrideBinding(owner, true, "PAD2",
-        (holding or open or ShownExtra() or alone) and ClickOf("MonraBagPadCancel") or "OPENALLBAGS")
+        (holding or open or ShownExtra() or Bank() or alone) and ClickOf("MonraBagPadCancel") or "OPENALLBAGS")
 end
 
 local function HideTooltip()
@@ -693,6 +715,9 @@ MakeButton("MonraBagPadConfirm", function()
         focused:Click("LeftButton")
     end
 end)
+MakeButton("MonraBagPadTake", function()
+    if focused and InGuildBank(focused) then focused:Click("RightButton") end
+end)
 MakeButton("MonraBagPadMenu", function() if active then OpenMenu() end end)
 MakeButton("MonraBagPadPrevious", function() Jump(-1) end)
 MakeButton("MonraBagPadNext", function() Jump(1) end)
@@ -712,6 +737,8 @@ MakeButton("MonraBagPadCancel", function()
         ClearCursor()
     elseif ShownExtra() then
         ShownExtra():Hide()
+    elseif Bank() then
+        Bank():Hide() -- its OnHide tells the banker we are done
     elseif asked then
         asked = false
         Check()

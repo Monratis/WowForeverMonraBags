@@ -12,19 +12,19 @@ stub = setmetatable({}, {
 setmetatable(_G, { __index = function(_, k)
   if k == "Enum" then return stub end
   -- The shared conflict window creates this global when it is missing: a stub here would be taken for a copy.
-  if k == "MonraConflictCenter" then return nil end
+  if k == "MonraConflictCenter" or k == "MonraTheme" then return nil end
   return stub
 end })
 
 local ns, files, failed = {}, {}, 0
-for line in io.lines("MonraBagSystem.toc") do
+for line in io.lines("MonraUIBags.toc") do
   local f = line:match("^(%S+%.lua)%s*$")
   if f then files[#files + 1] = f end
 end
 for _, f in ipairs(files) do
   local chunk, err = loadfile(f)
   local ok, e = false, err
-  if chunk then ok, e = pcall(chunk, "MonraBagSystem", ns) end
+  if chunk then ok, e = pcall(chunk, "MonraUIBags", ns) end
   if not ok then failed = failed + 1; print("FAIL " .. f .. "  " .. tostring(e)) end
 end
 for _, f in ipairs(files) do

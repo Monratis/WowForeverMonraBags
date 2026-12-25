@@ -1,5 +1,114 @@
 # Changelog
 
+## 0.2.1.75
+
+- EasyBags is now part of Monra UI by name: the bags addon folder is MonraUIBags. Settings start fresh: set your bags up once more.
+- Setup guide: a last step asks whether to try an experimental module; after the reload it opens the settings of each one you picked.
+- "Who does what" now covers every Monra UI module against EllesmereUI, ElvUI, GW2 UI, HealKit, Posty and the Controller Forever window skins.
+- "Who does what" can switch off the matching ElvUI, GW2 UI and Tukui modules.
+
+## 0.2.1.74
+
+- Fixed: an error at login with "New look: world windows" switched on.
+
+## 0.2.1.73
+
+- Monra UI settings: everything except the bags is now on an Experimental page. Those modules are not finished - use them at your own risk. They stay off until you switch them on.
+
+## 0.2.1.72
+
+- Lighter in play: action bars, gamepad bar, chat, buffs, minimap and buff corner do far less work when nothing changes; party and raid frames no longer redraw on every change of target.
+- Fixed: an error every frame of the gamepad bar before the game's own bar existed; the character figure no longer reloads on every buff or stat change.
+
+## 0.2.1.71
+
+- New buttons and tabs: a gold-rimmed button of our own on every dressed window; conversation choices and merchant goods without the grey bars.
+
+## 0.2.1.70
+
+- Merchant, trainer, mail, conversations and quest offers are the game's own windows again, in Monra UI's look, so other addons work with them. Monra UI's own windows for these are gone.
+- Dressed windows no longer have the portrait and sketch band in their header.
+
+## 0.2.1.69
+
+- Takes back 0.2.1.68: the game's windows no longer keep running behind Monra UI's.
+
+## 0.2.1.67
+
+- Every window of the game that Monra UI dresses now has the character page's header, large title, brush-stroke section names and buttons; ready check, colour picker, stack split, loot rolls, raid info and other dialogs are dressed too.
+- Monra UI's own loot window (with "New look: trading windows"): names beside icons, "Take all", gamepad.
+
+## 0.2.1.66
+
+- Unit, party and cast bars repainted: a stroke of ink behind each frame with the name on it, painted bars, health in the colour of friend or foe (class colours are a setting), hand-painted portrait rings with the level.
+- Section headings in our windows are a brush stroke with a thin gold line.
+- EasyBags, "Canvas" theme: the header, surface and headings of the character page on the compact grid; no crest.
+
+## 0.2.1.65
+
+- Monra UI: our windows are neutral charcoal; the faction colour and crest belong to the character page only.
+- EasyBags: the shared "Canvas" theme, with the brush strokes of Monra UI's windows.
+
+## 0.2.1.64
+
+- Monra UI, more of our own windows: the flight master with a map of the region, books and letters (with "New look: world windows"); crafting and the hunter's stable (with "New look: character windows"); the mailbox, inbox and writing (with "Mail: new look and helpers").
+- Monra UI: the faction crest stands only behind the figure on the character page.
+
+## 0.2.1.63
+
+- Monra UI, more of our own windows: talking to people and taking or handing in quests (with "New look: world windows"), the merchant (buy, sell, buy back, repair, sell junk) and the trainer (same setting); macros and inspecting another player (with "New look: character windows").
+- Monra UI, our windows: who search and your party or raid in the social window; show a quest on the map; titles, equipment sets and resistances on the character window.
+- Monra UI, the map: Quest Buddy's column in the new style; the side tabs of the game's windows without grey boxes.
+
+## 0.2.1.62
+
+- Monra UI, our own windows in one style: the character window now has every page (reputation, skills, PvP, currency, statistics); a quest log (key L) with Quest Buddy's route when it is installed; a spellbook to drag spells from (key P); friends and guild (keys O and J). Buttons under each of our windows open the others (mouse and pad).
+- Monra UI, the game's other windows: the same painted canvas in your faction's colour, with its crest.
+
+## 0.2.1.61
+
+- Monra UI, character windows: our own character window (with "New look: character windows"): painted canvas in your faction's colour, the model over its crest, gear with item names, stats, a list of bag items for a slot, take off by right click, full gamepad control. Reputation, skills and the other pages still open the game's window.
+
+## 0.2.1.60
+
+- Monra UI, character window: your faction's crest and colour stand behind the figure, painted brush strokes, stat sections on a stroke and every stat on its own bar, one heading for name and level.
+
+## 0.2.1.59
+
+- Monra UI, new look of the game's windows: clear levels (window with a stone texture and shadow, sunken lists, cards, buttons), a painted band with a portrait on the NPC windows, one look for buttons, tabs, side tabs, check boxes, sliders and dropdowns, coins in their own colours, and no more brown or metal art in the group finder and other windows.
+- Monra UI: with Quest Buddy installed, a column beside the world map shows the next step of its route (Lead me / Skip), the steps after it, quests ready to hand in and the party's progress. The "<" button hides it, "Quest Buddy >" brings it back.
+
+## 0.2.1.56
+
+- New module Monra UI: Automatic Gamepad UI, moved here from Monra Utilities and off by default (Monra Addons > Monra UI > Automatic Gamepad UI, then Reload). The first controller button now turns the Gamepad UI on at once, with no countdown; three movement or action keys turn it off again. The interface reloads on a switch; never in combat.
+
+## 0.2.1.55
+
+- New module Monra UI: Chat (off by default; Monra UI settings > General > Module: Chat). The game's chat with all it does, in a flat look, with a row of buttons at the side (copy the chat text, friends, guild, chat menu, channels, settings, newest line), web addresses that open a box to copy them from, Alt+click on an item link to copy its name, lines and typed messages kept over a reload, and its own settings page. "New look: chat, minimap and buffs" is now "minimap and buffs".
+- Monra UI Chat: the tab names are readable (they were drawn under the panel), and the text stands on a darker ground, a size larger, with space between lines; narrow clear letters by default (a setting), long messages indented.
+- Monra UI Chat, much more to set, in pages of its own: when the chat is seen and dimming, background colour and texture, border, letters and typing line, short channel names, time on every line, names in class colours in the text, tabs (letters, colours, background, size), side buttons (friends and guild online, gear durability, order, colour, size, free placing), and a sound and a note for whispers.
+- Monra UI Chat: eight background patterns of our own (linen, brushed metal, carbon, leather, stone, dark wood, stripes, studs) with a strength setting.
+- Monra UI Chat: a page for the chat windows and channels (Chat settings > Windows): what each window shows with a colour for each kind, new, rename and close a window, join and leave channels. The game's own chat settings and channel windows take the flat look.
+- Monra UI, social windows: the friends window has flat rows, tabs with a line and a flat menu button.
+
+## 0.2.1.54
+
+- Hiding the Blizzard bag bar no longer leaves its empty frame and dividers behind.
+- Monra UI Action Bars: a new look for the bars (a panel under each, lit and pressed slots), and keyboard skills can be copied to the gamepad with a preview and Undo (Monra Addons > Monra UI, or in the game's gamepad bar editor).
+- Monra UI frames: names and health percent are easier to read (larger, a shadow instead of an outline, bright class colours toned down).
+- Monra UI Unit Frames: after mana is spent a spark runs along the mana bar for the five seconds until spirit restores mana again.
+- Monra UI Action Bars: the micro menu in our flat look, with the bag button beside it.
+- Monra UI: a new experience bar with level, percent and rested experience; the edit mode moves it and makes it shorter or longer (Monra - Libraries 1.4.1.14).
+- Monra UI Unit Frames: the second power bar in the middle is gone. Combo points are five star orbs, and a druid in a form sees their mana under them.
+- Monra UI Action Bars: the game's bag bar is replaced by one bag button with the free slot count. Move it in the edit mode.
+
+## 0.2.1.53
+
+- Themes: EasyBags and Monra UI each pick their own, from the themes the Monra addons share (Monra - Libraries 1.4.1.10) or EasyBags' two looks. The frames now shrink to fit a screen with a large UI scale instead of leaving it.
+- Monra UI: the addon is now a core (`MonraUI`) with modules, each an addon of its own that can be switched off whole. EasyBags is the first; its settings and `/eb` are unchanged.
+- Moving Monra UI's frames now uses the edit mode of Monra - Libraries 1.4.1.11: grid, snapping, keyboard and controller, Save and Cancel.
+- New modules: Unit Frames, Raid Frames, Healer (click casting, a tank frame, healing with a controller), Buffs (missing buffs on the left click) and Action Bars (with a gamepad cross bar). Switch them on in Monra Addons (Esc menu). Still early.
+
 ## 0.2.1.52
 
 - First published build of 0.2.1.51: its tests follow the new defaults.

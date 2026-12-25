@@ -1,8 +1,8 @@
--- MonraBagSystem: Simplified Chinese translations.
+-- MonraUIBags: Simplified Chinese translations.
 local _, ns = ...
 
 ns.locales.zhCN = {
-    addon_name = "Monra - EasyBags",
+    addon_name = "Monra UI",
     inventory = "背包",
     bank = "银行",
     bank_snapshot = "银行 (快照)",
@@ -106,7 +106,7 @@ ns.locales.zhCN = {
     theme = "主题",
     theme_tip = "背包、银行和侧边栏窗口的配色方案。",
     theme_dark = "暗色",
-    theme_rustic = "Monra - EasyBags",
+    theme_rustic = "Monra UI",
     for_the_horde = "为了部落！",
     for_the_alliance = "为了联盟！",
     bg_pick = "窗口背景",
@@ -217,12 +217,12 @@ ns.locales.zhCN = {
     conf_feat_bags = "背包和银行窗口",
     conf_row_off = "%s：%s 的此功能已关闭，由 %s 执行",
     conf_row_ask = "%s：%s 也有此功能 - 尚未选择，两者都保持开启。",
-    conf_row_both = "%s：保留在 Monra - EasyBags；%s 仍在执行（请在其自身选项中关闭）。",
+    conf_row_both = "%s：保留在 Monra UI；%s 仍在执行（请在其自身选项中关闭）。",
     conf_reset_done = "你的冲突选择已重置。",
     conf_note_auto = "%s 让出，由 %s 处理。",
     conf_note_off = "%s 的此功能已关闭。",
     conf_hint_both = "两者仍都在执行：请在 %s 自己的选项中关闭。",
-    conf_note_core = "选择 %s 会让 Monra - EasyBags 窗口保持关闭；/eb 仍可打开。",
+    conf_note_core = "选择 %s 会让 Monra UI 窗口保持关闭；/eb 仍可打开。",
     conf_note_new = "%s：%s 让出，由 %s 处理。",
     slash_help_conflicts = "/eb conflicts - 谁来做什么：其他插件也有的功能（/eb conflicts list 在聊天中列出）",
 
@@ -317,8 +317,13 @@ ns.locales.zhCN = {
     su_view_onebag_sub = "一个网格；箭袋和专业包单独成行。",
     su_view_multi_sub = "每个背包独立一个分区。",
     su_comp_copy = "按 Ctrl+C 复制链接，然后粘贴到浏览器中。",
+    su_exp_title = "要试用实验模块吗？",
+    su_exp_warn = "尚未完成，使用风险自负。更改在重载界面后生效。",
+    su_exp_no = "不用，完成",
+    su_exp_reload = "重载并设置",
+    su_tour_next = "下一步",
     int_title = "联动",
-    int_intro = "Monra - EasyBags 配合使用的插件、各自的作用以及当前是否启用。",
+    int_intro = "Monra UI 配合使用的插件、各自的作用以及当前是否启用。",
     int_hdr_companions = "配套插件",
     int_hdr_items = "物品与升级",
     int_hdr_others = "其他背包和界面插件",

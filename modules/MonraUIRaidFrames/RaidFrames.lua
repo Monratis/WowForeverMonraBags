@@ -1,0 +1,67 @@
+-- Monra UI's party and raid frames.
+local F = MonraUI
+local UI = F.UI
+local Frames = UI.Frames
+local unitButton, portrait = Frames.unitButton, Frames.portrait
+
+---------------------------------------------------------------------------
+-- Party (a fixed column) and raid (the game's secure group header, sorted by group)
+---------------------------------------------------------------------------
+local PARTY = { "player", "party1", "party2", "party3", "party4" }
+local PW, PH = 150, 44
+
+local function createGroup()
+    -- others (the healer module) work on these buttons
+    local group = { party = {}, raid = {} }
+    local party = CreateFrame("Frame", "MonraUI_Party", UIParent, "SecureHandlerStateTemplate")
+    party:SetSize(PW, #PARTY * (PH + 3) - 3)
+    for i, unit in ipairs(PARTY) do
+        local f = unitButton("MonraUI_Party" .. i, party, unit, PW, PH)
+        f:SetPoint("TOP", 0, -(i - 1) * (PH + 3))
+        Frames.Dress(f, { power = 6, center = true, fades = true, plate = true })
+        portrait(f)
+        RegisterUnitWatch(f)
+        group.party[i] = f
+    end
+    UI.Movable(party, "party", "Party", -640, 0)
+    RegisterStateDriver(party, "visibility", "[group:raid] hide; [group:party] show; hide")
+
+    local raid = CreateFrame("Frame", "MonraUI_Raid", UIParent, "SecureGroupHeaderTemplate")
+    for key, value in pairs({
+        showRaid = true, template = "SecureUnitButtonTemplate", groupBy = "GROUP",
+        groupingOrder = "1,2,3,4,5,6,7,8", maxColumns = 8, unitsPerColumn = 5, columnAnchorPoint = "LEFT",
+        point = "TOP", yOffset = -2, columnSpacing = 2,
+        initialConfigFunction = [[
+            self:SetWidth(84)
+            self:SetHeight(36)
+            self:SetAttribute("type1", "target")
+            self:SetAttribute("*type2", "togglemenu")
+        ]],
+    }) do
+        raid:SetAttribute(key, value)
+    end
+    -- make all 40 buttons now: one born in a fight could not be dressed
+    raid:SetAttribute("startingIndex", -39)
+    raid:Show()
+    raid:SetAttribute("startingIndex", 1)
+    for i = 1, 40 do
+        local f = raid:GetAttribute("child" .. i)
+        if f then
+            f:RegisterForClicks("AnyUp")
+            Frames.Dress(f, { power = 4, center = true, fades = true, font = 11 })
+            group.raid[i] = f
+        end
+    end
+    local holder = CreateFrame("Frame", "MonraUI_RaidPlace", UIParent)
+    holder:SetSize(8 * 86 - 2, 5 * 38 - 2)
+    UI.Movable(holder, "raid", "Raid", -620, 100)
+    raid:SetPoint("TOPLEFT", holder, "TOPLEFT")
+    RegisterStateDriver(raid, "visibility", "[group:raid] show; hide")
+
+    UI.GroupButtons = group
+    UI.HideGameFrame("PartyFrame", true)
+    UI.HideGameFrame("CompactPartyFrame", true)
+    UI.HideGameFrame("CompactRaidFrameContainer", true)
+end
+
+UI.Module("group", createGroup)

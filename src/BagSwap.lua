@@ -1,4 +1,4 @@
--- MonraBagSystem: right-clicking a bag in the bag window while all four bag slots are taken puts it on in
+-- MonraUIBags: right-clicking a bag in the bag window while all four bag slots are taken puts it on in
 -- place of the smallest equipped bag of the same kind. The old bag is emptied into free slots first, and takes
 -- the place the new one leaves behind. With an empty bag slot the game's own right-click already equips it.
 local _, ns = ...

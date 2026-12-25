@@ -1,0 +1,20 @@
+## Interface: 16001
+## Title: Monra UI: Chat
+## Category: Monra Addons
+## Group: MonraUI
+## Notes: The game's chat in Monra UI's look, with web links you can copy, a copy window for the chat text, a row of buttons at the side and lines kept over a reload.
+## Version: 0.2.1.75
+## Author: Monratis
+## X-License: MIT
+## LoadOnDemand: 1
+## Dependencies: MonraUI
+## SavedVariablesPerCharacter: MonraUIChatDB
+## IconTexture: Interface/AddOns/MonraUIBags/icon.tga
+
+Links.lua
+Chat.lua
+Lines.lua
+Sidebar.lua
+History.lua
+Windows.lua
+Options.lua

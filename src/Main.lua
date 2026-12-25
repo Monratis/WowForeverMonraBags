@@ -18,7 +18,7 @@ local Companions = ns.Companions
 local Conflicts = ns.Conflicts
 local Panel = ns.Panel
 
-local CHAR_ONLY_KEYS = {
+local CHAR_ONLY_KEYS = { setupTour = true,
     bankSnapshot      = true,
     mailSnapshot      = true,
     guildSnapshot     = true,
@@ -220,7 +220,7 @@ local function RegisterAddonCompartment()
     local L = ns.L
     ac:RegisterAddon({
         text = L("addon_name"),
-        icon = "Interface\\AddOns\\MonraBagSystem\\icon.tga",
+        icon = "Interface\\AddOns\\MonraUIBags\\icon.tga",
         notCheckable = true,
         func = function(_, menuInputData)
             local btn = menuInputData and menuInputData.buttonName

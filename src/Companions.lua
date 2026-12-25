@@ -1,4 +1,4 @@
--- MonraBagSystem: run-time links to the companion addons Quest Tracker Pro (quest facts about items) and
+-- MonraUIBags: run-time links to the companion addons Quest Tracker Pro (quest facts about items) and
 -- Who Won That (item values). Each answer is cached per item, so the bag windows never call another addon per frame,
 -- and every call is guarded: a missing, older or broken companion only switches its extras off.
 local _, ns = ...

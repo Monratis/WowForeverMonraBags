@@ -9,9 +9,9 @@ local Data = ns.Data
 local Conflicts = {}
 ns.Conflicts = Conflicts
 
-local ME = "MonraBagSystem"
+local ME = "MonraUIBags"
 local CMD = "/eb conflicts"
-local TITLE = "Monra - EasyBags"
+local TITLE = "Monra UI Bags"
 
 -- Follows a path of keys from a global inside pcall: another addon's settings may be missing, not loaded yet or
 -- shaped differently in another version. nil when it cannot be read.
@@ -134,10 +134,13 @@ local EXTERNAL = {
     { feature = "bags.window", folder = "AdiBags", name = "AdiBags", whole = true },
     { feature = "bags.window", folder = "ArkInventory", name = "ArkInventory", whole = true },
     { feature = "bags.window", folder = "BetterBags", name = "BetterBags", whole = true },
-    { feature = "bags.window", folder = "ElvUI", name = "ElvUI",
+    { feature = "bags.window", folder = "ElvUI", name = "ElvUI", suite = "bags",
         option = Option(function() return Bool(Read("ElvUI", 1, "private", "bags", "enable")) end) },
-    { feature = "bags.window", folder = "Tukui", name = "Tukui",
+    { feature = "bags.window", folder = "Tukui", name = "Tukui", suite = "bags",
         option = Option(function() return Bool(Read("Tukui", 2, "Bags", "Enable")) end) },
+    { feature = "bags.window", folder = "GW2_UI", name = "GW2 UI", suite = "bags" },
+    { feature = "vendor.autoSell", folder = "GW2_UI", name = "GW2 UI", suite = "sellJunk" },
+    { feature = "vendor.autoRepair", folder = "GW2_UI", name = "GW2 UI", suite = "repair" },
     { feature = "bags.window", folder = "NDui", name = "NDui", option = Option(NDuiBags) },
 }
 
@@ -161,10 +164,15 @@ for _, ext in ipairs(EXTERNAL) do
             rule.restore = function(_, value) switch.write(value) end
         end
     end
+    -- a whole interface: its one switch for this is turned off and given back (MonraSuites)
+    if ext.suite and MonraSuites then
+        MonraSuites.Rule(ext.folder, ext.suite, rule)
+        rule.perCharacter = ext.folder ~= "GW2_UI"
+    end
     RULES[#RULES + 1] = rule
 end
 
-local VIEW = { choices = "conflictChoices", asked = "conflictAsked", told = "conflictTold",
+local VIEW = { choices = "conflictChoices", asked = "conflictAsked", told = "conflictTold", marks = "conflictMarks",
     center = "centerStore", migrated = "conflictMigrated" }
 local ACCOUNT_VIEW = { marks = "conflictRestore", migrated = "conflictMigrated" }
 

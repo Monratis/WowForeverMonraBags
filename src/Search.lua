@@ -1,4 +1,4 @@
--- MonraBagSystem: advanced item search parser & evaluator (zero loadstring).
+-- MonraUIBags: advanced item search parser & evaluator (zero loadstring).
 local _, ns = ...
 
 local L = ns.L

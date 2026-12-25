@@ -1,4 +1,4 @@
--- MonraBagSystem: moves items out of the general bags into the bag made for them
+-- MonraUIBags: moves items out of the general bags into the bag made for them
 -- (herbs to herb bags, ammo to quivers, shards to soul bags, crafting reagents to the
 -- reagent bag), one item at a time, only when the game allows it.
 local _, ns = ...

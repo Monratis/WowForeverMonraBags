@@ -1,0 +1,13 @@
+## Interface: 16001
+## Title: Monra UI: Buffs
+## Category: Monra Addons
+## Group: MonraUI
+## Notes: Out of combat, the left click on a Monra UI frame casts the buff that player is missing.
+## Version: 0.2.1.75
+## Author: Monratis
+## X-License: MIT
+## LoadOnDemand: 1
+## Dependencies: MonraUI
+## IconTexture: Interface/AddOns/MonraUIBags/icon.tga
+
+Buffs.lua

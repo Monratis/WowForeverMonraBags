@@ -1,4 +1,4 @@
--- Fake WoW Forever (16001 / Midnight engine) client for MonraBagSystem tests.
+-- Fake WoW Forever (16001 / Midnight engine) client for MonraUIBags tests.
 local Wow = {}
 
 local function CloneTable(t)
@@ -366,7 +366,7 @@ function Wow.new(opts)
     if opts.toc then
         env.C_AddOns = {
             GetAddOnMetadata = function(_, k) return opts.toc[k] end,
-            IsAddOnLoaded = function(n) return n == "MonraBagSystem" or (opts.loadedAddOns and opts.loadedAddOns[n]) or false end,
+            IsAddOnLoaded = function(n) return n == "MonraUIBags" or (opts.loadedAddOns and opts.loadedAddOns[n]) or false end,
         }
     else
         env.C_AddOns = {
@@ -374,7 +374,7 @@ function Wow.new(opts)
                 if k == "Interface" then return "16001" end
                 if k == "Version" then return "0.1.0" end
             end,
-            IsAddOnLoaded = function(n) return n == "MonraBagSystem" or (opts.loadedAddOns and opts.loadedAddOns[n]) or false end,
+            IsAddOnLoaded = function(n) return n == "MonraUIBags" or (opts.loadedAddOns and opts.loadedAddOns[n]) or false end,
         }
     end
 
@@ -842,16 +842,16 @@ function Wow.new(opts)
             local chunk = assert(loadfile(root .. "/../MonraLibraries/Libs/" .. lib .. ".lua", "t", env))
             chunk("MonraLibraries", {})
         end
-        local tocPath = root .. "/MonraBagSystem.toc"
+        local tocPath = root .. "/MonraUIBags.toc"
         for line in io.lines(tocPath) do
             local rel = line:match("^(%S+%.lua)%s*$")
             if rel then
                 local chunk, err = assert(loadfile(root .. "/" .. rel, "t", env))
                 if not chunk then error(err) end
-                chunk("MonraBagSystem", client.ns)
+                chunk("MonraUIBags", client.ns)
             end
         end
-        client.fire("ADDON_LOADED", "MonraBagSystem")
+        client.fire("ADDON_LOADED", "MonraUIBags")
         client.fire("PLAYER_LOGIN")
     end
 

@@ -117,7 +117,7 @@ for _, key in ipairs(GONE_KEYS) do
 end
 
 -- 2. No source file reads a removed setting (the migration in Main.lua is the one place that names them).
-local toc = io.open("MonraBagSystem.toc"):read("a")
+local toc = io.open("MonraUIBags.toc"):read("a")
 for file in toc:gmatch("(src/[%w_/]+%.lua)") do
     if file ~= "src/Main.lua" and not file:find("src/locales/", 1, true) then
         local text = io.open(file):read("a")

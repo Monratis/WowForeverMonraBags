@@ -1,8 +1,8 @@
--- MonraBagSystem: Russian translations.
+-- MonraUIBags: Russian translations.
 local _, ns = ...
 
 ns.locales.ruRU = {
-    addon_name = "Monra - EasyBags",
+    addon_name = "Monra UI",
     inventory = "Инвентарь",
     bank = "Банк",
     bank_snapshot = "Банк (Снимок)",
@@ -106,7 +106,7 @@ ns.locales.ruRU = {
     theme = "Тема",
     theme_tip = "Цветовая схема окон сумок, банка и боковой панели.",
     theme_dark = "Тёмная",
-    theme_rustic = "Monra - EasyBags",
+    theme_rustic = "Monra UI",
     for_the_horde = "За Орду!",
     for_the_alliance = "За Альянс!",
     bg_pick = "Фон окна",
@@ -217,12 +217,12 @@ ns.locales.ruRU = {
     conf_feat_bags = "Окно сумок и банка",
     conf_row_off = "%s: копия %s выключена, это делает %s",
     conf_row_ask = "%s: %s тоже это делает - ответа ещё нет, оба включены.",
-    conf_row_both = "%s: остаётся в Monra - EasyBags; %s всё ещё тоже это делает (выключите в его настройках).",
+    conf_row_both = "%s: остаётся в Monra UI; %s всё ещё тоже это делает (выключите в его настройках).",
     conf_reset_done = "Ваши ответы о конфликтах сброшены.",
     conf_note_auto = "%s уступает, %s делает это.",
     conf_note_off = "Копия %s выключена.",
     conf_hint_both = "Оба всё ещё делают это: выключите в %s, в его настройках.",
-    conf_note_core = "Если выбрать %s, окно Monra - EasyBags останется закрытым; /eb по-прежнему открывает его.",
+    conf_note_core = "Если выбрать %s, окно Monra UI останется закрытым; /eb по-прежнему открывает его.",
     conf_note_new = "%s: %s уступает, %s делает это.",
     slash_help_conflicts = "/eb conflicts - кто что делает: функции, которые есть и в другом аддоне (/eb conflicts list выводит их в чат)",
 
@@ -317,8 +317,13 @@ ns.locales.ruRU = {
     su_view_onebag_sub = "Одна сетка; колчаны и профессиональные сумки отдельными рядами.",
     su_view_multi_sub = "Каждая сумка в своём разделе.",
     su_comp_copy = "Нажмите Ctrl+C, чтобы скопировать ссылку, и вставьте её в браузер.",
+    su_exp_title = "Попробовать экспериментальный модуль?",
+    su_exp_warn = "Ещё не закончено - используйте на свой риск. Изменения вступят в силу после перезагрузки.",
+    su_exp_no = "Нет, готово",
+    su_exp_reload = "Перезагрузить и настроить",
+    su_tour_next = "Далее",
     int_title = "Интеграции",
-    int_intro = "Аддоны, с которыми работает Monra - EasyBags, что добавляет каждый и активен ли он сейчас.",
+    int_intro = "Аддоны, с которыми работает Monra UI, что добавляет каждый и активен ли он сейчас.",
     int_hdr_companions = "Дополнительные аддоны",
     int_hdr_items = "Предметы и улучшения",
     int_hdr_others = "Другие аддоны сумок и интерфейса",

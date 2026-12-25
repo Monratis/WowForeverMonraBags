@@ -1,0 +1,13 @@
+## Interface: 16001
+## Title: Monra UI: Raid Frames
+## Category: Monra Addons
+## Group: MonraUI
+## Notes: Party and raid frames.
+## Version: 0.2.1.75
+## Author: Monratis
+## X-License: MIT
+## LoadOnDemand: 1
+## Dependencies: MonraUI
+## IconTexture: Interface/AddOns/MonraUIBags/icon.tga
+
+RaidFrames.lua

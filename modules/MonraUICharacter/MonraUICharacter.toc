@@ -1,0 +1,27 @@
+## Interface: 16001
+## Title: Monra UI: Character windows
+## Category: Monra Addons
+## Group: MonraUI
+## Notes: New look: character, spellbook, talents, professions, inspect, dressing room, macros and pet stable.
+## Version: 0.2.1.75
+## Author: Monratis
+## X-License: MIT
+## LoadOnDemand: 1
+## Dependencies: MonraUI
+## IconTexture: Interface/AddOns/MonraUIBags/icon.tga
+
+Character.lua
+CharacterSheet.lua
+Window.lua
+CharacterPages.lua
+SpellWindow.lua
+MacroWindow.lua
+InspectWindow.lua
+CraftWindow.lua
+SpellBook.lua
+Talents.lua
+Professions.lua
+Inspect.lua
+DressUp.lua
+Macros.lua
+Stable.lua

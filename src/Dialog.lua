@@ -1,4 +1,4 @@
--- MonraBagSystem: small themed building blocks for the addon's own dialogs (the full-bag prompt and the
+-- MonraUIBags: small themed building blocks for the addon's own dialogs (the full-bag prompt and the
 -- setup guide), so they wear the same colors, fonts and window craft as the bag window.
 local _, ns = ...
 
@@ -11,7 +11,7 @@ local ShowWidgetTooltip, HideWidgetTooltip = ns.ShowWidgetTooltip, ns.HideWidget
 local Dialog = {}
 ns.Dialog = Dialog
 
-local TEX_CLOSE = "Interface\\AddOns\\MonraBagSystem\\media\\close"
+local TEX_CLOSE = "Interface\\AddOns\\MonraUIBags\\media\\close"
 -- Dialogs sit over the game world and carry text: far less see-through than the bag window.
 local MIN_OPACITY = 92
 

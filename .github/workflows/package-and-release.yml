@@ -36,7 +36,7 @@ jobs:
 
       - name: Compile & Check Lua Syntax (.toc + src)
         run: |
-          for f in src/*.lua src/locales/*.lua; do
+          for f in src/*.lua src/locales/*.lua modules/*/*.lua; do
             echo "$f"
             luac -p "$f" || exit 1
           done
@@ -55,20 +55,20 @@ jobs:
 
       - name: Check release metadata consistency
         run: |
-          TOC_VER=$(sed -n 's/^## Version:[[:space:]]*//p' MonraBagSystem.toc | tr -d '\r' | head -n1)
+          TOC_VER=$(sed -n 's/^## Version:[[:space:]]*//p' MonraUIBags.toc | tr -d '\r' | head -n1)
           if [ -z "$TOC_VER" ]; then
-            echo "::error::Missing ## Version in MonraBagSystem.toc"
+            echo "::error::Missing ## Version in MonraUIBags.toc"
             exit 1
           fi
           echo "TOC version: $TOC_VER"
           if ! grep -qE "^## ${TOC_VER}([[:space:]]|$)" CHANGELOG.md; then
-            echo "::error::CHANGELOG.md is missing a '## $TOC_VER' section matching MonraBagSystem.toc"
+            echo "::error::CHANGELOG.md is missing a '## $TOC_VER' section matching MonraUIBags.toc"
             exit 1
           fi
           if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
             TAG_VER="${GITHUB_REF#refs/tags/v}"
             if [ "$TAG_VER" != "$TOC_VER" ]; then
-              echo "::error::Tag version '$TAG_VER' does not match MonraBagSystem.toc '## Version: $TOC_VER'"
+              echo "::error::Tag version '$TAG_VER' does not match MonraUIBags.toc '## Version: $TOC_VER'"
               exit 1
             fi
           fi
@@ -109,7 +109,7 @@ jobs:
       - name: Compile every addon file with the real Lua 5.1 compiler
         run: |
           luac -v
-          for f in src/*.lua src/locales/*.lua; do
+          for f in src/*.lua src/locales/*.lua modules/*/*.lua; do
             echo "$f"
             luac -p "$f" || exit 1
           done
@@ -157,20 +157,20 @@ jobs:
             exit 1
           fi
           echo "Packaged archive: $ZIP_FILE"
-          unzip -l "$ZIP_FILE" | grep -q "MonraBagSystem/MonraBagSystem.toc" || { echo "::error::Missing MonraBagSystem.toc in zip"; exit 1; }
-          unzip -l "$ZIP_FILE" | grep -q "MonraBagSystem/Bindings.xml" || { echo "::error::Missing Bindings.xml in zip"; exit 1; }
+          unzip -l "$ZIP_FILE" | grep -q "MonraUIBags/MonraUIBags.toc" || { echo "::error::Missing MonraUIBags.toc in zip"; exit 1; }
+          unzip -l "$ZIP_FILE" | grep -q "MonraUIBags/Bindings.xml" || { echo "::error::Missing Bindings.xml in zip"; exit 1; }
           while IFS= read -r line; do
             f=$(echo "$line" | tr -d '\r' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')
             [ -z "$f" ] && continue
             [[ "$f" == \#* ]] && continue
-            unzip -l "$ZIP_FILE" | grep -Fq "MonraBagSystem/${f//\\//}" || { echo "::error::Missing $f in zip"; exit 1; }
-          done < MonraBagSystem.toc
+            unzip -l "$ZIP_FILE" | grep -Fq "MonraUIBags/${f//\\//}" || { echo "::error::Missing $f in zip"; exit 1; }
+          done < MonraUIBags.toc
 
       - name: Upload Packaged Zip Artifact
         if: ${{ steps.tagged.outputs.skip != 'true' && !(startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.upload == true)) }}
         uses: actions/upload-artifact@v7
         with:
-          name: MonraBagSystem-package
+          name: MonraUIBags-package
           path: .release/*.zip
           retention-days: 7
           if-no-files-found: error

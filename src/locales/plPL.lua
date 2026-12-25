@@ -1,8 +1,8 @@
--- MonraBagSystem: Polish translations.
+-- MonraUIBags: Polish translations.
 local _, ns = ...
 
 ns.locales.plPL = {
-    addon_name = "Monra - EasyBags",
+    addon_name = "Monra UI",
     inventory = "Plecak",
     bank = "Bank",
     bank_snapshot = "Bank (Snapshot)",
@@ -106,7 +106,7 @@ ns.locales.plPL = {
     theme = "Motyw",
     theme_tip = "Schemat kolorów okien plecaka, banku i panelu bocznego.",
     theme_dark = "Ciemny",
-    theme_rustic = "Monra - EasyBags",
+    theme_rustic = "Monra UI",
     for_the_horde = "Za Hordę!",
     for_the_alliance = "Za Przymierze!",
     bg_pick = "Tło okien",
@@ -217,12 +217,12 @@ ns.locales.plPL = {
     conf_feat_bags = "Okno toreb i banku",
     conf_row_off = "%s: kopia %s jest wyłączona, robi to %s",
     conf_row_ask = "%s: %s też to robi - brak odpowiedzi, obie zostają włączone.",
-    conf_row_both = "%s: zostaje w Monra - EasyBags; %s nadal też to robi (wyłącz to w jego opcjach).",
+    conf_row_both = "%s: zostaje w Monra UI; %s nadal też to robi (wyłącz to w jego opcjach).",
     conf_reset_done = "Twoje odpowiedzi o konfliktach zostały zresetowane.",
     conf_note_auto = "%s ustępuje, %s to robi.",
     conf_note_off = "Kopia %s jest wyłączona.",
     conf_hint_both = "Oba nadal to robią: %s wyłączysz w jego własnych opcjach.",
-    conf_note_core = "Wybór %s zostawia okno Monra - EasyBags zamknięte; /eb nadal je otwiera.",
+    conf_note_core = "Wybór %s zostawia okno Monra UI zamknięte; /eb nadal je otwiera.",
     conf_note_new = "%s: %s ustępuje, %s to robi.",
     slash_help_conflicts = "/eb conflicts - kto co robi: funkcje, które robi też inny addon (/eb conflicts list wypisuje je na czacie)",
 
@@ -317,8 +317,13 @@ ns.locales.plPL = {
     su_view_onebag_sub = "Jedna siatka; kołczany i torby zawodowe w osobnych rzędach.",
     su_view_multi_sub = "Każda torba w osobnej sekcji.",
     su_comp_copy = "Naciśnij Ctrl+C, żeby skopiować link, i wklej go do przeglądarki.",
+    su_exp_title = "Włączyć któryś eksperymentalny moduł?",
+    su_exp_warn = "Jeszcze niedokończone - używasz na własne ryzyko. Zmiana działa po przeładowaniu interfejsu.",
+    su_exp_no = "Nie, gotowe",
+    su_exp_reload = "Przeładuj i ustaw",
+    su_tour_next = "Dalej",
     int_title = "Integracje",
-    int_intro = "Dodatki, z którymi współpracuje Monra - EasyBags, co każdy z nich dodaje i czy jest teraz aktywny.",
+    int_intro = "Dodatki, z którymi współpracuje Monra UI, co każdy z nich dodaje i czy jest teraz aktywny.",
     int_hdr_companions = "Dodatki towarzyszące",
     int_hdr_items = "Przedmioty i ulepszenia",
     int_hdr_others = "Inne dodatki do toreb i interfejsu",

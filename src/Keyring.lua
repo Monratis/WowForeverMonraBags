@@ -11,7 +11,7 @@ local KeepClearOfBag = ns.KeepClearOfBag
 local Keyring = {}
 ns.Keyring = Keyring
 
-local TEX_CLOSE = "Interface\\AddOns\\MonraBagSystem\\media\\close"
+local TEX_CLOSE = "Interface\\AddOns\\MonraUIBags\\media\\close"
 
 local KEYRING_BAG_ID = (Enum and Enum.BagIndex and Enum.BagIndex.Keyring) or -1
 local GetSlotsFn = C_Container.GetContainerNumSlots

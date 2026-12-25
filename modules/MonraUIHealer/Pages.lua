@@ -1,0 +1,341 @@
+-- The healer's two pages in the settings window.
+local F = MonraUI
+local UI = F.UI
+local Healer = UI.Healer
+
+local TRIGGERS = { "PADLTRIGGER", "PADRTRIGGER", "PADRSHOULDER" }
+local NAMES = { PADLTRIGGER = "Left trigger", PADRTRIGGER = "Right trigger", PADRSHOULDER = "Right bumper" }
+local function glyph(key) return MonraGamepad and MonraGamepad.ButtonGlyph(key, 20) or (NAMES[key] or key) end
+local FACE = { "PAD1", "PAD2", "PAD3", "PAD4" }
+local MOD_NAMES = { [""] = "No key", ["shift-"] = "Shift", ["ctrl-"] = "Ctrl", ["alt-"] = "Alt" }
+
+local function nextOf(list, current)
+    for i, value in ipairs(list) do
+        if value == current then return list[i % #list + 1] end
+    end
+    return list[1]
+end
+
+local function written(value, empty)
+    local name, sub = Healer.Describe(value)
+    if not name then return empty end
+    return (sub and sub ~= "Highest rank") and (name .. " (" .. sub .. ")") or name
+end
+
+---------------------------------------------------------------------------
+-- The picker: a window over the settings for what one button does - spell, then rank
+---------------------------------------------------------------------------
+local PER_PAGE = 24
+local picker
+
+local function box(parent, w, h, onClick)
+    local b = CreateFrame("Button", nil, parent)
+    b:SetSize(w, h)
+    UI.Fill(b, "BACKGROUND", UI.STYLE.panel):SetAllPoints()
+    b.edges = UI.Border(b)
+    for _, edge in ipairs(b.edges) do UI.Paint(edge, UI.STYLE.border) end
+    b.icon = b:CreateTexture(nil, "ARTWORK")
+    b.icon:SetSize(h - 8, h - 8)
+    b.icon:SetPoint("LEFT", 4, 0)
+    b.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    b.text = UI.Font(b, 11)
+    b.sub = UI.Font(b, 9)
+    UI.Color(b.sub, UI.STYLE.dim)
+    function b:Set(text, sub, icon)
+        self.icon:SetTexture(icon)
+        self.icon:SetShown(icon ~= nil)
+        local left = icon and h or 6
+        self.text:ClearAllPoints()
+        self.sub:ClearAllPoints()
+        self.text:SetPoint("LEFT", left, sub and 6 or 0)
+        self.text:SetPoint("RIGHT", -3, sub and 6 or 0)
+        self.sub:SetPoint("LEFT", left, -8)
+        self.sub:SetPoint("RIGHT", -3, -8)
+        self.text:SetText(text)
+        self.sub:SetText(sub or "")
+    end
+    b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    b:SetScript("OnClick", onClick)
+    return b
+end
+
+local function take(value)
+    picker:Hide()
+    picker.done(value)
+end
+
+local showList
+
+local function showRanks(spell)
+    picker.title:SetText(spell.name .. ": which rank")
+    for _, b in ipairs(picker.boxes) do b:Hide() end
+    picker.prev:Hide()
+    picker.next:Hide()
+    local ranks = { { rank = "Highest rank" } }
+    for _, entry in ipairs(spell.ranks) do ranks[#ranks + 1] = entry end
+    for i, entry in ipairs(ranks) do
+        local b = picker.boxes[i]
+        if not b then break end
+        b.pick = function() take({ kind = "spell", name = spell.name, id = entry.id, rank = entry.id and entry.rank }) end
+        b:Set(entry.rank, nil, spell.icon)
+        b:Show()
+    end
+end
+
+function showList()
+    local spells = Healer.Spells()
+    local pages = math.max(1, math.ceil(#spells / PER_PAGE))
+    picker.page = math.max(1, math.min(picker.page, pages))
+    picker.title:SetText(picker.name .. (pages > 1 and ("   " .. picker.page .. "/" .. pages) or ""))
+    for i, b in ipairs(picker.boxes) do
+        local spell = spells[(picker.page - 1) * PER_PAGE + i]
+        b:SetShown(spell ~= nil)
+        if spell then
+            b.pick = function()
+                if #spell.ranks > 1 then return showRanks(spell) end
+                take({ kind = "spell", name = spell.name })
+            end
+            b:Set(spell.name, #spell.ranks > 1 and (#spell.ranks .. " ranks") or nil, spell.icon)
+        end
+    end
+    picker.prev:SetShown(pages > 1)
+    picker.next:SetShown(pages > 1)
+end
+
+local function createPicker()
+    picker = CreateFrame("Frame", nil, MonraUIOptions)
+    picker:SetAllPoints()
+    picker:SetFrameStrata("DIALOG")
+    picker:EnableMouse(true)
+    picker:Hide()
+    UI.Fill(picker, "BACKGROUND", UI.STYLE.bg, 0.99):SetAllPoints()
+    picker.title = UI.Font(picker, 15)
+    picker.title:SetPoint("TOPLEFT", 16, -16)
+    UI.Color(picker.title, UI.STYLE.accent)
+
+    local function small(text, x, fn)
+        local b = box(picker, 120, 28, fn)
+        b:SetPoint("TOPLEFT", x, -48)
+        b:Set(text)
+        return b
+    end
+    small("Nothing", 16, function() take(nil) end)
+    small("Target", 144, function() take({ kind = "target" }) end)
+    small("Menu", 272, function() take({ kind = "menu" }) end)
+    small("Back", 516, function() picker:Hide() end)
+
+    picker.boxes = {}
+    for i = 1, PER_PAGE do
+        local b = box(picker, 204, 36, function(self) self.pick() end)
+        b:SetPoint("TOPLEFT", 16 + (i - 1) % 3 * 212, -90 - math.floor((i - 1) / 3) * 42)
+        picker.boxes[i] = b
+    end
+    local hint = UI.Font(picker, 10)
+    hint:SetPoint("BOTTOMLEFT", 16, 16)
+    hint:SetText("Items and macros: drag them onto a box.")
+    picker.prev = box(picker, 90, 28, function() picker.page = picker.page - 1 showList() end)
+    picker.prev:Set("Previous")
+    picker.prev:SetPoint("BOTTOMRIGHT", -112, 12)
+    picker.next = box(picker, 90, 28, function() picker.page = picker.page + 1 showList() end)
+    picker.next:Set("Next")
+    picker.next:SetPoint("BOTTOMRIGHT", -14, 12)
+end
+
+-- name: what is being set; done(value) gets the choice
+function Healer.Pick(name, done)
+    if not picker then createPicker() end
+    picker.name, picker.done, picker.page = name, done, 1
+    showList()
+    picker:Show()
+end
+
+-- a click on a setting: what is on the cursor is taken, a right click empties, else the picker opens
+local function choose(name, mouse, set, done)
+    if InCombatLockdown() then return UI.Say("Not in combat.") end
+    local held = Healer.FromCursor()
+    if held or mouse == "RightButton" then
+        set(held)
+        return done()
+    end
+    Healer.Pick(name, function(value) set(value) done() end)
+end
+
+-- a board's box: the picture over the name, the rank under it when one was picked
+local function draw(b, value)
+    local name, sub, icon = Healer.Describe(value)
+    b.icon:SetTexture(icon)
+    b.icon:SetShown(icon ~= nil)
+    b.icon:ClearAllPoints()
+    b.icon:SetPoint("TOP", 0, -3)
+    b.text:ClearAllPoints()
+    b.sub:ClearAllPoints()
+    b.text:SetJustifyH("CENTER")
+    b.sub:SetJustifyH("CENTER")
+    local lift = icon and -26 or -12
+    b.text:SetPoint("TOPLEFT", 2, lift)
+    b.text:SetPoint("TOPRIGHT", -2, lift)
+    b.text:SetText(name or b.empty)
+    b.sub:SetPoint("TOPLEFT", 2, lift - 11)
+    b.sub:SetPoint("TOPRIGHT", -2, lift - 11)
+    b.sub:SetText(sub and sub ~= "Highest rank" and sub or "")
+end
+
+local function cell(f, x, y, title, set)
+    local b = box(f, 94, 46, function(_, mouse) choose(title, mouse, set, f.Refresh) end)
+    b:SetPoint("TOPLEFT", x, y)
+    b:SetScript("OnReceiveDrag", function() choose(title, "LeftButton", set, f.Refresh) end)
+    b.icon:SetSize(22, 22)
+    return b
+end
+
+---------------------------------------------------------------------------
+-- Clicks: a box for every mouse button and held key
+---------------------------------------------------------------------------
+local function board(parent)
+    local f = CreateFrame("Frame", nil, parent)
+    local boxes = {}
+    local tank = box(f, 224, 28, function()
+        Healer.NextTank()
+        Healer.Refresh()
+        f.Refresh()
+    end)
+    tank:SetPoint("TOPLEFT", 0, 0)
+
+    for c, mod in ipairs(Healer.MODS) do
+        local head = UI.Font(f, 12, "CENTER")
+        head:SetPoint("TOPLEFT", 82 + (c - 1) * 97, -40)
+        head:SetWidth(94)
+        head:SetText(MOD_NAMES[mod])
+        UI.Color(head, UI.STYLE.accent)
+    end
+    for r, button in ipairs(Healer.BUTTONS) do
+        local y = -58 - (r - 1) * 50
+        local label = UI.Font(f, 11)
+        label:SetPoint("TOPLEFT", 0, y - 16)
+        label:SetText(button.label)
+        for c, mod in ipairs(Healer.MODS) do
+            local key = mod .. button.n
+            local title = (mod ~= "" and (MOD_NAMES[mod] .. " + ") or "") .. button.label
+            local function set(value)
+                Healer.DB().clicks[key] = value
+                Healer.Refresh()
+            end
+            local b = cell(f, 82 + (c - 1) * 97, y, title, set)
+            b.key, b.empty = key, (key == "1" and "Target") or (key == "2" and "Menu") or "-"
+            boxes[#boxes + 1] = b
+        end
+    end
+
+    function f.Refresh()
+        tank:Set("Tank: " .. (Healer.DB().tank or "Auto (role)"))
+        for _, b in ipairs(boxes) do draw(b, Healer.DB().clicks[b.key]) end
+    end
+    return f
+end
+
+---------------------------------------------------------------------------
+-- Pad: a box for every face button and held back button
+---------------------------------------------------------------------------
+local function padBoard(parent)
+    local f = CreateFrame("Frame", nil, parent)
+    local boxes, heads = {}, {}
+    local hold = box(f, 300, 28, function(_, mouse)
+        if InCombatLockdown() then return UI.Say("Not in combat.") end
+        local pad = Healer.DB().pad
+        if mouse == "RightButton" then pad.hold = nil else pad.hold = nextOf(TRIGGERS, pad.hold) end
+        Healer.Refresh()
+        f.Refresh()
+    end)
+    hold:SetPoint("TOPLEFT", 0, 0)
+    for c = 1, 4 do
+        heads[c] = UI.Font(f, 12, "CENTER")
+        heads[c]:SetPoint("TOPLEFT", 82 + (c - 1) * 97, -42)
+        heads[c]:SetWidth(94)
+        UI.Color(heads[c], UI.STYLE.accent)
+    end
+    for r, face in ipairs(FACE) do
+        local y = -64 - (r - 1) * 50
+        local label = UI.Font(f, 14)
+        label:SetPoint("TOPLEFT", 24, y - 14)
+        for c = 1, 4 do
+            local b = cell(f, 82 + (c - 1) * 97, y, "Controller button", function(value)
+                Healer.DB().pad[c][r] = value
+                Healer.Refresh()
+            end)
+            b.set, b.slot, b.empty = c, r, "-"
+            boxes[#boxes + 1] = b
+        end
+        f["label" .. r] = label
+    end
+    local help = UI.Font(f, 11)
+    help:SetPoint("TOPLEFT", 0, -276)
+    help:SetText("While held: D-pad picks who, left bumper returns to the tank.")
+    UI.Color(help, UI.STYLE.dim)
+
+    function f.Refresh()
+        local pad, mods = Healer.DB().pad, UI.Selector.Modifiers()
+        hold:Set("Hold to heal: " .. (pad.hold and NAMES[pad.hold] or "Off"))
+        heads[1]:SetText("Alone")
+        heads[2]:SetText("+ " .. glyph(mods[1]))
+        heads[3]:SetText("+ " .. glyph(mods[2]))
+        heads[4]:SetText("+ " .. glyph(mods[1]) .. " " .. glyph(mods[2]))
+        for r, face in ipairs(FACE) do f["label" .. r]:SetText(glyph(face)) end
+        for _, b in ipairs(boxes) do draw(b, pad[b.set][b.slot]) end
+    end
+    return f
+end
+
+local rows = {}
+
+-- Waits for the next key or turn of the wheel, over the settings window.
+local catcher
+local IGNORED = { LSHIFT = true, RSHIFT = true, LCTRL = true, RCTRL = true, LALT = true, RALT = true, UNKNOWN = true }
+local function catch(slot, done)
+    if InCombatLockdown() then return UI.Say("Not in combat.") end
+    if not catcher then
+        catcher = CreateFrame("Frame", nil, MonraUIOptions)
+        catcher:SetAllPoints()
+        catcher:SetFrameStrata("DIALOG")
+        catcher:EnableMouse(true)
+        UI.Fill(catcher, "BACKGROUND", 0.02, 0.02, 0.02, 0.92):SetAllPoints()
+        local text = UI.Font(catcher, 14, "CENTER")
+        text:SetPoint("CENTER")
+        text:SetText("Press a key or turn the wheel.  Esc or a click cancels.")
+        catcher:SetScript("OnMouseDown", catcher.Hide)
+        catcher:SetScript("OnHide", catcher.Hide)
+    end
+    local function take(key)
+        if IGNORED[key] then return end
+        if key ~= "ESCAPE" then
+            slot.key = (IsAltKeyDown() and "ALT-" or "") .. (IsControlKeyDown() and "CTRL-" or "")
+                .. (IsShiftKeyDown() and "SHIFT-" or "") .. key
+        end
+        catcher:Hide()
+        done()
+    end
+    catcher:SetScript("OnKeyDown", function(_, key) take(key) end)
+    catcher:SetScript("OnMouseWheel", function(_, delta) take(delta > 0 and "MOUSEWHEELUP" or "MOUSEWHEELDOWN") end)
+    catcher:Show()
+end
+
+local KEY_NAMES = { MOUSEWHEELUP = "Wheel up", MOUSEWHEELDOWN = "Wheel down" }
+for i = 1, 8 do
+    local function slot() return Healer.DB().keys[i] end
+    rows[#rows + 1] = { page = "healkeys",
+        label = function()
+            local key = slot().key
+            return key and (KEY_NAMES[key] or key) or "Set a key"
+        end,
+        labelClick = function(mouse, done)
+            if mouse == "RightButton" then slot().key = nil return done() end
+            catch(slot(), done)
+        end,
+        text = function() return written(slot().spell, "Nothing") end,
+        click = function(mouse, done)
+            choose("Key " .. (slot().key or i), mouse, function(value) slot().spell = value end, done)
+        end }
+end
+
+UI.AddPages({ { key = "heal", label = "Healer: clicks", build = board }, { key = "healkeys", label = "Healer: keys" },
+    { key = "healpad", label = "Healer: pad", build = padBoard } }, rows,
+    function() Healer.Refresh() end)

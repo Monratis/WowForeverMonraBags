@@ -38,6 +38,14 @@ Data.SECTION_GAP         = 4
 -- Gap between the search box and the first grid row.
 Data.GRID_TOP_GAP        = 6
 
+-- The Canvas look has the taller header and headings of Monra UI's windows. Set before the windows
+-- are built.
+function Data.Metrics(canvas)
+    Data.TITLE_ROW_H, Data.HEADER_H = canvas and 62 or 34, canvas and 93 or 65
+    Data.SECTION_HDR_H, Data.SECTION_STEP = canvas and 22 or 14, canvas and 26 or 16
+    Data.SECTION_GAP = canvas and 6 or 4
+end
+
 -- How far below the sidebar's top edge the item grid starts (under the search box).
 function Data.GridTopInset()
     return Data.HEADER_H - Data.TITLE_ROW_H + Data.GRID_TOP_GAP

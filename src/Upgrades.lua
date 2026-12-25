@@ -1,4 +1,4 @@
--- MonraBagSystem: upgrade arrows on gear tiles, asked from Pawn and GearQuest Forever, or from
+-- MonraUIBags: upgrade arrows on gear tiles, asked from Pawn and GearQuest Forever, or from
 -- Quest Tracker Pro while its own weights are the ones scoring.
 -- Each addon keeps its own switch: Pawn's "bag upgrade advisor", GearQuest's "hide upgrade arrows" and Quest Tracker
 -- Pro's "QTP scores on items".

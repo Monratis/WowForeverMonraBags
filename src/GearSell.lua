@@ -1,4 +1,4 @@
--- MonraBagSystem: price-based selling of green and blue gear at merchants (on by default).
+-- MonraUIBags: price-based selling of green and blue gear at merchants (on by default).
 -- A piece is sold only when Who Won That prices it from an auction house scan younger than the chosen age and the
 -- auction house would bring less than the chosen margin over the vendor price. Upgrades, items worth more as
 -- disenchant materials, and everything the junk rules protect (pins, sets, quest items, special bags) are kept.
@@ -64,7 +64,7 @@ local function HasRecentPrice(link)
     local auctionator = _G.Auctionator
     local api = type(auctionator) == "table" and type(auctionator.API) == "table" and auctionator.API.v1
     if type(api) ~= "table" or type(api.GetAuctionAgeByItemLink) ~= "function" then return false end
-    local ok, days = pcall(api.GetAuctionAgeByItemLink, "MonraBagSystem", link)
+    local ok, days = pcall(api.GetAuctionAgeByItemLink, "MonraUIBags", link)
     return ok and type(days) == "number" and not IsSecret(days) and days >= 0 and days <= MAX_PRICE_DAYS
 end
 
@@ -166,7 +166,7 @@ function GearSell.BuildReport()
     local function Add(text) lines[#lines + 1] = text end
     local age = GearSell.PriceDataAge()
     local wwt = Companions.HasValues()
-    Add("Monra - EasyBags gear-sell check")
+    Add("Monra UI gear-sell check")
     Add(string.format("Sell green: %s (margin %s) | Sell blue: %s (margin %s) | Sell soulbound: %s",
         Onoff("sellGreenGear"), Plain((tonumber(Data.GetSetting("greenSellMargin")) or 0) * 100),
         Onoff("sellBlueGear"), Plain((tonumber(Data.GetSetting("blueSellMargin")) or 0) * 100), Onoff("sellBoundGear")))

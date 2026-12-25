@@ -16,7 +16,7 @@ local Select = ns.Select
 local Sidebar = {}
 ns.Sidebar = Sidebar
 
-local ADDON_MEDIA = "Interface\\AddOns\\MonraBagSystem\\media\\"
+local ADDON_MEDIA = "Interface\\AddOns\\MonraUIBags\\media\\"
 local TEX_BAG_BTN = ADDON_MEDIA .. "bag-btn"
 local TEX_ARROW_L = ADDON_MEDIA .. "arrow-left"
 local TEX_CLOSE = ADDON_MEDIA .. "close"

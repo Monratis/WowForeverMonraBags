@@ -1,0 +1,393 @@
+-- The other pages of our character window: reputation, skills, PvP rank, currency and statistics.
+local UI = MonraUI.UI
+local Kit = UI.Kit
+local text, color, tex = Kit.Text, Kit.Color, Kit.Tex
+local GOLD_TEXT, TEXT, MUTED = Kit.GOLD_TEXT, Kit.TEXT, Kit.MUTED
+
+local LIST_X, LIST_Y, LIST_W, ROWS, ROW_H = 22, -100, 560, 20, 24
+local SIDE_X, SIDE_W = 622, 274
+
+local function selected(row, on)
+    row.pick:SetShown(on and true or false)
+end
+
+-- a row: name, optional icon, a bar or a number at the right
+local function buildRow(row)
+    row.pick = tex(row, "BACKGROUND", 1, Kit.GOLD[1], Kit.GOLD[2], Kit.GOLD[3], 0.2)
+    row.pick:SetAllPoints()
+    row.icon = tex(row, "ARTWORK", 0)
+    row.icon:SetSize(18, 18)
+    row.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
+    row.name = text(row, 12, TEXT)
+    row.value = text(row, 12, TEXT, "RIGHT")
+    row.value:SetPoint("RIGHT", -10, 0)
+    row.bar = Kit.Bar(row, 190, 14)
+    row.bar:SetPoint("RIGHT", -8, 0)
+end
+
+local function paintRow(row, name, header, indent, collapsed, icon)
+    local x = 10 + (indent or 0)
+    row.icon:SetShown(icon ~= nil)
+    if icon then
+        row.icon:SetTexture(icon)
+        row.icon:ClearAllPoints()
+        row.icon:SetPoint("LEFT", x, 0)
+        x = x + 24
+    end
+    row.name:ClearAllPoints()
+    row.name:SetPoint("LEFT", x, 0)
+    row.name:SetWidth(LIST_W - x - 210)
+    if header then
+        row.name:SetText((collapsed and "+  " or "–  ") .. (name or ""))
+        color(row.name, GOLD_TEXT)
+    else
+        row.name:SetText(name or "")
+        color(row.name, TEXT)
+    end
+end
+
+local function sidebar(page)
+    Kit.Panel(page, LIST_X - 8, LIST_Y + 8, LIST_W + 24, ROWS * ROW_H + 14)
+    Kit.Panel(page, SIDE_X - 12, LIST_Y + 8, SIDE_W + 20, ROWS * ROW_H + 14)
+    page.head = Kit.Heading(page, SIDE_X - 4, LIST_Y, SIDE_W + 4, "")
+    page.head:SetWidth(SIDE_W - 20)
+    page.body = Kit.Paragraph(page, 12, SIDE_W - 8)
+    page.body:SetPoint("TOPLEFT", SIDE_X, LIST_Y - 34)
+    page.body:SetHeight(300)
+    page.empty = text(page, 13, MUTED, "CENTER")
+    page.empty:SetPoint("CENTER", page, "TOPLEFT", LIST_X + LIST_W / 2, -260)
+end
+
+local function list(page, draw, click, enter)
+    local made = Kit.List(page, { x = LIST_X, y = LIST_Y, width = LIST_W, rows = ROWS, height = ROW_H,
+        build = buildRow, draw = draw, click = click, enter = enter })
+    page.lists[#page.lists + 1] = made
+    return made
+end
+
+local function detailButtons(page, count)
+    page.buttons = {}
+    for i = 1, count do
+        local button = Kit.Button(page, "", SIDE_W, function(self) if self.act then self.act() page.window:Refresh() end end)
+        button:SetPoint("TOPLEFT", SIDE_X - 2, -440 - (i - 1) * 32)
+        button:Hide()
+        page.buttons[i] = button
+    end
+end
+
+local function setButton(button, label, act)
+    button.act = act
+    button:SetShown(label ~= nil)
+    if label then button:SetText(label) end
+end
+
+---------------------------------------------------------------------------
+-- Reputation
+---------------------------------------------------------------------------
+local function standing(data)
+    return _G["FACTION_STANDING_LABEL" .. (data.reaction or 4)] or ""
+end
+
+local reputation = {
+    key = "ReputationFrame", label = "Reputation", events = { "UPDATE_FACTION" },
+    build = function(page)
+        sidebar(page)
+        detailButtons(page, 3)
+        page.list = list(page, function(row, data, index)
+            local header = data.isHeader
+            paintRow(row, data.name, header, data.isChild and 14 or 0, data.isCollapsed)
+            local bar = not header or data.isHeaderWithRep
+            row.bar:SetShown(bar)
+            row.value:SetText("")
+            if bar then
+                local low, high = data.currentReactionThreshold or 0, data.nextReactionThreshold or 0
+                local c = FACTION_BAR_COLORS and FACTION_BAR_COLORS[data.reaction]
+                local max, value = high - low, (data.currentStanding or 0) - low
+                if max <= 0 then max, value = 1, 1 end
+                row.bar:Set(value, max, standing(data), c and c.r * 0.8, c and c.g * 0.8, c and c.b * 0.8)
+            end
+            selected(row, page.picked == data.factionID and not header)
+        end, function(data)
+            local index = data.index
+            if data.isHeader then
+                if data.isCollapsed then C_Reputation.ExpandFactionHeader(index)
+                else C_Reputation.CollapseFactionHeader(index) end
+            end
+            if not data.isHeader or data.isHeaderWithRep then page.picked = data.factionID end
+            page.window:Refresh()
+        end)
+    end,
+    refresh = function(page)
+        local items, chosen = {}, nil
+        for i = 1, C_Reputation.GetNumFactions() or 0 do
+            local data = C_Reputation.GetFactionDataByIndex(i)
+            if data then
+                data.index = i
+                items[#items + 1] = data
+                if data.factionID == page.picked and (not data.isHeader or data.isHeaderWithRep) then chosen = data end
+            end
+        end
+        if not chosen then
+            for _, data in ipairs(items) do
+                if not data.isHeader then chosen, page.picked = data, data.factionID break end
+            end
+        end
+        page.list:Set(items)
+        page.empty:SetText(#items == 0 and "No factions yet." or "")
+        page.head:SetText(chosen and chosen.name or "")
+        local body = ""
+        if chosen then
+            local low, high = chosen.currentReactionThreshold or 0, chosen.nextReactionThreshold or 0
+            body = standing(chosen)
+            if high > low then body = body .. ("  %d / %d"):format(chosen.currentStanding - low, high - low) end
+            body = body .. "\n\n" .. (chosen.description or "")
+        end
+        page.body:SetText(body)
+        local war, watch, idle = page.buttons[1], page.buttons[2], page.buttons[3]
+        if not chosen then
+            setButton(war) setButton(watch) setButton(idle)
+            return
+        end
+        local index = chosen.index
+        setButton(watch, chosen.isWatched and "Stop watching" or "Show as experience bar", function()
+            C_Reputation.SetWatchedFactionByIndex(chosen.isWatched and 0 or index)
+        end)
+        setButton(war, chosen.canToggleAtWar and (chosen.atWarWith and "Make peace" or "Declare war") or nil,
+            function() C_Reputation.ToggleFactionAtWar(index) end)
+        local active = not C_Reputation.IsFactionActive or C_Reputation.IsFactionActive(index)
+        setButton(idle, chosen.canSetInactive and (active and "Move to inactive" or "Move to active") or nil,
+            function() C_Reputation.SetFactionActive(index, not active) end)
+    end,
+}
+
+---------------------------------------------------------------------------
+-- Skills
+---------------------------------------------------------------------------
+local skills = {
+    key = "SkillsFrame", label = "Skills", events = { "SKILL_LINES_CHANGED" },
+    build = function(page)
+        sidebar(page)
+        page.list = list(page, function(row, data)
+            paintRow(row, data.name, data.isHeader, data.isHeader and 0 or 8, data.isCollapsed)
+            row.value:SetText("")
+            local ranked = not data.isHeader and (data.maxRank or 0) > 1
+            row.bar:SetShown(ranked)
+            if ranked then
+                local bonus = (data.modifier or 0) + (data.tempPoints or 0)
+                local words = ("%d / %d"):format(data.rank, data.maxRank)
+                if bonus ~= 0 then words = ("%d (%+d) / %d"):format(data.rank, bonus, data.maxRank) end
+                row.bar:Set(data.rank, data.maxRank, words, 0.22, 0.42, 0.78)
+            end
+            selected(row, page.picked == data.skillID and not data.isHeader)
+        end, function(data)
+            if data.isHeader then
+                if data.isCollapsed then C_SkillInfo.ExpandSkillHeader(data.index)
+                else C_SkillInfo.CollapseSkillHeader(data.index) end
+            else
+                page.picked = data.skillID
+            end
+            page.window:Refresh()
+        end)
+    end,
+    refresh = function(page)
+        local items, chosen = {}, nil
+        for i = 1, C_SkillInfo and C_SkillInfo.GetNumSkillLines() or 0 do
+            local data = C_SkillInfo.GetSkillLineInfo(i)
+            if data then
+                data.index = i
+                items[#items + 1] = data
+                if not data.isHeader and data.skillID == page.picked then chosen = data end
+            end
+        end
+        if not chosen then
+            for _, data in ipairs(items) do
+                if not data.isHeader then chosen, page.picked = data, data.skillID break end
+            end
+        end
+        page.list:Set(items)
+        page.empty:SetText(#items == 0 and "No skills yet." or "")
+        page.head:SetText(chosen and chosen.name or "")
+        page.body:SetText(chosen and chosen.description or "")
+    end,
+}
+
+---------------------------------------------------------------------------
+-- PvP rank: one progression, not a list
+---------------------------------------------------------------------------
+local RANKS = 2800 -- the faction the game keeps PvP rank points in
+
+local pvp = {
+    key = "PVPRankFrame", label = "PvP", events = { "UPDATE_FACTION", "MAJOR_FACTION_RENOWN_LEVEL_CHANGED" },
+    build = function(page)
+        Kit.Panel(page, 130, -108, 660, 400)
+        page.rank = text(page, 30, GOLD_TEXT, "CENTER")
+        page.rank:SetPoint("TOP", page, "TOP", 0, -130)
+        page.level = text(page, 13, MUTED, "CENTER")
+        page.level:SetPoint("TOP", page, "TOP", 0, -172)
+        page.progress = Kit.Bar(page, 520, 22)
+        page.progress:SetPoint("TOP", page, "TOP", 0, -200)
+        page.kills = text(page, 13, TEXT, "CENTER")
+        page.kills:SetPoint("TOP", page, "TOP", 0, -238)
+        Kit.Heading(page, 200, -280, 520, "Next rank")
+        page.body = Kit.Paragraph(page, 12, 500)
+        page.body:SetPoint("TOPLEFT", 210, -314)
+        page.body:SetHeight(170)
+    end,
+    refresh = function(page)
+        local info = C_MajorFactions and C_MajorFactions.GetMajorFactionProgressionInfo
+            and C_MajorFactions.GetMajorFactionProgressionInfo(RANKS)
+        local rank = info and info.renownLevel or 0
+        local side = UnitFactionGroup("player") == "Horde" and 0 or 1
+        local name = info and rank > 0 and GetText("PVP_RANK_" .. (rank + 4) .. "_" .. side, UnitSex("player"))
+        page.rank:SetText(name or "No rank yet")
+        page.level:SetText(info and ("Rank %d of %d"):format(rank, info.maxLevel or rank) or "")
+        page.progress:SetShown(info ~= nil)
+        if info then
+            local max = info.renownLevelThreshold or 0
+            page.progress:Set(info.renownReputationEarned or 0, max,
+                ("%d / %d rank points"):format(info.renownReputationEarned or 0, max), 0.62, 0.22, 0.18)
+        end
+        local kills = GetPVPLifetimeStats and GetPVPLifetimeStats()
+        page.kills:SetText(kills and ("Honorable kills: %d"):format(kills) or "")
+        local rewards = {}
+        local next = info and C_MajorFactions.GetRenownRewardsForLevel
+            and C_MajorFactions.GetRenownRewardsForLevel(RANKS, rank + 1)
+        for _, reward in ipairs(next or {}) do
+            rewards[#rewards + 1] = (reward.name or "") .. (reward.description and ("\n" .. reward.description) or "")
+        end
+        page.body:SetText(#rewards > 0 and table.concat(rewards, "\n\n") or "Nothing listed for the next rank.")
+    end,
+}
+
+---------------------------------------------------------------------------
+-- Currency
+---------------------------------------------------------------------------
+local currency = {
+    key = "TokenFrame", label = "Currency", events = { "CURRENCY_DISPLAY_UPDATE" },
+    build = function(page)
+        sidebar(page)
+        detailButtons(page, 1)
+        page.list = list(page, function(row, data)
+            paintRow(row, data.name, data.isHeader, (data.currencyListDepth or 0) * 14, not data.isHeaderExpanded,
+                not data.isHeader and data.iconFileID or nil)
+            row.bar:Hide()
+            row.value:SetText(data.isHeader and "" or (BreakUpLargeNumbers or tostring)(data.quantity or 0))
+            selected(row, not data.isHeader and page.picked == data.name)
+        end, function(data)
+            if data.isHeader then C_CurrencyInfo.ExpandCurrencyList(data.index, not data.isHeaderExpanded)
+            else page.picked = data.name end
+            page.window:Refresh()
+        end)
+    end,
+    refresh = function(page)
+        local items, chosen = {}, nil
+        for i = 1, C_CurrencyInfo.GetCurrencyListSize() or 0 do
+            local data = C_CurrencyInfo.GetCurrencyListInfo(i)
+            if data then
+                data.index = i
+                items[#items + 1] = data
+                if not data.isHeader and data.name == page.picked then chosen = data end
+            end
+        end
+        if not chosen then
+            for _, data in ipairs(items) do
+                if not data.isHeader then chosen, page.picked = data, data.name break end
+            end
+        end
+        page.list:Set(items)
+        page.empty:SetText(#items == 0 and "No currencies yet." or "")
+        page.head:SetText(chosen and chosen.name or "")
+        local body = ""
+        if chosen then
+            local info = chosen.currencyID and C_CurrencyInfo.GetCurrencyInfo
+                and C_CurrencyInfo.GetCurrencyInfo(chosen.currencyID)
+            body = "You have " .. (chosen.quantity or 0)
+            if (chosen.maxQuantity or 0) > 0 then body = body .. " of " .. chosen.maxQuantity end
+            body = body .. "\n\n" .. (info and info.description or "")
+        end
+        page.body:SetText(body)
+        setButton(page.buttons[1], chosen and (chosen.isShowInBackpack and "Remove from backpack" or "Show on backpack"),
+            function() C_CurrencyInfo.SetCurrencyBackpack(chosen.index, not chosen.isShowInBackpack) end)
+    end,
+}
+
+---------------------------------------------------------------------------
+-- Statistics: categories on the left, their numbers on the right
+---------------------------------------------------------------------------
+local statistics = {
+    key = "StatisticsFrame", label = "Statistics", events = { "CRITERIA_UPDATE" },
+    build = function(page)
+        Kit.Panel(page, 14, -92, 276, 494)
+        Kit.Panel(page, 298, -92, 606, 494)
+        page.categories = Kit.List(page, { x = 22, y = -100, width = 254, rows = ROWS, height = ROW_H,
+            build = function(row)
+                buildRow(row)
+                row.bar:Hide()
+            end,
+            draw = function(row, data)
+                paintRow(row, data.name, false, data.child and 14 or 0)
+                row.name:SetWidth(230)
+                color(row.name, data.child and TEXT or GOLD_TEXT)
+                selected(row, page.picked == data.id)
+            end,
+            click = function(data)
+                page.picked = data.id
+                page.values.offset = 0
+                page.window:Refresh()
+            end })
+        page.values = Kit.List(page, { x = 308, y = -100, width = 578, rows = ROWS, height = ROW_H,
+            build = function(row)
+                buildRow(row)
+                row.bar:Hide()
+                row.padSkip = true
+            end,
+            draw = function(row, data)
+                paintRow(row, data.name)
+                row.name:SetWidth(420)
+                row.value:SetText(data.value)
+                selected(row, false)
+            end })
+        page.lists[1], page.lists[2] = page.categories, page.values
+        page.empty = text(page, 13, MUTED, "CENTER")
+        page.empty:SetPoint("CENTER", page, "TOPLEFT", 600, -260)
+    end,
+    -- LT / RT scroll the numbers, the d-pad walks the categories
+    onPage = function(page, dir) page.values:Scroll(dir * 8) end,
+    refresh = function(page)
+        local tops, children = {}, {}
+        for _, id in ipairs(GetStatisticsCategoryList and GetStatisticsCategoryList() or {}) do
+            local name, parent = GetCategoryInfo(id)
+            local entry = { id = id, name = name }
+            if parent and parent > 0 then
+                entry.child = true
+                children[parent] = children[parent] or {}
+                table.insert(children[parent], entry)
+            else
+                tops[#tops + 1] = entry
+            end
+        end
+        local items = {}
+        for _, top in ipairs(tops) do
+            items[#items + 1] = top
+            for _, child in ipairs(children[top.id] or {}) do items[#items + 1] = child end
+        end
+        page.picked = page.picked or items[1] and items[1].id
+        page.categories:Set(items)
+        local values = {}
+        for i = 1, page.picked and GetCategoryNumAchievements(page.picked) or 0 do
+            local quantity, skip, id = GetStatistic(page.picked, i)
+            if not skip and id then
+                local value = quantity
+                if value == nil or value == 0 or value == "0" then value = "--" end
+                values[#values + 1] = { name = select(2, GetAchievementInfo(id)), value = tostring(value) }
+            end
+        end
+        page.values:Set(values)
+        page.empty:SetText(#values == 0 and "Nothing counted here yet." or "")
+    end,
+}
+
+for _, def in ipairs({ reputation, skills, pvp, currency, statistics }) do
+    def.prompts = def.prompts or { { key = "A", label = "Select / open" }, { key = "B", label = "Close" } }
+    table.insert(UI.CharacterPages, def)
+end

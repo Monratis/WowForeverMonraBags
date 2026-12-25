@@ -1,4 +1,4 @@
--- MonraBagSystem: Guild Bank window supporting live vault access,
+-- MonraUIBags: Guild Bank window supporting live vault access,
 -- single-character Guild Bank snapshots, item/money logs, tab editing,
 -- and Grid or Category view switching.
 local _, ns = ...
@@ -1228,7 +1228,10 @@ function GuildBankWindow.GetFrame()
 end
 
 function GuildBankWindow.OnGuildBankOpened()
-    if YieldsWindow() then return end
+    -- with a controller the bag key stays the game's, but the guild bank is ours when the player uses our pad window
+    local pad = ns.IsPadStyle() and ns.db and ns.db.padWindow ~= false
+        and not (ns.Conflicts and ns.Conflicts.Yields("bags.window"))
+    if not pad and YieldsWindow() then return end
     -- GUILDBANKFRAME_OPENED and the GuildBanker interaction both report the same visit.
     if _liveOpen and _frame and _frame:IsShown() then
         StashBlizzardGuildBank()
@@ -1248,6 +1251,11 @@ function GuildBankWindow.OnGuildBankOpened()
         Offline.CaptureGuildSnapshot()
     end
     f:Show()
+    if pad and ns.Pad then
+        -- the bags come with it, and leave with it when they were not up before
+        if Data.AutoOpenEnabled("guildbank") and not BagWindow.IsShown() then Data.MarkAutoOpened("guildbank") end
+        ns.Pad.Open()
+    end
 end
 
 local _updateQueued = false

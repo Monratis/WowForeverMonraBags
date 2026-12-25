@@ -111,7 +111,7 @@ local COLOR_PART_BUTTONS = {
 }
 
 -------------------------------------------------------------------------------
---  Blizzard Settings Registration (native Esc > Options > AddOns > MonraBagSystem)
+--  Blizzard Settings Registration (native Esc > Options > AddOns > MonraUIBags)
 -------------------------------------------------------------------------------
 
 
@@ -406,7 +406,7 @@ end
 local function ThemeCards()
     local out = {}
     for _, id in ipairs(ns.THEME_ORDER) do
-        out[#out + 1] = { value = id, label = L("theme_" .. id),
+        out[#out + 1] = { value = id, label = ns.ThemeName(id),
             build = function(frame, width)
                 return BagPicture(frame, width, { view = "all", theme = id })
             end }
@@ -426,6 +426,11 @@ local ViewAccess = {
         db.oneBagPlain = val == "plain"
         db.defaultBagView = val == "plain" and "onebag" or val
     end,
+}
+
+local ThemeAccess = {
+    get = function() return (ns.db or DEFAULTS).theme or DEFAULTS.theme end,
+    set = function(val) ns.Theme.SetTheme(val) end,
 }
 
 local function LanguageChoices()
@@ -450,7 +455,7 @@ function Panel.Init(api)
     -- Only what players change in their first week; everything else is fixed to its best value.
     local b = PageBuilder(cat, layout)
     b.Picture("defaultBagView", "default_view", "default_view_tip", ViewCards, ViewAccess)
-    b.Picture("theme", "theme", "theme_tip", ThemeCards)
+    b.Picture("theme", "theme", "theme_tip", ThemeCards, ThemeAccess)
     b.Slider("bagScale", "bag_scale", "bag_scale_tip", 0.70, 1.40, 5)
     local function WindowRows(rows)
         rows.Checkbox("showFactionCrest", "show_faction_crest", "show_faction_crest_tip")
@@ -532,10 +537,10 @@ function Panel.Init(api)
 end
 
 Panel.RefreshAllUI = RefreshAllUI
-if MonraHub then MonraHub:Register("MonraBagSystem", Panel.Init) end
+if MonraHub then MonraHub:Register("MonraUIBags", Panel.Init) end
 
 function Panel.Open()
-    if MonraHub and MonraHub.OpenAt then return MonraHub:OpenAt("MonraBagSystem") end
+    if MonraHub and MonraHub.OpenAt then return MonraHub:OpenAt("MonraUIBags") end
     if Settings and Settings.OpenToCategory and _categoryID then
         Settings.OpenToCategory(_categoryID)
     else

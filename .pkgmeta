@@ -1,4 +1,22 @@
-package-as: MonraBagSystem
+package-as: MonraUIBags
+
+# the core and the modules are addons of their own beside EasyBags
+move-folders:
+  MonraUIBags/modules/MonraUI: MonraUI
+  MonraUIBags/modules/MonraUIUnitFrames: MonraUIUnitFrames
+  MonraUIBags/modules/MonraUIRaidFrames: MonraUIRaidFrames
+  MonraUIBags/modules/MonraUIActionBars: MonraUIActionBars
+  MonraUIBags/modules/MonraUIHealer: MonraUIHealer
+  MonraUIBags/modules/MonraUIBuffs: MonraUIBuffs
+  MonraUIBags/modules/MonraUIChat: MonraUIChat
+  MonraUIBags/modules/MonraUIMail: MonraUIMail
+  MonraUIBags/modules/MonraUICharacter: MonraUICharacter
+  MonraUIBags/modules/MonraUITrade: MonraUITrade
+  MonraUIBags/modules/MonraUIWorld: MonraUIWorld
+  MonraUIBags/modules/MonraUISocial: MonraUISocial
+  MonraUIBags/modules/MonraUISystem: MonraUISystem
+  MonraUIBags/modules/MonraUIHUD: MonraUIHUD
+  MonraUIBags/modules/MonraUIController: MonraUIController
 
 enable-toc-creation: no
 

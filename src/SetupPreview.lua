@@ -1,4 +1,4 @@
--- MonraBagSystem: the small pictures of the setup guide, drawn in game from the player's own bags in the
+-- MonraUIBags: the small pictures of the setup guide, drawn in game from the player's own bags in the
 -- player's theme and language. A character with almost nothing to show gets sample items instead.
 local _, ns = ...
 

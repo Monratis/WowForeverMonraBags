@@ -77,7 +77,7 @@ Theme.SetPartColor("text", "f4f4f4")
 Theme.SetPartColor("edge", "f0f0f0")
 local function Ratio(role)
     local rr, rg, rb = Theme.Role(role)
-    local ar = 0.6 -- the opacity of the window body
+    local ar = 0.97 -- the opacity of the window body
     local r0, g0, b0 = Theme.Role("bg")
     return Theme.Contrast(rr, rg, rb, r0 * ar, g0 * ar, b0 * ar)
 end

@@ -2,7 +2,7 @@
 .SYNOPSIS
     Checks the addon code: syntax, forgotten imports, load order. Run before every build / deploy.
 .DESCRIPTION
-    1. luac -p on every file listed in MonraBagSystem.toc (syntax).
+    1. luac -p on every file listed in MonraUIBags.toc (syntax).
     1b. tools/checklua.lua: only Lua every game client has (Forever's trimmed 5.4 library and 5.1 syntax);
        version-specific names only behind a fallback.
     1c. luacheck src: the same lint the CI runs; any warning fails, so nothing reaches a release.
@@ -23,7 +23,7 @@ if (-not (Get-Command luacheck -ErrorAction SilentlyContinue)) {
     throw "luacheck not found. Put luacheck.exe (https://github.com/lunarmodules/luacheck/releases) on PATH."
 }
 
-$toc = Join-Path $root "MonraBagSystem.toc"
+$toc = Join-Path $root "MonraUIBags.toc"
 $files = Get-Content $toc | Where-Object { $_ -match '\.lua\s*$' } | ForEach-Object { Join-Path $root $_.Trim() }
 $problems = 0
 

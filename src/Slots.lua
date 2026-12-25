@@ -15,7 +15,7 @@ local Upgrades = ns.Upgrades
 local Slots = {}
 ns.Slots = Slots
 
-local ADDON_MEDIA = "Interface\\AddOns\\MonraBagSystem\\media\\"
+local ADDON_MEDIA = "Interface\\AddOns\\MonraUIBags\\media\\"
 local TEX_SLOT_BG    = ADDON_MEDIA .. "slot-bg"
 local TEX_TOTEM_RUNE = ADDON_MEDIA .. "totem-rune-border"
 -- How much color junk icons lose.
@@ -476,6 +476,12 @@ local function SkinBlizzardItemButton(btn)
             return
         end
         local itemID = meta.data and meta.data.info and meta.data.info.itemID
+        -- Alt-click with the Send tab of the mail open attaches the item (Monra UI: Mail, when switched on)
+        if mouseBtn == "LeftButton" and IsAltKeyDown and IsAltKeyDown() and MonraUIMail and SendMailFrame
+            and SendMailFrame:IsShown() and MonraUI.UI.ModuleOn("skinmail") and meta.data and meta.data.bag then
+            MonraUIMail.AttachBagItem(meta.data.bag, meta.data.slot)
+            return
+        end
         if mouseBtn == "LeftButton" and IsAltKeyDown and IsAltKeyDown()
             and not (CursorHasItem and CursorHasItem()) and itemID then
             Slots.BroadcastFlashFind(itemID)
@@ -948,6 +954,12 @@ function Slots.AcquireDisplayButton(parent, size, bag, slot)
                 return
             end
             local itemID = m.data and m.data.info and m.data.info.itemID
+            -- Alt-click with the Send tab of the mail open attaches the item (Monra UI: Mail, when switched on)
+            if mouseBtn == "LeftButton" and IsAltKeyDown and IsAltKeyDown() and MonraUIMail and SendMailFrame
+                and SendMailFrame:IsShown() and MonraUI.UI.ModuleOn("skinmail") and m.data and m.data.bag then
+                MonraUIMail.AttachBagItem(m.data.bag, m.data.slot)
+                return
+            end
             if mouseBtn == "LeftButton" and IsAltKeyDown and IsAltKeyDown()
                 and not (CursorHasItem and CursorHasItem()) and itemID then
                 Slots.BroadcastFlashFind(itemID)

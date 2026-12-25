@@ -1,4 +1,4 @@
--- MonraBagSystem: defaults, client detection, WoW Forever bag helpers, borders, popups and window anchors.
+-- MonraUIBags: defaults, client detection, WoW Forever bag helpers, borders, popups and window anchors.
 local ADDON, ns = ...
 
 local L, CODES = ns.L, ns.CODES
@@ -68,7 +68,7 @@ local function Emit(frame, text, chatType)
 end
 
 local function Print(msg)
-    Emit(DEFAULT_CHAT_FRAME, CODES.brand .. "Monra - EasyBags:|r " .. tostring(msg), "SYSTEM")
+    Emit(DEFAULT_CHAT_FRAME, CODES.brand .. "Monra UI:|r " .. tostring(msg), "SYSTEM")
 end
 
 local function FormatMoney(copper)

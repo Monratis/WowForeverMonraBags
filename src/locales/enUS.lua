@@ -1,8 +1,8 @@
--- MonraBagSystem: English base texts.
+-- MonraUIBags: English base texts.
 local _, ns = ...
 
 ns.locales.enUS = {
-    addon_name = "Monra - EasyBags",
+    addon_name = "Monra UI",
     inventory = "Inventory",
     bank = "Bank",
     bank_snapshot = "Bank (Snapshot)",
@@ -111,7 +111,7 @@ ns.locales.enUS = {
     theme = "Theme",
     theme_tip = "Color scheme of the bag, bank and sidebar windows.",
     theme_dark = "Dark",
-    theme_rustic = "Monra - EasyBags",
+    theme_rustic = "Monra UI",
     for_the_horde = "For the Horde!",
     for_the_alliance = "For the Alliance!",
     bg_pick = "Window background",
@@ -229,12 +229,12 @@ ns.locales.enUS = {
     conf_feat_bags = "Bag and bank window",
     conf_row_off = "%s: %s's copy is off, %s does it",
     conf_row_ask = "%s: %s does it too - not answered yet, both stay on.",
-    conf_row_both = "%s: kept in Monra - EasyBags; %s still does it too (turn it off in its own options).",
+    conf_row_both = "%s: kept in Monra UI; %s still does it too (turn it off in its own options).",
     conf_reset_done = "Your conflict answers were reset.",
     conf_note_auto = "%s steps aside, %s does it.",
     conf_note_off = "%s's copy is off.",
     conf_hint_both = "Both still do it: turn it off in %s's own options.",
-    conf_note_core = "Picking %s leaves the Monra - EasyBags window closed; /eb still opens it.",
+    conf_note_core = "Picking %s leaves the Monra UI window closed; /eb still opens it.",
     conf_note_new = "%s: %s steps aside, %s does it.",
     slash_help_conflicts = "/eb conflicts - who does what: features another addon also does (/eb conflicts list prints them)",
 
@@ -332,8 +332,13 @@ ns.locales.enUS = {
     su_view_onebag_sub = "One grid; quivers and profession bags get their own rows.",
     su_view_multi_sub = "Each bag in its own section.",
     su_comp_copy = "Press Ctrl+C to copy the link, then paste it into your browser.",
+    su_exp_title = "Try an experimental module?",
+    su_exp_warn = "Not finished yet - use at your own risk. A switch takes effect after a reload.",
+    su_exp_no = "No, I'm done",
+    su_exp_reload = "Reload and set it up",
+    su_tour_next = "Next",
     int_title = "Integrations",
-    int_intro = "Addons Monra - EasyBags works with, what each one adds, and whether it is active right now.",
+    int_intro = "Addons Monra UI works with, what each one adds, and whether it is active right now.",
     int_hdr_companions = "Companion addons",
     int_hdr_items = "Items and upgrades",
     int_hdr_others = "Other bag and UI addons",

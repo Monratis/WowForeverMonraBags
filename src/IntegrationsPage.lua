@@ -1,4 +1,4 @@
--- MonraBagSystem: the "Integrations" page under the addon's settings (Esc > Options > AddOns > Monra Bag System).
+-- MonraUIBags: the "Integrations" page under the addon's settings (Esc > Options > AddOns > Monra Bag System).
 -- It lists the addons this one works with, what each adds, whether it is active right now, and a link to its
 -- download page. The game cannot open a browser, so a link opens a box with the address ready to copy.
 local _, ns = ...

@@ -1,6 +1,6 @@
 -- Finds Lua that may not run in the game. WoW Forever runs a Lua 5.4 core with a trimmed standard library
 -- (no coroutine.isyieldable, for one), and the addon also has to survive 5.1-style clients.
--- Usage: lua tools/checklua.lua [files...]   (no files: every .lua file listed in MonraBagSystem.toc)
+-- Usage: lua tools/checklua.lua [files...]   (no files: every .lua file listed in MonraUIBags.toc)
 
 local SAFE = {
     string = "byte char find format gmatch gsub len lower match rep reverse sub upper",
@@ -188,7 +188,7 @@ end
 
 local files = { ... }
 if #files == 0 then
-    for line in io.lines("MonraBagSystem.toc") do
+    for line in io.lines("MonraUIBags.toc") do
         local f = line:match("^%s*([^#].-%.lua)%s*$")
         if f then
             files[#files + 1] = f

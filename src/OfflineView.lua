@@ -22,7 +22,7 @@ local ScrollSnap = ns.ScrollSnap
 local OfflineView = {}
 ns.OfflineView = OfflineView
 
-local ADDON_MEDIA = "Interface\\AddOns\\MonraBagSystem\\media\\"
+local ADDON_MEDIA = "Interface\\AddOns\\MonraUIBags\\media\\"
 local TEX_CLOSE = ADDON_MEDIA .. "close"
 local HEADER_BAR_H = 48
 -- Grid top below the window's top edge: the header bar (1 px inset) plus an 8 px gap.

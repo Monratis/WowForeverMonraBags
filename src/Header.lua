@@ -14,7 +14,7 @@ local Select = ns.Select
 local Header = {}
 ns.Header = Header
 
-local ADDON_MEDIA = "Interface\\AddOns\\MonraBagSystem\\media\\"
+local ADDON_MEDIA = "Interface\\AddOns\\MonraUIBags\\media\\"
 local TEX_CLOSE       = ADDON_MEDIA .. "close"
 -- The game's own full-color art: thin glyphs were hard to tell apart at this size.
 local TEX_KEY         = "Interface\\Icons\\INV_Misc_Key_03"
@@ -23,6 +23,7 @@ local TEX_BAG         = 133633 -- the backpack
 local TEX_COIN        = "Interface\\Icons\\INV_Misc_Coin_01"
 
 -- Title row, then one row with the search box on the left and the action buttons on the right.
+-- Set again when a header is built: the Canvas look's is taller (Data.Metrics).
 local TITLE_ROW_H = Data.TITLE_ROW_H
 local BUTTON_ROW_Y = -(TITLE_ROW_H + 15)
 local SEARCH_GAP = 8
@@ -482,6 +483,48 @@ end
 -- Places the faction crest, the guild crest, the title and the close button for the current state.
 local function LayoutCrests(hdr, title, closeBtn)
     local faction, guild = hdr._factionCrest, hdr._guildCrest
+    -- the Canvas look, as Monra UI's windows: no crests, the title at the left, the cross at the right
+    local canvas = Theme.Canvas and Theme.Canvas()
+    if hdr._shade then
+        hdr._shade:SetShown(canvas)
+        hdr._stroke:SetShown(canvas)
+    elseif canvas then
+        local shade = hdr:CreateTexture(nil, "BACKGROUND", nil, 1)
+        shade:SetPoint("TOPLEFT", hdr:GetParent(), 1, -1)
+        shade:SetPoint("TOPRIGHT", hdr:GetParent(), -1, -1)
+        shade:SetHeight(TITLE_ROW_H)
+        shade:SetTexture("Interface\\Buttons\\WHITE8X8")
+        if shade.SetGradient and CreateColor then
+            shade:SetGradient("VERTICAL", CreateColor(0.015, 0.018, 0.027, 0.55), CreateColor(0.015, 0.018, 0.027, 0.96))
+        end
+        local stroke = hdr:CreateTexture(nil, "BACKGROUND", nil, 2)
+        stroke:SetTexture("Interface\\AddOns\\MonraUIBags\\media\\stroke.tga")
+        stroke:SetVertexColor(0.015, 0.018, 0.027, 0.9)
+        stroke:SetPoint("TOPLEFT", shade, "BOTTOMLEFT", 0, 12)
+        stroke:SetPoint("TOPRIGHT", shade, "BOTTOMRIGHT", 0, 12)
+        stroke:SetHeight(24)
+        hdr._shade, hdr._stroke = shade, stroke
+        hdr._sub = hdr:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        hdr._sub:SetTextColor(0.68, 0.69, 0.74)
+        hdr._sub:SetPoint("TOPLEFT", 17, -40)
+    end
+    if hdr._sub then
+        hdr._sub:SetShown(canvas)
+    end
+    if canvas then
+        faction:Hide()
+        guild:Hide()
+        closeBtn:ClearAllPoints()
+        closeBtn:SetPoint("RIGHT", hdr, "TOPRIGHT", -8, -TITLE_ROW_H / 2)
+        title:SetWidth(0)
+        Theme.SetTitleFont(title, 24)
+        Theme.PaintText(title, "text", 1)
+        title:ClearAllPoints()
+        title:SetPoint("TOPLEFT", hdr, "TOPLEFT", 16, -12)
+        local parent = hdr:GetParent()
+        if parent and parent.SetClampRectInsets then parent:SetClampRectInsets(0, 0, 0, 0) end
+        return
+    end
     -- The player can turn off either crest; its side of the title row is then plain.
     local factionW = Data.GetSetting("showFactionCrest") and ShowFactionCrest(faction)
     if not factionW then faction:Hide() end
@@ -541,6 +584,8 @@ function Header.Create(parent, opts)
     local isBank = opts.isBank == true
 
     local hdr = CreateFrame("Frame", nil, parent)
+    TITLE_ROW_H = Data.TITLE_ROW_H
+    BUTTON_ROW_Y = -(TITLE_ROW_H + 15)
     hdr:SetHeight(Data.HEADER_H)
     hdr:SetPoint("TOPLEFT", parent, "TOPLEFT", 1, -1)
     hdr:SetPoint("TOPRIGHT", parent, "TOPRIGHT", -1, -1)

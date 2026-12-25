@@ -1,0 +1,13 @@
+## Interface: 16001
+## Title: Monra UI: Unit Frames
+## Category: Monra Addons
+## Group: MonraUI
+## Notes: Player, target, target of target, pet and focus frames.
+## Version: 0.2.1.75
+## Author: Monratis
+## X-License: MIT
+## LoadOnDemand: 1
+## Dependencies: MonraUI
+## IconTexture: Interface/AddOns/MonraUIBags/icon.tga
+
+UnitFrames.lua

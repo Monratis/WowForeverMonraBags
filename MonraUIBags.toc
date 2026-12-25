@@ -1,7 +1,7 @@
 ## Interface: 16001
-## Title: Monra - EasyBags
+## Title: Monra UI: Bags
 ## Category: Monra Addons
-## Notes: Modern bag and bank system for WoW Forever: All Items categories, item pinning, junk marking, auto-sell, auto-repair, and an always-ready bank snapshot. Settings: /eb
+## Notes: The bags of Monra UI: a modern bag and bank system for WoW Forever: All Items categories, item pinning, junk marking, auto-sell, auto-repair, and an always-ready bank snapshot. Settings: /eb
 ## Notes-deDE: Modernes Taschen- und Banksystem für WoW Forever: Alle-Gegenstände-Kategorien, Anheften, Müll-Markierung, automatischer Verkauf & Reparatur sowie jederzeit abrufbarer Bank-Snapshot. Einstellungen: /eb
 ## Notes-frFR: Système moderne de sacs et de banque pour WoW Forever : catégories Tous les objets, épinglage, marquage des objets inutiles, vente et réparation automatiques, et aperçu de la banque. Options : /eb
 ## Notes-esES: Sistema moderno de bolsas y banco para WoW Forever: categorías Todos los objetos, fijación de objetos, marcado de chatarra, venta y reparación automáticas, y vista rápida del banco. Opciones: /eb
@@ -13,15 +13,16 @@
 ## Notes-zhTW: 適用於 WoW Forever 的現代背包與銀行系統：全物品分類、物品釘選、垃圾標記、自動販售與自動修理，以及隨時檢視的銀行快照。設定：/eb
 ## X-Category: Bags & Inventory
 ## X-License: MIT
-## Dependencies: MonraLibraries
-## OptionalDeps: ControllerForever, QuestTrackerPro, WhoWonThat, EllesmereUI, EllesmereUIQoL, EllesmereUIBags, ElvUI, Tukui, NDui, Leatrix_Plus, Scrap, Syndicator, Pawn, GearQuestForever, Auctionator, TradeSkillMaster
+## Dependencies: MonraLibraries, MonraUI
+## Group: MonraUI
+## OptionalDeps: ControllerForever, QuestTrackerPro, WhoWonThat, EllesmereUI, EllesmereUIQoL, EllesmereUIBags, ElvUI, Tukui, GW2_UI, NDui, Leatrix_Plus, Scrap, Syndicator, Pawn, GearQuestForever, Auctionator, TradeSkillMaster
 ## X-Conflict-Handling: auto
-## X-Handles-Conflicts-With: QuestTrackerPro, WhoWonThat, EllesmereUIQoL, EllesmereUIBags, ElvUI, Tukui, NDui, Leatrix_Plus, Scrap, Vendor, Dejunk, Peddler, Syndicator, BagSync, Altoholic, Baganator, Bagnon, Combuctor, AdiBags, ArkInventory, BetterBags
-## IconTexture: Interface/AddOns/MonraBagSystem/icon.tga
+## X-Handles-Conflicts-With: QuestTrackerPro, WhoWonThat, EllesmereUIQoL, EllesmereUIBags, ElvUI, Tukui, GW2_UI, NDui, Leatrix_Plus, Scrap, Vendor, Dejunk, Peddler, Syndicator, BagSync, Altoholic, Baganator, Bagnon, Combuctor, AdiBags, ArkInventory, BetterBags
+## IconTexture: Interface/AddOns/MonraUIBags/icon.tga
 ## Author: Monratis
 ## X-Website: https://github.com/Monratis/WowForeverMonraBags
 ## X-Curse-Project-ID: 1856377
-## Version: 0.2.1.52
+## Version: 0.2.1.75
 ## SavedVariables: MonraBagSystemDB
 ## SavedVariablesPerCharacter: MonraBagSystemCharDB
 src/Locale.lua

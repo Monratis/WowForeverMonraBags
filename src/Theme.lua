@@ -1,4 +1,4 @@
--- MonraBagSystem: themes, textured window backdrops, the theme accent, optional UI integration, and CJK/Cyrillic font support.
+-- MonraUIBags: themes, textured window backdrops, the theme accent, optional UI integration, and CJK/Cyrillic font support.
 local _, ns = ...
 
 local ParseHex = ns.ParseHex
@@ -32,8 +32,8 @@ local restyleHooks = {}
 local restyling = false
 -- True while Frozen builds something that must keep its colors through later theme switches.
 local frozen = false
--- How opaque the window body is: the world shows through a little.
-local WINDOW_OPACITY = 0.6
+-- How opaque the window body is: nearly solid, so text behind the window does not read through the items.
+local WINDOW_OPACITY = 0.97
 
 -- Everything painted through Paint*/ or SetFont is remembered here so a theme/font switch re-applies it.
 local painted = setmetatable({}, { __mode = "k" })
@@ -54,7 +54,7 @@ local function RunRestyleHooks()
 end
 
 if type(EllesmereUI) == "table" and type(EllesmereUI.RegisterSkin) == "function" then
-    pcall(EllesmereUI.RegisterSkin, "MonraBagSystem", function(S)
+    pcall(EllesmereUI.RegisterSkin, "MonraUIBags", function(S)
         euiSkin = S
         if type(S.OnLooksChanged) == "function" then
             pcall(S.OnLooksChanged, RunRestyleHooks)
@@ -408,9 +408,9 @@ end
 
 -- Darkened window edges: four gradients from the rim inwards (corners darken twice, like a lens).
 local WHITE8X8 = "Interface\\Buttons\\WHITE8X8"
-local TEX_ARROW_LEFT = "Interface\\AddOns\\MonraBagSystem\\media\\arrow-left"
-local TEX_ARROW_DOWN = "Interface\\AddOns\\MonraBagSystem\\media\\arrow-down"
-local TEX_SHADOW_CORNER = "Interface\\AddOns\\MonraBagSystem\\media\\shadow-corner"
+local TEX_ARROW_LEFT = "Interface\\AddOns\\MonraUIBags\\media\\arrow-left"
+local TEX_ARROW_DOWN = "Interface\\AddOns\\MonraUIBags\\media\\arrow-down"
+local TEX_SHADOW_CORNER = "Interface\\AddOns\\MonraUIBags\\media\\shadow-corner"
 local VIGNETTE_PX, VIGNETTE_ALPHA, TOP_LIGHT_ALPHA = 42, 0.45, 0.08
 local VIGNETTE_SIDES = {
     { "TOPLEFT", "TOPRIGHT", "VERTICAL", false },
@@ -540,9 +540,10 @@ local function ApplyBackdropTexture(frame, alpha)
         tex:SetAllPoints(frame)
         frame._backdrop = tex
     end
-    tex:SetTexture(def.file, "REPEAT", "REPEAT")
-    tex:SetHorizTile(true)
-    tex:SetVertTile(true)
+    local tile = not def.stretch
+    tex:SetTexture(def.file, tile and "REPEAT" or "CLAMP", tile and "REPEAT" or "CLAMP")
+    tex:SetHorizTile(tile)
+    tex:SetVertTile(tile)
     local r, g, b = BackdropTint()
     tex:SetDesaturated(r ~= nil)
     if not r then
@@ -550,6 +551,10 @@ local function ApplyBackdropTexture(frame, alpha)
         if def.warm then r, g, b = BACKDROP_WARM[1], BACKDROP_WARM[2], BACKDROP_WARM[3] end
     end
     tex:SetVertexColor(r, g, b, strength * (def.gain or 1) * (CurrentTheme().textureGain or 1) * alpha)
+    if def.tint then
+        tex:SetDesaturated(true)
+        tex:SetVertexColor(def.tint[1], def.tint[2], def.tint[3], def.alpha)
+    end
     tex:Show()
 end
 
@@ -563,9 +568,15 @@ local function ApplyWindowBackground(frame, opacity)
     end
     local r, g, b = Role("bg")
     local alpha = NormalizeOpacity(opacity)
+    if CurrentTheme().canvas then alpha = 1 end
     frame._bg:SetVertexColor(r, g, b, alpha)
-    ApplyBackdropTexture(frame, alpha)
-    SetVignette(frame, true, alpha)
+    if CurrentTheme().canvas then
+        ApplyBackdropTexture(frame, alpha)
+        SetVignette(frame, false, alpha)
+    else
+        ApplyBackdropTexture(frame, alpha)
+        SetVignette(frame, true, alpha)
+    end
     if frame._brdT then
         r, g, b = Role("border")
         SetInsetBorderColor(frame, r, g, b, frame._seamAlpha or 1)
@@ -693,6 +704,7 @@ end
 -- A quiet section caption for the item grids: a small muted chevron and label with a faint
 -- line trailing off to the right, so the sections still read as one grid.
 -- Sets h._chevron, h._label and h._line; the caller sets the header's height.
+local captions = {} -- dressed again when the theme changes
 local function CreateSectionCaption(h)
     local chevron = CreateChevron(h, 8)
     chevron:SetPoint("LEFT", 2, 0)
@@ -711,6 +723,38 @@ local function CreateSectionCaption(h)
     line:SetPoint("RIGHT", h, "RIGHT", -2, 0)
     PaintFade(line, "edge2", 0.30, "HORIZONTAL", true)
     h._line = line
+
+    -- the Canvas look: Monra UI's section heading, a brush stroke and a gold line that runs out
+    local stroke = h:CreateTexture(nil, "BACKGROUND")
+    stroke:SetTexture("Interface\\AddOns\\MonraUIBags\\media\\brush.tga")
+    stroke:SetVertexColor(0.78, 0.58, 0.28, 0.6)
+    stroke:SetPoint("TOPLEFT", -6, 1)
+    stroke:SetPoint("BOTTOMRIGHT", h, "BOTTOMRIGHT", -40, 1)
+    local mark = h:CreateTexture(nil, "BORDER")
+    mark:SetPoint("BOTTOMLEFT")
+    mark:SetPoint("BOTTOMRIGHT")
+    mark:SetHeight(1)
+    mark:SetTexture(WHITE8X8)
+    if mark.SetGradient and CreateColor then
+        mark:SetGradient("HORIZONTAL", CreateColor(0.89, 0.75, 0.47, 0.85), CreateColor(0.89, 0.75, 0.47, 0))
+    end
+    local function dress()
+        local on = CurrentTheme().canvas and true or false
+        stroke:SetShown(on)
+        mark:SetShown(on)
+        line:SetAlpha(on and 0 or 1)
+        chevron:ClearAllPoints()
+        chevron:SetPoint("LEFT", on and 6 or 2, 0)
+        SetFont(lbl, on and 13 or 10, "")
+        if on then
+            painted[lbl] = nil
+            lbl:SetTextColor(0.96, 0.87, 0.67, 1)
+        else
+            Paint(lbl, "text", "muted", 0.85)
+        end
+    end
+    captions[#captions + 1] = dress
+    dress()
     return h
 end
 
@@ -765,7 +809,12 @@ local function Frozen(id, build)
     if not ok then error(err, 0) end
 end
 
+local function DressCaptions()
+    for _, dress in ipairs(captions) do dress() end
+end
+
 local function Restyle()
+    DressCaptions()
     RunRestyleHooks()
 end
 
@@ -778,7 +827,69 @@ end
 local function SetTheme(id)
     if not (ns.db and THEMES[id]) then return end
     ns.db.theme = id
+    DressCaptions()
     RunRestyleHooks()
+end
+
+-- A theme's name: the shared ones are proper names, the same in every language.
+function ns.ThemeName(id)
+    if id == "shared" then return "Monra Addons" end
+    if id == "rustic" and MonraTheme then return "Monra UI" end -- (the full name does not fit a card)
+    local shared = id ~= "rustic" and id ~= "dark" and MonraTheme and MonraTheme.THEMES[id]
+    return shared and shared.name or ns.L("theme_" .. id)
+end
+
+-- Beside the bags' own two looks: the themes the Monra addons share (MonraLibraries), and "shared", the one Monra
+-- Addons has. The choice is the bags' own; an older library has none of these.
+if MonraTheme then
+    local dark = THEMES.dark
+    local function rgb(c, k)
+        k = k or 1
+        return { math.min(1, c[1] * k), math.min(1, c[2] * k), math.min(1, c[3] * k) }
+    end
+    local function make(id)
+        local c = MonraTheme.Colors(id)
+        local canvas = (id or MonraTheme.Get()) == "canvas"
+        local out = {
+            bg = rgb(c.bg), border = rgb(c.border, 0.7), bar = rgb(c.bar), field = rgb(c.field), btn = rgb(c.panelHi),
+            sep = rgb(c.sep), edge = rgb(c.edge), edge2 = rgb(c.edge, 1.2), text = rgb(c.text), muted = rgb(c.muted),
+            dim = rgb(c.dim), accent = rgb(c.accent), metal = dark.metal, ribbon = dark.ribbon,
+            textureGain = dark.textureGain, backdrop = dark.backdrop,
+            canvas = canvas or nil,
+        }
+        if canvas then
+            -- Monra UI's surface: its near black, quiet grey lines, brush strokes
+            out.bar = { 0.015, 0.018, 0.027 }
+            out.edge, out.edge2 = { 0.24, 0.25, 0.28 }, { 0.26, 0.27, 0.30 }
+            out.sep, out.border = { 0.17, 0.18, 0.20 }, { 0.20, 0.21, 0.23 }
+            out.barAlpha = 0.45
+            out.backdrop = "canvas"
+        end
+        return out
+    end
+    local function follow()
+        local order = ns.THEME_ORDER
+        wipe(order)
+        order[1], order[2], order[3] = "rustic", "dark", "shared"
+        THEMES.shared = make(nil)
+        for _, id in ipairs(MonraTheme.ORDER) do
+            if id ~= "rustic" and id ~= "dark" then -- the bags' own two are the richer ones
+                order[#order + 1] = id
+                THEMES[id] = make(id)
+            end
+        end
+    end
+    local function changed()
+        follow()
+        DressCaptions()
+        RunRestyleHooks()
+    end
+    follow()
+    MonraTheme.OnChanged(changed)
+    -- the saved settings are in by now
+    local login = CreateFrame("Frame")
+    login:RegisterEvent("PLAYER_LOGIN")
+    login:SetScript("OnEvent", changed)
 end
 
 ns.Theme = {
@@ -803,6 +914,7 @@ ns.Theme = {
     Contrast = Contrast,
     InkOn = InkOn,
     SetTheme = SetTheme,
+    Canvas = function() return CurrentTheme().canvas and true or false end,
     Frozen = Frozen,
     IsFrozen = function() return frozen end,
     Kind = Kind,

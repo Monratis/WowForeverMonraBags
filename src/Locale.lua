@@ -1,4 +1,4 @@
--- MonraBagSystem: translations. Messages follow the chosen language in settings (default: game language).
+-- MonraUIBags: translations. Messages follow the chosen language in settings (default: game language).
 -- Usage: L("id") or L("id", a, b) for format strings.
 local _, ns = ...
 
