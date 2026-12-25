@@ -14,8 +14,9 @@ if not Theme then
     Theme = { STYLE = {
         bg = { 0.055, 0.055, 0.065, 0.97 }, bar = { 0.072, 0.072, 0.085, 1 }, field = { 0.04, 0.04, 0.05, 1 },
         panel = { 0.09, 0.09, 0.105, 1 }, panelHi = { 0.12, 0.12, 0.14, 1 }, border = { 0.24, 0.24, 0.27, 1 },
-        accent = { 0.95, 0.77, 0.30, 1 },
-        edge = { 0.34, 0.34, 0.39, 1 }, trim = { 0.83, 0.66, 0.33, 1 }, heading = { 1, 0.87, 0.56, 1 }, text = { 0.92, 0.92, 0.92, 1 }, dim = { 0.62, 0.62, 0.66, 1 },
+        accent = { 0.95, 0.77, 0.30, 1 }, strong = { 0.95, 0.77, 0.30, 1 }, bad = { 0.85, 0.25, 0.25, 1 },
+        edge = { 0.34, 0.34, 0.39, 1 }, trim = { 0.83, 0.66, 0.33, 1 }, heading = { 1, 0.87, 0.56, 1 },
+        text = { 0.92, 0.92, 0.92, 1 }, dim = { 0.62, 0.62, 0.66, 1 }, muted = { 0.62, 0.62, 0.66, 1 },
     } }
     function Theme.Fill(t, c, a) t:SetColorTexture(c[1], c[2], c[3], a or c[4] or 1) end
     function Theme.Text(t, c, a) t:SetTextColor(c[1], c[2], c[3], a or c[4] or 1) end
@@ -31,7 +32,7 @@ UI.Tint = Theme.Vertex or function(t, c, a) t:SetVertexColor(c[1], c[2], c[3], a
 
 local DEFAULTS = { units = false, group = false, healer = false, buffs = false, bars = false, pad = true, portraits = false,
     skinchar = false, skintrade = false, skinworld = false, skinsocial = false, skinsystem = false, skinhud = false, skinmail = false,
-    chat = false, autopad = false }
+    chat = false, autopad = false, plates = false }
 
 local filled -- the settings table the defaults are already in (asked for many times a second)
 
@@ -123,6 +124,7 @@ local function place(mover)
     if saved then x, y = saved[1] / k, saved[2] / k end
     mover.frame:SetScale(k)
     mover.frame:ClearAllPoints()
+    if not saved and mover.stick then return mover.stick(mover.frame) end
     mover.frame:SetPoint("CENTER", UIParent, "CENTER", x, y)
 end
 
@@ -133,9 +135,10 @@ local function shown(mover)
     return not (n and bars and not bars.Settings(n).shown)
 end
 
--- sizes: optional { width = { get, set }, height = { get, set } } in the screen's units, for the edit mode
+-- sizes: optional { width = { get, set }, height = { get, set } } in the screen's units, for the edit mode, and
+-- stick(frame): where it sits until the player places it, for a block that hangs on another
 function UI.Movable(frame, key, label, x, y, sizes)
-    local mover = { frame = frame, key = key, label = label, x = x, y = y }
+    local mover = { frame = frame, key = key, label = label, x = x, y = y, stick = sizes and sizes.stick }
     movers[#movers + 1] = mover
     place(mover)
     if not MonraEditMode then return end
@@ -150,7 +153,7 @@ function UI.Movable(frame, key, label, x, y, sizes)
             place(mover)
         end,
         shown = function() return shown(mover) end,
-        settings = function() UI.Options.Show() end,
+        settings = function() UI.OpenSettings() end,
         width = sizes and sizes.width, height = sizes and sizes.height,
     })
 end
@@ -165,11 +168,32 @@ function UI.IsUnlocked()
     return MonraEditMode ~= nil and MonraEditMode.IsOpen()
 end
 
+local pendingPlace = false
+local pendingHide = {}
+
 local screen = CreateFrame("Frame")
 screen:RegisterEvent("UI_SCALE_CHANGED")
 screen:RegisterEvent("DISPLAY_SIZE_CHANGED")
-screen:SetScript("OnEvent", function()
-    if InCombatLockdown() then return end
+screen:SetScript("OnEvent", function(self, event)
+    if event == "PLAYER_REGEN_ENABLED" then
+        if InCombatLockdown() then return end
+        self:UnregisterEvent("PLAYER_REGEN_ENABLED")
+        if pendingPlace then
+            pendingPlace = false
+            for _, mover in ipairs(movers) do place(mover) end
+        end
+        if next(pendingHide) then
+            local todo = pendingHide
+            pendingHide = {}
+            for name, deaf in pairs(todo) do UI.HideGameFrame(name, deaf) end
+        end
+        return
+    end
+    if InCombatLockdown() then
+        pendingPlace = true
+        self:RegisterEvent("PLAYER_REGEN_ENABLED")
+        return
+    end
     for _, mover in ipairs(movers) do place(mover) end
 end)
 
@@ -181,29 +205,33 @@ function UI.ResetPlaces()
 end
 
 ---------------------------------------------------------------------------
--- One button for our windows and the game's: our art in three slices (cut corners, gold rim), over all of `b`
+-- One button for our windows and the game's (docs/ART_DIRECTION.md): a flat plate with a gold top edge, over all of
+-- `b`. No painted bronze.
 ---------------------------------------------------------------------------
-local ART = "Interface\\AddOns\\MonraUI\\media\\"
-local CAP = 12
+-- kind -> ground, top edge (r, g, b, a)
+local BUTTONS = {
+    button = { { 0.11, 0.105, 0.11, 1 }, { 0.89, 0.75, 0.47, 0.55 } },
+    buttonmain = { { 0.22, 0.17, 0.08, 1 }, { 1, 0.93, 0.73, 1 } }, -- the window's main action, a picked tab
+    buttonoff = { { 0.08, 0.078, 0.082, 1 }, { 0.89, 0.75, 0.47, 0.15 } },
+}
 
 function UI.ButtonArt(b)
     local art = { slices = {} }
-    for i = 1, 3 do art.slices[i] = b:CreateTexture(nil, "BACKGROUND", nil, -6) end
-    local left, mid, right = art.slices[1], art.slices[2], art.slices[3]
-    left:SetPoint("TOPLEFT")
-    left:SetPoint("BOTTOMLEFT")
-    left:SetWidth(CAP)
-    left:SetTexCoord(0, CAP / 128, 0, 1)
-    right:SetPoint("TOPRIGHT")
-    right:SetPoint("BOTTOMRIGHT")
-    right:SetWidth(CAP)
-    right:SetTexCoord(1 - CAP / 128, 1, 0, 1)
-    mid:SetPoint("TOPLEFT", left, "TOPRIGHT")
-    mid:SetPoint("BOTTOMRIGHT", right, "BOTTOMLEFT")
-    mid:SetTexCoord(CAP / 128, 1 - CAP / 128, 0, 1)
-    -- "button", "buttonmain" (the window's main action, a picked tab) or "buttonoff"
+    for i = 1, 3 do art.slices[i] = b:CreateTexture(nil, "BACKGROUND", nil, i == 1 and -6 or -5) end
+    local ground, top, under = art.slices[1], art.slices[2], art.slices[3]
+    ground:SetPoint("TOPLEFT", 1, -1)
+    ground:SetPoint("BOTTOMRIGHT", -1, 1)
+    top:SetPoint("TOPLEFT", ground)
+    top:SetPoint("TOPRIGHT", ground)
+    top:SetHeight(1)
+    under:SetPoint("BOTTOMLEFT", ground)
+    under:SetPoint("BOTTOMRIGHT", ground)
+    under:SetHeight(1)
     function art.Set(kind)
-        for _, t in ipairs(art.slices) do t:SetTexture(ART .. kind .. ".tga") end
+        local look = BUTTONS[kind] or BUTTONS.button
+        ground:SetColorTexture(unpack(look[1]))
+        top:SetColorTexture(unpack(look[2]))
+        under:SetColorTexture(1, 1, 1, 0.07)
     end
     art.Set("button")
     return art
@@ -215,6 +243,12 @@ end
 function UI.HideGameFrame(name, deaf)
     local frame = _G[name]
     if not frame then return end
+    if InCombatLockdown() then
+        -- RegisterStateDriver is blocked in combat: defer until combat ends
+        pendingHide[name] = (pendingHide[name] or false) or (deaf and true or false)
+        screen:RegisterEvent("PLAYER_REGEN_ENABLED")
+        return
+    end
     if deaf then frame:UnregisterAllEvents() end
     RegisterStateDriver(frame, "visibility", "hide")
 end

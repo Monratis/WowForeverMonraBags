@@ -1,0 +1,64 @@
+-- The action bars' page in Monra Addons.
+local UI = MonraUI.UI
+local Bars = UI.Bars
+local Glow = MonraActionGlow
+
+local SAMPLES = { { "interrupt", 132219 }, { "stun", 135963 }, { "purge", 136075 }, { "cleanse", 135949 },
+    { "free", 136009 } }
+local picked = 1
+
+local function adviceRows(api, page, layout, C)
+    local function on() return UI.DB().advice ~= false end
+    C.check("advice", "Light up what works on the target now", on, function(value)
+        UI.DB().advice = value
+        Glow.Update()
+    end, "Interrupts and stuns during a cast, purges, dispels and ways out of fear or a root.")
+    layout:AddInitializer(api.CreatePreviewInitializer("Yellow interrupts, orange stuns, violet purges, "
+        .. "green cleanses, gold breaks free", function(frame)
+        local shown = {}
+        for i, sample in ipairs(SAMPLES) do
+            local b = CreateFrame("Frame", nil, frame)
+            b:SetSize(40, 40)
+            b:SetPoint("TOP", (i - 3) * 56, -4)
+            local icon = b:CreateTexture(nil, "ARTWORK")
+            icon:SetAllPoints()
+            icon:SetTexture(sample[2])
+            shown[i] = b
+        end
+        local function paint()
+            for i, b in ipairs(shown) do Glow.Sample(b, on() and SAMPLES[i][1] or nil) end
+        end
+        paint()
+        return 48, paint
+    end))
+end
+
+UI.HubPage(function(api, parent)
+    local page, layout = api.Settings.RegisterVerticalLayoutSubcategory(parent, "Action bars")
+    local C = UI.HubControls(api, page)
+    local list = {}
+    for n = 1, Bars.COUNT do list[n] = { n, "Bar " .. n } end
+
+    local function set(what, value)
+        if InCombatLockdown() then return UI.Say("Not in combat.") end
+        Bars.Set(picked, what, value)
+    end
+    C.choice("bar", "Which bar", list, function() return picked end, function(n) picked = n end)
+    C.check("bar_shown", "Shown", function() return Bars.Settings(picked).shown and true or false end,
+        function(on) set(on and "on" or "off") end)
+    for _, info in ipairs({ { "buttons", "Buttons", 1, 12, 1 }, { "row", "In a row", 1, 12, 1 },
+        { "size", "Size", 20, 64, 2 } }) do
+        local what = info[1]
+        C.number("bar_" .. what, info[2], info[3], info[4], info[5],
+            function() return Bars.Settings(picked)[what] end,
+            function(value) set(what, value) end)
+    end
+    C.check("pad", "Gamepad cross bar", function() return UI.DB().pad and true or false end,
+        function(on) UI.Command("pad " .. (on and "on" or "off")) end, "Takes a reload.")
+    layout:AddInitializer(api.CreateSettingsButtonInitializer("Keyboard skills to the gamepad", "Open", function()
+        if not UI.PadCopy then return end
+        if MonraHub.frame then MonraHub.frame:Hide() end
+        UI.PadCopy.Show()
+    end, "Shows where each skill would land before it moves it.", true))
+    if Glow then adviceRows(api, page, layout, C) end
+end)

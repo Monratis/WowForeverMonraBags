@@ -15,72 +15,93 @@ local CAST_EVENTS = { "UNIT_SPELLCAST_START", "UNIT_SPELLCAST_STOP", "UNIT_SPELL
     "UNIT_SPELLCAST_INTERRUPTED", "UNIT_SPELLCAST_DELAYED", "UNIT_SPELLCAST_CHANNEL_START",
     "UNIT_SPELLCAST_CHANNEL_STOP", "UNIT_SPELLCAST_CHANNEL_UPDATE" }
 
-local function updateCast(bar)
-    if bar.off then return bar:Hide() end
-    local unit = bar.unit
+-- the player's own, under the middle of the screen: short, whatever the bars below it span
+local CAST_WIDTH = 250
+
+local function updateCast(cb)
+    if cb.off then return cb:Hide() end
+    local unit = cb.unit
     local channel = false
     local name, _, icon, startMs, endMs = UnitCastingInfo(unit)
     if type(name) == "nil" then
         name, _, icon, startMs, endMs = UnitChannelInfo(unit)
         channel = true
     end
-    if type(name) == "nil" then return bar:Hide() end
-    bar.name:SetText(name)
-    bar.icon:SetTexture(icon)
-    bar.channel, bar.duration, bar.from, bar.to = channel, nil, nil, nil
+    if type(name) == "nil" then return cb:Hide() end
+    cb.name:SetText(name)
+    cb.icon:SetTexture(icon)
+    cb.channel, cb.duration, cb.from, cb.to = channel, nil, nil, nil
     local get = channel and UnitChannelDuration or UnitCastingDuration
-    if get and bar.SetTimerDuration then
-        bar.duration = get(unit)
-        if bar.duration then
+    if get and cb.SetTimerDuration then
+        cb.duration = get(unit)
+        if cb.duration then
             local direction = Enum.StatusBarTimerDirection
-            bar:SetTimerDuration(bar.duration, Enum.StatusBarInterpolation.Immediate,
+            cb:SetTimerDuration(cb.duration, Enum.StatusBarInterpolation.Immediate,
                 channel and direction.RemainingTime or direction.ElapsedTime)
         end
-    elseif not UI.Secret(startMs) then
-        bar.from, bar.to = startMs / 1000, endMs / 1000
-        bar:SetMinMaxValues(0, bar.to - bar.from)
+    elseif type(startMs) ~= "nil" and type(endMs) ~= "nil" and not UI.Secret(startMs) and not UI.Secret(endMs) then
+        cb.from, cb.to = startMs / 1000, endMs / 1000
+        cb:SetMinMaxValues(0, cb.to - cb.from)
     end
-    bar:Show()
+    cb.textTimer = 1
+    cb:Show()
 end
 
-local function tickCast(bar)
-    if bar.duration then
-        bar.time:SetFormattedText("%.1f", bar.duration:GetRemainingDuration())
-    elseif bar.to then
-        local left = math.max(bar.to - GetTime(), 0)
-        bar:SetValue(bar.channel and left or (bar.to - bar.from - left))
-        bar.time:SetFormattedText("%.1f", left)
+local function tickCast(cb, elapsed)
+    cb.textTimer = (cb.textTimer or 0) + (elapsed or 0)
+    local updateText = cb.textTimer >= 0.08
+    if updateText then cb.textTimer = 0 end
+    if cb.duration then
+        if updateText then cb.time:SetFormattedText("%.1f", cb.duration:GetRemainingDuration()) end
+    elseif cb.to then
+        local left = math.max(cb.to - GetTime(), 0)
+        cb:SetValue(cb.channel and left or (cb.to - cb.from - left))
+        if updateText then cb.time:SetFormattedText("%.1f", left) end
     end
 end
 
-local function sizeCast(bar, width, height)
-    bar:SetSize(width - height, height)
-    bar.icon:SetSize(height, height)
+local function sizeCast(cb, width, height)
+    cb:SetSize(width - height - 3, height)
+    cb.icon:SetSize(height, height)
+    cb.spark:SetSize(12, height * 2)
 end
 
 local function castBar(unit, width, height)
-    local bar = bar(UIParent)
-    bar.unit = unit
-    bar:SetStatusBarColor(1.0, 0.76, 0.16)
-    Frames.plate(bar)
-    border(bar)
-    bar.icon = bar:CreateTexture(nil, "ARTWORK")
-    bar.icon:SetPoint("RIGHT", bar, "LEFT")
-    bar.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-    bar.name = font(bar, 12)
-    bar.name:SetPoint("LEFT", 5, 0)
-    bar.name:SetPoint("RIGHT", -34, 0)
-    bar.time = font(bar, 12, "RIGHT")
-    bar.time:SetPoint("RIGHT", -5, 0)
-    sizeCast(bar, width, height)
-    bar:Hide()
-    for _, event in ipairs(CAST_EVENTS) do pcall(bar.RegisterUnitEvent, bar, event, unit) end
-    if unit == "target" then bar:RegisterEvent("PLAYER_TARGET_CHANGED") end
-    if unit == "focus" then bar:RegisterEvent("PLAYER_FOCUS_CHANGED") end
-    bar:SetScript("OnEvent", updateCast)
-    bar:SetScript("OnUpdate", tickCast)
-    updateCast(bar)
-    return bar
+    local cb = bar(UIParent)
+    cb.unit = unit
+    cb:SetStatusBarColor(0.86, 0.63, 0.2)
+    Frames.plate(cb)
+    border(cb)
+    local fill = cb:GetStatusBarTexture()
+    -- a spark at the head of the fill
+    local spark = cb:CreateTexture(nil, "ARTWORK", nil, 3)
+    spark:SetTexture("Interface\\CastingBar\\UI-CastingBar-Spark")
+    spark:SetBlendMode("ADD")
+    spark:SetPoint("CENTER", fill, "RIGHT")
+    spark:SetSize(12, height * 2)
+    cb.spark = spark
+    -- the spell's picture in a frame of its own beside the bar
+    cb.icon = cb:CreateTexture(nil, "ARTWORK")
+    cb.icon:SetPoint("RIGHT", cb, "LEFT", -3, 0)
+    local frame = cb:CreateTexture(nil, "BACKGROUND", nil, -8)
+    frame:SetPoint("TOPLEFT", cb.icon, -1, 1)
+    frame:SetPoint("BOTTOMRIGHT", cb.icon, 1, -1)
+    frame:SetColorTexture(0, 0, 0, 0.95)
+    cb.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    cb.name = font(cb, 12)
+    cb.name:SetPoint("LEFT", 5, 0)
+    cb.name:SetPoint("RIGHT", -34, 0)
+    cb.time = font(cb, 12, "RIGHT")
+    cb.time:SetPoint("RIGHT", -5, 0)
+    sizeCast(cb, width, height)
+    cb:Hide()
+    for _, event in ipairs(CAST_EVENTS) do pcall(cb.RegisterUnitEvent, cb, event, unit) end
+    if unit == "target" then cb:RegisterEvent("PLAYER_TARGET_CHANGED") end
+    if unit == "focus" then cb:RegisterEvent("PLAYER_FOCUS_CHANGED") end
+    cb:SetScript("OnEvent", updateCast)
+    cb:SetScript("OnUpdate", tickCast)
+    updateCast(cb)
+    return cb
 end
 
 ---------------------------------------------------------------------------
@@ -92,8 +113,8 @@ local function auraIcon(row, i)
     local icon = row.icons[i]
     if icon then return icon end
     icon = CreateFrame("Frame", nil, row)
-    icon:SetSize(AURA, AURA)
-    icon:SetPoint(row.fromRight and "BOTTOMRIGHT" or "BOTTOMLEFT", (i - 1) * (AURA + 2) * (row.fromRight and -1 or 1), 0)
+    icon:SetSize(row.size, row.size)
+    icon:SetPoint(row.fromRight and "BOTTOMRIGHT" or "BOTTOMLEFT", (i - 1) * (row.size + 2) * (row.fromRight and -1 or 1), 0)
     icon.texture = icon:CreateTexture(nil, "ARTWORK")
     icon.texture:SetPoint("TOPLEFT", 1, -1)
     icon.texture:SetPoint("BOTTOMRIGHT", -1, 1)
@@ -117,8 +138,8 @@ end
 local function updateAuras(row)
     local unit, shown = row.unit, 0
     local get = C_UnitAuras and C_UnitAuras.GetAuraDataByIndex
-    while get and shown < PER_ROW and UnitExists(unit) do
-        local ok, aura = pcall(get, unit, shown + 1, row.harmful and "HARMFUL" or "HELPFUL")
+    while get and shown < row.count and UnitExists(unit) do
+        local ok, aura = pcall(get, unit, shown + 1, row.filter)
         if not ok or not aura then break end
         shown = shown + 1
         local icon = auraIcon(row, shown)
@@ -135,7 +156,9 @@ end
 
 local function auraRow(f, unit, harmful, y, fromRight)
     local row = CreateFrame("Frame", nil, f)
-    row:SetSize(PER_ROW * (AURA + 2), AURA)
+    row.size, row.count = AURA, PER_ROW
+    row.filter = harmful and "HARMFUL" or "HELPFUL"
+    row:SetSize(row.count * (row.size + 2), row.size)
     row:SetPoint(fromRight and "BOTTOMRIGHT" or "BOTTOMLEFT", f, fromRight and "TOPRIGHT" or "TOPLEFT", 0, y)
     row.unit, row.harmful, row.fromRight, row.icons = unit, harmful, fromRight, {}
     row:RegisterUnitEvent("UNIT_AURA", unit)
@@ -159,7 +182,10 @@ local function spentMana(spell)
     local costs = C_Spell and C_Spell.GetSpellPowerCost and C_Spell.GetSpellPowerCost(spell)
     for _, cost in ipairs(costs or {}) do
         -- a cost the game hides is taken as paid
-        if cost.type == 0 and (UI.Secret(cost.cost) or cost.cost > 0) then return true end
+        if type(cost.type) ~= "nil" and not UI.Secret(cost.type) and cost.type == 0
+            and (UI.Secret(cost.cost) or (type(cost.cost) ~= "nil" and cost.cost > 0)) then
+            return true
+        end
     end
     return false
 end
@@ -186,7 +212,7 @@ local function regenSparks(...)
     local function draw()
         local part = (GetTime() - started) / REGEN_WAIT
         for _, s in ipairs(sparks) do
-            local on = part < 1 and (not s.target.showsMana or s.target.showsMana())
+            local on = part < 1 and s.target:IsVisible() and (not s.target.showsMana or s.target.showsMana())
             s.layer:SetShown(on)
             if on then
                 local width, height = s.target:GetWidth(), s.target:GetHeight()
@@ -240,13 +266,17 @@ local function createResources()
     local druid = select(2, UnitClass("player")) == "DRUID"
     local function update()
         local _, token = UnitPowerType("player")
-        local known = token and not UI.Secret(token)
+        local known = type(token) ~= "nil" and not UI.Secret(token)
         -- rogues, and druids as cats
-        combo:SetShown(known and token == "ENERGY" or false)
-        local count = GetComboPoints and GetComboPoints("player", "target") or UnitPower("player", 4)
-        for _, p in ipairs(points) do p:SetValue(count) end
-        mana:SetShown(druid and known and token ~= "MANA" or false)
-        if druid then
+        local showCombo = known and token == "ENERGY" or false
+        combo:SetShown(showCombo)
+        if showCombo then
+            local count = GetComboPoints and GetComboPoints("player", "target") or UnitPower("player", 4)
+            for _, p in ipairs(points) do p:SetValue(count) end
+        end
+        local showMana = druid and known and token ~= "MANA" or false
+        mana:SetShown(showMana)
+        if showMana then
             mana:SetMinMaxValues(0, UnitPowerMax("player", 0))
             mana:SetValue(UnitPower("player", 0))
         end
@@ -269,14 +299,14 @@ local function createCore(width, top)
     if own then
         own.showsMana = function()
             local _, token = UnitPowerType("player")
-            return token ~= nil and not UI.Secret(token) and token == "MANA"
+            return type(token) ~= "nil" and not UI.Secret(token) and token == "MANA"
         end
         regenSparks(own, resources.mana)
     else
         regenSparks(resources.mana)
     end
-    local cast = castBar("player", width, Units.Settings("player").castHeight)
-    cast.width = width
+    local cast = castBar("player", CAST_WIDTH, Units.Settings("player").castHeight)
+    cast.width = CAST_WIDTH
     cast.off = not Units.Settings("player").cast
     Units.casts.player = cast
     UI.Movable(cast, "playercast", "Cast bar", 13, top - 44)
@@ -286,14 +316,15 @@ end
 -- The single frames
 ---------------------------------------------------------------------------
 local SINGLE = {
-    { unit = "player", label = "Player", x = -260, w = 260, h = 52, power = 8, text = "percent", font = 14, auras = true,
+    { unit = "player", label = "Player", x = -260, w = 210, h = 52, power = 8, text = "percent", font = 14, auras = true,
         cast = 26 },
-    { unit = "target", label = "Target", x = 260, w = 260, h = 52, power = 8, text = "percent", font = 14, cast = 18,
+    { unit = "target", label = "Target", x = 260, w = 210, h = 52, power = 8, text = "percent", font = 14, cast = 18,
         level = true, auras = true, right = true },
     -- under the target's cast bar, right side
-    { unit = "targettarget", label = "Target of target", x = 336, y = -332, w = 120, h = 32, center = true },
-    -- directly under the player frame, left-aligned with it
-    { unit = "pet", label = "Pet", x = -336, dy = -50, w = 120, h = 32, center = true },
+    { unit = "targettarget", label = "Target of target", x = 305, y = -332, w = 120, h = 32, center = true },
+    -- the player's frame in small, hanging under it until placed elsewhere
+    { unit = "pet", label = "Pet", x = -285, dy = -50, w = 150, h = 39, power = 5, text = "percent", font = 12,
+        under = "player" },
     -- right of the centre column, below the target's cast bar
     { unit = "focus", label = "Focus", x = 524, y = -308, w = 164, h = 38, power = 5, text = "percent", cast = 18 },
 }
@@ -319,6 +350,20 @@ end
 function Units.Settings(unit)
     local db = UI.DB()
     db.frames = db.frames or {}
+    -- once: the narrower player and target also where the old default was stored; a width the player chose stays
+    if not db.slim then
+        db.slim = true
+        for _, key in ipairs({ "player", "target" }) do
+            local old = db.frames[key]
+            if old and old.w == 260 then old.w = Units.SPECS[key].w end
+        end
+    end
+    -- once: a pet frame nobody resized is the old plain strip; it takes the new small copy of the player's
+    if not db.petCopy then
+        db.petCopy = true
+        local old = db.frames.pet
+        if old and old.w == 120 and old.h == 32 then db.frames.pet = nil end
+    end
     local set = db.frames[unit] or {}
     db.frames[unit] = set
     for key, value in pairs(defaults(Units.SPECS[unit])) do
@@ -326,8 +371,6 @@ function Units.Settings(unit)
     end
     return set
 end
-
-local TEXT_ROOM = { percent = 52, value = 62, both = 114, none = 4 }
 
 -- The inside of a frame after the player's choices: ours and the preview in the window.
 function Units.Layout(f, spec, set)
@@ -483,35 +526,72 @@ function Units.CreateSingles(pad)
         local f = unitButton("MonraUI_" .. spec.unit, UIParent, spec.unit, set.w, set.h)
         -- the text and the power bar are always built: the player may ask for them later
         Frames.Dress(f, { power = spec.power, font = spec.font, center = spec.center, percent = true, plate = true })
+        local host = spec.under and Units.single[spec.under]
         UI.Movable(f, spec.unit, spec.label, spec.x, spec.y or (row + (spec.dy or 0)),
-            { width = sizeOf(spec.unit, "w", "w"), height = sizeOf(spec.unit, "h", "h") })
+            { width = sizeOf(spec.unit, "w", "w"), height = sizeOf(spec.unit, "h", "h"),
+                stick = host and function(frame) frame:SetPoint("TOPLEFT", host, "BOTTOMLEFT", 12, -18) end })
         RegisterUnitWatch(f)
         portrait(f, spec.right)
         if not spec.center then Frames.Badge(f.portrait) end
         watchMarks(f)
         Units.single[spec.unit] = f
+        if spec.unit == "target" then UI.Dots.Attach(f) end
         if spec.cast and spec.unit ~= "player" then
             local cast = castBar(spec.unit, set.w, set.castHeight)
             cast:SetPoint("TOPRIGHT", f, "BOTTOMRIGHT", 0, -2)
             cast.off = not set.cast
             Units.casts[spec.unit] = cast
         end
-        if spec.auras then
-            -- the player's own buffs nearest; on a target the debuffs
-            auraRow(f, spec.unit, spec.right or false, 8, spec.right)
-            auraRow(f, spec.unit, not spec.right, 10 + AURA, spec.right)
+        if spec.unit == "target" then
+            -- the target's effects, the same row its nameplate carries
+            local list = UI.Auras.List(f)
+            list:SetPoint("BOTTOMLEFT", f, "TOPLEFT", 0, 6)
+            list:RegisterUnitEvent("UNIT_AURA", "target")
+            list:RegisterEvent("PLAYER_TARGET_CHANGED")
+            list:RegisterEvent("PLAYER_ENTERING_WORLD")
+            list:SetScript("OnEvent", function(self) self:Refresh("target") end)
+            list:Refresh("target")
+        elseif spec.auras then
+            -- debuffs nearest; the player's own buffs are already in the corner by the map
+            auraRow(f, spec.unit, true, 8, spec.right)
         end
         -- nothing fires when the target's target changes
         if spec.unit == "targettarget" then
-            local since = 0
+            local since, lastGuid, lastHp, lastMax, lastName, lastExists = 0
             f:SetScript("OnUpdate", function(self, elapsed)
                 since = since + elapsed
                 if since < 0.2 then return end
                 since = 0
+                local exists = UnitExists("targettarget")
+                if not UI.Secret(exists) then
+                    if not exists then
+                        if lastExists ~= false then
+                            lastExists, lastGuid, lastHp, lastMax, lastName = false, nil, nil, nil, nil
+                            Frames.Update(self)
+                        end
+                        return
+                    end
+                    local guid = UnitGUID and UnitGUID("targettarget")
+                    local hp = UnitHealth("targettarget")
+                    local maxHp = UnitHealthMax("targettarget")
+                    local name = UnitName("targettarget")
+                    if not UI.Secret(guid) and not UI.Secret(hp) and not UI.Secret(maxHp) and not UI.Secret(name) then
+                        if lastExists == true and lastGuid == guid and lastHp == hp and lastMax == maxHp
+                            and lastName == name then
+                            return
+                        end
+                        lastExists, lastGuid, lastHp, lastMax, lastName = true, guid, hp, maxHp, name
+                    else
+                        lastExists = nil
+                    end
+                else
+                    lastExists = nil
+                end
                 Frames.Update(self)
             end)
         end
     end
+    UI.CreateXP()
     createCore(pad and 340 or 513, pad and -230 or -354) -- the gamepad cross is taller than the bars
     for _, spec in ipairs(SINGLE) do Units.Apply(spec.unit) end
     for _, name in ipairs({ "PlayerFrame", "TargetFrame", "FocusFrame", "PetFrame" }) do

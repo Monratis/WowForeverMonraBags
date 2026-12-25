@@ -3,11 +3,16 @@
 -- side panels and makes the toggle flat. Only art changes: the frames, the toggle and the choices stay the game's.
 local UI = MonraUI.UI
 local STYLE, Skin = UI.STYLE, UI.Skin
+local OURS = Skin.Ours
 
 local made = setmetatable({}, { __mode = "k" }) -- game frame or region -> what we made for it
 
+local function forbidden(obj)
+    return not obj or (obj.IsForbidden and obj:IsForbidden())
+end
+
 local function clear(region)
-    if region and region.SetAlpha and not MonraUI.UI.Skin.Ours[region] then region:SetAlpha(0) end
+    if region and not forbidden(region) and region.SetAlpha and not OURS[region] then region:SetAlpha(0) end
 end
 
 local function isType(object, kind)
@@ -16,24 +21,31 @@ end
 
 -- a side panel: the gold filigree frame and the class picture go, a flat plate with a thin line stays
 local function sidePanel(panel)
-    if not panel then return end
-    for _, region in ipairs({ panel:GetRegions() }) do
-        if isType(region, "Texture") then
-            local art = region.GetAtlas and region:GetAtlas()
-            if type(art) == "string" and not UI.Secret(art) and art:find("dressingroom-sideframe", 1, true) then
-                clear(region)
+    if forbidden(panel) or not panel:IsShown() then return end
+    local info = made[panel]
+    if not info then
+        local frames = {}
+        for _, region in ipairs({ panel:GetRegions() }) do
+            if not forbidden(region) and isType(region, "Texture") then
+                local art = region.GetAtlas and region:GetAtlas()
+                if type(art) == "string" and not UI.Secret(art) and art:find("dressingroom-sideframe", 1, true) then
+                    frames[#frames + 1] = region
+                end
             end
         end
+        Skin.Plate(panel, STYLE.bg, 1, 6, STYLE.trim, 0.5)
+        info = { frames = frames }
+        made[panel] = info
     end
+    for _, region in ipairs(info.frames) do clear(region) end
     clear(panel.BlackBackground)
     clear(panel.ClassBackground)
     clear(panel.Border)
-    Skin.Plate(panel, STYLE.bg, 1, 6, STYLE.trim, 0.5)
 end
 
 -- the button that opens the outfit details: a flat square with three lines, the lines and the edge lit while open
 local function toggle(button, open)
-    if not button then return end
+    if forbidden(button) then return end
     open = open and true or false
     local ours = made[button]
     if not ours then
@@ -66,6 +78,7 @@ end
 
 -- runs every 0.2 s while the window is open, after the common dressing
 local function dress(frame)
+    if forbidden(frame) or not frame:IsShown() then return end
     -- the dressing room's painted hall: the figure stands on the plain ground of the window
     local painting = frame.ModelBackground
     if painting and painting.SetDesaturated then

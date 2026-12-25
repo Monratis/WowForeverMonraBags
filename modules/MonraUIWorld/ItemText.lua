@@ -18,12 +18,14 @@ end
 local PARCHMENT = { "ItemTextFramePageBg", "ItemTextMaterialTopLeft", "ItemTextMaterialTopRight",
     "ItemTextMaterialBotLeft", "ItemTextMaterialBotRight" }
 
+local HEADING_TAGS = { "h1", "h2", "h3" }
+
 -- the book's own icon, laid over the top left of the title bar: the game gives it by file id, so by its size (53 x 51)
 local function bookIcon(frame)
     for _, region in ipairs({ frame:GetRegions() }) do
         if isType(region, "Texture") then
             local w, h = region:GetSize()
-            if w == 53 and h == 51 then clear(region) end
+            if not (UI.Secret(w) or UI.Secret(h)) and w == 53 and h == 51 then clear(region) end
         end
     end
 end
@@ -72,7 +74,7 @@ local function page()
     local text = _G.ItemTextPageText
     if text and text.SetTextColor then
         local h = STYLE.heading
-        for _, tag in ipairs({ "h1", "h2", "h3" }) do text:SetTextColor(tag, h[1], h[2], h[3]) end
+        for _, tag in ipairs(HEADING_TAGS) do text:SetTextColor(tag, h[1], h[2], h[3]) end
     end
     local scroll = _G.ItemTextScrollFrame
     if scroll then Skin.Plate(scroll, STYLE.field, 0.6, nil, STYLE.trim, 0.25) end

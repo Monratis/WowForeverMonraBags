@@ -1,12 +1,6 @@
 -- New look: merchant, auction house, trade with a player, trainer and loot (the work is in MonraUI/Skin.lua).
 local UI = MonraUI.UI
-
-UI.Module("skintrade", function()
-    UI.Skin.Window("MerchantFrame", { tabs = true, hide = { "ui-merchant-botframe", "136423" } })
-    UI.Skin.Window("AuctionHouseFrame", { primary = { "AuctionHouseFrame.SearchBar.SearchButton" }, tabs = true, hide = { "auctionhouse-background" } })
-    UI.Skin.Window("TradeFrame", { primary = { "TradeFrameTradeButton" } })
-    UI.Skin.Window("ClassTrainerFrame", { primary = { "ClassTrainerTrainButton" }, ink = true, hide = { "404984", "237619" }, tint = { "trainertextures" } })
-end)
+local STYLE = UI.STYLE
 
 -- The trade window: what the common dressing does not reach.
 ---------------------------------------------------------------------------
@@ -15,8 +9,6 @@ end)
 -- the game's own texture and stays as it is: both players read who has accepted from it. The item rows are therefore
 -- translucent, so the light shows through them.
 ---------------------------------------------------------------------------
-local UI = MonraUI.UI
-local STYLE = UI.STYLE
 local made = setmetatable({}, { __mode = "k" }) -- region or frame -> done once
 
 local ROWS = {}
@@ -34,7 +26,7 @@ local function row(name)
         UI.Skin.Plate(frame, STYLE.panel, 0.7, nil, STYLE.border, 1)
     end
     local slot = _G[name .. "SlotTexture"]
-    if slot and not made[slot] then
+    if slot and not (slot.IsForbidden and slot:IsForbidden()) and not made[slot] then
         made[slot] = true
         slot:SetDesaturated(true)
         UI.Tint(slot, STYLE.edge, 1)
@@ -50,7 +42,17 @@ local function trade(frame)
 end
 
 UI.Module("skintrade", function()
+    UI.Skin.Window("MerchantFrame", { centred = true, flat = true, tabs = true,
+        hide = { "ui-merchant-botframe", "136423" } })
+    -- the item box's rounded frame and the "Create Auction" tab of the sell page go with the backgrounds
+    UI.Skin.Window("AuctionHouseFrame", { painted = 40, flat = true, tabs = true,
+        hide = { "auctionhouse-background", "auctionhouse-itemheaderframe", "auctionhouse-selltab" },
+        primary = { "AuctionHouseFrame.ItemSellFrame.PostButton", "AuctionHouseFrame.CommoditiesSellFrame.PostButton",
+            "AuctionHouseFrame.CommoditiesBuyFrame.BuyDisplay.BuyButton",
+            "AuctionHouseFrame.ItemBuyFrame.BuyoutFrame.BuyoutButton" } })
     -- the metal corners, the left border, the portrait's ring and the parchment behind item names go (common dressing)
-    UI.Skin.Window("TradeFrame", { hide = { "botcornerleft", "ui-frame-lefttile", "portraitmetal", "questitemnameframe" } })
+    UI.Skin.Window("TradeFrame", { primary = { "TradeFrameTradeButton" },
+        hide = { "botcornerleft", "ui-frame-lefttile", "portraitmetal", "questitemnameframe" } })
     UI.Skin.Frame("TradeFrame", trade)
+    UI.Skin.Window("ClassTrainerFrame", { primary = { "ClassTrainerTrainButton" }, ink = true, hide = { "404984", "237619" }, tint = { "trainertextures" } })
 end)

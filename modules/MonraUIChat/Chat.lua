@@ -4,16 +4,17 @@ local F = MonraUI
 local UI = F.UI
 local STYLE = UI.STYLE
 local Chat = UI.Chat
+local unpack = unpack or table.unpack
 
 local DEFAULTS = {
     -- panel
     alpha = 0.95, bg = "theme", texture = "flat", border = 1, borderColor = "subtle", show = "always",
     idle = false, idleDelay = 15, idleStrength = 0.6, wakeCombat = false, scrollOnPanel = false,
     -- text and typing line
-    font = 0, outline = "shadow", spacing = 2, fade = true, top = false, editHeight = 32, editSize = 0,
+    face = "game", font = 0, outline = "shadow", spacing = 2, fade = true, top = false, editHeight = 32, editSize = 0,
     -- lines
-    channels = "zone", trade = true, stampAll = false, namesInText = false, hover = true, history = true, keep = 100,
-    rolls = false, rollStarts = true,
+    channels = "short", trade = true, stampAll = false, namesInText = false, hover = true, history = true, keep = 100,
+    rolls = false, rollStarts = true, clock = "24",
     -- whispers
     whisper = "none", alert = false, alertText = true, alertTime = 5,
     -- tabs
@@ -36,8 +37,11 @@ function Chat.Settings()
     if look.font == 0 and not look.readable then look.font = nil end
     look.readable = true
     -- (two switches said how channel names read)
-    if look.short then look.channels = look.letters and "letter" or "number" end
+    if look.short then look.channels = look.letters and "short" or "number" end
     look.short, look.letters = nil, nil
+    -- ("3. Trade" was the first default and still read long)
+    if look.channels == "letter" or (look.channels == "zone" and not look.shorter) then look.channels = "short" end
+    look.shorter = true
     -- (the first build had a switch here)
     if type(look.outline) == "boolean" then look.outline = look.outline and "outline" or "shadow" end
     for key, value in pairs(DEFAULTS) do
@@ -90,9 +94,31 @@ function Chat.Faces()
     return list
 end
 
+local FACE_PATHS = {}
+for _, entry in ipairs(FACES) do
+    FACE_PATHS[entry[1]] = entry[3] or false
+end
+local faceCache = {}
+
 function Chat.FacePath(key)
-    for _, entry in ipairs(Chat.Faces()) do
-        if entry[1] == key then return entry[3] or STANDARD_TEXT_FONT end
+    if not key then return STANDARD_TEXT_FONT end
+    local cached = faceCache[key]
+    if cached then return cached end
+    local built = FACE_PATHS[key]
+    if built ~= nil then
+        local path = built or STANDARD_TEXT_FONT
+        faceCache[key] = path
+        return path
+    end
+    if type(key) == "string" and key:sub(1, 4) == "lsm:" then
+        local media = LibStub and LibStub("LibSharedMedia-3.0", true)
+        if media then
+            local path = media:Fetch("font", key:sub(5), true)
+            if path then
+                faceCache[key] = path
+                return path
+            end
+        end
     end
     return STANDARD_TEXT_FONT
 end
@@ -173,7 +199,7 @@ local function keepName(frame, tab)
         text:SetAlpha(1)
         local path, size = tabFace(), set.tabSize
         local font, now = text:GetFont()
-        if font ~= path or now ~= size then text:SetFont(path, size, "") end
+        if font ~= path or math.abs((now or 0) - size) > 0.1 then text:SetFont(path, size, "") end
         text:SetShadowColor(0, 0, 0, 1)
         text:SetShadowOffset(1, -1)
         holding = false
@@ -190,19 +216,22 @@ local function paintTab(frame, made)
     parts.line:SetShown(set.underline and read)
     local c = Chat.Color(set.underlineColor, "underlineColor")
     parts.line:SetColorTexture(c[1], c[2], c[3], 1)
-    parts.back:SetShown(set.tabBg ~= "none")
-    local fill = read and STYLE.panelHi or STYLE.panel
-    if set.tabBgColor == "custom" then fill = Chat.Color("custom", "tabBgColor") end
-    local alpha = set.tabBg == "faint" and 0.5 or 1
-    if set.tabTexture == "bar" then
-        parts.back:SetTexture("Interface\\TargetingFrame\\UI-StatusBar")
-        parts.back:SetVertexColor(fill[1] * 2.5, fill[2] * 2.5, fill[3] * 2.5, alpha)
-    else
-        parts.back:SetColorTexture(1, 1, 1, 1)
-        parts.back:SetVertexColor(1, 1, 1, 1)
-        local low = CreateColor(fill[1], fill[2], fill[3], alpha)
-        local high = set.tabTexture == "gradient" and CreateColor(fill[1] + 0.1, fill[2] + 0.1, fill[3] + 0.12, alpha) or low
-        parts.back:SetGradient("VERTICAL", low, high)
+    local showBg = set.tabBg ~= "none"
+    parts.back:SetShown(showBg)
+    if showBg then
+        local fill = read and STYLE.panelHi or STYLE.panel
+        if set.tabBgColor == "custom" then fill = Chat.Color("custom", "tabBgColor") end
+        local alpha = set.tabBg == "faint" and 0.5 or 1
+        if set.tabTexture == "bar" then
+            parts.back:SetTexture("Interface\\TargetingFrame\\UI-StatusBar")
+            parts.back:SetVertexColor(fill[1] * 2.5, fill[2] * 2.5, fill[3] * 2.5, alpha)
+        else
+            parts.back:SetColorTexture(1, 1, 1, 1)
+            parts.back:SetVertexColor(1, 1, 1, 1)
+            local low = CreateColor(fill[1], fill[2], fill[3], alpha)
+            local high = set.tabTexture == "gradient" and CreateColor(fill[1] + 0.1, fill[2] + 0.1, fill[3] + 0.12, alpha) or low
+            parts.back:SetGradient("VERTICAL", low, high)
+        end
     end
     for _, edge in ipairs(parts.edges) do
         edge:SetColorTexture(1, 1, 1, 0.2)
@@ -217,11 +246,15 @@ local function layoutTabs()
     local dock = GENERAL_CHAT_DOCK
     local previous
     for _, frame in ipairs(dock and dock.DOCKED_CHAT_FRAMES or {}) do
-        local tab = _G[frame:GetName() .. "Tab"]
+        local fname = frame:GetName()
+        local tab = fname and _G[fname .. "Tab"]
         if tab then
             if set.tabHeight > 0 then tab:SetHeight(set.tabHeight) end
             local text = tab.Text
-            if set.tabPad > 0 and text then tab:SetWidth(text:GetStringWidth() + 2 * set.tabPad) end
+            if set.tabPad > 0 and text then
+                local w = text:GetStringWidth()
+                if w and not UI.Secret(w) then tab:SetWidth(w + 2 * set.tabPad) end
+            end
             if set.tabGap > 0 and previous and tab:GetParent() == previous:GetParent() then
                 tab:ClearAllPoints()
                 tab:SetPoint("LEFT", previous, "RIGHT", set.tabGap, 0)
@@ -415,7 +448,8 @@ local function paint(frame, made)
         local typed = set.editSize > 0 and set.editSize or made.size + set.font
         local letters = set.editFace == "chat" and face() or Chat.FacePath(set.editFace)
         box:SetFont(letters, typed, "")
-        local header = box.header or _G[box:GetName() .. "Header"]
+        local boxName = box:GetName()
+        local header = box.header or (boxName and _G[boxName .. "Header"])
         if header then header:SetFont(letters, typed, "") end
     end
     if made.name then made.name() end
@@ -464,6 +498,14 @@ local function dress(frame)
     made.back = back
     made.bg = back:CreateTexture(nil, "BACKGROUND")
     made.bg:SetAllPoints()
+    back:HookScript("OnSizeChanged", function()
+        if made.pattern then
+            local w, h = math.max(1, made.bg:GetWidth()) / 256, math.max(1, made.bg:GetHeight()) / 256
+            for _, texture in ipairs(made.pattern) do
+                texture:SetTexCoord(0, w, 0, h)
+            end
+        end
+    end)
     made.edges = lines(back, "BORDER", STYLE.border)
     made.head = back:CreateTexture(nil, "BACKGROUND", nil, 1)
     made.head:SetPoint("TOPLEFT", 1, -1)
@@ -510,7 +552,9 @@ local function dress(frame)
     frame:EnableMouseWheel(true)
     frame:HookScript("OnMouseWheel", wheel)
     frame:HookScript("OnHyperlinkEnter", hover)
-    frame:HookScript("OnHyperlinkLeave", function() GameTooltip:Hide() end)
+    frame:HookScript("OnHyperlinkLeave", function(self)
+        if GameTooltip:GetOwner() == self then GameTooltip:Hide() end
+    end)
     paint(frame, made)
     if Chat.Watch then Chat.Watch(frame) end
 end
@@ -567,7 +611,7 @@ function Chat.PanelAlpha(over, busy)
 end
 
 local clock = CreateFrame("Frame")
-local wait, shownAlpha, ticks = 0, 1, 0
+local wait, ticks = 0, 0
 local function tick()
     ticks = ticks + 1
     raiseTabs()
@@ -575,11 +619,10 @@ local function tick()
     local again = ticks % 10 == 1
     local over, busy = pointed(), typing()
     local alpha = Chat.PanelAlpha(over, busy)
-    local changed = alpha ~= shownAlpha
-    shownAlpha = alpha
     for frame, made in pairs(windows) do
         made.alpha = alpha
-        if changed then
+        if made.appliedAlpha ~= alpha then
+            made.appliedAlpha = alpha
             frame:SetAlpha(alpha)
             if made.fadeTab then made.fadeTab() end
         end
@@ -632,7 +675,7 @@ end
 
 local function rollFilter(_, _, msg)
     local set = Chat.Settings()
-    if msg == nil or UI.Secret(msg) then return false end
+    if UI.Secret(msg) or type(msg) ~= "string" then return false end
     if set.rolls and Chat.IsRollLine(msg) then return true end
     return not set.rollStarts and isRollStart(msg)
 end
@@ -640,7 +683,7 @@ end
 -- class colours in names are the game's own setting per kind of chat
 local CLASS_KINDS = { "SAY", "YELL", "EMOTE", "GUILD", "OFFICER", "PARTY", "PARTY_LEADER", "RAID", "RAID_LEADER",
     "RAID_WARNING", "WHISPER", "INSTANCE_CHAT", "INSTANCE_CHAT_LEADER", "CHANNEL1", "CHANNEL2", "CHANNEL3",
-    "CHANNEL4", "CHANNEL5" }
+    "CHANNEL4", "CHANNEL5", "CHANNEL6", "CHANNEL7", "CHANNEL8", "CHANNEL9", "CHANNEL10" }
 
 function Chat.ClassNames()
     local info = ChatTypeInfo and ChatTypeInfo.SAY
@@ -652,7 +695,73 @@ function Chat.SetClassNames(on)
     for _, kind in ipairs(CLASS_KINDS) do SetChatColorNameByClass(kind, on) end
 end
 
+---------------------------------------------------------------------------
+-- The chat in the Monra edit mode. The game's window stays where the game put it until the player drags it; then it
+-- hangs on a block of ours, which is what the edit mode moves.
+---------------------------------------------------------------------------
+local function movable()
+    local chat = _G.ChatFrame1
+    if not chat or _G.MonraUI_ChatBlock then return end
+    local block = CreateFrame("Frame", "MonraUI_ChatBlock", UIParent)
+    local home, busy -- the game's own points, to go back to on a reset
+
+    local function follow()
+        if busy then return end
+        busy = true
+        local ok, err = pcall(function()
+            local cs = chat:GetEffectiveScale()
+            local bs = block:GetEffectiveScale()
+            if not cs or cs <= 0 or not bs or bs <= 0 then return end
+            local k = cs / bs
+            local w, h = chat:GetWidth() * k, chat:GetHeight() * k
+            if math.abs((block:GetWidth() or 0) - w) > 0.1 or math.abs((block:GetHeight() or 0) - h) > 0.1 then
+                block:SetSize(w, h)
+            end
+            if UI.DB().pos.chat then
+                if not home then
+                    home = {}
+                    for i = 1, chat:GetNumPoints() do home[i] = { chat:GetPoint(i) } end
+                end
+                local p, rel, rp, x, y = chat:GetPoint(1)
+                if not (chat:GetNumPoints() == 1 and p == "CENTER" and rel == block and rp == "CENTER"
+                    and (x or 0) == 0 and (y or 0) == 0) then
+                    chat:ClearAllPoints()
+                    chat:SetPoint("CENTER", block, "CENTER")
+                end
+            else
+                if home then
+                    chat:ClearAllPoints()
+                    for _, point in ipairs(home) do chat:SetPoint(unpack(point)) end
+                    home = nil
+                end
+                local x, y = chat:GetCenter()
+                if x then
+                    local bx, by = x * k, y * k
+                    local p, rel, rp, ox, oy = block:GetPoint(1)
+                    if not (block:GetNumPoints() == 1 and p == "CENTER" and rel == UIParent and rp == "BOTTOMLEFT"
+                        and math.abs((ox or 0) - bx) < 0.1 and math.abs((oy or 0) - by) < 0.1) then
+                        block:ClearAllPoints()
+                        block:SetPoint("CENTER", UIParent, "BOTTOMLEFT", bx, by)
+                    end
+                end
+            end
+        end)
+        busy = false
+        if not ok then geterrorhandler()(err) end
+    end
+
+    UI.Movable(block, "chat", "Chat", 0, 0)
+    -- the mover has put the block somewhere (a drag, a reset, a new screen size)
+    hooksecurefunc(block, "SetPoint", follow)
+    -- and the game puts its window back when it lays the screen out again
+    hooksecurefunc(chat, "SetPoint", follow)
+    chat:HookScript("OnSizeChanged", follow)
+    if MonraEditMode and MonraEditMode.OnToggle then MonraEditMode.OnToggle(follow) end
+    follow()
+end
+
 UI.Module("chat", function()
+    movable()
     Chat.StartLinks()
     local add = ChatFrameUtil and ChatFrameUtil.AddMessageEventFilter or ChatFrame_AddMessageEventFilter
     if add then add("CHAT_MSG_LOOT", rollFilter) end

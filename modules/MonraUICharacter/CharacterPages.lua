@@ -4,6 +4,16 @@ local Kit = UI.Kit
 local text, color, tex = Kit.Text, Kit.Color, Kit.Tex
 local GOLD_TEXT, TEXT, MUTED = Kit.GOLD_TEXT, Kit.TEXT, Kit.MUTED
 
+local function safeNum(val, fallback)
+    if val == nil or UI.Secret(val) or type(val) ~= "number" then return fallback or 0 end
+    return val
+end
+
+local function safeStr(val, fallback)
+    if val == nil or UI.Secret(val) or type(val) ~= "string" then return fallback or "" end
+    return val
+end
+
 local LIST_X, LIST_Y, LIST_W, ROWS, ROW_H = 22, -100, 560, 20, 24
 local SIDE_X, SIDE_W = 622, 274
 
@@ -100,18 +110,24 @@ local reputation = {
             row.bar:SetShown(bar)
             row.value:SetText("")
             if bar then
-                local low, high = data.currentReactionThreshold or 0, data.nextReactionThreshold or 0
+                local low = safeNum(data.currentReactionThreshold, 0)
+                local high = safeNum(data.nextReactionThreshold, 0)
+                local cur = safeNum(data.currentStanding, 0)
                 local c = FACTION_BAR_COLORS and FACTION_BAR_COLORS[data.reaction]
-                local max, value = high - low, (data.currentStanding or 0) - low
+                local max, value = high - low, cur - low
                 if max <= 0 then max, value = 1, 1 end
                 row.bar:Set(value, max, standing(data), c and c.r * 0.8, c and c.g * 0.8, c and c.b * 0.8)
             end
-            selected(row, page.picked == data.factionID and not header)
+            selected(row, page.picked == data.factionID and (not header or data.isHeaderWithRep))
         end, function(data)
+            if not C_Reputation then return end
             local index = data.index
             if data.isHeader then
-                if data.isCollapsed then C_Reputation.ExpandFactionHeader(index)
-                else C_Reputation.CollapseFactionHeader(index) end
+                if data.isCollapsed then
+                    if C_Reputation.ExpandFactionHeader then C_Reputation.ExpandFactionHeader(index) end
+                else
+                    if C_Reputation.CollapseFactionHeader then C_Reputation.CollapseFactionHeader(index) end
+                end
             end
             if not data.isHeader or data.isHeaderWithRep then page.picked = data.factionID end
             page.window:Refresh()
@@ -119,8 +135,9 @@ local reputation = {
     end,
     refresh = function(page)
         local items, chosen = {}, nil
-        for i = 1, C_Reputation.GetNumFactions() or 0 do
-            local data = C_Reputation.GetFactionDataByIndex(i)
+        local count = (C_Reputation and C_Reputation.GetNumFactions and safeNum(C_Reputation.GetNumFactions(), 0)) or 0
+        for i = 1, count do
+            local data = C_Reputation.GetFactionDataByIndex and C_Reputation.GetFactionDataByIndex(i)
             if data then
                 data.index = i
                 items[#items + 1] = data
@@ -129,33 +146,40 @@ local reputation = {
         end
         if not chosen then
             for _, data in ipairs(items) do
-                if not data.isHeader then chosen, page.picked = data, data.factionID break end
+                if not data.isHeader or data.isHeaderWithRep then chosen, page.picked = data, data.factionID break end
             end
         end
         page.list:Set(items)
         page.empty:SetText(#items == 0 and "No factions yet." or "")
-        page.head:SetText(chosen and chosen.name or "")
+        page.head:SetText(chosen and safeStr(chosen.name) or "")
         local body = ""
         if chosen then
-            local low, high = chosen.currentReactionThreshold or 0, chosen.nextReactionThreshold or 0
+            local low = safeNum(chosen.currentReactionThreshold, 0)
+            local high = safeNum(chosen.nextReactionThreshold, 0)
+            local cur = safeNum(chosen.currentStanding, 0)
             body = standing(chosen)
-            if high > low then body = body .. ("  %d / %d"):format(chosen.currentStanding - low, high - low) end
-            body = body .. "\n\n" .. (chosen.description or "")
+            if high > low then
+                body = body .. ("  %d / %d"):format(math.floor(cur - low), math.floor(high - low))
+            end
+            body = body .. "\n\n" .. safeStr(chosen.description)
         end
         page.body:SetText(body)
         local war, watch, idle = page.buttons[1], page.buttons[2], page.buttons[3]
-        if not chosen then
+        if not (chosen and C_Reputation) then
             setButton(war) setButton(watch) setButton(idle)
             return
         end
         local index = chosen.index
-        setButton(watch, chosen.isWatched and "Stop watching" or "Show as experience bar", function()
+        setButton(watch, C_Reputation.SetWatchedFactionByIndex
+            and (chosen.isWatched and "Stop watching" or "Show as experience bar") or nil, function()
             C_Reputation.SetWatchedFactionByIndex(chosen.isWatched and 0 or index)
         end)
-        setButton(war, chosen.canToggleAtWar and (chosen.atWarWith and "Make peace" or "Declare war") or nil,
+        setButton(war, (chosen.canToggleAtWar and C_Reputation.ToggleFactionAtWar)
+            and (chosen.atWarWith and "Make peace" or "Declare war") or nil,
             function() C_Reputation.ToggleFactionAtWar(index) end)
         local active = not C_Reputation.IsFactionActive or C_Reputation.IsFactionActive(index)
-        setButton(idle, chosen.canSetInactive and (active and "Move to inactive" or "Move to active") or nil,
+        setButton(idle, (chosen.canSetInactive and C_Reputation.SetFactionActive)
+            and (active and "Move to inactive" or "Move to active") or nil,
             function() C_Reputation.SetFactionActive(index, not active) end)
     end,
 }
@@ -170,19 +194,28 @@ local skills = {
         page.list = list(page, function(row, data)
             paintRow(row, data.name, data.isHeader, data.isHeader and 0 or 8, data.isCollapsed)
             row.value:SetText("")
-            local ranked = not data.isHeader and (data.maxRank or 0) > 1
+            local maxRank = safeNum(data.maxRank, 0)
+            local rank = safeNum(data.rank, 0)
+            local ranked = not data.isHeader and maxRank > 1
             row.bar:SetShown(ranked)
             if ranked then
-                local bonus = (data.modifier or 0) + (data.tempPoints or 0)
-                local words = ("%d / %d"):format(data.rank, data.maxRank)
-                if bonus ~= 0 then words = ("%d (%+d) / %d"):format(data.rank, bonus, data.maxRank) end
-                row.bar:Set(data.rank, data.maxRank, words, 0.22, 0.42, 0.78)
+                local bonus = safeNum(data.modifier, 0) + safeNum(data.tempPoints, 0)
+                local words = ("%d / %d"):format(math.floor(rank), math.floor(maxRank))
+                if bonus ~= 0 then
+                    words = ("%d (%+d) / %d"):format(math.floor(rank), math.floor(bonus), math.floor(maxRank))
+                end
+                row.bar:Set(rank, maxRank, words, 0.22, 0.42, 0.78)
             end
             selected(row, page.picked == data.skillID and not data.isHeader)
         end, function(data)
             if data.isHeader then
-                if data.isCollapsed then C_SkillInfo.ExpandSkillHeader(data.index)
-                else C_SkillInfo.CollapseSkillHeader(data.index) end
+                if C_SkillInfo then
+                    if data.isCollapsed then
+                        if C_SkillInfo.ExpandSkillHeader then C_SkillInfo.ExpandSkillHeader(data.index) end
+                    else
+                        if C_SkillInfo.CollapseSkillHeader then C_SkillInfo.CollapseSkillHeader(data.index) end
+                    end
+                end
             else
                 page.picked = data.skillID
             end
@@ -191,8 +224,9 @@ local skills = {
     end,
     refresh = function(page)
         local items, chosen = {}, nil
-        for i = 1, C_SkillInfo and C_SkillInfo.GetNumSkillLines() or 0 do
-            local data = C_SkillInfo.GetSkillLineInfo(i)
+        local count = (C_SkillInfo and C_SkillInfo.GetNumSkillLines and safeNum(C_SkillInfo.GetNumSkillLines(), 0)) or 0
+        for i = 1, count do
+            local data = C_SkillInfo.GetSkillLineInfo and C_SkillInfo.GetSkillLineInfo(i)
             if data then
                 data.index = i
                 items[#items + 1] = data
@@ -236,24 +270,30 @@ local pvp = {
     refresh = function(page)
         local info = C_MajorFactions and C_MajorFactions.GetMajorFactionProgressionInfo
             and C_MajorFactions.GetMajorFactionProgressionInfo(RANKS)
-        local rank = info and info.renownLevel or 0
+        local rank = info and safeNum(info.renownLevel, 0) or 0
+        local maxLevel = info and safeNum(info.maxLevel, rank) or rank
         local side = UnitFactionGroup("player") == "Horde" and 0 or 1
         local name = info and rank > 0 and GetText("PVP_RANK_" .. (rank + 4) .. "_" .. side, UnitSex("player"))
         page.rank:SetText(name or "No rank yet")
-        page.level:SetText(info and ("Rank %d of %d"):format(rank, info.maxLevel or rank) or "")
+        page.level:SetText(info and ("Rank %d of %d"):format(math.floor(rank), math.floor(maxLevel)) or "")
         page.progress:SetShown(info ~= nil)
         if info then
-            local max = info.renownLevelThreshold or 0
-            page.progress:Set(info.renownReputationEarned or 0, max,
-                ("%d / %d rank points"):format(info.renownReputationEarned or 0, max), 0.62, 0.22, 0.18)
+            local earned = safeNum(info.renownReputationEarned, 0)
+            local max = safeNum(info.renownLevelThreshold, 0)
+            page.progress:Set(earned, max,
+                ("%d / %d rank points"):format(math.floor(earned), math.floor(max)), 0.62, 0.22, 0.18)
         end
         local kills = GetPVPLifetimeStats and GetPVPLifetimeStats()
-        page.kills:SetText(kills and ("Honorable kills: %d"):format(kills) or "")
+        if kills and not UI.Secret(kills) and type(kills) == "number" then
+            page.kills:SetText(("Honorable kills: %d"):format(math.floor(kills)))
+        else
+            page.kills:SetText("")
+        end
         local rewards = {}
-        local next = info and C_MajorFactions.GetRenownRewardsForLevel
+        local nextRewards = info and C_MajorFactions.GetRenownRewardsForLevel
             and C_MajorFactions.GetRenownRewardsForLevel(RANKS, rank + 1)
-        for _, reward in ipairs(next or {}) do
-            rewards[#rewards + 1] = (reward.name or "") .. (reward.description and ("\n" .. reward.description) or "")
+        for _, reward in ipairs(nextRewards or {}) do
+            rewards[#rewards + 1] = safeStr(reward.name) .. (reward.description and ("\n" .. safeStr(reward.description)) or "")
         end
         page.body:SetText(#rewards > 0 and table.concat(rewards, "\n\n") or "Nothing listed for the next rank.")
     end,
@@ -271,39 +311,49 @@ local currency = {
             paintRow(row, data.name, data.isHeader, (data.currencyListDepth or 0) * 14, not data.isHeaderExpanded,
                 not data.isHeader and data.iconFileID or nil)
             row.bar:Hide()
-            row.value:SetText(data.isHeader and "" or (BreakUpLargeNumbers or tostring)(data.quantity or 0))
-            selected(row, not data.isHeader and page.picked == data.name)
+            local qty = safeNum(data.quantity, 0)
+            row.value:SetText(data.isHeader and "" or (BreakUpLargeNumbers or tostring)(qty))
+            selected(row, not data.isHeader and page.picked ~= nil and data.currencyID == page.picked)
         end, function(data)
             if data.isHeader then C_CurrencyInfo.ExpandCurrencyList(data.index, not data.isHeaderExpanded)
-            else page.picked = data.name end
+            elseif data.currencyID and not UI.Secret(data.currencyID) then page.picked = data.currencyID end
             page.window:Refresh()
         end)
     end,
     refresh = function(page)
         local items, chosen = {}, nil
-        for i = 1, C_CurrencyInfo.GetCurrencyListSize() or 0 do
+        local count = (C_CurrencyInfo and C_CurrencyInfo.GetCurrencyListSize and safeNum(C_CurrencyInfo.GetCurrencyListSize(), 0)) or 0
+        for i = 1, count do
             local data = C_CurrencyInfo.GetCurrencyListInfo(i)
             if data then
                 data.index = i
                 items[#items + 1] = data
-                if not data.isHeader and data.name == page.picked then chosen = data end
+                if not data.isHeader and data.currencyID and not UI.Secret(data.currencyID)
+                    and data.currencyID == page.picked then
+                    chosen = data
+                end
             end
         end
         if not chosen then
             for _, data in ipairs(items) do
-                if not data.isHeader then chosen, page.picked = data, data.name break end
+                if not data.isHeader and data.currencyID and not UI.Secret(data.currencyID) then
+                    chosen, page.picked = data, data.currencyID
+                    break
+                end
             end
         end
         page.list:Set(items)
         page.empty:SetText(#items == 0 and "No currencies yet." or "")
-        page.head:SetText(chosen and chosen.name or "")
+        page.head:SetText(chosen and safeStr(chosen.name) or "")
         local body = ""
         if chosen then
             local info = chosen.currencyID and C_CurrencyInfo.GetCurrencyInfo
                 and C_CurrencyInfo.GetCurrencyInfo(chosen.currencyID)
-            body = "You have " .. (chosen.quantity or 0)
-            if (chosen.maxQuantity or 0) > 0 then body = body .. " of " .. chosen.maxQuantity end
-            body = body .. "\n\n" .. (info and info.description or "")
+            local qty = safeNum(chosen.quantity, 0)
+            local maxQty = safeNum(chosen.maxQuantity, 0)
+            body = "You have " .. qty
+            if maxQty > 0 then body = body .. " of " .. maxQty end
+            body = body .. "\n\n" .. (info and safeStr(info.description) or "")
         end
         page.body:SetText(body)
         setButton(page.buttons[1], chosen and (chosen.isShowInBackpack and "Remove from backpack" or "Show on backpack"),
@@ -377,9 +427,15 @@ local statistics = {
         for i = 1, page.picked and GetCategoryNumAchievements(page.picked) or 0 do
             local quantity, skip, id = GetStatistic(page.picked, i)
             if not skip and id then
-                local value = quantity
-                if value == nil or value == 0 or value == "0" then value = "--" end
-                values[#values + 1] = { name = select(2, GetAchievementInfo(id)), value = tostring(value) }
+                local value
+                if quantity == nil or UI.Secret(quantity) then
+                    value = "--"
+                elseif quantity == 0 or quantity == "0" then
+                    value = "--"
+                else
+                    value = tostring(quantity)
+                end
+                values[#values + 1] = { name = select(2, GetAchievementInfo(id)), value = value }
             end
         end
         page.values:Set(values)

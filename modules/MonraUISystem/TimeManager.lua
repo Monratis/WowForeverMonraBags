@@ -4,6 +4,7 @@ local UI = MonraUI.UI
 local STYLE, Skin = UI.STYLE, UI.Skin
 
 local made = setmetatable({}, { __mode = "k" }) -- game region/frame -> what we made for it
+local STOPWATCH_DIGITS = { "StopwatchTickerHour", "StopwatchTickerMinute", "StopwatchTickerSecond" }
 
 local function clear(region)
     if region and region.SetAlpha and not MonraUI.UI.Skin.Ours[region] then region:SetAlpha(0) end
@@ -57,6 +58,7 @@ local function sweep(frame, ours)
 end
 
 local function dress(frame)
+    if not frame or (frame.IsForbidden and frame:IsForbidden()) then return end
     -- the title and the globe of the clock
     local globe = _G.TimeManagerGlobe
     if globe then
@@ -87,6 +89,7 @@ local function dress(frame)
 end
 
 local function stopwatch(frame)
+    if not frame or (frame.IsForbidden and frame:IsForbidden()) then return end
     local m = made[frame] or {}
     made[frame] = m
     if not m.ours then
@@ -108,7 +111,7 @@ local function stopwatch(frame)
     if tab then sweep(tab, m.ours) end
     Skin.Close(_G.StopwatchCloseButton)
     colourOf("StopwatchTitle", STYLE.heading)
-    for _, name in ipairs({ "StopwatchTickerHour", "StopwatchTickerMinute", "StopwatchTickerSecond" }) do
+    for _, name in ipairs(STOPWATCH_DIGITS) do
         colourOf(name, STYLE.text)
     end
     pad(_G.StopwatchResetButton)

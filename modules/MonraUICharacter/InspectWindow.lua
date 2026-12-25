@@ -7,14 +7,35 @@ local TEXT, MUTED = Kit.TEXT, Kit.MUTED
 
 local window
 local unit, guid
+local suppressedInspect
 
 local SLOTS = { { 1, "Head" }, { 2, "Neck" }, { 3, "Shoulders" }, { 15, "Back" }, { 5, "Chest" }, { 4, "Shirt" },
     { 19, "Tabard" }, { 9, "Wrists" }, { 10, "Hands" }, { 6, "Waist" }, { 7, "Legs" }, { 8, "Feet" },
     { 11, "Ring" }, { 12, "Ring" }, { 13, "Trinket" }, { 14, "Trinket" }, { 16, "Main hand" }, { 17, "Off hand" },
     { 18, "Ranged" } }
 
+local function safeGUID(u)
+    if not (u and UnitExists and UnitExists(u) and UnitGUID) then return nil end
+    local g = UnitGUID(u)
+    if not g or UI.Secret(g) then return nil end
+    return g
+end
+
+local function matchesGUID(u, expected)
+    if not expected or UI.Secret(expected) then return false end
+    local g = safeGUID(u)
+    return g ~= nil and g == expected
+end
+
+local function restoreInspectFrame()
+    if suppressedInspect and InspectFrame and not (InspectFrame.IsForbidden and InspectFrame:IsForbidden()) then
+        pcall(InspectFrame.RegisterEvent, InspectFrame, "INSPECT_READY")
+    end
+    suppressedInspect = nil
+end
+
 local gear = {
-    key = "gear", label = "Gear", events = { "UNIT_INVENTORY_CHANGED", "GET_ITEM_INFO_RECEIVED" },
+    key = "gear", label = "Gear", events = { "GET_ITEM_INFO_RECEIVED" },
     prompts = { { key = "B", label = "Close" } },
     build = function(page)
         Kit.Panel(page, 322, -92, 582, 494)
@@ -44,23 +65,29 @@ local gear = {
                 row.level:SetText(item.level and item.level > 0 and tostring(item.level) or "")
             end,
             enter = function(row, item)
-                if not (item.icon and unit) then return end
+                if not (item.icon and unit and matchesGUID(unit, guid)) then return end
                 GameTooltip:SetOwner(row, "ANCHOR_RIGHT")
-                GameTooltip:SetInventoryItem(unit, item.id)
-                GameTooltip:Show()
+                if pcall(GameTooltip.SetInventoryItem, GameTooltip, unit, item.id) then
+                    GameTooltip:Show()
+                else
+                    GameTooltip:Hide()
+                end
             end })
         page.lists[1] = page.list
     end,
     refresh = function(page)
-        if not unit then return end
+        if not (unit and matchesGUID(unit, guid)) then return end
         local items = {}
         for _, slot in ipairs(SLOTS) do
             local link = GetInventoryItemLink(unit, slot[1])
             local item = { id = slot[1], slot = slot[2], name = "|cff555555empty|r" }
             item.icon = GetInventoryItemTexture(unit, slot[1])
-            if link then
+            if link and not UI.Secret(link) then
                 item.name = link:gsub("%[", ""):gsub("%]", "")
-                item.level = select(4, C_Item.GetItemInfo(link))
+                local level = select(4, C_Item.GetItemInfo(link))
+                if level and not UI.Secret(level) and type(level) == "number" then
+                    item.level = level
+                end
             elseif item.icon then
                 item.name = "..."
             end
@@ -71,40 +98,69 @@ local gear = {
     hidden = function()
         if unit and ClearInspectPlayer then ClearInspectPlayer() end
         unit, guid = nil, nil
+        restoreInspectFrame()
     end,
 }
 
 local function title()
-    if not unit then return "", "" end
+    if not (unit and matchesGUID(unit, guid)) then return "", "" end
     local class = UnitClass(unit)
-    local level = UnitLevel(unit) or 0
-    return GetUnitName(unit, true) or "", ("Level %s %s %s"):format(level > 0 and level or "??", UnitRace(unit) or "",
-        class or "")
+    local level = UnitLevel(unit)
+    local race = UnitRace(unit)
+    local name = GetUnitName(unit, true)
+    if UI.Secret(class) then class = "" end
+    if UI.Secret(race) then race = "" end
+    if UI.Secret(name) then name = "" end
+    if UI.Secret(level) or type(level) ~= "number" then level = 0 end
+    return name or "", ("Level %s %s %s"):format(level > 0 and level or "??", race or "", class or "")
 end
 
 UI.Module("skinchar", function()
     if window or not InspectUnit then return end
     window = Kit.Window({ name = "MonraInspectFrame", pages = { gear }, title = title, alone = true })
-    local asked
+    local askedGUID, askedUnit
     hooksecurefunc("InspectUnit", function(who)
-        -- the game's window is loaded by now; its answer from the server has not come yet
-        if InspectFrame then InspectFrame:UnregisterEvent("INSPECT_READY") end
-        asked = who
+        -- temporarily hold off the game's window until our inspect closes
+        if InspectFrame and not (InspectFrame.IsForbidden and InspectFrame:IsForbidden()) then
+            if not InspectFrame.IsEventRegistered or InspectFrame:IsEventRegistered("INSPECT_READY") then
+                InspectFrame:UnregisterEvent("INSPECT_READY")
+                suppressedInspect = true
+            end
+        end
+        askedUnit = who
+        askedGUID = safeGUID(who)
     end)
     local events = CreateFrame("Frame")
     events:RegisterEvent("INSPECT_READY")
     events:RegisterEvent("PLAYER_TARGET_CHANGED")
-    events:SetScript("OnEvent", function(_, event, answer)
+    events:RegisterEvent("UNIT_INVENTORY_CHANGED")
+    events:SetScript("OnEvent", function(_, event, arg1)
         if event == "PLAYER_TARGET_CHANGED" then
-            if unit and UnitGUID(unit) ~= guid then window:Hide() end
+            if unit and not matchesGUID(unit, guid) then window:Hide() end
+            return
+        elseif event == "UNIT_INVENTORY_CHANGED" then
+            if window:IsShown() and unit and arg1 == unit and matchesGUID(unit, guid) then
+                window:Refresh()
+            end
             return
         end
-        if asked and UnitGUID(asked) == answer then
-            unit, guid, asked = asked, answer, nil
-            window.pages[1].model:SetUnit(unit)
+        local answer = arg1
+        if not answer or UI.Secret(answer) then return end
+        if askedGUID and answer == askedGUID then
+            local resolved = (askedUnit and matchesGUID(askedUnit, askedGUID)) and askedUnit or nil
+            if not resolved then
+                if matchesGUID("target", askedGUID) then resolved = "target"
+                elseif matchesGUID("mouseover", askedGUID) then resolved = "mouseover" end
+            end
+            if not resolved then
+                askedGUID, askedUnit = nil, nil
+                restoreInspectFrame()
+                return
+            end
+            unit, guid, askedGUID, askedUnit = resolved, answer, nil, nil
+            pcall(window.pages[1].model.SetUnit, window.pages[1].model, unit)
             window:Show()
-            window:Refresh()
-        elseif guid == answer then
+        elseif guid and answer == guid and window:IsShown() then
             window:Refresh()
         end
     end)

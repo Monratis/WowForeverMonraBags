@@ -50,6 +50,7 @@ end
 local function create(page, own)
     if inFight() then return end
     local shared, mine = GetNumMacros()
+    shared, mine = shared or 0, mine or 0
     local full
     if own then full = mine >= (MAX_CHARACTER_MACROS or 30) else full = shared >= account() end
     if full then return Kit.Say("No room for another macro.") end
@@ -60,7 +61,9 @@ end
 StaticPopupDialogs.MONRAUI_DELETE_MACRO = {
     text = "Delete the macro %s?", button1 = YES or "Yes", button2 = NO or "No",
     OnAccept = function(_, data)
-        if InCombatLockdown() then return end
+        if InCombatLockdown() or not data or not data.index then return end
+        local curName = GetMacroInfo(data.index)
+        if curName ~= data.name then return end
         DeleteMacro(data.index)
         data.page.picked, data.page.loaded = nil, nil
         data.page.window:Refresh()
@@ -127,8 +130,13 @@ local macros = {
         end)
         page.drop = button(3, "Delete", function()
             if page.picked and not inFight() then
-                local popup = StaticPopup_Show("MONRAUI_DELETE_MACRO", (GetMacroInfo(page.picked)))
-                if popup then popup.data = { index = page.picked, page = page } end
+                local name = GetMacroInfo(page.picked)
+                if not name then return end
+                local display = name:gsub("%%", "%%%%")
+                local popup = StaticPopup_Show("MONRAUI_DELETE_MACRO", display)
+                if popup then
+                    popup.data = { index = page.picked, name = name, isCharacter = page.picked > account(), page = page }
+                end
             end
         end)
         button(4, "New (account)", function() create(page) end)

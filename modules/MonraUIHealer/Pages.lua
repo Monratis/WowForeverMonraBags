@@ -103,7 +103,7 @@ function showList()
 end
 
 local function createPicker()
-    picker = CreateFrame("Frame", nil, MonraUIOptions)
+    picker = CreateFrame("Frame", nil, MonraHub.frame)
     picker:SetAllPoints()
     picker:SetFrameStrata("DIALOG")
     picker:EnableMouse(true)
@@ -195,6 +195,7 @@ local function board(parent)
     local f = CreateFrame("Frame", nil, parent)
     local boxes = {}
     local tank = box(f, 224, 28, function()
+        if InCombatLockdown() then return UI.Say("Not in combat.") end
         Healer.NextTank()
         Healer.Refresh()
         f.Refresh()
@@ -285,26 +286,30 @@ local function padBoard(parent)
     return f
 end
 
-local rows = {}
-
 -- Waits for the next key or turn of the wheel, over the settings window.
 local catcher
 local IGNORED = { LSHIFT = true, RSHIFT = true, LCTRL = true, RCTRL = true, LALT = true, RALT = true, UNKNOWN = true }
 local function catch(slot, done)
     if InCombatLockdown() then return UI.Say("Not in combat.") end
     if not catcher then
-        catcher = CreateFrame("Frame", nil, MonraUIOptions)
+        catcher = CreateFrame("Frame", nil, MonraHub.frame)
         catcher:SetAllPoints()
         catcher:SetFrameStrata("DIALOG")
         catcher:EnableMouse(true)
+        catcher:EnableMouseWheel(true)
+        catcher:EnableKeyboard(true)
         UI.Fill(catcher, "BACKGROUND", 0.02, 0.02, 0.02, 0.92):SetAllPoints()
         local text = UI.Font(catcher, 14, "CENTER")
         text:SetPoint("CENTER")
         text:SetText("Press a key or turn the wheel.  Esc or a click cancels.")
         catcher:SetScript("OnMouseDown", catcher.Hide)
-        catcher:SetScript("OnHide", catcher.Hide)
+        catcher:SetScript("OnHide", function(self)
+            if not InCombatLockdown() then self:SetPropagateKeyboardInput(true) end
+        end)
+        catcher:RegisterEvent("PLAYER_REGEN_DISABLED")
+        catcher:SetScript("OnEvent", function(self) self:Hide() end)
     end
-    local function take(key)
+    local function capture(key)
         if IGNORED[key] then return end
         if key ~= "ESCAPE" then
             slot.key = (IsAltKeyDown() and "ALT-" or "") .. (IsControlKeyDown() and "CTRL-" or "")
@@ -313,29 +318,60 @@ local function catch(slot, done)
         catcher:Hide()
         done()
     end
-    catcher:SetScript("OnKeyDown", function(_, key) take(key) end)
-    catcher:SetScript("OnMouseWheel", function(_, delta) take(delta > 0 and "MOUSEWHEELUP" or "MOUSEWHEELDOWN") end)
+    catcher:SetScript("OnKeyDown", function(_, key) capture(key) end)
+    catcher:SetScript("OnMouseWheel", function(_, delta) capture(delta > 0 and "MOUSEWHEELUP" or "MOUSEWHEELDOWN") end)
+    catcher:SetPropagateKeyboardInput(false)
     catcher:Show()
 end
 
 local KEY_NAMES = { MOUSEWHEELUP = "Wheel up", MOUSEWHEELDOWN = "Wheel down" }
-for i = 1, 8 do
-    local function slot() return Healer.DB().keys[i] end
-    rows[#rows + 1] = { page = "healkeys",
-        label = function()
-            local key = slot().key
-            return key and (KEY_NAMES[key] or key) or "Set a key"
-        end,
-        labelClick = function(mouse, done)
-            if mouse == "RightButton" then slot().key = nil return done() end
-            catch(slot(), done)
-        end,
-        text = function() return written(slot().spell, "Nothing") end,
-        click = function(mouse, done)
-            choose("Key " .. (slot().key or i), mouse, function(value) slot().spell = value end, done)
-        end }
+
+---------------------------------------------------------------------------
+-- Keys: a key or a turn of the wheel, and what it casts on the frame under the mouse
+---------------------------------------------------------------------------
+local function keyBoard(parent)
+    local f = CreateFrame("Frame", nil, parent)
+    local lines = {}
+    for i = 1, 8 do
+        local function slot() return Healer.DB().keys[i] end
+        local key = box(f, 190, 28, function(_, mouse)
+            if mouse == "RightButton" then
+                if InCombatLockdown() then return UI.Say("Not in combat.") end
+                slot().key = nil
+                Healer.Refresh()
+                return f.Refresh()
+            end
+            catch(slot(), function()
+                Healer.Refresh()
+                f.Refresh()
+            end)
+        end)
+        key:SetPoint("TOPLEFT", 0, -(i - 1) * 34)
+        local function set(value)
+            slot().spell = value
+            Healer.Refresh()
+        end
+        local function pick(_, mouse)
+            choose("Key " .. (slot().key or i), mouse, set, f.Refresh)
+        end
+        local spell = box(f, 260, 28, pick)
+        spell:SetPoint("TOPLEFT", 200, -(i - 1) * 34)
+        spell:SetScript("OnReceiveDrag", function() pick(nil, "LeftButton") end)
+        lines[i] = { key = key, spell = spell, slot = slot }
+    end
+
+    function f.Refresh()
+        for _, line in ipairs(lines) do
+            local set = line.slot()
+            line.key:Set(set.key and (KEY_NAMES[set.key] or set.key) or "Set a key")
+            line.spell:Set(written(set.spell, "Nothing"))
+        end
+    end
+    return f
 end
 
-UI.AddPages({ { key = "heal", label = "Healer: clicks", build = board }, { key = "healkeys", label = "Healer: keys" },
-    { key = "healpad", label = "Healer: pad", build = padBoard } }, rows,
-    function() Healer.Refresh() end)
+UI.HubPage(function(api, parent)
+    UI.HubCanvas(api, parent, "Healer: clicks", 470, board)
+    UI.HubCanvas(api, parent, "Healer: keys", 470, keyBoard)
+    UI.HubCanvas(api, parent, "Healer: pad", 470, padBoard)
+end)

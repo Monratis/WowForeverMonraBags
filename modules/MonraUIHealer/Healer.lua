@@ -225,7 +225,10 @@ end
 -- "Auto", then each member of the group in turn
 function Healer.NextTank()
     local db, names = Healer.DB(), {}
-    for _, unit in ipairs(groupUnits()) do names[#names + 1] = plainName(unit) end
+    for _, unit in ipairs(groupUnits()) do
+        local name = plainName(unit)
+        if name then names[#names + 1] = name end
+    end
     local at = 0
     for i, name in ipairs(names) do
         if name == db.tank then at = i end
@@ -241,18 +244,35 @@ end
 ---------------------------------------------------------------------------
 -- Everything that has to be written on secure buttons, after a change of the roster or of a setting
 ---------------------------------------------------------------------------
-local built, waiting = false, false
+local built, waitingRoster, waitingBindings = false, false, false
 
-function Healer.Refresh()
+local function refreshRoster()
     if not built then return end
-    if InCombatLockdown() then waiting = true return end
-    waiting = false
+    if InCombatLockdown() then waitingRoster = true return end
+    waitingRoster = false
     placeTanks()
-    hoverKeys()
-    eachFrame(dress)
     UI.Selector.Refresh()
     -- the buff module takes the left click back over what was just written
     if UI.Buffs then UI.Buffs.Refresh() end
+end
+
+local function refreshBindings()
+    if not built then return end
+    if InCombatLockdown() then waitingBindings = true return end
+    waitingBindings = false
+    hoverKeys()
+    eachFrame(dress)
+end
+
+function Healer.Refresh()
+    if not built then return end
+    if InCombatLockdown() then
+        waitingRoster = true
+        waitingBindings = true
+        return
+    end
+    refreshBindings()
+    refreshRoster()
 end
 
 Healer.tankButtons = tankButtons
@@ -284,15 +304,24 @@ UI.Module("healer", function()
         "PLAYER_REGEN_ENABLED", "SPELLS_CHANGED" }) do
         pcall(events.RegisterEvent, events, event)
     end
-    local queued
+    local queuedRoster, queuedFull = false, false
     local function run()
-        queued = false
-        Healer.Refresh()
+        local full = queuedFull
+        queuedRoster, queuedFull = false, false
+        if full then
+            Healer.Refresh()
+        else
+            refreshRoster()
+        end
     end
     events:SetScript("OnEvent", function(_, event)
-        if event == "PLAYER_REGEN_ENABLED" and not waiting then return end
-        if queued then return end
-        queued = true
+        if event == "PLAYER_REGEN_ENABLED" then
+            if not waitingRoster and not waitingBindings then return end
+            if waitingBindings then queuedFull = true end
+        else
+            queuedRoster = true
+        end
+        if not queuedRoster and not queuedFull then return end
         C_Timer.After(0, run)
     end)
 end)

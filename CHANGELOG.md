@@ -1,10 +1,65 @@
 # Changelog
 
+## 0.2.1.77
+
+- Unit frames: enemies and pets are painted with their own brush strokes, and the target frame and nameplates show the same effects (crowd control, your debuffs, buffs to purge, damage over time still to come). On the target frame and the current target's nameplate they are the same row of icons with the seconds left.
+- Loot window and quest list: a cleaner look.
+- Flight master: estimated flight times from the first visit, prices for routes with stops, and places with no route from here listed apart.
+- Conversations: the NPC's face by the name, options as plates and a window only as tall as the talk.
+- Unit frames: a much shorter player cast bar, the pet hangs under your frame as a small copy of it until you place it, and the experience bar shows with unit frames too.
+- All Monra UI settings are in Monra Addons (Esc menu); the separate /mui window is gone and /mui opens them there.
+- Talents: a new look with a painted column per tree, the points spent in each head and framed icons with their rank.
+- Group finder: opens in the middle and can be dragged by its header (right click the header to reset).
+- Chat: the time on lines has its own "Clock" setting, 24-hour or 12-hour with AM/PM (Chat, Lines). "Time on lines"
+  now picks only off, minutes or seconds.
+- Flight master: how long each flight takes (measured on your flights, guessed with a "~" for new routes), a countdown bar while you fly, reachable places grouped apart and the whole continent in view with flight master, zeppelin, ship and tram icons for your faction.
+- Social, spellbook, flight master and game menu: flat buttons, hairline lists, friends grouped online / offline, a Talents button under the windows and in the spellbook, and tidier talent tree heads.
+- New module Monra UI: Nameplates (experimental, off until switched on): bars in the style of the other Monra bars
+  with threat colours, cast bar with interrupt state, your debuffs and enemy buffs, quest progress, combo points,
+  target highlight and a finisher line. Focus and mouseover highlight, larger crowd control icons, a mark on buffs
+  you can remove, shields on the bar and who interrupted a cast. Settings in Monra Addons, with pictures: the
+  common ones first, everything else under "All options".
+- Action bars light up what works on the target now: interrupts and stuns during a cast, purges, dispels and ways
+  out of fear or a root.
+- Party and raid frames show a fear, stun or root, or a debuff the group can remove, in the middle of the frame.
+- New look, group finder after Guild Wars 2: a header with the eye in a ring above the window, the side tabs on a
+  strip down its left edge, and the categories as the game's paintings in thin frames.
+- Fixed: an error repeating while the Looking For Group window was open, which left the who list half in the old look.
+- Fixed: a window that loads late could keep the game's own buttons, menus and check boxes (the group finder did).
+- New look, map and quest log after Guild Wars 2: one painted window with a header, a footer with the next step,
+  quest count and your position, and tabs on its side (Quest Buddy, Quests, Party). Quest Buddy is a page of the
+  window instead of a column beside it; click a step to be led there, right-click to skip it. Without Quest Buddy
+  the steps come from your quest log. With OpenMap the window has a search field and a switch in OpenMap's menu.
+  GW2 UI's textures are used when it is installed. Without OpenMap, drag the title bar to move the window; right-click it to put
+  it back.
+- New look, tooltips after Guild Wars 2: the icon of an item or spell beside a larger name, a compact card with a bar in the
+  colour of the quality or class, player names in class colour, and no health bar under a unit's tooltip.
+- Chat: the row of buttons at the side no longer disappears when you pick another chat tab (Party, Guild, your own windows).
+- New look: the tabs under every game window hang from it as one piece; the picked one is lit in the accent colour.
+- New look, auction house: the title in the middle, a "Categories" sidebar with icons that runs to the foot of the window, quiet column headers, result rows without grey slabs, and flat buttons, boxes and check box in one style.
+  grey slabs, a Filter button as tall as Search, and the money in a footer.
+- New look, mail and auction house: a painted canvas, the title top left, the tabs in a row under it, gold main buttons. The mailbox is wide: letters on the left and the open one beside them; when writing, your characters and friends on the left.
+- Fixed: the game's own look showing for a moment when a window opened or a page changed.
+- New look, merchants: the title in the middle, the number of items over two columns of flat cards, and one footer for the repair and junk buttons, the last sold item and your money.
+- The social window shows your Battle.net friends, not only character friends, and asks the game for a fresh friend list when it opens.
+- The social window has a "Private" tab with your list from Private Friends List.
+- The buttons other addons put round the minimap are gathered in a tray: the lowest tab on the map's left side opens it.
+- The minimap after Guild Wars 2, painted like the health bars: a soft shadow and a gold line round the map, the zone's name, the clock and your coordinates on strokes of ink. Tracking, calendar and the addon tray sit on tabs grown out of the frame's left side. Made for the game's own minimap: turn off other minimap addons.
+- Buffs in the corner have a thin black edge instead of the gold line.
+- The micro menu is packed tighter on a lower panel, and the bag button beside it is smaller and shows the ordinary backpack.
+- Shields (absorbs) show as a pale stretch over the health on unit and group frames.
+- Your damage over time on the target: the health it is still going to take is marked purple on the health bar; when the whole fill is purple, it finishes the target off ("DoT KILL" where the game lets it be read).
+- On the target only your own debuffs are shown, larger and with the seconds left.
+- The chat, and the micro menu together with the bag button, can be moved in Move Frames.
+- Your buffs are no longer repeated over your own frame (debuffs still are).
+- The experience bar is painted like the health and mana bars: ink stroke behind, painted fill, brighter colours. The level sits on a badge at its left end and the percentage, larger, at its right; the rested share is shown only as the blue stretch and in the tooltip.
+- The player and target frames are narrower (210 instead of 260). A width you set yourself stays.
+
 ## 0.2.1.76
 
 - Fixed a repeating Lua error from the buff skin when an aura icon is not a plain picture.
 - Chat: the game's own window background no longer shows up behind the panel under the pointer.
-- Chat: channel names are shortened by default ("3. Trade"); point at one to see the full name. The form is picked in Lines > Channel names.
+- Chat: channel names are shortened by default ("T", "TS", "Gen", "LFG"); point at one to see the full name. The form is picked in Lines > Channel names.
 - Chat: WTS, WTB, WTT, LF, LFM, LFG, LFW and prices (480g, 30s, 1g50s) stand out in their own colours.
 - Chat: the typing line now looks like the bottom of the chat panel: same width, ground and border.
 - Chat: fixed the tabs after Combat Log (Party, Guild and your own windows) being all but invisible behind the panel.

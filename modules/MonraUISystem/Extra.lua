@@ -12,5 +12,4 @@ UI.Module("skinsystem", function()
         UI.Skin.Window(name, {})
     end
     for _, name in ipairs(DIALOGS) do UI.Skin.Frame(name, "menu") end
-    UI.Skin.Frame("ItemRefTooltip", "tooltip")
 end)

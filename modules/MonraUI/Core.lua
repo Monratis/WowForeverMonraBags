@@ -27,7 +27,7 @@ end
 local events = CreateFrame("Frame")
 events:RegisterEvent("ADDON_LOADED")
 events:SetScript("OnEvent", function(self, _, name)
-    if name ~= "MonraUI" then return end
+    if (issecretvalue and issecretvalue(name)) or name ~= "MonraUI" then return end
     ns.InitDB()
     self:UnregisterEvent("ADDON_LOADED")
 end)

@@ -13,11 +13,12 @@ local SWITCH = "MonraUIInputSwitch"
 
 local PAD_KEYS = { "PAD1", "PAD2", "PAD3", "PAD4", "PAD5", "PAD6", "PADDUP", "PADDDOWN", "PADDLEFT", "PADDRIGHT",
     "PADLSHOULDER", "PADRSHOULDER", "PADLTRIGGER", "PADRTRIGGER", "PADLSTICK", "PADRSTICK", "PADFORWARD", "PADBACK" }
-local MOVES = { "MOVEFORWARD", "MOVEBACKWARD", "STRAFELEFT", "STRAFERIGHT", "TURNLEFT", "TURNRIGHT", "JUMP" }
+local MOVES = { "MOVEFORWARD", "MOVEBACKWARD", "STRAFELEFT", "STRAFERIGHT", "TURNLEFT", "TURNRIGHT", "JUMP",
+    "SITORSTAND", "TOGGLEAUTORUN" }
 for i = 1, 12 do MOVES[#MOVES + 1] = "ACTIONBUTTON" .. i end
--- The keys one plays with. The rest (opening chat or the bags, the map) says nothing about leaving the controller.
-local PLAYING = { "^MOVE", "^STRAFE", "^TURN", "^JUMP$", "^SITORSTAND$", "^TOGGLEAUTORUN$", "ACTIONBUTTON",
-    "^MULTIACTIONBAR", "^TARGET", "^INTERACT" }
+-- The keys one plays with, aligned with MOVES so counted presses match the bindings that arm the switch.
+local PLAYING = { "^MOVEFORWARD$", "^MOVEBACKWARD$", "^STRAFELEFT$", "^STRAFERIGHT$", "^TURNLEFT$", "^TURNRIGHT$",
+    "^JUMP$", "^SITORSTAND$", "^TOGGLEAUTORUN$", "^ACTIONBUTTON%d+$" }
 
 local InputMode = {}
 UI.InputMode = InputMode
@@ -75,12 +76,19 @@ local function arm(style)
 end
 
 -- With the keyboard and mouse, the pad is always listened for.
+local cooldownTimer
+
 local function watch()
     disarm()
     wipe(presses)
     arm(Enum.InputDeviceInterfaceType.Gamepad)
     local left = COOLDOWN - (time() - (settings().switchedAt or 0))
-    if left > 0 then C_Timer.After(left + 1, function() arm(Enum.InputDeviceInterfaceType.Gamepad) end) end
+    if left > 0 and not cooldownTimer then
+        cooldownTimer = C_Timer.NewTimer(left + 1, function()
+            cooldownTimer = nil
+            arm(Enum.InputDeviceInterfaceType.Gamepad)
+        end)
+    end
 end
 
 function InputMode.SetSwitchesBack(on)
@@ -106,7 +114,7 @@ end
 
 local function createButton()
     button = CreateFrame("Button", SWITCH, UIParent, "SecureActionButtonTemplate")
-    button:RegisterForClicks("AnyUp", "AnyDown")
+    button:RegisterForClicks("AnyUp")
     button:SetAttribute("type", "macro")
     -- around the secure click, never in its way
     button:SetScript("PreClick", function()
@@ -133,7 +141,8 @@ local function isPlayingKey(key)
         .. (IsShiftKeyDown() and "SHIFT-" or "")
     local action = GetBindingAction(prefix .. key)
     -- (a held modifier with nothing of its own bound: the plain key, as when walking with Shift down)
-    if action == "" then action = GetBindingAction(key) end
+    if not action or action == "" then action = GetBindingAction(key) end
+    if not action or action == "" then return false end
     for _, pattern in ipairs(PLAYING) do
         if action:find(pattern) then return true end
     end
@@ -180,7 +189,7 @@ end
 local function start()
     if not (C_InputInterfaceStyle and Enum.InputDeviceInterfaceType and getCVar(CVAR) ~= nil) then return end
     -- A pad button reaches the interface only with the game's controller support on.
-    if getCVar("GamePadEnable") == "0" then setCVar("GamePadEnable", "1") end
+    if getCVar("GamePadEnable") == "0" then pcall(setCVar, "GamePadEnable", "1") end
     createButton()
     listener = CreateFrame("Frame", "MonraUIInputListener", UIParent)
     listener:SetFrameStrata("TOOLTIP")

@@ -48,6 +48,13 @@ local function createGroup()
         local f = raid:GetAttribute("child" .. i)
         if f then
             f:RegisterForClicks("AnyUp")
+            f:SetScript("OnEnter", function(self)
+                if not self.unit then return end
+                GameTooltip_SetDefaultAnchor(GameTooltip, self)
+                GameTooltip:SetUnit(self.unit)
+                GameTooltip:Show()
+            end)
+            f:SetScript("OnLeave", function() GameTooltip:Hide() end)
             Frames.Dress(f, { power = 4, center = true, fades = true, font = 11 })
             group.raid[i] = f
         end
@@ -56,6 +63,23 @@ local function createGroup()
     holder:SetSize(8 * 86 - 2, 5 * 38 - 2)
     UI.Movable(holder, "raid", "Raid", -620, 100)
     raid:SetPoint("TOPLEFT", holder, "TOPLEFT")
+    local pendingScale = false
+    local function syncScale()
+        if InCombatLockdown() then
+            pendingScale = true
+            return
+        end
+        pendingScale = false
+        local scale = holder:GetScale()
+        if raid:GetScale() ~= scale then raid:SetScale(scale) end
+    end
+    syncScale()
+    hooksecurefunc(holder, "SetScale", syncScale)
+    local scaleEvents = CreateFrame("Frame")
+    scaleEvents:RegisterEvent("PLAYER_REGEN_ENABLED")
+    scaleEvents:SetScript("OnEvent", function()
+        if pendingScale then syncScale() end
+    end)
     RegisterStateDriver(raid, "visibility", "[group:raid] show; hide")
 
     UI.GroupButtons = group

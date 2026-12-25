@@ -7,6 +7,7 @@ UI.Bars = Bars
 
 local SIZE, GAP = 40, 3
 local buttons = {}
+Bars.dressed = {} -- every button drawn by us, keyboard and pad alike
 
 local function short(key)
     if not key then return "" end
@@ -15,7 +16,8 @@ local function short(key)
 end
 
 -- Icon, cooldown, count, key and pressed edge: shared with the pet, stance and pad buttons.
-function Bars.Dress(b, size)
+function Bars.Dress(b, size, skipRegister)
+    if not skipRegister then Bars.dressed[#Bars.dressed + 1] = b end
     b:SetSize(size, size)
     b.bg = UI.Fill(b, "BACKGROUND", 0.07, 0.07, 0.07, 0.85)
     b.bg:SetAllPoints()
@@ -54,13 +56,25 @@ function Bars.ShowUsable(b, slot)
     if not slot or not HasAction(slot) then return end
     local usable, noMana = IsUsableAction(slot)
     local inRange = IsActionInRange(slot)
+    local state
     if UI.Secret(usable) or UI.Secret(noMana) then
-        b.icon:SetVertexColor(1, 1, 1)
+        state = 1
     elseif not UI.Secret(inRange) and inRange == false then
-        b.icon:SetVertexColor(0.9, 0.25, 0.2)
+        state = 2
     elseif usable then
-        b.icon:SetVertexColor(1, 1, 1)
+        state = 1
     elseif noMana then
+        state = 3
+    else
+        state = 4
+    end
+    if b.tintState == state then return end
+    b.tintState = state
+    if state == 1 then
+        b.icon:SetVertexColor(1, 1, 1)
+    elseif state == 2 then
+        b.icon:SetVertexColor(0.9, 0.25, 0.2)
+    elseif state == 3 then
         b.icon:SetVertexColor(0.35, 0.45, 0.95)
     else
         b.icon:SetVertexColor(0.4, 0.4, 0.4)
@@ -73,6 +87,7 @@ function Bars.ShowSlot(b, slot)
         b.icon:SetTexture(nil)
         b.count:SetText("")
         b.cooldown:Clear()
+        b.tintState = nil
         Bars.SetActive(b, false)
         return
     end
@@ -81,22 +96,27 @@ function Bars.ShowSlot(b, slot)
         b.count:SetText(C_ActionBar.GetActionDisplayCount(slot))
     else
         local n = GetActionCount(slot)
-        b.count:SetText(n > 1 and n or "")
+        b.count:SetText((not UI.Secret(n) and n and n > 1) and n or "")
     end
     Bars.ShowUsable(b, slot)
-    local active = IsCurrentAction(slot) or IsAutoRepeatAction(slot)
-    Bars.SetActive(b, not UI.Secret(active) and active)
+    local cur = IsCurrentAction(slot)
+    local rep = IsAutoRepeatAction(slot)
+    local active = (not UI.Secret(cur) and cur) or (not UI.Secret(rep) and rep) or false
+    Bars.SetActive(b, active)
 end
 
 function Bars.ShowCooldown(b, slot)
     if not slot or not HasAction(slot) then return b.cooldown:Clear() end
     if C_ActionBar.GetActionCooldownDuration then
         local info = C_ActionBar.GetActionCooldown(slot)
-        local duration = info and info.isActive and C_ActionBar.GetActionCooldownDuration(slot)
+        local isActive = info and not UI.Secret(info.isActive) and info.isActive
+        local duration = isActive and C_ActionBar.GetActionCooldownDuration(slot)
         if duration then b.cooldown:SetCooldownFromDurationObject(duration) else b.cooldown:Clear() end
     else
         local start, length = GetActionCooldown(slot)
-        if start then b.cooldown:SetCooldown(start, length) end
+        if start and length and not UI.Secret(start) and not UI.Secret(length) then
+            b.cooldown:SetCooldown(start, length)
+        end
     end
 end
 
@@ -124,10 +144,10 @@ local function lively(b)
 end
 
 -- The panel a bar sits on.
-local function backdrop(header)
+local function backdrop(header, x, y)
     local back = UI.Fill(header, "BACKGROUND", UI.STYLE.bg, 0.72)
-    back:SetPoint("TOPLEFT", -4, 4)
-    back:SetPoint("BOTTOMRIGHT", 4, -4)
+    back:SetPoint("TOPLEFT", -(x or 4), y or 4)
+    back:SetPoint("BOTTOMRIGHT", x or 4, -(y or 4))
 end
 
 local function actionButton(name, header, slot, command)
@@ -203,10 +223,16 @@ end
 Bars.Settings = barDB
 
 local bindKeys -- below
+local pendingApply = {}
 
 function Bars.Apply(n)
     local header = actionHeaders[n]
-    if not header or InCombatLockdown() then return end
+    if not header then return end
+    if InCombatLockdown() then
+        pendingApply[n] = true
+        return
+    end
+    pendingApply[n] = nil
     local set = barDB(n)
     local count, size = set.buttons, set.size
     local row = math.min(set.row, count)
@@ -235,7 +261,7 @@ function Bars.Set(n, what, value)
         set[what] = math.floor(value)
     end
     Bars.Apply(n)
-    if bindKeys then bindKeys() end
+    if bindKeys and not InCombatLockdown() then bindKeys() end
     return true
 end
 
@@ -250,9 +276,10 @@ function bindKeys()
             local set = header.bar and barDB(header.bar)
             local used = not set or (set.shown and i <= set.buttons)
             local first, second = GetBindingKey(b.command)
-            for _, key in ipairs(used and { first, second } or {}) do
+            if used then
                 -- its own click name: a key held with Shift must not read as the shift-drag above
-                SetOverrideBindingClick(header, false, key, b:GetName(), "Keybind")
+                if first then SetOverrideBindingClick(header, false, first, b:GetName(), "Keybind") end
+                if second then SetOverrideBindingClick(header, false, second, b:GetName(), "Keybind") end
             end
             b.hotkey:SetText(short(first))
         end
@@ -317,11 +344,13 @@ local pet, stance = {}, {}
 local function updatePet()
     for i, b in ipairs(pet) do
         local name, texture, isToken, isActive = GetPetActionInfo(i)
-        if isToken then texture = _G[texture] end
-        b.icon:SetTexture(name and texture or nil)
-        Bars.SetActive(b, isActive)
+        if not UI.Secret(isToken) and isToken and not UI.Secret(texture) and texture then texture = _G[texture] end
+        b.icon:SetTexture((not UI.Secret(name) and name) and texture or nil)
+        Bars.SetActive(b, not UI.Secret(isActive) and isActive)
         local start, length = GetPetActionCooldown(i)
-        if start and not UI.Secret(start) then b.cooldown:SetCooldown(start, length) end
+        if start and length and not UI.Secret(start) and not UI.Secret(length) then
+            b.cooldown:SetCooldown(start, length)
+        end
     end
 end
 
@@ -329,12 +358,13 @@ local function updateStance()
     for i, b in ipairs(stance) do
         local texture, active, castable, spell = GetShapeshiftFormInfo(i)
         if not InCombatLockdown() then
-            b:SetAttribute("spell", spell)
+            b:SetAttribute("spell", not UI.Secret(spell) and spell or nil)
             b:SetShown(i <= GetNumShapeshiftForms())
         end
         b.icon:SetTexture(texture)
-        b.icon:SetDesaturated(texture ~= nil and not castable)
-        Bars.SetActive(b, active)
+        local desat = not UI.Secret(texture) and texture ~= nil and not UI.Secret(castable) and not castable
+        b.icon:SetDesaturated(desat)
+        Bars.SetActive(b, not UI.Secret(active) and active)
     end
 end
 
@@ -363,86 +393,6 @@ local function smallBar(name, list, kind, count, command)
 end
 
 ---------------------------------------------------------------------------
--- Experience
----------------------------------------------------------------------------
--- A bar of our own along the bottom: how far into the level, rested experience on top of it, the numbers on hover.
--- The edit mode moves it and makes it shorter or longer.
-local XP_HEIGHT, XP_MIN, XP_MAX = 12, 200, 2400
-
-function Bars.CreateXP()
-    if Bars.xp then return end
-    local db = UI.DB()
-    local frame = CreateFrame("Frame", "MonraUI_XP", UIParent)
-    Bars.xp = frame
-    frame:SetSize(db.xpWidth or 900, XP_HEIGHT)
-    frame:EnableMouse(true)
-
-    -- behind: where the rested experience reaches; in front (no backdrop of its own): what is earned
-    local rested = UI.StatusBar(frame)
-    rested:SetAllPoints()
-    rested:SetStatusBarColor(0.20, 0.42, 0.80, 0.45)
-    local xp = UI.StatusBar(frame)
-    xp:SetAllPoints()
-    xp.bg:Hide()
-    xp:SetFrameLevel(rested:GetFrameLevel() + 1)
-    local top = CreateFrame("Frame", nil, frame)
-    top:SetAllPoints()
-    top:SetFrameLevel(xp:GetFrameLevel() + 1)
-    UI.Border(top)
-    -- at the left end: the game's micro menu sits over the middle of the bottom edge
-    local text = UI.Font(top, 11)
-    text:SetPoint("LEFT", 6, 0)
-
-    local function numbers()
-        local now, max = UnitXP("player"), math.max(UnitXPMax("player"), 1)
-        return now, max, GetXPExhaustion and GetXPExhaustion() or 0
-    end
-    local function update()
-        local now, max, extra = numbers()
-        local capped = GetMaxPlayerLevel and UnitLevel("player") >= GetMaxPlayerLevel()
-        frame:SetShown(UnitXPMax("player") > 0 and not capped)
-        rested:SetMinMaxValues(0, max)
-        rested:SetValue(extra > 0 and math.min(now + extra, max) or 0)
-        xp:SetMinMaxValues(0, max)
-        xp:SetValue(now)
-        if extra > 0 then
-            xp:SetStatusBarColor(0.18, 0.45, 0.90)
-            text:SetFormattedText("Level %d   %.1f%%   rested %d%%", UnitLevel("player"), now / max * 100, extra / max * 100)
-        else
-            xp:SetStatusBarColor(0.55, 0.25, 0.70)
-            text:SetFormattedText("Level %d   %.1f%%", UnitLevel("player"), now / max * 100)
-        end
-    end
-    frame:SetScript("OnEnter", function(self)
-        local now, max, extra = numbers()
-        GameTooltip_SetDefaultAnchor(GameTooltip, self)
-        GameTooltip:SetText("Experience")
-        GameTooltip:AddLine(("%d / %d"):format(now, max), 1, 1, 1)
-        GameTooltip:AddLine(("%d to the next level"):format(max - now), 1, 1, 1)
-        if extra > 0 then GameTooltip:AddLine(("%d rested"):format(extra), 0.4, 0.65, 1) end
-        GameTooltip:Show()
-    end)
-    frame:SetScript("OnLeave", function() GameTooltip:Hide() end)
-    for _, event in ipairs({ "PLAYER_XP_UPDATE", "PLAYER_LEVEL_UP", "PLAYER_ENTERING_WORLD", "UPDATE_EXHAUSTION" }) do
-        pcall(frame.RegisterEvent, frame, event)
-    end
-    frame:SetScript("OnEvent", update)
-
-    UI.Movable(frame, "xp", "Experience bar", 0, -544, {
-        width = {
-            step = 20,
-            get = function() return frame:GetWidth() * frame:GetScale() end,
-            set = function(value)
-                db.xpWidth = math.floor(math.max(XP_MIN, math.min(XP_MAX, value / frame:GetScale())) + 0.5)
-                frame:SetWidth(db.xpWidth)
-                if MonraEditMode then MonraEditMode.Follow("MonraUI:xp") end
-            end,
-        },
-    })
-    update()
-end
-
----------------------------------------------------------------------------
 -- Bags
 ---------------------------------------------------------------------------
 local function freeSlots()
@@ -454,6 +404,9 @@ local function freeSlots()
     end
     return free
 end
+
+-- the micro buttons' pictures are far narrower and lower than the buttons themselves
+local MICRO_PADDING, MICRO_PANEL = -10, 32
 
 -- The game's micro menu in our look: its ornate frame and the tile behind each button are made see-through, and
 -- one flat panel lies under them all. The buttons themselves stay the game's.
@@ -473,29 +426,70 @@ local function styleMicroMenu()
         if button.Background then button.Background:SetAlpha(0) end
         if button.PushedBackground then button.PushedBackground:SetAlpha(0) end
     end
-    backdrop(menu)
+    if not InCombatLockdown() then
+        menu.childXPadding = MICRO_PADDING
+        menu:Layout()
+    end
+    backdrop(menu, 1, (MICRO_PANEL - 40) / 2)
 end
 
--- Until the player drags it elsewhere, the bag button stands beside the micro menu, on whichever side has room.
-local function dock(b)
-    local menu = MicroMenuContainer
-    if not menu or UI.DB().pos.bags then return end
-    local right = menu:GetRight()
-    local left = right and right * menu:GetEffectiveScale() + 56 * b:GetEffectiveScale()
-        > UIParent:GetRight() * UIParent:GetEffectiveScale()
-    b.docking = true
-    b:ClearAllPoints()
-    if left then b:SetPoint("RIGHT", menu, "LEFT", -12, 0) else b:SetPoint("LEFT", menu, "RIGHT", 12, 0) end
-    b.docking = false
+local pendingMicro
+
+-- The bag button and the micro menu are one block for the edit mode. The menu is moved into it; the game takes it
+-- away for a vehicle or a pet battle and hands it back through ResetMicroMenuPosition.
+local function layMicro(block)
+    if InCombatLockdown() then
+        pendingMicro = block
+        return
+    end
+    pendingMicro = nil
+    local menu, bags = MicroMenu, MonraUI_Bags
+    local width = MICRO_PANEL
+    bags:ClearAllPoints()
+    bags:SetPoint("LEFT", block, "LEFT", 2, 0)
+    if menu and menu:GetParent() == block then
+        menu:ClearAllPoints()
+        menu:SetPoint("LEFT", bags, "RIGHT", 3, 0)
+        width = width + 4 + menu:GetWidth() * menu:GetScale()
+    end
+    block:SetSize(width + 2, MICRO_PANEL)
+end
+
+local function createMicroBlock(bags)
+    local block = CreateFrame("Frame", "MonraUI_Micro", UIParent)
+    block:SetSize(MICRO_PANEL, MICRO_PANEL)
+    bags:SetParent(block)
+    -- in the lower right corner until the player drags it, whatever the screen's shape
+    local function corner()
+        if block.docking or UI.DB().pos.micro then return end
+        block.docking = true
+        block:ClearAllPoints()
+        block:SetPoint("BOTTOMRIGHT", UIParent, "BOTTOMRIGHT", -6, 8)
+        block.docking = false
+    end
+    local function adopt()
+        if MicroMenu and not InCombatLockdown() then MicroMenu:SetParent(block) end
+        layMicro(block)
+    end
+    UI.Movable(block, "micro", "Menu and bags", 0, -530)
+    hooksecurefunc(block, "SetPoint", corner)
+    corner()
+    adopt()
+    if MicroMenu then
+        if MicroMenu.ResetMicroMenuPosition then hooksecurefunc(MicroMenu, "ResetMicroMenuPosition", adopt) end
+        for _, method in ipairs({ "Layout", "SetScale" }) do
+            hooksecurefunc(MicroMenu, method, function() layMicro(block) end)
+        end
+    end
 end
 
 -- One button in place of the game's bag bar: opens the bags, takes a dragged item, shows the free slots.
 function Bars.CreateBagButton()
     local b = CreateFrame("Button", "MonraUI_Bags", UIParent)
-    b:SetSize(40, 40)
-    backdrop(b)
+    b:SetSize(MICRO_PANEL, MICRO_PANEL)
+    backdrop(b, 2, 0)
     local icon = b:CreateTexture(nil, "ARTWORK")
-    icon:SetTexture("Interface\\Icons\\INV_Misc_Bag_10")
+    icon:SetTexture("Interface\\Buttons\\Button-Backpack-Up")
     icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
     icon:SetPoint("TOPLEFT", 1, -1)
     icon:SetPoint("BOTTOMRIGHT", -1, 1)
@@ -519,13 +513,7 @@ function Bars.CreateBagButton()
     b:RegisterEvent("BAG_UPDATE_DELAYED")
     b:RegisterEvent("PLAYER_ENTERING_WORLD")
     b:SetScript("OnEvent", update)
-    UI.Movable(b, "bags", "Bags", 930, -520)
-    -- the mover puts it at its own place on load, on a scale change and on "reset block": dock it again each time
-    hooksecurefunc(b, "SetPoint", function(self)
-        if not self.docking then dock(self) end
-    end)
-    b:HookScript("OnEvent", dock)
-    dock(b)
+    createMicroBlock(b)
     update()
 end
 
@@ -534,7 +522,7 @@ function Bars.Create()
     styleMicroMenu()
     Bars.CreateBagButton()
     pageMain(actionHeaders[1])
-    Bars.CreateXP()
+    UI.CreateXP()
 
     local petBar = smallBar("MonraUI_Pet", pet, "pet", 10, "BONUSACTIONBUTTON")
     UI.Movable(petBar, "petbar", "Pet bar", 90, -331)
@@ -551,17 +539,24 @@ function Bars.Create()
     local events = CreateFrame("Frame")
     for _, event in ipairs({ "PLAYER_ENTERING_WORLD", "ACTIONBAR_SLOT_CHANGED", "ACTIONBAR_UPDATE_COOLDOWN",
         "ACTIONBAR_UPDATE_STATE", "ACTIONBAR_UPDATE_USABLE", "SPELL_UPDATE_CHARGES", "BAG_UPDATE_DELAYED",
-        "PLAYER_TARGET_CHANGED", "PET_BAR_UPDATE", "PET_BAR_UPDATE_COOLDOWN", "UNIT_PET",
+        "PLAYER_TARGET_CHANGED", "PET_BAR_UPDATE", "PET_BAR_UPDATE_COOLDOWN",
         "UPDATE_SHAPESHIFT_FORMS", "UPDATE_SHAPESHIFT_FORM", "UPDATE_BINDINGS", "PLAYER_REGEN_ENABLED",
         "UPDATE_MACROS", "MODIFIER_STATE_CHANGED" }) do
         pcall(events.RegisterEvent, events, event)
     end
+    pcall(events.RegisterUnitEvent, events, "UNIT_PET", "player")
     local dirty = true
     for _, header in ipairs(headers) do
         header:HookScript("OnShow", function() dirty = true end)
     end
     events:SetScript("OnEvent", function(_, event)
-        if event == "UPDATE_BINDINGS" or event == "PLAYER_REGEN_ENABLED" then bindKeys() end
+        if event == "PLAYER_REGEN_ENABLED" then
+            if pendingMicro then layMicro(pendingMicro) end
+            for n in pairs(pendingApply) do Bars.Apply(n) end
+            bindKeys()
+        elseif event == "UPDATE_BINDINGS" then
+            bindKeys()
+        end
         dirty = true
     end)
     -- At most one full redraw per frame, after an event; once a second anyway, for what has none. Range has no

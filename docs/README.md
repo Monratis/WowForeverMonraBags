@@ -32,6 +32,7 @@ Read this first before inspecting or editing code. It gives you the project's ha
 
 | Document | Read When You Need To… |
 |---|---|
+| [`docs/ART_DIRECTION.md`](ART_DIRECTION.md) | Restyle or build any Monra UI window (`modules/`): the look, building blocks and what the user rejected. |
 | [`docs/ARCHITECTURE.md`](ARCHITECTURE.md) | Understand `ADDON_LOADED`/`PLAYER_LOGIN` lifecycle, `MonraBagSystemDB` / `MonraBagSystemCharDB` schemas, `settingsRev` migrations, category classification order, `ScrollSnap`, UI layout, pooling, and event coalescing. |
 | [`docs/WOW_ENGINE_AND_SAFETY.md`](WOW_ENGINE_AND_SAFETY.md) | Write Lua that passes both `luac 5.1` and Forever `16001`, avoid taint and combat lockdown bugs, guard `issecretvalue`, or modify merchant auto-sell/gear-sell, bag routing, sorting, or bag swapping. |
 | [`docs/INTEGRATIONS_AND_TESTING.md`](INTEGRATIONS_AND_TESTING.md) | Touch `MonraBagSystemAPI`, `QuestTrackerPro`/`WhoWonThat`/`Pawn`/`GearQuestForever`/`Auctionator` links, `Conflicts.lua`, locales, simulator tests (`tools/sim/wow.lua`), CI, or packaging/deployment. |

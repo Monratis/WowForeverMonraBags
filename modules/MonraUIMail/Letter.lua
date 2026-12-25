@@ -23,11 +23,11 @@ local function showCopy(text)
         copy:SetFrameStrata("DIALOG")
         copy:SetToplevel(true)
         copy:EnableMouse(true)
-        UI.Skin.Plate(copy, S.bg, 1, nil, S.trim, 0.8)
+        UI.Skin.Plate(copy, S.bg, 1, nil, S.edge, 0.8)
         copy.title = UI.Font(copy, 13, "LEFT")
         copy.title:SetPoint("TOPLEFT", 10, -9)
         copy.title:SetText("Copy the letter: Ctrl+C, then Esc")
-        UI.Color(copy.title, S.heading)
+        UI.Color(copy.title, S.text)
 
         local scroll = CreateFrame("ScrollFrame", nil, copy, "UIPanelScrollFrameTemplate")
         scroll:SetPoint("TOPLEFT", 10, -32)
@@ -55,16 +55,34 @@ local function showCopy(text)
     copy.box:HighlightText()
 end
 
+local function cleanText(v, fallback)
+    if UI.Secret(v) or type(v) ~= "string" then return fallback end
+    return v
+end
+
+local function utf8Cut(s, maxBytes)
+    if #s <= maxBytes then return s end
+    local pos = maxBytes
+    while pos > 0 do
+        local b = s:byte(pos + 1)
+        if not b or b < 128 or b >= 192 then break end
+        pos = pos - 1
+    end
+    return s:sub(1, pos)
+end
+
 -- a new letter: Fwd and the text of this one, for the Send tab
 local function forward()
     local index = openIndex()
     if not index then return end
-    local _, _, sender, subject = GetInboxHeaderInfo(index)
-    local body = GetInboxText(index) or ""
+    local _, _, rawSender, rawSubject = GetInboxHeaderInfo(index)
+    local sender = cleanText(rawSender, "?")
+    local subject = cleanText(rawSubject, "")
+    local body = cleanText(GetInboxText(index), "")
     MailFrameTab_OnClick(nil, 2)
-    local line = ("Fwd: %s"):format(subject or "")
-    SendMailSubjectEditBox:SetText(line:sub(1, 64))
-    SendMailBodyEditBox:SetText(("---- Forwarded from %s ----\n%s"):format(sender or "?", body):sub(1, 500))
+    local line = ("Fwd: %s"):format(subject)
+    SendMailSubjectEditBox:SetText(utf8Cut(line, 64))
+    SendMailBodyEditBox:SetText(utf8Cut(("---- Forwarded from %s ----\n%s"):format(sender, body), 500))
     SendMailNameEditBox:SetFocus()
 end
 
@@ -75,7 +93,7 @@ function L.Build()
     L.copyButton = copyButton
     copyButton:SetScript("OnClick", function()
         local index = openIndex()
-        if index then showCopy((GetInboxText(index))) end
+        if index then showCopy(cleanText(GetInboxText(index), "")) end
     end)
 
     local forwardButton = ns.Button(OpenMailFrame, "Forward", 72, 20)

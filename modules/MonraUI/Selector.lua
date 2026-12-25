@@ -12,7 +12,7 @@ local MOVES = { PADDUP = "up", PADDDOWN = "down", PADDLEFT = "left", PADDRIGHT =
 -- a trigger may also count as Shift or Ctrl for the game, so every key is bound with those too
 local PREFIX = { "", "SHIFT-", "CTRL-", "CTRL-SHIFT-", "ALT-", "ALT-SHIFT-", "ALT-CTRL-", "ALT-CTRL-SHIFT-" }
 
-local controller, holder, highlight, cast, legend = nil, nil, nil, {}, {}
+local controller, holder, highlight, legend = nil, nil, nil, {}
 local users, picks, list = {}, {}, {} -- who asked for it; unit frame -> buffs to give; the walk
 
 -- (restricted snippets cannot define functions: `set` and `draw` say what is left to do at the end)
@@ -120,7 +120,7 @@ local function paintLegend(what)
     for i, slot in ipairs(legend) do
         local icon
         if buffs then
-            icon = buffs[i] and C_Spell.GetSpellTexture(buffs[i])
+            icon = buffs[i] and C_Spell and C_Spell.GetSpellTexture and C_Spell.GetSpellTexture(buffs[i])
         elseif set and UI.Healer then
             local _, _, picture = UI.Healer.Describe(Selector.DB()[set][i])
             icon = picture
@@ -185,8 +185,9 @@ local function create()
 
     for i = 1, 4 do
         local b = CreateFrame("Button", "MonraUI_HealCast" .. i, UIParent, "SecureActionButtonTemplate")
-        b:RegisterForClicks("AnyDown", "AnyUp")
-        cast[i] = b
+        -- keep click registration and useOnKeyDown aligned so casts fire once on release
+        b:RegisterForClicks("AnyUp")
+        b:SetAttribute("useOnKeyDown", false)
         SecureHandlerSetFrameRef(controller, "cast" .. i, b)
     end
 end
@@ -198,6 +199,7 @@ function Selector.Refresh()
     if not controller or InCombatLockdown() then return end
     local pad = Selector.DB()
     ClearOverrideBindings(controller)
+    highlight:Hide()
     ClearOverrideBindings(holder)
 
     -- the walk: the tanks first, then the group as it stands on screen; alone, the unit frames
@@ -277,12 +279,21 @@ function Selector.Use(who)
             if event == "PLAYER_REGEN_DISABLED" then
                 -- attributes and bindings can still be written during this event
                 fighting = true
+                if not users.healer then
+                    ClearOverrideBindings(controller)
+                    highlight:Hide()
+                end
                 bind()
                 return
             end
             fighting = false
             Selector.Refresh()
         end)
+        if MonraGamepad and MonraGamepad.OnStyleChanged then
+            MonraGamepad.OnStyleChanged(function()
+                if not InCombatLockdown() then bind() end
+            end)
+        end
     end
     Selector.Refresh()
 end

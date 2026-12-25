@@ -1,0 +1,138 @@
+-- What an ally needs help with, in the middle of their frame: a fear, stun or root, else a debuff the group can
+-- remove. The rim has the colour of its kind, which the game may hide in a fight: it goes straight into the rim.
+local F = MonraUI
+local UI = F.UI
+
+local FILTERS = { "HARMFUL|CROWD_CONTROL", "HARMFUL|RAID_PLAYER_DISPELLABLE" }
+-- the game's numbers: none, magic, curse, disease, poison
+local KINDS = { [0] = { 0.90, 0.15, 0.10 }, { 0.25, 0.60, 1 }, { 0.65, 0.20, 1 }, { 0.70, 0.45, 0.10 }, { 0.15, 0.80, 0.20 } }
+
+local kinds
+local function curve()
+    if kinds or not (C_CurveUtil and C_CurveUtil.CreateColorCurve) then return kinds end
+    kinds = C_CurveUtil.CreateColorCurve()
+    if Enum.LuaCurveType then kinds:SetType(Enum.LuaCurveType.Step) end
+    for kind = 0, 11 do
+        local c = KINDS[kind] or KINDS[0]
+        kinds:AddPoint(kind, CreateColor(c[1], c[2], c[3], 1))
+    end
+    return kinds
+end
+
+local function on() return UI.DB().afflictions ~= false end
+
+local function markOf(f)
+    if f.affliction then return f.affliction end
+    local mark = CreateFrame("Frame", nil, f)
+    local size = math.max(20, math.floor(f:GetHeight() * 0.7))
+    mark:SetSize(size, size)
+    mark:SetPoint("CENTER")
+    mark:SetFrameLevel(f:GetFrameLevel() + 7)
+    mark.rim = UI.Fill(mark, "BACKGROUND", 1, 1, 1, 1)
+    mark.rim:SetAllPoints()
+    mark.icon = mark:CreateTexture(nil, "ARTWORK")
+    mark.icon:SetPoint("TOPLEFT", 2, -2)
+    mark.icon:SetPoint("BOTTOMRIGHT", -2, 2)
+    mark.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    mark.cooldown = CreateFrame("Cooldown", nil, mark, "CooldownFrameTemplate")
+    mark.cooldown:SetAllPoints(mark.icon)
+    mark.cooldown:SetReverse(true)
+    mark:Hide()
+    f.affliction = mark
+    return mark
+end
+
+local function find(unit)
+    local get = C_UnitAuras and C_UnitAuras.GetAuraDataByIndex
+    for _, filter in ipairs(FILTERS) do
+        local ok, aura = pcall(get or error, unit, 1, filter)
+        if ok and aura then return aura end
+    end
+end
+
+local function update(f)
+    if not f:IsVisible() then return end
+    local unit = f.unit
+    local aura = on() and unit and UnitExists(unit) and find(unit)
+    if not aura then
+        if f.affliction then f.affliction:Hide() end
+        return
+    end
+    local mark, id = markOf(f), aura.auraInstanceID
+    mark.icon:SetTexture(aura.icon)
+    mark.rim:SetVertexColor(KINDS[0][1], KINDS[0][2], KINDS[0][3], 1)
+    if curve() and C_UnitAuras.GetAuraDispelTypeColor then
+        local ok, c = pcall(C_UnitAuras.GetAuraDispelTypeColor, unit, id, curve())
+        if ok and c then mark.rim:SetVertexColor(c:GetRGBA()) end
+    end
+    local timed, duration = pcall(C_UnitAuras.GetAuraDuration, unit, id)
+    if timed and duration then mark.cooldown:SetCooldownFromDurationObject(duration) else mark.cooldown:Clear() end
+    mark:Show()
+end
+
+local buttons = {}
+local function updateAll()
+    for _, f in ipairs(buttons) do update(f) end
+end
+
+-- its switch, over two frames as the group would see them: a magic effect and a poison
+UI.HubPage(function(api, parent)
+    local page, layout = api.Settings.RegisterVerticalLayoutSubcategory(parent, "Party and raid")
+    local C = UI.HubControls(api, page)
+    C.check("afflictions", "Effects to help with, on the frames", on, function(value)
+        UI.DB().afflictions = value
+        updateAll()
+    end, "A fear, stun or root on an ally, else a debuff your group can remove.")
+    layout:AddInitializer(api.CreatePreviewInitializer("On a party frame", function(frame)
+        local marks = {}
+        for i, sample in ipairs({ { 1, 136071 }, { 4, 136016 } }) do
+            local f = CreateFrame("Frame", nil, frame)
+            f:SetSize(110, 44)
+            f:SetPoint("TOP", (i * 2 - 3) * 64, -4)
+            UI.Fill(f, "BACKGROUND", 0.45, 0.82, 0.08, 0.5):SetAllPoints()
+            local mark = markOf(f)
+            local colour = KINDS[sample[1]]
+            mark.rim:SetVertexColor(colour[1], colour[2], colour[3], 1)
+            mark.icon:SetTexture(sample[2])
+            marks[i] = mark
+        end
+        local function paint()
+            for _, mark in ipairs(marks) do mark:SetShown(on()) end
+        end
+        paint()
+        return 52, paint
+    end))
+end)
+
+local function isGroupUnit(unit)
+    return type(unit) == "string"
+        and (unit == "player" or unit:find("^party%d+$") ~= nil or unit:find("^raid%d+$") ~= nil)
+end
+
+local function build()
+    local group = UI.GroupButtons
+    if not group then return end
+    for _, list in ipairs({ group.party, group.raid }) do
+        for _, f in pairs(list) do
+            buttons[#buttons + 1] = f
+            -- a raid button gets its unit later, and another one when the group is sorted anew
+            f:HookScript("OnShow", update)
+        end
+    end
+    if not InCombatLockdown() then
+        for _, f in ipairs(buttons) do markOf(f) end
+    end
+    local events = CreateFrame("Frame")
+    events:RegisterEvent("UNIT_AURA")
+    events:RegisterEvent("GROUP_ROSTER_UPDATE")
+    events:RegisterEvent("PLAYER_ENTERING_WORLD")
+    events:SetScript("OnEvent", function(_, event, unit)
+        if event == "UNIT_AURA" and not isGroupUnit(unit) then return end
+        for _, f in ipairs(buttons) do
+            if f:IsVisible() and (event ~= "UNIT_AURA" or f.unit == unit) then update(f) end
+        end
+    end)
+    updateAll()
+end
+
+UI.Module("group", build)

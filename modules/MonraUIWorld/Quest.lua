@@ -25,12 +25,16 @@ local DIM = { "QuestProgressRequiredMoneyText", "QuestInfoRequiredMoneyText", "Q
     "QuestInfoRewardsFrame.XPFrame.ReceiveText" }
 
 -- a global by its name, or a piece of one: "QuestInfoRewardsFrame.Header"
+local namedCache = {}
 local function named(path)
+    local cached = namedCache[path]
+    if cached ~= nil then return cached or nil end
     local object = _G
     for key in path:gmatch("[^.]+") do
         if type(object) ~= "table" and type(object) ~= "userdata" then return nil end
         object = object[key]
     end
+    if object ~= nil then namedCache[path] = object end
     return object
 end
 
@@ -53,7 +57,7 @@ end
 -- every item row shown under a panel
 local function rows(frame, depth)
     for _, child in ipairs({ frame:GetChildren() }) do
-        if child.IsShown and child:IsShown() then
+        if not (child.IsForbidden and child:IsForbidden()) and child.IsShown and child:IsShown() then
             if child.NameFrame and child.Icon and child.Name then row(child) end
             if depth > 0 then rows(child, depth - 1) end
         end

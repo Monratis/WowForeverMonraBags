@@ -50,21 +50,33 @@ local function bareFrame(frame)
     end
 end
 
+local COLUMN_ART = { "Bg", "TopFiligree", "BottomFiligree", "TLCorner", "TRCorner", "BRCorner", "BLCorner",
+    "LeftBar", "RightBar", "TopBar", "BottomBar" }
+local MEMBER_KEYS = { "Level", "Zone", "Rank", "Note", "GuildInfo" }
+local MINMAX_KEYS = { "MaximizeButton", "MinimizeButton" }
+local SIDE_TABS = { "ChatTab", "RosterTab", "GuildBenefitsTab", "GuildInfoTab", "GuildPreferredPlaySettingsTab" }
+local DROPDOWNS = { "StreamDropdown", "GuildMemberListDropdown", "CommunityMemberListDropdown",
+    "CommunitiesListDropdown" }
+local INSET_BORDERS = { "InsetBorderTopLeft", "InsetBorderTopRight", "InsetBorderBottomLeft",
+    "InsetBorderBottomRight", "InsetBorderLeft", "InsetBorderRight", "InsetBorderTop", "InsetBorderBottom" }
+
 -- the community column: the gold filigree and border go, a flat field behind the rows
 local function column(list)
-    for _, key in ipairs({ "Bg", "TopFiligree", "BottomFiligree", "TLCorner", "TRCorner", "BRCorner", "BLCorner",
-        "LeftBar", "RightBar", "TopBar", "BottomBar" }) do
+    for _, key in ipairs(COLUMN_ART) do
         clear(list[key])
     end
     -- the frames inside the column (its inset, the bars and the ornaments of the list's header and footer): no art
     for _, child in ipairs({ list:GetChildren() }) do
-        if child ~= list.ScrollBox then bareFrame(child) end
+        if child ~= list.ScrollBox and not (child.IsForbidden and child:IsForbidden()) then bareFrame(child) end
     end
     bareFrame(list)
     UI.Skin.Plate(list, STYLE.field, 0.6, nil, STYLE.trim, 0.25)
     local target = list.ScrollBox and list.ScrollBox.ScrollTarget
     for _, child in ipairs(target and { target:GetChildren() } or {}) do
-        if child.Selection and child.GetHighlightTexture then entry(child) end
+        if not (child.IsForbidden and child:IsForbidden()) and child:IsShown()
+            and child.Selection and child.GetHighlightTexture then
+            entry(child)
+        end
     end
 end
 
@@ -101,7 +113,8 @@ end
 local function lift(text)
     if not (text and text.GetTextColor) then return end
     local r, g, b = text:GetTextColor()
-    if r and not UI.Secret(r) and math.max(r, g, b) < 0.7 and math.abs(r - b) < 0.05 then
+    if r and not UI.Secret(r) and not UI.Secret(g) and not UI.Secret(b)
+        and math.max(r, g, b) < 0.7 and math.abs(r - b) < 0.05 then
         UI.Color(text, STYLE.dim)
     end
 end
@@ -110,9 +123,11 @@ end
 local function members(list)
     local target = list and list.ScrollBox and list.ScrollBox.ScrollTarget
     for _, row in ipairs(target and { target:GetChildren() } or {}) do
-        local name = row.NameFrame
-        if name then lift(name.Name) end
-        for _, key in ipairs({ "Level", "Zone", "Rank", "Note", "GuildInfo" }) do lift(row[key]) end
+        if not (row.IsForbidden and row:IsForbidden()) and row:IsShown() then
+            local name = row.NameFrame
+            if name then lift(name.Name) end
+            for _, key in ipairs(MEMBER_KEYS) do lift(row[key]) end
+        end
     end
 end
 
@@ -123,7 +138,7 @@ end
 
 -- the window's top-right buttons: flat, the game's arrow kept in the theme's colour
 local function minMax(holder)
-    for _, key in ipairs({ "MaximizeButton", "MinimizeButton" }) do
+    for _, key in ipairs(MINMAX_KEYS) do
         local b = holder and holder[key]
         if b and b.GetNormalTexture then
             clear(b.GetPushedTexture and b:GetPushedTexture())
@@ -141,17 +156,15 @@ end
 
 local function communities(frame)
     clear(frame.PortraitOverlay) -- the round guild picture at the top left
-    for _, key in ipairs({ "InsetBorderTopLeft", "InsetBorderTopRight", "InsetBorderBottomLeft",
-        "InsetBorderBottomRight", "InsetBorderLeft", "InsetBorderRight", "InsetBorderTop", "InsetBorderBottom" }) do
+    for _, key in ipairs(INSET_BORDERS) do
         clear(frame[key])
     end
     if frame.CommunitiesList then column(frame.CommunitiesList) end
-    for _, key in ipairs({ "ChatTab", "RosterTab", "GuildBenefitsTab", "GuildInfoTab", "GuildPreferredPlaySettingsTab" }) do
+    for _, key in ipairs(SIDE_TABS) do
         local tab = frame[key]
         if tab and tab:IsShown() then sideTab(tab) end
     end
-    for _, key in ipairs({ "StreamDropdown", "GuildMemberListDropdown", "CommunityMemberListDropdown",
-        "CommunitiesListDropdown" }) do
+    for _, key in ipairs(DROPDOWNS) do
         local dropdown = frame[key]
         if dropdown and dropdown:IsShown() then picker(dropdown) end
     end

@@ -12,6 +12,7 @@ One core and modules, each an addon of its own. All ship from this repo and one 
 | `MonraUIRaidFrames` | `modules/MonraUIRaidFrames` | party column, raid header |
 | `MonraUIHealer` | `modules/MonraUIHealer` | click casting, tank frames, healing with a controller |
 | `MonraUIBuffs` | `modules/MonraUIBuffs` | missing buffs on the left click |
+| `MonraUINameplates` | `modules/MonraUINameplates` | nameplates over the game's own (left unseen, so clicks work): threat, casts, debuffs, quest progress; `db.ui.nameplates` |
 | `MonraUIActionBars` | `modules/MonraUIActionBars` | 8 action bars, pet and stance bars, XP, gamepad cross bar |
 
 Every module depends on `MonraUI` (which depends on `MonraLibraries`) and has `## Group: MonraUI`.

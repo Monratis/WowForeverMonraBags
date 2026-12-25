@@ -860,13 +860,34 @@ local function StartFight()
     -- a pop-up left open would stay on screen with nothing driving it
     CloseMenu()
     if away then StepAway(false) end
-    local index = {}
-    for i, widget in ipairs(list) do index[widget] = i end
+    local index, cx, cy = {}, {}, {}
+    for i, widget in ipairs(list) do
+        index[widget] = i
+        local x, y = Center(widget)
+        cx[i], cy[i] = x, y
+    end
     for i, widget in ipairs(list) do
         header:SetAttribute("name" .. i, widget:GetName())
+        local fx, fy = cx[i], cy[i]
         for direction in pairs(DIRECTIONS) do
-            local to = Pad.Neighbour(widget, direction, list)
-            header:SetAttribute(direction .. i, to and index[to] or nil)
+            local best, bestScore
+            if fx then
+                for j = 1, #list do
+                    if j ~= i and cx[j] then
+                        local dx, dy = cx[j] - fx, cy[j] - fy
+                        local along, across
+                        if direction == "RIGHT" then along, across = dx, math.abs(dy)
+                        elseif direction == "LEFT" then along, across = -dx, math.abs(dy)
+                        elseif direction == "UP" then along, across = dy, math.abs(dx)
+                        else along, across = -dy, math.abs(dx) end
+                        if along > 1 then
+                            local score = along + 2.5 * across
+                            if not bestScore or score < bestScore then best, bestScore = j, score end
+                        end
+                    end
+                end
+            end
+            header:SetAttribute(direction .. i, best)
         end
     end
     local at = focused and index[focused] or 1

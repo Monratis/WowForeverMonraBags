@@ -1528,7 +1528,7 @@ local function DrawPicture(f, view)
     local slotSize, spacing = Data.SLOT_SIZE, Data.SLOT_SPACING
     local gridW = cols * slotSize + (cols - 1) * spacing
     _tileOpts.relayout = false
-    local scan = Data.ScanBags({ onlyReagent = false })
+    local scan = Data.ScanBags({ onlyReagent = false, scope = "picture" })
     _sidebar:SetActiveView(view)
     _sidebar:Rebuild(scan.counts, scan.totalItems)
     _content:SetWidth(gridW)

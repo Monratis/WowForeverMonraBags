@@ -46,6 +46,11 @@ end
 local function arrow(frame)
     local button = frame.CollapseAndExpandButton
     if type(button) ~= "table" or not button.GetObjectType then return end
+    local m = made[button]
+    if m and m.arrowDone then return end
+    m = m or {}
+    m.arrowDone = true
+    made[button] = m
     for _, key in ipairs({ "NormalTexture", "PushedTexture" }) do
         local region = button[key]
         if type(region) == "table" and region.SetDesaturated then

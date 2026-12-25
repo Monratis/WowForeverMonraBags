@@ -9,7 +9,8 @@ local function quietRim(frame)
         if child:GetObjectType() == "Frame" and not (child.IsForbidden and child:IsForbidden()) then
             for _, region in ipairs({ child:GetRegions() }) do
                 local art = region:GetObjectType() == "Texture" and region.GetAtlas and region:GetAtlas()
-                if type(art) == "string" and art:find("DiamondMetal", 1, true) and not art:find("Header", 1, true) then
+                if type(art) == "string" and not UI.Secret(art) and art:find("DiamondMetal", 1, true)
+                    and not art:find("Header", 1, true) then
                     region:SetAlpha(0)
                 end
             end
@@ -18,8 +19,8 @@ local function quietRim(frame)
 end
 
 UI.Module("skinsystem", function()
-    UI.Skin.Frame("GameMenuFrame", quietRim)
     UI.Skin.Frame("GameMenuFrame", function(frame)
+        quietRim(frame)
         local header = frame.Header
         if header and header.Text then UI.Skin.Heading(header, header.Text) end
     end)

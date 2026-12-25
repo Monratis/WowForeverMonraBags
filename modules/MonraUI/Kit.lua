@@ -107,7 +107,7 @@ function Kit.Bar(parent, width, height)
     local label = text(bar, 10, TEXT, "CENTER")
     label:SetPoint("CENTER")
     function bar:Set(value, max, words, r, g, b)
-        local part = (max and max > 0) and math.max(0, math.min(1, value / max)) or 0
+        local part = (value and max and max > 0) and math.max(0, math.min(1, value / max)) or 0
         fill:SetShown(part > 0)
         fill:SetWidth(math.max(1, width * part))
         fill:SetColorTexture(r or GOLD[1], g or GOLD[2], b or GOLD[3], 0.75)
@@ -117,6 +117,21 @@ function Kit.Bar(parent, width, height)
 end
 
 ---------------------------------------------------------------------------
+-- The picked row: a gold light from the left and a bar at its edge. :SetShown
+function Kit.Picked(row)
+    local glow = tex(row, "BACKGROUND", 1)
+    fade(glow, "HORIZONTAL", GOLD[1], GOLD[2], GOLD[3], 0.30, 0.02)
+    glow:SetAllPoints()
+    local bar = tex(row, "BORDER", 0, GOLD_TEXT[1], GOLD_TEXT[2], GOLD_TEXT[3], 1)
+    bar:SetPoint("TOPLEFT")
+    bar:SetPoint("BOTTOMLEFT")
+    bar:SetWidth(2)
+    return { SetShown = function(_, shown)
+        glow:SetShown(shown)
+        bar:SetShown(shown)
+    end }
+end
+
 -- A scrolling list of pooled rows.
 -- opts: x, y, width, rows, height; build(row), draw(row, item), click(item, row, button), enter(row, item)
 ---------------------------------------------------------------------------
@@ -176,9 +191,11 @@ function Kit.List(parent, opts)
         row:SetSize(opts.width, opts.height - 1)
         row:SetPoint("TOPLEFT", 0, -(i - 1) * opts.height)
         row:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-        local band = tex(row, "BACKGROUND", 0)
-        fade(band, "HORIZONTAL", 1, 1, 1, i % 2 == 1 and 0.06 or 0.02, 0.01)
-        band:SetAllPoints()
+        -- a hairline under each row, no bands and no boxes (docs/ART_DIRECTION.md)
+        local band = tex(row, "BACKGROUND", 0, 1, 1, 1, 0.07)
+        band:SetPoint("BOTTOMLEFT", 4, -1)
+        band:SetPoint("BOTTOMRIGHT", -4, -1)
+        band:SetHeight(1)
         row.band = band
         local hi = tex(row, "HIGHLIGHT", 0, GOLD[1], GOLD[2], GOLD[3], 0.14)
         hi:SetAllPoints()
@@ -202,25 +219,47 @@ local ORDER = { MonraCharacterFrame = 1, MonraQuestFrame = 2, MonraSpellFrame = 
 local NAMES = { MonraCharacterFrame = "Character", MonraQuestFrame = "Quests", MonraSpellFrame = "Spellbook",
     MonraSocialFrame = "Social", MonraMacroFrame = "Macros" }
 local made = {}
+local linkVersion = 0
+
+-- the talent trees are the game's own window
+function Kit.OpenTalents()
+    if InCombatLockdown() then return Kit.Say(ERR_NOT_IN_COMBAT or "Not in combat.") end
+    if PlayerSpellsUtil and PlayerSpellsUtil.ToggleClassTalentOrSpecFrame then
+        PlayerSpellsUtil.ToggleClassTalentOrSpecFrame()
+    elseif ToggleTalentFrame then
+        ToggleTalentFrame()
+    end
+end
 
 local function links(window)
-    if window.links or window.opts.alone then return end
+    if window.opts.alone or window.linkVersion == linkVersion then return end
+    window.linkVersion = linkVersion
     local others = {}
     for name, other in pairs(made) do
         if other ~= window and NAMES[name] then others[#others + 1] = { name = name, window = other } end
     end
-    table.sort(others, function(a, b) return ORDER[a.name] < ORDER[b.name] end)
-    window.links = {}
+    others[#others + 1] = { name = "Talents", open = Kit.OpenTalents }
+    local function rank(entry) return ORDER[entry.name] or ORDER.MonraSpellFrame + 0.5 end
+    table.sort(others, function(a, b) return rank(a) < rank(b) end)
+    window.links = window.links or {}
     for i, entry in ipairs(others) do
-        local button = Kit.Button(window, NAMES[entry.name], 104, function()
-            window:Hide()
-            entry.window:Show()
-        end)
+        local button = window.links[i]
+        if not button then
+            button = Kit.Button(window, NAMES[entry.name] or entry.name, 104, function(self)
+                window:Hide()
+                if self.target.open then self.target.open() else self.target.window:Show() end
+            end)
+            local back = tex(button, "BACKGROUND", -1, 0.04, 0.045, 0.06, 0.95)
+            back:SetAllPoints()
+            window.links[i] = button
+        end
+        button.target = entry
+        button:SetText(NAMES[entry.name] or entry.name)
+        button:ClearAllPoints()
         button:SetPoint("TOPRIGHT", window, "BOTTOMRIGHT", -(#others - i) * 108, -4)
-        local back = tex(button, "BACKGROUND", -1, 0.04, 0.045, 0.06, 0.95)
-        back:SetAllPoints()
-        window.links[i] = button
+        button:Show()
     end
+    for i = #others + 1, #window.links do window.links[i]:Hide() end
 end
 
 ---------------------------------------------------------------------------
@@ -294,7 +333,7 @@ local function marks(window)
     if not on then unmark(window) end
 end
 
-local function select(window, index)
+local function select(window, index, skipRefresh)
     unmark(window)
     window.at = index
     for i, page in ipairs(window.pages) do
@@ -306,7 +345,7 @@ local function select(window, index)
             for _, line in ipairs(tab.under) do line:SetShown(tab.on) end
         end
     end
-    refresh(window)
+    if not skipRefresh then refresh(window) end
     marks(window)
     if window.nav then window.nav.SetIndex(1) end
 end
@@ -441,36 +480,49 @@ function Kit.Window(opts)
         page:SetAllPoints(window)
         page.padSkip = true
         page.def, page.window, page.lists = def, window, {}
+        local eventSet = {}
         window.pages[i] = page
         if def.build then def.build(page) end
         page:SetShown(i == 1)
-        for _, event in ipairs(def.events or {}) do events[event] = true end
+        for _, event in ipairs(def.events or {}) do
+            events[event] = true
+            eventSet[event] = true
+        end
+        page.eventSet = eventSet
     end
 
     local dirty
+    local function onDirtyTick(self)
+        self:SetScript("OnUpdate", nil)
+        if dirty then
+            dirty = nil
+            if self:IsShown() then refresh(self) end
+        end
+    end
     for event in pairs(events) do pcall(window.RegisterEvent, window, event) end
     window:SetScript("OnEvent", function(self, event, unit)
         if not self:IsShown() then return end
-        if event:sub(1, 5) == "UNIT_" and unit ~= "player" then return end
-        dirty = true
         local page = current(self)
+        if not page.eventSet[event] then return end
+        if event:sub(1, 5) == "UNIT_" and (UI.Secret(unit) or unit ~= "player") then return end
+        if not dirty then
+            dirty = true
+            self:SetScript("OnUpdate", onDirtyTick)
+        end
         if page.def.event then page.def.event(page, event) end
     end)
-    window:SetScript("OnUpdate", function(self)
-        if dirty then
-            dirty = nil
-            refresh(self)
-        end
-    end)
     made[opts.name] = window
+    linkVersion = linkVersion + 1
     window:SetScript("OnShow", function(self)
         links(self)
-        self:SetScale(math.min(1, (UIParent:GetHeight() - 110) / Kit.H, (UIParent:GetWidth() - 40) / Kit.W))
+        self:SetScale(math.max(0.5, math.min(1, (UIParent:GetHeight() - 110) / Kit.H, (UIParent:GetWidth() - 40) / Kit.W)))
         refresh(self)
         marks(self)
         PlaySound(SOUNDKIT.IG_CHARACTER_INFO_OPEN)
     end)
     window:SetScript("OnHide", function(self)
+        dirty = nil
+        self:SetScript("OnUpdate", nil)
         unmark(self)
         for _, page in ipairs(self.pages) do
             if page.def.hidden then page.def.hidden(page) end
@@ -495,10 +547,15 @@ function Kit.Window(opts)
         local _, index = self:Page(key or self.pages[1].def.key)
         index = index or 1
         if self:IsShown() and self.at == index then self:Hide() return end
-        select(self, index)
-        self:Show()
+        if self:IsShown() then
+            select(self, index)
+        else
+            -- OnShow performs the refresh once the window is visible
+            select(self, index, true)
+            self:Show()
+        end
     end
-    select(window, 1)
+    select(window, 1, true)
     return window
 end
 
@@ -653,12 +710,12 @@ function Kit.Sheet(parent, x, y, width, height)
         self:SetVerticalScroll(self.at)
     end
 
-    function scroll:Write(lines)
+    function scroll:Write(entries)
         local top, used = 0, {}
-        for _, line in ipairs(lines) do
+        for _, line in ipairs(entries) do
             local kind, words = line[1], line[2]
-            if words and words ~= "" then
-                local style = STYLES[kind]
+            local style = STYLES[kind]
+            if style and words and words ~= "" then
                 parts[kind] = parts[kind] or {}
                 used[kind] = (used[kind] or 0) + 1
                 local f = parts[kind][used[kind]]
@@ -688,5 +745,7 @@ end
 
 function Kit.Coins(amount)
     local coins = C_CurrencyInfo and C_CurrencyInfo.GetCoinTextureString or GetMoneyString
-    return coins and coins(amount) or ("%dg %ds %dc"):format(amount / 10000, amount / 100 % 100, amount % 100)
+    if coins then return coins(amount) end
+    amount = math.floor(amount or 0)
+    return ("%dg %ds %dc"):format(math.floor(amount / 10000), math.floor(amount / 100) % 100, amount % 100)
 end

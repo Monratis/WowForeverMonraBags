@@ -17,6 +17,7 @@ end
 -- the buttons at the end of a row (travel pass, summon): the game's grey box goes; a flat square with a mark in its
 -- place, dim when the button is off, lighter under the pointer
 local MARKS = { travelPassButton = ">", summonButton = "+" }
+local BTN_TEX_GETTERS = { "GetNormalTexture", "GetPushedTexture", "GetDisabledTexture", "GetHighlightTexture" }
 local function travel(button, ours, key)
     ours.buttons = ours.buttons or {}
     local mine = ours.buttons[key]
@@ -26,7 +27,7 @@ local function travel(button, ours, key)
         mine.glyph:SetText(MARKS[key])
         ours.buttons[key] = mine
     end
-    for _, get in ipairs({ "GetNormalTexture", "GetPushedTexture", "GetDisabledTexture", "GetHighlightTexture" }) do
+    for _, get in ipairs(BTN_TEX_GETTERS) do
         clear(button[get] and button[get](button))
     end
     local on = button:IsEnabled() and true or false
@@ -62,7 +63,7 @@ local function row(button)
         UI.Tint(hover, STYLE.accent, 0.2)
     end
     local r, g, b = button.name:GetTextColor()
-    if r and not UI.Secret(r) then ours.mark:SetColorTexture(r, g, b, 1) end
+    if r and not UI.Secret(r) and not UI.Secret(g) and not UI.Secret(b) then ours.mark:SetColorTexture(r, g, b, 1) end
     for key in pairs(MARKS) do
         if button[key] then travel(button[key], ours, key) end
     end
@@ -70,11 +71,13 @@ end
 
 local function rows(list)
     for _, child in ipairs({ list:GetChildren() }) do
-        if child.background and child.name and child.GetHighlightTexture then
-            row(child)
-        else
-            -- the lines between online and offline
-            for _, region in ipairs({ child:GetRegions() }) do clear(region) end
+        if not (child.IsForbidden and child:IsForbidden()) and child:IsShown() then
+            if child.background and child.name and child.GetHighlightTexture then
+                row(child)
+            else
+                -- the lines between online and offline
+                for _, region in ipairs({ child:GetRegions() }) do clear(region) end
+            end
         end
     end
 end
@@ -112,7 +115,9 @@ local function friends(frame)
     local header = frame.FriendsTabHeader or _G.FriendsTabHeader
     if header then
         local system = header.tabSystem or header.TabSystem
-        for _, child in ipairs(system and { system:GetChildren() } or {}) do tab(child) end
+        for _, child in ipairs(system and { system:GetChildren() } or {}) do
+            if not (child.IsForbidden and child:IsForbidden()) then tab(child) end
+        end
         local menu = header.BattlenetFrame and header.BattlenetFrame.ContactsMenuButton
         if menu then
             clear(menu:GetNormalTexture())

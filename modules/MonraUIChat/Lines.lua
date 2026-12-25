@@ -9,12 +9,35 @@ local SHORT = { GUILD = "G", OFFICER = "O", PARTY = "P", RAID = "R", INSTANCE_CH
 
 local fullNames = {} -- link target -> the name before it was shortened
 
+local function utf8Take(s, n)
+    local out, count = {}, 0
+    for char in s:gmatch("[%z\1-\127\194-\244][\128-\191]*") do
+        count = count + 1
+        out[count] = char
+        if count >= n then break end
+    end
+    return table.concat(out)
+end
+
+-- "Trade (Services)" -> "TS", "LookingForGroup" -> "LFG"; General says more than a G, which is the guild's
+local function initials(name)
+    name = (name or ""):gsub("%s+%-%s.*$", ""):match("^%s*(.-)%s*$") or ""
+    if name == "" then return "" end
+    local out = name:gsub("[^%u]", "")
+    if out == "" then
+        local first = utf8Take(name, 1)
+        out = first ~= "" and first:upper() or ""
+    end
+    if out == "G" then return utf8Take(name, 3) end
+    return out
+end
+
 local function shortName(id, label)
     local form = Chat.Settings().channels
     if id:find("^channel:") then
         local number, name = label:match("^(%d+)%.%s*(.+)$")
         if not number then return label end
-        if form == "letter" then return name:match("^[%z\1-\127\194-\244][\128-\191]*") end
+        if form == "short" then return initials(name) end
         if form == "number" then return number end
         return number .. ". " .. name:gsub("%s+%-%s.*$", "") -- without the zone or realm part
     end
@@ -34,7 +57,7 @@ function Chat.FullChannel(link)
     if not id or Chat.Settings().channels == "full" then return end
     if fullNames[id] then return fullNames[id] end
     -- a line kept over a reload: ask the game
-    local number = tonumber(id:match("^channel:(%d+)"))
+    local number = tonumber(id:match("^(%d+)"))
     if not number or not GetChannelName then return end
     local _, name = GetChannelName(number)
     return name and (number .. ". " .. name)
@@ -43,6 +66,15 @@ end
 local function stamped(msg)
     local plain = msg:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
     return plain:find("^%[?%d%d?:%d%d") ~= nil
+end
+
+local lastRaw, lastRewritten
+function Chat.GetRewritten(text)
+    if lastRaw == text then
+        local out = lastRewritten
+        lastRaw, lastRewritten = nil, nil
+        return out
+    end
 end
 
 -- the line as it is to be shown
@@ -57,7 +89,10 @@ function Chat.Rewrite(msg)
     end
     if set.stampAll then
         local format = C_CVar.GetCVar("showTimestamps")
-        if format and format ~= "none" and not stamped(msg) then msg = date(format) .. msg end
+        if format and format ~= "none" and not stamped(msg) then
+            local ok, stamp = pcall(date, format)
+            if ok and type(stamp) == "string" then msg = stamp .. msg end
+        end
     end
     return msg
 end
@@ -66,11 +101,35 @@ end
 local function watch(frame)
     hooksecurefunc(frame, "AddMessage", function(self, text)
         Chat.Woke()
-        if text == nil or UI.Secret(text) or not self.TransformMessages then return end
+        if UI.Secret(text) or type(text) ~= "string" then return end
         local new = Chat.Rewrite(text)
+        lastRaw, lastRewritten = text, new
         if new == text then return end
-        self:TransformMessages(function(message) return not UI.Secret(message) and message == text end,
-            function(_, ...) return new, ... end)
+        -- Update only the newest entry in historyBuffer so identical older lines are untouched
+        local hb = self.historyBuffer
+        if hb and type(hb.GetEntryAtIndex) == "function" then
+            local entry = hb:GetEntryAtIndex(1)
+            if type(entry) == "table" and not UI.Secret(entry.message) and entry.message == text then
+                entry.message = new
+                if self.MarkDisplayDirty then
+                    self:MarkDisplayDirty()
+                elseif self.ResetAllFadeTimes then
+                    self:ResetAllFadeTimes()
+                end
+                return
+            end
+        end
+        if not self.TransformMessages then return end
+        local num = self.GetNumMessages and self:GetNumMessages() or 0
+        local last = num > 0 and self.GetMessageInfo and self:GetMessageInfo(num)
+        if last == nil or UI.Secret(last) or last ~= text then return end
+        -- Fallback when historyBuffer layout differs: rewrite a single matching message
+        local done = false
+        self:TransformMessages(function(message)
+            if done or UI.Secret(message) or message ~= text then return false end
+            done = true
+            return true
+        end, function(_, ...) return new, ... end)
     end)
 end
 
@@ -79,18 +138,31 @@ end
 ---------------------------------------------------------------------------
 local known = {} -- name -> class
 local function learn(name, class)
-    if name and class and not UI.Secret(name) and not UI.Secret(class) then known[name:match("^[^-]+")] = class end
+    if UI.Secret(name) or UI.Secret(class) then return end
+    if type(name) ~= "string" or type(class) ~= "string" then return end
+    local short = name:match("^[^-]+")
+    if short and short ~= "" then known[short] = class end
 end
 
 local function roster()
-    for i = 1, 40 do
-        for _, unit in ipairs({ "party" .. i, "raid" .. i }) do
+    wipe(known)
+    if IsInRaid and IsInRaid() then
+        for i = 1, 40 do
+            local unit = "raid" .. i
+            if UnitExists(unit) then learn(UnitName(unit), select(2, UnitClass(unit))) end
+        end
+    elseif IsInGroup and IsInGroup() then
+        learn(UnitName("player"), select(2, UnitClass("player")))
+        for i = 1, 4 do
+            local unit = "party" .. i
             if UnitExists(unit) then learn(UnitName(unit), select(2, UnitClass(unit))) end
         end
     end
-    for i = 1, GetNumGuildMembers and GetNumGuildMembers() or 0 do
-        local name, _, _, _, _, _, _, _, _, _, class = GetGuildRosterInfo(i)
-        learn(name, class)
+    if IsInGuild and IsInGuild() and GetNumGuildMembers and GetGuildRosterInfo then
+        for i = 1, GetNumGuildMembers() or 0 do
+            local name, _, _, _, _, _, _, _, _, _, class = GetGuildRosterInfo(i)
+            learn(name, class)
+        end
     end
 end
 
@@ -108,7 +180,10 @@ function Chat.ColorNames(msg)
         return (text:gsub("[^%s%p%d]+", function(word)
             local class = known[word]
             local c = class and (CUSTOM_CLASS_COLORS or RAID_CLASS_COLORS)[class]
-            if c then return ("|cff%02x%02x%02x%s|r"):format(c.r * 255, c.g * 255, c.b * 255, word) end
+            if c then
+                return ("|cff%02x%02x%02x%s|r"):format(math.floor(c.r * 255 + 0.5),
+                    math.floor(c.g * 255 + 0.5), math.floor(c.b * 255 + 0.5), word)
+            end
         end))
     end)
 end
@@ -183,9 +258,9 @@ function Chat.Alert(sender, msg)
         alert.words:SetPoint("TOPLEFT", 10, -32)
         alert.words:SetPoint("TOPRIGHT", -10, -32)
     end
-    local hidden = UI.Secret(sender) or sender == nil
+    local hidden = UI.Secret(sender) or type(sender) ~= "string"
     alert.who:SetText(hidden and "Whisper" or ("Whisper from " .. sender:gsub("|K.-|k", "a friend")))
-    local show = set.alertText and msg ~= nil and not UI.Secret(msg)
+    local show = set.alertText and not UI.Secret(msg) and type(msg) == "string"
     alert.words:SetText(show and Chat.PlainText(msg) or "")
     alert:SetHeight(show and 54 or 34)
     alert.shown = GetTime()

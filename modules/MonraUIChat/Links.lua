@@ -8,24 +8,35 @@ UI.Chat = Chat
 
 local PREFIX = "addon:MonraUIChat:url:"
 
--- what counts as a web address: with a scheme, starting www., or a bare site with a path (discord.gg/abc)
-local ADDRESSES = {
-    "%a[%a%d+.-]*://[^%s|<>\"]+",
-    "www%.[%w_-]+%.[^%s|<>\"]+",
-    "[%w_-]+%.[%w_.-]*%a%a/[^%s|<>\"]*",
-}
-
 local function isAddress(word)
-    for _, pattern in ipairs(ADDRESSES) do
-        local from = word:find(pattern)
-        if from then return from end
-    end
+    local from = word:find("%a[%a%d+.-]*://[^%s|<>\"]+")
+    if from then return from end
+    local s = word:match("^[^%w]*()www%.[%w_-]+%.[^%s|<>\"]+")
+    if s then return s end
+    return (word:find("[%w_-]+%.[%w_.-]*%a%a/[^%s|<>\"]*"))
 end
 
 local function linked(address)
-    -- punctuation that ends a sentence is not part of the address
-    local tail = address:match("[%.,;:!%?%)%]]+$") or ""
-    address = address:sub(1, #address - #tail)
+    -- punctuation that ends a sentence is not part of the address; keep balanced ')'
+    local tail = ""
+    while address ~= "" do
+        local last = address:sub(-1)
+        if last == "." or last == "," or last == ";" or last == ":" or last == "!" or last == "?" or last == "]" then
+            tail = last .. tail
+            address = address:sub(1, -2)
+        elseif last == ")" then
+            local _, opens = address:gsub("%(", "")
+            local _, closes = address:gsub("%)", "")
+            if closes > opens then
+                tail = last .. tail
+                address = address:sub(1, -2)
+            else
+                break
+            end
+        else
+            break
+        end
+    end
     return "|cff4fb4ff|H" .. PREFIX .. address .. "|h[" .. address .. "]|h|r" .. tail
 end
 
@@ -38,17 +49,39 @@ local function plain(text)
     end))
 end
 
--- runs `plain` over the words only: links are left as they are
-function Chat.OutsideLinks(msg, plain)
+local ESCAPE_PATTERNS = {
+    "||",
+    "|H.-|h.-|h",
+    "|T.-|t",
+    "|A.-|a",
+    "|K.-|k",
+    "|c%x%x%x%x%x%x%x%x",
+    "|cn[^:]+:",
+    "|r",
+}
+
+local function nextEscape(msg, at)
+    local bestFrom, bestTo
+    for _, pat in ipairs(ESCAPE_PATTERNS) do
+        local from, to = msg:find(pat, at)
+        if from and (not bestFrom or from < bestFrom) then
+            bestFrom, bestTo = from, to
+        end
+    end
+    return bestFrom, bestTo
+end
+
+-- runs `fn` over the words only: links, pictures, Battle.net tags and colour escapes are left as they are
+function Chat.OutsideLinks(msg, fn)
     local out, at = {}, 1
     while true do
-        local from, to = msg:find("|H.-|h.-|h", at)
+        local from, to = nextEscape(msg, at)
         if not from then break end
-        out[#out + 1] = plain(msg:sub(at, from - 1))
+        if from > at then out[#out + 1] = fn(msg:sub(at, from - 1)) end
         out[#out + 1] = msg:sub(from, to)
         at = to + 1
     end
-    out[#out + 1] = plain(msg:sub(at))
+    if at <= #msg then out[#out + 1] = fn(msg:sub(at)) end
     return table.concat(out)
 end
 
@@ -56,13 +89,16 @@ function Chat.LinkAddresses(msg)
     return Chat.OutsideLinks(msg, plain)
 end
 
+local PIPE_SENTINEL = "\1MONRA_PIPE\2"
+
 -- a chat line as it reads, without colours, links and pictures
 function Chat.PlainText(text)
+    text = text:gsub("||", PIPE_SENTINEL)
     text = text:gsub("|K.-|k", "???") -- (a Battle.net name: the game does not give it out)
     text = text:gsub("|H.-|h(.-)|h", "%1")
     text = text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|cn[^:]+:", ""):gsub("|r", "")
     text = text:gsub("|T.-|t", ""):gsub("|A.-|a", ""):gsub("|n", "\n")
-    return (text:gsub("||", "|"))
+    return (text:gsub(PIPE_SENTINEL, "|"))
 end
 
 ---------------------------------------------------------------------------
@@ -122,9 +158,13 @@ local function build()
         self:SetVerticalScroll(math.max(0, math.min(most, self:GetVerticalScroll() - delta * 40)))
     end)
     edit:SetScript("OnEscapePressed", function() f:Hide() end)
+    f.gen = 0
     edit:SetScript("OnKeyDown", function(_, key)
         if key == "C" and IsControlKeyDown() and C_Timer then
-            C_Timer.After(0.1, function() f:Hide() end)
+            local mine = f.gen
+            C_Timer.After(0.1, function()
+                if f.gen == mine then f:Hide() end
+            end)
         end
     end)
     -- what is shown is for copying: typing over it puts it back
@@ -148,6 +188,7 @@ end
 
 function Chat.ShowCopy(title, words, tall)
     box = box or build()
+    box.gen = (box.gen or 0) + 1
     box.words = words
     box.title:SetText(title)
     box:SetSize(tall and 620 or 460, tall and 420 or 100)
@@ -165,10 +206,11 @@ end
 
 function Chat.CopyWindow(frame)
     frame = frame or SELECTED_CHAT_FRAME or DEFAULT_CHAT_FRAME
+    if not frame then return end
     local lines = {}
     for i = 1, frame:GetNumMessages() do
         local text = frame:GetMessageInfo(i)
-        if text and not UI.Secret(text) then lines[#lines + 1] = Chat.PlainText(text) end
+        if not UI.Secret(text) and type(text) == "string" then lines[#lines + 1] = Chat.PlainText(text) end
     end
     if #lines == 0 then return UI.Say("Nothing to copy in this window.") end
     Chat.ShowCopy("Chat text", table.concat(lines, "\n"), true)
@@ -203,7 +245,7 @@ function Chat.StartLinks()
         end
         -- Alt on a player's name invites: only links to things
         if IsAltKeyDown() and NOT_PLAYERS[link:match("^(%a+):") or ""] then
-            local name = type(text) == "string" and Chat.PlainText(text):match("%[(.-)%]") or ""
+            local name = (not UI.Secret(text) and type(text) == "string") and (Chat.PlainText(text):match("%[(.-)%]") or "") or ""
             local kind, id = link:match("^(%a+):(%d+)")
             Chat.ShowCopy(name ~= "" and name or "Link", name .. (id and (" (" .. kind .. " " .. id .. ")") or ""))
         end

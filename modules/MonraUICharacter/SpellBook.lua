@@ -3,11 +3,16 @@
 -- lose their gold ring and glow. Only art: the game's lists, clicks and controller cursor are left as they are.
 local UI = MonraUI.UI
 local STYLE = UI.STYLE
+local OURS = UI.Skin.Ours
 
 local made = setmetatable({}, { __mode = "k" }) -- game region/frame -> what we made for it
 
+local function forbidden(obj)
+    return not obj or (obj.IsForbidden and obj:IsForbidden())
+end
+
 local function clear(region)
-    if region and region.SetAlpha and not MonraUI.UI.Skin.Ours[region] then region:SetAlpha(0) end
+    if region and not forbidden(region) and region.SetAlpha and not OURS[region] then region:SetAlpha(0) end
 end
 
 -- a spell's row: the game's soft backplate goes, a flat panel shows the row and is a little brighter under the pointer
@@ -54,7 +59,9 @@ local function heading(header)
     else
         ours:SetPoint("BOTTOMLEFT", header, "BOTTOMLEFT", 0, 0)
     end
-    ours:SetWidth(math.max(0, (header:GetWidth() or 0) - 92))
+    local w = header:GetWidth()
+    if not w or UI.Secret(w) or type(w) ~= "number" then w = 0 end
+    ours:SetWidth(math.max(0, w - 92))
     UI.Paint(ours, STYLE.trim, 0.8)
     if header.Text then
         UI.Color(header.Text, STYLE.heading)
@@ -65,38 +72,49 @@ end
 -- a category tab (an icon): the gold ring and its glow go; the one being read gets the theme's accent line under it
 -- (as the friends window does) and is in colour, the others are greyed
 local function category(tab)
-    for _, region in ipairs({ tab:GetRegions() }) do
-        local art = region.GetAtlas and region:GetAtlas()
-        if type(art) == "string" and art:lower():find("spellbook-tab-frame", 1, true) then clear(region) end
-    end
     local ours = made[tab]
     if not ours then
-        ours = tab:CreateTexture(nil, "OVERLAY")
+        local frames = {}
+        for _, region in ipairs({ tab:GetRegions() }) do
+            local art = not forbidden(region) and region.GetAtlas and region:GetAtlas()
+            if type(art) == "string" and not UI.Secret(art) and art:lower():find("spellbook-tab-frame", 1, true) then
+                frames[#frames + 1] = region
+            end
+        end
+        local line = tab:CreateTexture(nil, "OVERLAY")
+        line:SetPoint("BOTTOMLEFT", 4, -3)
+        line:SetPoint("BOTTOMRIGHT", -4, -3)
+        line:SetHeight(2)
+        ours = { line = line, frames = frames }
         made[tab] = ours
-        ours:SetPoint("BOTTOMLEFT", 4, -3)
-        ours:SetPoint("BOTTOMRIGHT", -4, -3)
-        ours:SetHeight(2)
     end
+    for _, region in ipairs(ours.frames) do clear(region) end
     local picked = tab.IsSelected and tab:IsSelected() and true or false
-    UI.Paint(ours, STYLE.accent)
-    ours:SetShown(picked)
-    if tab.Icon then
-        tab.Icon:SetDesaturated(not picked)
-        tab.Icon:SetAlpha(picked and 1 or 0.7)
+    if ours.picked ~= picked then
+        ours.picked = picked
+        UI.Paint(ours.line, STYLE.accent)
+        ours.line:SetShown(picked)
+        if tab.Icon then
+            tab.Icon:SetDesaturated(not picked)
+            tab.Icon:SetAlpha(picked and 1 or 0.7)
+        end
     end
 end
 
 local function dress(frame)
+    if forbidden(frame) then return end
     local book = frame.SpellBookFrame
-    if not (book and book:IsShown()) then return end
+    if forbidden(book) or not book:IsShown() then return end
     local system = book.CategoryTabSystem
-    for _, tab in ipairs(system and { system:GetChildren() } or {}) do
-        if not (tab.IsForbidden and tab:IsForbidden()) then category(tab) end
+    if not forbidden(system) then
+        for _, tab in ipairs({ system:GetChildren() }) do
+            if not forbidden(tab) then category(tab) end
+        end
     end
     local paged = book.PagedSpellsFrame
-    if paged and paged.EnumerateFrames then
+    if not forbidden(paged) and paged.EnumerateFrames then
         for _, item in paged:EnumerateFrames() do
-            if item:IsShown() then
+            if not forbidden(item) and item:IsShown() then
                 if item.spellBookItemInfo then
                     spell(item)
                 elseif item.Border and item.Text then

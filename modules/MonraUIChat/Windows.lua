@@ -307,20 +307,32 @@ end
 -- The game's chat settings are drawn with golden boxes round every row: the lines go faint, the dialog border and
 -- its title plate give way to a flat one.
 local plated = setmetatable({}, { __mode = "k" })
+local flattened = setmetatable({}, { __mode = "k" })
 
 local function flatten(frame, depth)
-    if frame.IsForbidden and frame:IsForbidden() then return end
-    for _, key in ipairs({ "NineSlice", "Border" }) do
-        local art = frame[key]
-        if type(art) == "table" and art.SetAlpha then art:SetAlpha(0) end
-    end
-    if frame.SetBackdropBorderColor and frame.GetBackdrop and frame:GetBackdrop() then
-        frame:SetBackdropBorderColor(1, 1, 1, 0.07)
+    if not frame or (frame.IsForbidden and frame:IsForbidden()) then return end
+    if not flattened[frame] then
+        flattened[frame] = true
+        for _, key in ipairs({ "NineSlice", "Border" }) do
+            local art = frame[key]
+            if type(art) == "table" and art.SetAlpha then art:SetAlpha(0) end
+        end
+        if frame.SetBackdropBorderColor and frame.GetBackdrop and frame:GetBackdrop() then
+            frame:SetBackdropBorderColor(1, 1, 1, 0.07)
+        end
     end
     for _, region in ipairs({ frame:GetRegions() }) do
-        if region:GetObjectType() == "Texture" then
-            local file = tostring((region.GetAtlas and region:GetAtlas()) or region:GetTexture() or ""):lower()
-            if file:find("dialogbox", 1, true) or file:find("diamondmetal", 1, true) then region:SetAlpha(0) end
+        if not flattened[region] and not (region.IsForbidden and region:IsForbidden()) then
+            flattened[region] = true
+            if region:GetObjectType() == "Texture" then
+                local atlas = region.GetAtlas and region:GetAtlas()
+                local tex = not atlas and region.GetTexture and region:GetTexture() or nil
+                local val = atlas or tex
+                if val and not UI.Secret(val) then
+                    local file = tostring(val):lower()
+                    if file:find("dialogbox", 1, true) or file:find("diamondmetal", 1, true) then region:SetAlpha(0) end
+                end
+            end
         end
     end
     if depth < 6 then

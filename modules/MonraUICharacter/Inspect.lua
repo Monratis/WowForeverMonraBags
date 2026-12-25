@@ -4,11 +4,16 @@
 -- rest. Only art changes: the slots, the model, the tabs and their highlights stay the game's.
 local UI = MonraUI.UI
 local STYLE, Skin = UI.STYLE, UI.Skin
+local OURS = Skin.Ours
 
 local made = setmetatable({}, { __mode = "k" }) -- game frame or region -> what we made for it
 
+local function forbidden(obj)
+    return not obj or (obj.IsForbidden and obj:IsForbidden())
+end
+
 local function clear(region)
-    if region and region.SetAlpha and not MonraUI.UI.Skin.Ours[region] then region:SetAlpha(0) end
+    if region and not forbidden(region) and region.SetAlpha and not OURS[region] then region:SetAlpha(0) end
 end
 
 local function isType(object, kind)
@@ -58,7 +63,7 @@ end
 
 -- runs every 0.2 s while the window is open, after the common dressing
 local function dress(frame)
-    if not frame then return end
+    if forbidden(frame) or not frame:IsShown() then return end
     for _, slotName in pairs(INSPECTPAPERDOLLFRAME_SLOTS or {}) do slot(_G[slotName]) end
     model(_G.InspectModelFrame)
     faction(_G.InspectFaction)

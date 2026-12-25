@@ -16,8 +16,7 @@ Chat.ICONS = {
     { key = "menu", label = "Chat menu", game = "ChatFrameMenuButton" },
     { key = "voice", label = "Channels and voice", game = "ChatFrameChannelButton" },
     { key = "settings", label = "Chat settings", click = function()
-        UI.Options.Show()
-        UI.Options.Open("chat")
+        UI.OpenSettings("Chat")
     end },
 }
 
@@ -67,14 +66,14 @@ local function counts(b)
         if BNGetNumFriends then _, battle = BNGetNumFriends() end
         text = tostring((n or 0) + (battle or 0))
     elseif b.key == "guild" then
-        if IsInGuild and IsInGuild() then
+        if IsInGuild and IsInGuild() and GetNumGuildMembers then
             local _, online = GetNumGuildMembers()
             text = tostring(online or 0)
         end
     elseif b.key == "durability" then
         local part = Chat.Durability()
         if part then
-            text = ("%d%%"):format(part * 100 + 0.5)
+            text = ("%d%%"):format(math.floor(part * 100 + 0.5))
             color = part < 0.25 and { 1, 0.3, 0.25 } or part < 0.6 and { 1, 0.82, 0.2 } or STYLE.text
         end
     end
@@ -113,7 +112,7 @@ local function iconOn(b, key, label)
     b:SetMovable(true)
     b:RegisterForDrag("LeftButton")
     b:HookScript("OnDragStart", function(self)
-        if Chat.Settings().freeIcons and IsShiftKeyDown() then
+        if Chat.Settings().freeIcons and IsShiftKeyDown() and not (self.isGame and InCombatLockdown()) then
             self.moving = true
             self:StartMoving()
         end
@@ -122,13 +121,20 @@ local function iconOn(b, key, label)
         if not self.moving then return end
         self.moving = nil
         self:StopMovingOrSizing()
-        iconSettings().places[key] = { self:GetLeft() - side:GetLeft(), self:GetTop() - side:GetTop() }
+        local bl, bt = self:GetLeft(), self:GetTop()
+        local sl, st = side and side:GetLeft(), side and side:GetTop()
+        if bl and bt and sl and st then
+            iconSettings().places[key] = { bl - sl, bt - st }
+        end
         Chat.Sidebar()
     end)
 end
 
 local function build(main)
-    side = CreateFrame("Frame", "MonraUIChatSidebar", main)
+    -- not a child of the first window: the game hides that one when another tab is picked, and the strip went with it
+    side = CreateFrame("Frame", "MonraUIChatSidebar", UIParent)
+    side:SetFrameStrata(main:GetFrameStrata())
+    side:SetFrameLevel(main:GetFrameLevel() + 1)
     Chat.side = side
     side.bg = side:CreateTexture(nil, "BACKGROUND")
     side.bg:SetAllPoints()
@@ -140,13 +146,14 @@ local function build(main)
             -- the game's own button: its picture unseen, ours in its place, its click and tooltip kept
             b = _G[info.game]
             if b then
+                b.isGame = true
                 for _, get in ipairs({ "GetNormalTexture", "GetPushedTexture", "GetDisabledTexture",
                     "GetHighlightTexture" }) do
                     local art = b[get] and b[get](b)
                     if art then art:SetAlpha(0) end
                 end
                 for _, region in ipairs({ b:GetRegions() }) do region:SetAlpha(0) end
-                b:SetParent(side)
+                if not InCombatLockdown() then b:SetParent(side) else b.needsParent = true end
                 iconOn(b, info.key)
             end
         else
@@ -204,34 +211,48 @@ function Chat.Sidebar()
     place(main)
     UI.Paint(side.bg, STYLE.bar, set.alpha)
     side.bg:SetShown(set.sideBg)
-    Chat.Pattern(side, side.bg, side)
-    if side.pattern and not set.sideBg then
+    if set.sideBg then
+        Chat.Pattern(side, side.bg, side)
+    elseif side.pattern then
         side.pattern[1]:Hide()
         side.pattern[2]:Hide()
     end
     local r, g, b, a = Chat.EdgeColor()
-    for _, edge in ipairs(side.edges) do
+    local thick = math.max(1, set.border)
+    for i, edge in ipairs(side.edges) do
         edge:SetColorTexture(r, g, b, a)
         edge:SetShown(set.sideBg and set.border > 0 and set.alpha > 0)
+        if i <= 2 then edge:SetHeight(thick) else edge:SetWidth(thick) end
     end
+    local inCombat = InCombatLockdown()
     local size, y = math.min(set.iconSize + 4, set.sideWidth), 6
     for _, key in ipairs(set.order) do
         local button = side.buttons[key]
         if button then
-            button:SetShown(set.icons[key])
-            button:SetSize(size, size)
-            button.icon:SetSize(set.iconSize, set.iconSize)
-            tint(button)
-            local own = set.freeIcons and set.places[key]
-            button:ClearAllPoints()
-            if own then
-                button:SetPoint("TOPLEFT", side, "TOPLEFT", own[1], own[2])
-            elseif set.icons[key] then
-                button:SetPoint("TOP", side, "TOP", 0, -y)
-                local counted = key == "friends" or key == "guild" or key == "durability"
-                y = y + size + set.iconSpace + (counted and 7 or 0)
+            if button.isGame and inCombat then
+                button.icon:SetSize(set.iconSize, set.iconSize)
+                tint(button)
+                counts(button)
+            else
+                if button.needsParent then
+                    button:SetParent(side)
+                    button.needsParent = nil
+                end
+                button:SetShown(set.icons[key])
+                button:SetSize(size, size)
+                button.icon:SetSize(set.iconSize, set.iconSize)
+                tint(button)
+                local own = set.freeIcons and set.places[key]
+                button:ClearAllPoints()
+                if own then
+                    button:SetPoint("TOPLEFT", side, "TOPLEFT", own[1], own[2])
+                elseif set.icons[key] then
+                    button:SetPoint("TOP", side, "TOP", 0, -y)
+                    local counted = key == "friends" or key == "guild" or key == "durability"
+                    y = y + size + set.iconSpace + (counted and 7 or 0)
+                end
+                counts(button)
             end
-            counts(button)
         end
     end
     side.down:SetSize(size, size)
@@ -248,7 +269,12 @@ function Chat.SidebarTick(alpha, over)
     local set = Chat.Settings()
     side:SetAlpha(set.sidebar == "mouseover" and not over and 0 or alpha)
     -- the window may be moved in the game's Edit Mode: the strip follows to the side with room
-    if ChatFrame1:GetLeft() ~= side.left then Chat.Apply() end
+    local main = _G.ChatFrame1
+    if main then
+        local left = main:GetLeft()
+        if left and math.abs(left - (side.left or 0)) > 0.5 then place(main) end
+    end
+    if not side:IsShown() then return end
     since = since + 1
     if since < 10 then return end
     since = 0

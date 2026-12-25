@@ -3,12 +3,11 @@
 -- one thin line of ours is left where the game drew two or three. Art only: no script is set on the game's frames and
 -- no field is written on them.
 local UI = MonraUI.UI
-local STYLE, Skin = UI.STYLE, UI.Skin
 
 local MAX_DEPTH = 3
 
 local function quiet(region)
-    if region and region.SetAlpha then region:SetAlpha(0) end
+    if region and region.SetAlpha and not (UI.Skin.Ours and UI.Skin.Ours[region]) then region:SetAlpha(0) end
 end
 
 -- the atlas (or the texture's name) of a region, lower case: "" when there is none

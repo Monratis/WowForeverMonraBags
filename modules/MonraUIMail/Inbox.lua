@@ -15,11 +15,20 @@ local BETWEEN = 0.2 -- seconds between two takes: the server answers each one fi
 
 local job -- the letters being opened or returned, one after the other
 local snap -- the inbox as it was at the last change: { [index] = header }
+local inboxDirty = false
 local quiet, pendingCopper, pendingLetters = 0, 0, 0
+
+local function cleanText(v)
+    if UI.Secret(v) or type(v) ~= "string" then return nil end
+    return v
+end
 
 local function header(index)
     local _, _, sender, subject, money, cod, _, itemCount, _, _, _, _, isGM = GetInboxHeaderInfo(index)
-    return { sender = sender, subject = subject, money = money or 0, cod = cod or 0, items = itemCount or 0,
+    local m = (not UI.Secret(money) and type(money) == "number") and money or 0
+    local c = (not UI.Secret(cod) and type(cod) == "number") and cod or 0
+    local items = (not UI.Secret(itemCount) and type(itemCount) == "number") and itemCount or 0
+    return { sender = cleanText(sender), subject = cleanText(subject), money = m, cod = c, items = items,
         gm = isGM and true or false }
 end
 
@@ -29,20 +38,66 @@ local function readAll()
     return out
 end
 
+local function mailKey(h)
+    return (h.sender or "") .. "\1" .. (h.subject or "")
+end
+
 -- what went out of the letters between two looks: letters emptied, and the copper taken from them
 local function tally(old, new)
+    local totalOldMoney, totalNewMoney = 0, 0
+    local totalOldItems, totalNewItems = 0, 0
+    local byKey = {}
+    for i = 1, #old do
+        local o = old[i]
+        totalOldMoney = totalOldMoney + o.money
+        totalOldItems = totalOldItems + o.items
+        local k = mailKey(o)
+        local bucket = byKey[k]
+        if not bucket then
+            bucket = {}
+            byKey[k] = bucket
+        end
+        bucket[#bucket + 1] = o
+    end
     local letters, copper = 0, 0
-    for i, o in pairs(old) do
+    for i = 1, #new do
         local n = new[i]
-        if n and n.sender == o.sender and n.subject == o.subject then
+        totalNewMoney = totalNewMoney + n.money
+        totalNewItems = totalNewItems + n.items
+        local bucket = byKey[mailKey(n)]
+        if bucket and #bucket > 0 then
+            -- Match an unchanged copy first so identical remaining mail does not skew diffs
+            local bestIdx = 1
+            for bi = 1, #bucket do
+                local o = bucket[bi]
+                if o.money == n.money and o.items == n.items then
+                    bestIdx = bi
+                    break
+                end
+            end
+            local o = table.remove(bucket, bestIdx)
             local took = false
-            if o.money > 0 and n.money < o.money then
+            if o.money > n.money then
                 copper = copper + (o.money - n.money)
                 took = true
             end
             if n.items < o.items then took = true end
             if took then letters = letters + 1 end
         end
+    end
+    -- Remaining old entries were auto-deleted (emptied) after taking money/items
+    for _, bucket in pairs(byKey) do
+        for i = 1, #bucket do
+            local o = bucket[i]
+            if o.money > 0 or o.items > 0 then
+                copper = copper + o.money
+                letters = letters + 1
+            end
+        end
+    end
+    if letters == 0 and (totalNewMoney < totalOldMoney or totalNewItems < totalOldItems) then
+        copper = math.max(0, totalOldMoney - totalNewMoney)
+        letters = 1
     end
     return letters, copper
 end
@@ -58,6 +113,16 @@ function I.Selected()
 end
 
 local function freeSlots()
+    if C_Container and C_Container.GetContainerNumFreeSlots then
+        local total = 0
+        for bag = 0, (NUM_BAG_SLOTS or 4) do
+            local free, family = C_Container.GetContainerNumFreeSlots(bag)
+            if free and (family == nil or family == 0) then
+                total = total + free
+            end
+        end
+        return total
+    end
     return C_Container and C_Container.CalculateTotalNumberOfFreeBagSlots and C_Container.CalculateTotalNumberOfFreeBagSlots() or 1
 end
 
@@ -101,13 +166,17 @@ local function step()
             j.count = count
         end
         while true do
-            local index = j.list[j.pos]
-            if not index then return finish() end
+            local entry = j.list[j.pos]
+            if not entry then return finish() end
+            local index = entry.index
             j.working = j.pos
             if index > (GetInboxNumItems() or 0) then
                 j.pos = j.pos + 1
             else
                 local h = header(index)
+                if h.sender ~= entry.sender or h.subject ~= entry.subject then
+                    return finish("the inbox changed, pick the letters again")
+                end
                 if h.gm or h.cod > 0 then
                     j.skipped = j.skipped + 1
                     j.pos = j.pos + 1
@@ -136,11 +205,15 @@ local function step()
     else
         j.count = count
         -- returned from the last one up: a letter sent back does not move the ones below it
-        local index = j.list[j.pos]
-        if not index then return finish() end
+        local entry = j.list[j.pos]
+        if not entry then return finish() end
+        local index = entry.index
         j.pos = j.pos + 1
         if index > (GetInboxNumItems() or 0) then return end
         local h = header(index)
+        if h.sender ~= entry.sender or h.subject ~= entry.subject then
+            return finish("the inbox changed, pick the letters again")
+        end
         if h.gm or InboxItemCanDelete(index) then
             j.skipped = j.skipped + 1
         else
@@ -156,9 +229,16 @@ function I.Run(list, op)
     if job then return UI.Say("Mail: still busy with the last letters.") end
     if #list == 0 then return end
     local copy = {}
-    for i, index in ipairs(list) do copy[i] = index end
+    for i, item in ipairs(list) do
+        if type(item) == "table" then
+            copy[i] = { index = item.index, sender = item.sender, subject = item.subject }
+        else
+            local h = header(item)
+            copy[i] = { index = item, sender = h.sender, subject = h.subject }
+        end
+    end
     -- from the last one up, both ways: a letter that goes away does not move the ones above it in the list
-    table.sort(copy, function(a, b) return a > b end)
+    table.sort(copy, function(a, b) return a.index > b.index end)
     job = { list = copy, pos = 1, op = op, wait = 0, tries = {}, mails = {}, letters = 0, skipped = 0, done = 0,
         count = GetInboxNumItems() or 0 }
     step()
@@ -192,7 +272,12 @@ local function askReturn()
     local list = I.Selected()
     if #list == 0 and (InboxFrame.openMailID or 0) > 0 then list = { InboxFrame.openMailID } end
     if #list == 0 then return UI.Say("Mail: pick letters first (the box in a letter's corner).") end
-    StaticPopup_Show("MONRAUI_MAIL_RETURN", #list, nil, { list = list, count = GetInboxNumItems() or 0 })
+    local snapList = {}
+    for i, index in ipairs(list) do
+        local h = header(index)
+        snapList[i] = { index = index, sender = h.sender, subject = h.subject }
+    end
+    StaticPopup_Show("MONRAUI_MAIL_RETURN", #snapList, nil, { list = snapList, count = GetInboxNumItems() or 0 })
 end
 
 -- the controller: Y opens the picked letters, as a secure press of ours (the game's cursor does the rest)
@@ -203,20 +288,36 @@ end
 
 local holder, padKey
 local padOn = false
+local padClearPending = false
+local function ensurePad()
+    if holder or InCombatLockdown() then return end
+    holder = CreateFrame("Frame")
+    padKey = CreateFrame("Button", "MonraUIMailPadOpen", UIParent, "SecureActionButtonTemplate")
+    padKey:RegisterForClicks("AnyUp")
+    padKey:SetAttribute("type", "click")
+    padKey:SetAttribute("useOnKeyDown", false)
+    padKey:SetAttribute("clickbutton", I.openBtn)
+end
+
 local function setPad(on)
     if on == padOn or not holder then return end
-    padOn = on
+    if InCombatLockdown() then
+        if not on and padOn then padClearPending = true end
+        return
+    end
+    padClearPending = false
     if on then
         SetOverrideBindingClick(holder, true, "PAD4", "MonraUIMailPadOpen")
     else
         ClearOverrideBindings(holder)
     end
+    padOn = on
     if MonraGamepad then MonraGamepad.MarkButton(I.openBtn, on and "PAD4" or nil) end
 end
 
 local function padWanted()
-    return MonraGamepad and MonraGamepad.IsGamepadStyle() and MailFrame:IsShown() and InboxFrame:IsShown()
-        and not OpenMailFrame:IsShown() and hasCursor(MailFrame) and not InCombatLockdown()
+    return not ns.HasPosty() and MonraGamepad and MonraGamepad.IsGamepadStyle() and MailFrame:IsShown()
+        and InboxFrame:IsShown() and not OpenMailFrame:IsShown() and hasCursor(MailFrame) and not InCombatLockdown()
 end
 
 local function say()
@@ -229,13 +330,42 @@ local function say()
     pendingLetters, pendingCopper = 0, 0
 end
 
+local function processInboxUpdate()
+    inboxDirty = false
+    local new = readAll()
+    -- letters came or went outside our own job: the picks would point at others now
+    if snap and not job and #new ~= #snap then I.selected = {} end
+    if snap and not (job and job.op == "return") then
+        local letters, copper = tally(snap, new)
+        if letters > 0 then
+            pendingLetters = pendingLetters + letters
+            pendingCopper = pendingCopper + copper
+            quiet = 1.5
+        end
+    end
+    snap = new
+end
+
 local padClock = 0
 local function tick(elapsed)
-    if not MailFrame:IsShown() then
-        job = nil
+    if ns.HasPosty() then
         setPad(false)
         return
     end
+    if not MailFrame:IsShown() then
+        job = nil
+        if quiet > 0 or pendingLetters > 0 then
+            quiet = 0
+            say()
+        end
+        snap = nil
+        inboxDirty = false
+        shownState = nil
+        I.selected = {}
+        setPad(false)
+        return
+    end
+    if inboxDirty then processInboxUpdate() end
     if quiet > 0 then
         quiet = quiet - elapsed
         if quiet <= 0 then say() end
@@ -262,12 +392,12 @@ function I.Build()
         if row and button then
             local box = CreateFrame("Button", nil, row)
             box:SetSize(16, 16)
-            box:SetPoint("BOTTOMRIGHT", row, "BOTTOMRIGHT", -6, 6)
-            UI.Skin.Plate(box, S.field, 1, nil, S.trim, 0.8)
+            box:SetPoint("BOTTOMRIGHT", row, "BOTTOMRIGHT", -8, 8)
+            UI.Skin.Plate(box, S.field, 1, nil, S.edge, 0.8)
             box.mark = box:CreateTexture(nil, "OVERLAY")
             box.mark:SetSize(8, 8)
             box.mark:SetPoint("CENTER")
-            UI.Paint(box.mark, S.trim)
+            UI.Paint(box.mark, S.edge)
             box.button = button
             box:SetScript("OnClick", function(self)
                 local index = self.button.index
@@ -281,8 +411,8 @@ function I.Build()
     end
 
     -- above the list, where the window has room (the game's Open All stays at the bottom)
-    I.openBtn = ns.Button(InboxFrame, "Open selected", 150, 22)
-    I.openBtn:SetPoint("TOPLEFT", InboxFrame, "TOPLEFT", 14, -28)
+    I.openBtn = ns.Button(InboxFrame, "Open selected", 121, 22)
+    I.openBtn:SetPoint("TOPLEFT", InboxFrame, "TOPLEFT", 10, -31)
     ns.Tip(I.openBtn, "Open the picked letters", "Takes the money and the items; COD and GM letters are left alone. (Y on the controller)")
     I.openBtn:SetScript("OnClick", function()
         local list = I.Selected()
@@ -290,8 +420,8 @@ function I.Build()
         I.Run(list, "open")
     end)
 
-    I.returnBtn = ns.Button(InboxFrame, "Return selected", 150, 22)
-    I.returnBtn:SetPoint("TOPRIGHT", InboxFrame, "TOPRIGHT", -14, -28)
+    I.returnBtn = ns.Button(InboxFrame, "Return selected", 121, 22)
+    I.returnBtn:SetPoint("TOPRIGHT", InboxFrame, "TOPRIGHT", -10, -31)
     ns.Tip(I.returnBtn, "Return the picked letters", "Sends them back to their senders. Asks first. Without a pick: the open letter.")
     I.returnBtn:SetScript("OnClick", askReturn)
 
@@ -310,33 +440,22 @@ function I.Build()
         hideOnEscape = true,
     }
 
-    holder = CreateFrame("Frame")
-    padKey = CreateFrame("Button", "MonraUIMailPadOpen", UIParent, "SecureActionButtonTemplate")
-    padKey:RegisterForClicks("AnyUp")
-    padKey:SetAttribute("type", "click")
-    padKey:SetAttribute("useOnKeyDown", false)
-    padKey:SetAttribute("clickbutton", I.openBtn)
+    ensurePad()
 
     local events = CreateFrame("Frame")
     events:RegisterEvent("MAIL_INBOX_UPDATE")
     events:RegisterEvent("PLAYER_REGEN_DISABLED")
+    events:RegisterEvent("PLAYER_REGEN_ENABLED")
     events:SetScript("OnEvent", function(_, event)
         if event == "PLAYER_REGEN_DISABLED" then
             setPad(false)
             return
+        elseif event == "PLAYER_REGEN_ENABLED" then
+            ensurePad()
+            if padClearPending then setPad(false) end
+            return
         end
-        local new = readAll()
-        -- letters came or went outside our own job: the picks would point at others now
-        if snap and not job and #new ~= #snap then I.selected = {} end
-        if snap then
-            local letters, copper = tally(snap, new)
-            if letters > 0 then
-                pendingLetters = pendingLetters + letters
-                pendingCopper = pendingCopper + copper
-                quiet = 1.5
-            end
-        end
-        snap = new
+        inboxDirty = true
     end)
 
     -- the inbox as it is now: the next change is counted from here

@@ -33,12 +33,15 @@ local function padSlot(page, id)
         return util.GetGamepadStorageSlotIndexFromPageAndPageUnitSlotID(page, id)
     end
     -- ids 5-8 are not slots, and each page holds 28
-    return C_GamepadUI.GetFirstGamepadActionStorageSlotIndex() + (page - 1) * 28 + id - 1 - (id > 8 and 4 or 0)
+    local first = C_GamepadUI and C_GamepadUI.GetFirstGamepadActionStorageSlotIndex
+        and C_GamepadUI.GetFirstGamepadActionStorageSlotIndex()
+    if not first then return nil end
+    return first + (page - 1) * 28 + id - 1 - (id > 8 and 4 or 0)
 end
 
 -- What a slot holds, in a form that can be picked up again. kind "other": something we will not touch.
 local function read(slot)
-    if not HasAction(slot) then return nil end
+    if not slot or not HasAction(slot) then return nil end
     local kind, id = GetActionInfo(slot)
     local what = { kind = kind, id = id, icon = GetActionTexture(slot) }
     if kind == "macro" then what.id = GetActionText(slot) end
@@ -130,10 +133,12 @@ function Copy.Apply(replace)
     local before, failed = { page = plan.page, slots = {} }, 0
     for _, id in ipairs(COMBAT) do
         local slot = padSlot(plan.page, id)
-        local now, want = read(slot), plan.slots[id]
-        before.slots[id] = now or false
-        if (now and now.key) ~= (want and want.key) then
-            if not put(slot, want) and want then failed = failed + 1 end
+        if slot then
+            local now, want = read(slot), plan.slots[id]
+            before.slots[id] = now or false
+            if (now and now.key) ~= (want and want.key) then
+                if not put(slot, want) and want then failed = failed + 1 end
+            end
         end
     end
     undo = before
@@ -144,10 +149,13 @@ end
 function Copy.Undo()
     if not undo then return end
     if InCombatLockdown() then return UI.Say("Not in combat.") end
+    if GetCursorInfo() then return UI.Say("Put down what is on the cursor first.") end
     for id, was in pairs(undo.slots) do
         local slot = padSlot(undo.page, id)
-        local now = read(slot)
-        if (now and now.key) ~= (was and was.key or nil) then put(slot, was or nil) end
+        if slot then
+            local now = read(slot)
+            if (now and now.key) ~= (was and was.key or nil) then put(slot, was or nil) end
+        end
     end
     undo = nil
 end
@@ -276,10 +284,19 @@ local function build()
         end
         paint(false)
     end)
+    local pendingPaint = false
+    local function queuePaint()
+        if pendingPaint then return end
+        pendingPaint = true
+        C_Timer.After(0, function()
+            pendingPaint = false
+            if f:IsShown() then paint(false) end
+        end)
+    end
     f:RegisterEvent("ACTIONBAR_SLOT_CHANGED")
     f:RegisterEvent("PLAYER_REGEN_DISABLED")
     f:SetScript("OnEvent", function(self, event)
-        if event == "PLAYER_REGEN_DISABLED" then self:Hide() elseif self:IsShown() then paint(false) end
+        if event == "PLAYER_REGEN_DISABLED" then self:Hide() elseif self:IsShown() then queuePaint() end
     end)
     if MonraGamepad and MonraGamepad.AttachNav then
         MonraGamepad.AttachNav(f, { auto = true, onX = back, onY = replace })

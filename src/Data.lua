@@ -227,11 +227,12 @@ end
 --  Item pinning (bonus-ID / upgrade-track aware)
 -------------------------------------------------------------------------------
 
-local _pinKeyCache = {}
+local _pinKeyCache = { entries = {}, count = 0 }
+local PIN_KEY_CACHE_MAX = 1000
 
 local function NormalizePinKey(itemLink, itemID)
     if itemLink then
-        local cached = _pinKeyCache[itemLink]
+        local cached = _pinKeyCache.entries[itemLink]
         if cached then return cached end
         local itemStr = ItemStringFromLink(itemLink)
         if itemStr then
@@ -256,7 +257,12 @@ local function NormalizePinKey(itemLink, itemID)
                     end
                 end
                 key = key or ("p" .. id)
-                _pinKeyCache[itemLink] = key
+                if _pinKeyCache.count >= PIN_KEY_CACHE_MAX then
+                    wipe(_pinKeyCache.entries)
+                    _pinKeyCache.count = 0
+                end
+                _pinKeyCache.entries[itemLink] = key
+                _pinKeyCache.count = _pinKeyCache.count + 1
                 return key
             end
         end
@@ -498,7 +504,8 @@ end
 local _scanTooltip
 local _unusableCache = {}
 local _unusableCacheLevel = 0
-local _bindCache = {}
+local _bindCache = { entries = {}, count = 0 }
+local BIND_CACHE_MAX = 1000
 local _uncollectedCache = {}
 local _tooltipTextCache = { entries = {}, count = 0 }
 local TOOLTIP_TEXT_CACHE_MAX = 600
@@ -810,7 +817,7 @@ local BIND_WBA  = _G.ITEM_BIND_TO_BNETACCOUNT or _G.ITEM_BNETACCOUNTBOUND or _G.
 function Data.GetBindTypeText(bag, slot, itemLink, isBound)
     if not itemLink then return nil end
     local cacheKey = itemLink .. (isBound and ":1" or ":0")
-    local cached = _bindCache[cacheKey]
+    local cached = _bindCache.entries[cacheKey]
     if cached ~= nil then return cached ~= false and cached or nil end
 
     local result = false
@@ -846,7 +853,12 @@ function Data.GetBindTypeText(bag, slot, itemLink, isBound)
         ScanLinkLines(itemLink, checkLine)
     end
     if linesSeen > 1 or result ~= false then
-        _bindCache[cacheKey] = result
+        if _bindCache.count >= BIND_CACHE_MAX then
+            wipe(_bindCache.entries)
+            _bindCache.count = 0
+        end
+        _bindCache.entries[cacheKey] = result
+        _bindCache.count = _bindCache.count + 1
     end
     return result ~= false and result or nil
 end
@@ -911,7 +923,8 @@ do
     local MAGE_COLOR    = { 0.25, 0.78, 1.00 }
     local WARLOCK_COLOR = { 0.25, 0.95, 0.40 }
 
-    local _conjuredFoodCache = {}
+    local _conjuredFoodCache = { entries = {}, count = 0 }
+    local CONJURED_FOOD_CACHE_MAX = 500
 
     local function IsInDungeonOrRaid()
         if type(IsInInstance) == "function" then
@@ -944,7 +957,7 @@ do
     local function IsConjuredFoodOrDrinkTooltip(bag, slot, link)
         local conjuredTag = _G.ITEM_CONJURED
         if type(conjuredTag) ~= "string" or conjuredTag == "" or not link then return false end
-        local cached = _conjuredFoodCache[link]
+        local cached = _conjuredFoodCache.entries[link]
         if cached ~= nil then return cached end
 
         local isConjured, isBOP = false, false
@@ -971,7 +984,12 @@ do
 
         local match = isConjured and not isBOP
         if linesSeen > 1 then
-            _conjuredFoodCache[link] = match
+            if _conjuredFoodCache.count >= CONJURED_FOOD_CACHE_MAX then
+                wipe(_conjuredFoodCache.entries)
+                _conjuredFoodCache.count = 0
+            end
+            _conjuredFoodCache.entries[link] = match
+            _conjuredFoodCache.count = _conjuredFoodCache.count + 1
         end
         return match
     end
@@ -1427,11 +1445,12 @@ end
 
 local function ScanBags(opts)
     opts = opts or {}
+    local scope = opts.scope or "bags"
     local onlyReagent = opts.onlyReagent
     local hasFifthReagent = (FifthSlotFamily() or 0) ~= 0
     local specialSet = SpecialBags() or {}
 
-    ReleaseAllSlotTables("bags")
+    ReleaseAllSlotTables(scope)
     local allItems = {}
     local byBag = {}
     local freePerBag = {}
@@ -1469,7 +1488,7 @@ local function ScanBags(opts)
                 local info = GetContainerItemInfoFn and GetContainerItemInfoFn(bag, slot)
                 if info and info.itemID then
                     local link = info.hyperlink or (GetLinkFn and GetLinkFn(bag, slot))
-                    local entry = AcquireSlotTable("bags")
+                    local entry = AcquireSlotTable(scope)
                     entry.bag = bag
                     entry.slot = slot
                     entry.info = info

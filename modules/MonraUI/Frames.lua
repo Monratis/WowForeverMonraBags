@@ -6,7 +6,7 @@ local Frames = {}
 UI.Frames = Frames
 
 local UNIT_EVENTS = { "UNIT_HEALTH", "UNIT_MAXHEALTH", "UNIT_POWER_UPDATE", "UNIT_MAXPOWER", "UNIT_DISPLAYPOWER",
-    "UNIT_NAME_UPDATE", "UNIT_CONNECTION", "UNIT_FACTION", "UNIT_LEVEL" }
+    "UNIT_NAME_UPDATE", "UNIT_CONNECTION", "UNIT_FACTION", "UNIT_LEVEL", "UNIT_ABSORB_AMOUNT_CHANGED" }
 
 local frames = {}
 Frames.frames = frames
@@ -17,7 +17,9 @@ Frames.frames = frames
 local MEDIA = "Interface\\AddOns\\MonraUI\\media\\"
 local TEXTURES = { painted = MEDIA .. "bar.tga", flat = "Interface\\Buttons\\WHITE8X8", blizzard = "Interface\\TargetingFrame\\UI-StatusBar",
     raid = "Interface\\RaidFrame\\Raid-Bar-Hp-Fill" }
-local bars, borders, fonts = {}, {}, {}
+local bars = setmetatable({}, { __mode = "k" }) -- StatusBar -> true
+local borders = setmetatable({}, { __mode = "k" }) -- parent frame -> { edges... }
+local fonts = setmetatable({}, { __mode = "k" }) -- FontString -> base size
 
 local LOOK = { texture = "painted", class = false, dark = false, border = 1, font = 0 }
 local looked -- the table the defaults are already in
@@ -45,7 +47,8 @@ end
 
 local function paintBar(bar)
     local r, g, b, a = bar:GetStatusBarColor()
-    bar:SetStatusBarTexture(TEXTURES[Frames.Look().texture] or TEXTURES.flat)
+    local look = Frames.Look().texture
+    bar:SetStatusBarTexture(look == "painted" and bar.brush or TEXTURES[look] or TEXTURES.flat)
     if r then bar:SetStatusBarColor(r, g, b, a) end
 end
 
@@ -57,52 +60,81 @@ local function paintBorder(edges)
     end
 end
 
-local function paintFont(entry)
+local function paintFont(text, size)
     -- a drop shadow, not an outline: an outline closes up the letters at these sizes on a scaled frame
-    entry.text:SetFont(STANDARD_TEXT_FONT, entry.size + Frames.Look().font, "")
-    entry.text:SetShadowColor(0, 0, 0, 1)
-    entry.text:SetShadowOffset(1, -1)
+    text:SetFont(STANDARD_TEXT_FONT, size + Frames.Look().font, "")
+    text:SetShadowColor(0, 0, 0, 1)
+    text:SetShadowOffset(1, -1)
 end
 
 local function bar(parent)
     local b = UI.StatusBar(parent)
-    bars[#bars + 1] = b
+    bars[b] = true
     paintBar(b)
     return b
 end
 
 local function border(f)
     local edges = UI.Border(f)
-    borders[#borders + 1] = edges
+    -- keep edges anchored to f's lifetime so borders aren't collected early
+    local list = borders[f]
+    if not list then
+        list = {}
+        borders[f] = list
+    end
+    list[#list + 1] = edges
     paintBorder(edges)
     return edges
 end
 
 local function font(parent, size, justify)
-    local entry = { text = UI.Font(parent, size, justify), size = size }
-    fonts[#fonts + 1] = entry
-    paintFont(entry)
-    return entry.text
+    local text = UI.Font(parent, size, justify)
+    fonts[text] = size
+    paintFont(text, size)
+    return text
 end
 
 -- Only textures and fonts of ours: this may change at any time.
 function Frames.ApplyLook()
-    for _, b in ipairs(bars) do paintBar(b) end
-    for _, edges in ipairs(borders) do paintBorder(edges) end
-    for _, entry in ipairs(fonts) do paintFont(entry) end
+    for b in pairs(bars) do paintBar(b) end
+    for _, list in pairs(borders) do
+        for _, edges in ipairs(list) do paintBorder(edges) end
+    end
+    for text, size in pairs(fonts) do paintFont(text, size) end
     for _, f in ipairs(Frames.frames) do Frames.Update(f) end
 end
 
 function Frames.ResetLook()
-    UI.DB().look = nil
+    -- preserve painted flag so resetting look doesn't re-run migration and clobber portraits/sizes
+    UI.DB().look = { painted = true }
     Frames.ApplyLook()
 end
 
+-- With the painted look, whose bar it is shows in the brush too: our side long level strokes, an enemy hard slashes,
+-- a pet short flicks.
+local function brushFor(unit)
+    if unit == "pet" then return MEDIA .. "bar-pet.tga" end
+    local hostile = unit and unit ~= "player" and UnitCanAttack and UnitCanAttack("player", unit)
+    if not UI.Secret(hostile) and hostile then return MEDIA .. "bar-enemy.tga" end
+end
+
+-- the brush of whoever the bar belongs to, repainted only when that changes
+function Frames.Brush(health, unit)
+    local brush = brushFor(unit)
+    if health.brush ~= brush then
+        health.brush = brush
+        paintBar(health)
+    end
+end
+
 -- The health bar and the name of a frame in the class or reaction colour, or dark with a coloured name.
-local function paintHealth(f, r, g, b)
+local function paintHealth(f, r, g, b, reaction)
     local look = Frames.Look()
+    Frames.Brush(f.health, f.unit)
     if f.plated and look.texture == "painted" and not look.class and not look.dark then
-        local reaction = f.unit and UnitReaction and UnitReaction(f.unit, "player")
+        if reaction == nil then
+            reaction = f.unit and UnitReaction and UnitReaction(f.unit, "player")
+        end
         if not UI.Secret(reaction) and reaction and reaction <= 3 then
             r, g, b = 0.86, 0.16, 0.10
         elseif not UI.Secret(reaction) and reaction == 4 then
@@ -169,8 +201,8 @@ local function updateMarks(f)
     if not marks or not set or not unit then return end
     local exists = UnitExists(unit)
     local index = exists and set.marker and GetRaidTargetIndex and GetRaidTargetIndex(unit)
-    -- the index may be secret: only asked whether it is there, then handed on
-    local marked = type(index) ~= "nil"
+    -- the index may be secret: only asked whether it is present (and not false), then handed on
+    local marked = index ~= nil and (UI.Secret(index) or index ~= false)
         and pcall(SetRaidTargetIconTexture, marks.marker, index)
     marks.marker:SetShown(marked and true or false)
     local leader = exists and set.leader and UnitIsGroupLeader(unit)
@@ -183,6 +215,15 @@ local function updateMarks(f)
     marks.elite:SetShown(sign and true or false)
 end
 
+local function listenMarks(f)
+    local holder = f.marks and f.marks.holder
+    if not holder then return end
+    for _, event in ipairs({ "UNIT_FLAGS", "UNIT_CLASSIFICATION_CHANGED" }) do
+        holder:UnregisterEvent(event)
+        if f.unit then pcall(holder.RegisterUnitEvent, holder, event, f.unit) end
+    end
+end
+
 local function watchMarks(f)
     local holder = createMarks(f).holder
     for _, event in ipairs({ "RAID_TARGET_UPDATE", "PARTY_LEADER_CHANGED", "GROUP_ROSTER_UPDATE",
@@ -190,9 +231,7 @@ local function watchMarks(f)
         "PLAYER_ENTERING_WORLD" }) do
         holder:RegisterEvent(event)
     end
-    for _, event in ipairs({ "UNIT_FLAGS", "UNIT_CLASSIFICATION_CHANGED" }) do
-        pcall(holder.RegisterUnitEvent, holder, event, f.unit)
-    end
+    listenMarks(f)
     holder:SetScript("OnEvent", function() updateMarks(f) end)
 end
 
@@ -207,40 +246,49 @@ local function unitColor(unit)
     end
     local reaction = UnitReaction(unit, "player")
     if reaction and not UI.Secret(reaction) then
-        if reaction <= 3 then return 0.72, 0.20, 0.17 end
-        if reaction == 4 then return 0.80, 0.68, 0.16 end
+        if reaction <= 3 then return 0.72, 0.20, 0.17, reaction end
+        if reaction == 4 then return 0.80, 0.68, 0.16, reaction end
     end
-    return 0.18, 0.55, 0.20
+    return 0.18, 0.55, 0.20, reaction
 end
 
-local function setPercent(text, unit)
+local function setPercent(text, unit, maxHp)
     if UnitHealthPercent and CurveConstants and CurveConstants.ScaleTo100 then
         text:SetFormattedText("%.0f%%", UnitHealthPercent(unit, true, CurveConstants.ScaleTo100))
         return
     end
-    local now, max = UnitHealth(unit), UnitHealthMax(unit)
-    if UI.Secret(now) or UI.Secret(max) or max == 0 then return text:SetText("") end
+    local now = UnitHealth(unit)
+    local max = maxHp ~= nil and maxHp or UnitHealthMax(unit)
+    if now == nil or max == nil or UI.Secret(now) or UI.Secret(max) or max == 0 then return text:SetText("") end
     text:SetFormattedText("%.0f%%", now / max * 100)
 end
 
-local function setHealthText(text, unit, mode)
+local function setHealthText(text, unit, mode, maxHp)
     if mode == "value" then return text:SetFormattedText("%d", UnitHealth(unit)) end
     if mode == "both" then
         if UnitHealthPercent and CurveConstants and CurveConstants.ScaleTo100 then
             return text:SetFormattedText("%d | %.0f%%", UnitHealth(unit),
                 UnitHealthPercent(unit, true, CurveConstants.ScaleTo100))
         end
-        local now, max = UnitHealth(unit), UnitHealthMax(unit)
-        if UI.Secret(now) or UI.Secret(max) or max == 0 then return text:SetText("") end
+        local now = UnitHealth(unit)
+        local max = maxHp ~= nil and maxHp or UnitHealthMax(unit)
+        if now == nil or max == nil or UI.Secret(now) or UI.Secret(max) or max == 0 then return text:SetText("") end
         return text:SetFormattedText("%d | %.0f%%", now, now / max * 100)
     end
-    setPercent(text, unit)
+    setPercent(text, unit, maxHp)
 end
 
 local function updateHealth(f)
     local unit = f.unit
-    f.health:SetMinMaxValues(0, UnitHealthMax(unit))
+    if not unit or not UnitExists(unit) then return end
+    local maxHp = UnitHealthMax(unit)
+    f.health:SetMinMaxValues(0, maxHp)
     f.health:SetValue(UnitHealth(unit))
+    -- the amount may be secret: it only goes into the bar, which shows nothing for no shield
+    if f.shield and UnitGetTotalAbsorbs then
+        f.shield:SetMinMaxValues(0, maxHp)
+        f.shield:SetValue(UnitGetTotalAbsorbs(unit))
+    end
     if f.percent then
         local dead, connected = UnitIsDeadOrGhost(unit), UnitIsConnected(unit)
         if not UI.Secret(connected) and not connected then
@@ -248,7 +296,7 @@ local function updateHealth(f)
         elseif not UI.Secret(dead) and dead then
             f.percent:SetText("Dead")
         else
-            setHealthText(f.percent, unit, f.textMode)
+            setHealthText(f.percent, unit, f.textMode, maxHp)
         end
     end
 end
@@ -260,6 +308,7 @@ local POWER = { MANA = { 0.18, 0.50, 0.88 }, RAGE = { 0.78, 0.22, 0.18 }, ENERGY
 local function updatePower(f)
     if not f.power then return end
     local unit = f.unit
+    if not unit or not UnitExists(unit) then return end
     local _, token = UnitPowerType(unit)
     local c = token and not UI.Secret(token) and POWER[token] or POWER.MANA
     f.power:SetStatusBarColor(c[1], c[2], c[3])
@@ -271,20 +320,26 @@ local function updateName(f)
     local unit = f.unit
     local name = UnitName(unit)
     local badge = f.portrait and f.portrait.badge
+    local level = UnitLevel(unit)
+    local known = level ~= nil and not UI.Secret(level)
     if badge then
-        local level = UnitLevel(unit)
-        local known = not UI.Secret(level)
         badge.text:SetText(known and (level < 0 and "??" or level) or "")
         badge:SetShown(f.set and f.set.portrait and known or false)
     end
     if f.withLevel and not (badge and badge:IsShown()) then
-        local level = UnitLevel(unit)
-        if not UI.Secret(level) and level < 0 then level = "??" end
-        f.name:SetFormattedText("%s %s", level, name)
+        if name == nil then
+            f.name:SetText("")
+        elseif not known then
+            f.name:SetText(name)
+        else
+            if level < 0 then level = "??" end
+            f.name:SetFormattedText("%s %s", level, name)
+        end
     else
-        f.name:SetText(name)
+        f.name:SetText(name or "")
     end
-    paintHealth(f, unitColor(unit))
+    local r, g, b, reaction = unitColor(unit)
+    paintHealth(f, r, g, b, reaction)
     if f.plated then f.name:SetTextColor(0.98, 0.86, 0.52) end
 end
 
@@ -301,16 +356,22 @@ local function updateRange(f)
     if not f.fades or not unit or not UnitExists(unit) then return end
     if unit == "player" or not UnitInRange then return f:SetAlpha(1) end
     local inRange, checked = UnitInRange(unit)
-    if f.SetAlphaFromBoolean and UI.Secret(inRange) then
-        f:SetAlphaFromBoolean(inRange, 1, 0.45)
-    elseif not UI.Secret(inRange) and not UI.Secret(checked) then
+    if UI.Secret(inRange) then
+        if f.SetAlphaFromBoolean then
+            f:SetAlphaFromBoolean(inRange, 1, 0.45)
+        else
+            f:SetAlpha(1)
+        end
+    elseif not UI.Secret(checked) then
         f:SetAlpha((not checked or inRange) and 1 or 0.45)
     end
 end
 
 local function onEvent(self, event)
     if event == "UNIT_IN_RANGE_UPDATE" then return updateRange(self) end
-    if event == "UNIT_HEALTH" or event == "UNIT_MAXHEALTH" then return updateHealth(self) end
+    if event == "UNIT_HEALTH" or event == "UNIT_MAXHEALTH" or event == "UNIT_ABSORB_AMOUNT_CHANGED" then
+        return updateHealth(self)
+    end
     if event == "UNIT_POWER_UPDATE" or event == "UNIT_MAXPOWER" then return updatePower(self) end
     Frames.Update(self)
     updateRange(self)
@@ -376,6 +437,14 @@ function Frames.Dress(f, opts)
     border(box)
     f.health:SetPoint("TOPLEFT", 1, -1 - room)
     f.health:SetPoint("BOTTOMRIGHT", -1, power > 0 and power + 1 or 1)
+    -- a shield lies over the health from the right end, so it shows at full health too
+    f.shield = bar(f.health)
+    f.shield.bg:Hide()
+    f.shield:SetAllPoints()
+    f.shield:SetReverseFill(true)
+    f.shield:SetStatusBarColor(0.82, 0.95, 1, 0.70)
+    f.shield:SetFrameLevel(f.health:GetFrameLevel() + 1)
+    f.shield:SetValue(0)
     if power > 0 then
         f.power = bar(f)
         f.power:SetPoint("BOTTOMLEFT", 1, 1)
@@ -405,6 +474,8 @@ function Frames.Dress(f, opts)
         if attribute == "unit" and value ~= self.unit then
             self.unit = value
             listen(self)
+            listenMarks(self)
+            if self.portrait then Frames.listenPortrait(self) end
             Frames.Update(self)
         end
     end)
@@ -434,7 +505,7 @@ end
 ---------------------------------------------------------------------------
 -- Portraits, a choice of the player: /mui portraits
 ---------------------------------------------------------------------------
-local portraits = {}
+local portraits = setmetatable({}, { __mode = "k" }) -- holder -> true
 local CIRCLE = "Interface\\CharacterFrame\\TempPortraitAlphaMask"
 UI.CIRCLE = CIRCLE
 
@@ -448,7 +519,19 @@ local function circle(parent, layer, size)
     return t
 end
 
+local function listenPortrait(f)
+    local holder = f.portrait
+    if not holder then return end
+    holder:UnregisterEvent("UNIT_PORTRAIT_UPDATE")
+    if f.unit then
+        local ok = pcall(holder.RegisterUnitEvent, holder, "UNIT_PORTRAIT_UPDATE", f.unit)
+        if not ok then holder:RegisterEvent("UNIT_PORTRAIT_UPDATE") end
+    end
+end
+Frames.listenPortrait = listenPortrait
+
 local function drawPortrait(holder, event, who)
+    if not holder:IsVisible() then return end
     local unit = holder.frame.unit
     if event == "UNIT_PORTRAIT_UPDATE" and who ~= unit then return end
     if event == "PLAYER_TARGET_CHANGED" and not (unit and unit:find("target", 1, true)) then return end
@@ -504,7 +587,7 @@ local function portrait(f, right)
     ring:SetPoint("CENTER")
     holder.ring = ring
     f.portrait = holder
-    holder:RegisterEvent("UNIT_PORTRAIT_UPDATE")
+    listenPortrait(f)
     holder:RegisterEvent("PLAYER_ENTERING_WORLD")
     holder:RegisterEvent("PLAYER_TARGET_CHANGED")
     holder:RegisterEvent("PLAYER_FOCUS_CHANGED")
@@ -513,7 +596,7 @@ local function portrait(f, right)
     holder:SetScript("OnShow", drawPortrait)
     holder:SetShown(UI.DB().portraits)
     drawPortrait(holder)
-    portraits[#portraits + 1] = holder
+    portraits[holder] = true
     return holder
 end
 
@@ -524,7 +607,13 @@ function Frames.ShowPortraits(on)
         UI.Units.SetPortraits(on)
         for unit in pairs(UI.Units.single) do UI.Units.Apply(unit) end
     end
-    for _, holder in ipairs(portraits) do holder:SetShown(on) end
+    for holder in pairs(portraits) do
+        local show = on
+        if holder.frame and holder.frame.set and holder.frame.set.portrait ~= nil then
+            show = holder.frame.set.portrait
+        end
+        holder:SetShown(show and true or false)
+    end
 end
 
 

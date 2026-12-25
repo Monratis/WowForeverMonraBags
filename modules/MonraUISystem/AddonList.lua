@@ -41,6 +41,8 @@ local function highlight(row)
     end
 end
 
+local ARROW_GETTERS = { "GetNormalTexture", "GetPushedTexture" }
+
 -- a category: a band of the panel colour behind its gold heading, its arrow in the heading colour
 local function category(row)
     highlight(row)
@@ -53,7 +55,7 @@ local function category(row)
     end
     local arrow = row.CollapseExpand
     if arrow then
-        for _, get in ipairs({ "GetNormalTexture", "GetPushedTexture" }) do
+        for _, get in ipairs(ARROW_GETTERS) do
             local tex = arrow[get] and arrow[get](arrow)
             if tex then
                 tex:SetDesaturated(true)
@@ -105,11 +107,13 @@ end
 
 local function rows(list)
     for _, child in ipairs({ list:GetChildren() }) do
-        if child.CollapseExpand then
-            category(child)
-        elseif child.Enabled and child.Title then
-            box(child.Enabled)
-            entry(child)
+        if not (child.IsForbidden and child:IsForbidden()) then
+            if child.CollapseExpand then
+                category(child)
+            elseif child.Enabled and child.Title then
+                box(child.Enabled)
+                entry(child)
+            end
         end
     end
 end

@@ -3,6 +3,7 @@
 -- that shows the picked pet. Nothing is moved and no script is set on the game's frames.
 local UI = MonraUI.UI
 local STYLE, Skin = UI.STYLE, UI.Skin
+local OURS = Skin.Ours
 
 local made = setmetatable({}, { __mode = "k" }) -- game region/frame -> what we made for it
 
@@ -10,12 +11,16 @@ local made = setmetatable({}, { __mode = "k" }) -- game region/frame -> what we 
 local GONE = { "ui-stables-", "common-insideframe", "perks-char-shadow", "common-coinbox", "horz-divider", "shadowoverlay" }
 local SLOTS = { "PetStableCurrentPet", "PetStableStabledPet1", "PetStableStabledPet2" }
 
+local function forbidden(obj)
+    return not obj or (obj.IsForbidden and obj:IsForbidden())
+end
+
 local function hide(region)
-    if region and region.SetAlpha and not MonraUI.UI.Skin.Ours[region] then region:SetAlpha(0) end
+    if region and not forbidden(region) and region.SetAlpha and not OURS[region] then region:SetAlpha(0) end
 end
 
 local function paint(region, color, alpha)
-    if region and region.SetAlpha then
+    if region and not forbidden(region) and region.SetAlpha then
         region:SetAlpha(1)
         UI.Paint(region, color, alpha)
     end
@@ -24,8 +29,9 @@ end
 -- the atlas name, or the file of a texture that has none
 local function atlasOf(region)
     local art = region.GetAtlas and region:GetAtlas()
-    if type(art) ~= "string" then art = region.GetTexture and region:GetTexture() end
-    return type(art) == "string" and art:lower() or nil
+    if type(art) ~= "string" or UI.Secret(art) then art = region.GetTexture and region:GetTexture() end
+    if type(art) ~= "string" or UI.Secret(art) then return nil end
+    return art:lower()
 end
 
 local function goneArt(art)
@@ -36,16 +42,20 @@ local function goneArt(art)
 end
 
 -- every texture of the window that carries one of the game's stone, wood or shadow pictures, except the ones we paint
-local function sweep(frame, keep, depth)
-    if depth > 10 then return end
+local function sweep(frame, keep, depth, out)
+    if forbidden(frame) or depth > 10 then return end
     for _, region in ipairs({ frame:GetRegions() }) do
-        if region.GetObjectType and region:GetObjectType() == "Texture" and not keep[region] and not MonraUI.UI.Skin.Ours[region] then
+        if not forbidden(region) and region.GetObjectType and region:GetObjectType() == "Texture"
+            and not keep[region] and not OURS[region] then
             local art = atlasOf(region)
-            if art and goneArt(art) then hide(region) end
+            if art and goneArt(art) then
+                out[#out + 1] = region
+                hide(region)
+            end
         end
     end
     for _, child in ipairs({ frame:GetChildren() }) do
-        if not (child.IsForbidden and child:IsForbidden()) then sweep(child, keep, depth + 1) end
+        if not forbidden(child) then sweep(child, keep, depth + 1, out) end
     end
 end
 
@@ -90,25 +100,30 @@ local function bare(frame)
 end
 
 local function dress(frame)
-    if not frame then return end
+    if forbidden(frame) or not frame:IsShown() then return end
     local model = frame.modelScene
     local bottom = frame.BottomDividerFrame
     local top = frame.TopDividerFrame
     local m = footers(frame)
 
-    -- what we paint is kept out of the sweep, and so are the pet's icon of an empty slot and its lock
-    local keep = {}
-    for _, name in ipairs(SLOTS) do
-        local slot = _G[name]
-        if slot then
-            if slot.genericPetIcon then keep[slot.genericPetIcon] = true end
-            if slot.lockIcon then keep[slot.lockIcon] = true end
+    if not m.swept then
+        -- what we paint is kept out of the sweep, and so are the pet's icon of an empty slot and its lock
+        local keep = {}
+        for _, name in ipairs(SLOTS) do
+            local slot = _G[name]
+            if slot then
+                if slot.genericPetIcon then keep[slot.genericPetIcon] = true end
+                if slot.lockIcon then keep[slot.lockIcon] = true end
+            end
         end
+        if model and model.Background then keep[model.Background] = true end
+        if m.top then keep[m.top] = true end
+        if m.bottom then keep[m.bottom] = true end
+        m.swept = {}
+        sweep(frame, keep, 0, m.swept)
+    else
+        for _, region in ipairs(m.swept) do hide(region) end
     end
-    if model and model.Background then keep[model.Background] = true end
-    if m.top then keep[m.top] = true end
-    if m.bottom then keep[m.bottom] = true end
-    sweep(frame, keep, 0)
 
     hide(frame.insideFrameBottom)
     hide(bottom and bottom.horzDivider)
@@ -126,7 +141,7 @@ local function dress(frame)
     paint(m.bottom, STYLE.panel, 1)
     for _, name in ipairs(SLOTS) do
         local slot = _G[name]
-        if slot then dressSlot(slot) end
+        if not forbidden(slot) then dressSlot(slot) end
     end
 end
 

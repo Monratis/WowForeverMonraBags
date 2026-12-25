@@ -11,6 +11,7 @@ local MODULES = {
     { key = "buffs", folder = "MonraUIBuffs", label = "Buffs", flag = true },
     { key = "bars", folder = "MonraUIActionBars", label = "Action bars", flag = true },
     { key = "chat", folder = "MonraUIChat", label = "Chat", flag = true },
+    { key = "plates", folder = "MonraUINameplates", label = "Nameplates", flag = true },
     { key = "autopad", folder = "MonraUIController", label = "Automatic Gamepad UI", flag = true },
     { key = "skinchar", folder = "MonraUICharacter", label = "New look: character windows", flag = true },
     { key = "skintrade", folder = "MonraUITrade", label = "New look: trading windows", flag = true },
@@ -70,25 +71,7 @@ function UI.SwitchModule(key, on)
     -- the healer works on the group frames
     if on and key == "healer" and not UI.ModuleOn("group") then UI.SwitchModule("group", true) end
     UI.Say(module.label .. ": " .. (on and "on" or "off") .. " - reload the interface to apply.")
-    UI.pendingReload = true -- asked about when the settings window is closed, not on every switch
 end
-
--- called by the settings window as it closes
-function UI.AskReload()
-    if not UI.pendingReload then return end
-    UI.pendingReload = nil
-    StaticPopup_Show("MONRAUI_RELOAD")
-end
-
-StaticPopupDialogs.MONRAUI_RELOAD = {
-    text = "Monra UI: reload the interface to apply the change?",
-    button1 = "Reload",
-    button2 = "Later",
-    OnAccept = function() ReloadUI() end,
-    timeout = 0,
-    whileDead = true,
-    hideOnEscape = true,
-}
 
 local function padStyle()
     return MonraGamepad ~= nil and MonraGamepad.IsGamepadStyle() or false
@@ -100,7 +83,7 @@ local function build()
     local db = UI.DB()
     local skins = false
     for _, key in ipairs(SKINS) do skins = skins or db[key] end
-    if not (db.units or db.group or db.bars or db.buffs or db.chat or db.autopad or skins) then return end
+    if not (db.units or db.group or db.bars or db.buffs or db.chat or db.autopad or db.plates or skins) then return end
     built = true
     local pad = padStyle()
     -- one module failing must not take the others with it
@@ -114,6 +97,7 @@ local function build()
     -- after the frames and the healer: it borrows their left click
     if db.buffs and builders.buffs then run("buffs") end
     if db.chat and builders.chat then run("chat") end
+    if db.plates and builders.plates then run("plates") end
     if db.autopad and builders.autopad then run("autopad") end
     for _, key in ipairs(SKINS) do
         if db[key] and builders[key] then run(key) end
@@ -133,7 +117,7 @@ function UI.Command(rest)
     local word, value = rest:match("^(%S*)%s*(%S*)")
     local db = UI.DB()
     if word == "" or word == "config" then
-        UI.Options.Toggle()
+        UI.OpenSettings()
     elseif byKey[word] then
         local on = value == "on" or (value ~= "off" and not UI.ModuleOn(word))
         UI.SwitchModule(word, on)
@@ -162,6 +146,7 @@ function UI.Command(rest)
             set.row, set.size))
     elseif word == "portraits" then
         if missing(UI.Frames, "frames") then return end
+        if InCombatLockdown() then return UI.Say("Not in combat.") end
         if value == "on" or value == "off" then db.portraits = value == "on" else db.portraits = not db.portraits end
         UI.Frames.ShowPortraits(db.portraits)
         UI.Say("portraits: " .. (db.portraits and "on" or "off"))
@@ -170,7 +155,7 @@ function UI.Command(rest)
     elseif word == "reset" then
         UI.ResetPlaces()
     else
-        UI.Say("/mui (settings) | easybags | units | group | healer | buffs | chat | autopad | padback | bars | skinchar | skintrade | skinworld | skinsocial | skinsystem | skinhud | skinmail | pad | portraits | bar N ... | move | reset | conflicts")
+        UI.Say("/mui (settings) | easybags | units | group | healer | buffs | chat | plates | autopad | padback | bars | skinchar | skintrade | skinworld | skinsocial | skinsystem | skinhud | skinmail | pad | portraits | bar N ... | move | reset | conflicts")
     end
 end
 
@@ -197,14 +182,21 @@ local waiting -- a login in a fight: build when it ends; anything switched on la
 events:SetScript("OnEvent", function(self, event, name)
     if event == "ADDON_LOADED" then
         -- our saved switches are in; early enough for the modules to see PLAYER_LOGIN themselves
-        if name == "MonraUI" then
+        if not UI.Secret(name) and name == "MonraUI" then
             self:UnregisterEvent("ADDON_LOADED")
             loadModules()
         end
     elseif event == "PLAYER_LOGIN" then
-        if InCombatLockdown() then waiting = true else build() end
+        self:UnregisterEvent("PLAYER_LOGIN")
+        if InCombatLockdown() then
+            waiting = true
+        else
+            self:UnregisterEvent("PLAYER_REGEN_ENABLED")
+            build()
+        end
     elseif waiting then
         waiting = false
+        self:UnregisterEvent("PLAYER_REGEN_ENABLED")
         build()
     end
 end)

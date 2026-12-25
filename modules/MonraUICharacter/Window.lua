@@ -57,7 +57,28 @@ local function freeBag()
     end
 end
 
+local WEAPON_IDS = { [16] = true, [17] = true, [18] = true }
+
+local function safeNum(val)
+    if val == nil or UI.Secret(val) or type(val) ~= "number" then return nil end
+    return val
+end
+
+local function safeStr(val)
+    if val == nil or UI.Secret(val) or type(val) ~= "string" then return nil end
+    return val
+end
+
+local function canSwapSlot(id)
+    if InCombatLockdown() and not WEAPON_IDS[id] then
+        say(ERR_NOT_IN_COMBAT or "Not in combat.")
+        return false
+    end
+    return true
+end
+
 local function takeOff(id)
+    if not canSwapSlot(id) then return end
     if not GetInventoryItemTexture("player", id) then return end
     local bag = freeBag()
     if not bag then return say(ERR_INV_FULL or "Your bags are full.") end
@@ -71,12 +92,13 @@ local function wearable(slotName)
     for bag = 0, NUM_BAG_SLOTS or 4 do
         for i = 1, C_Container.GetContainerNumSlots(bag) or 0 do
             local info = C_Container.GetContainerItemInfo(bag, i)
-            local link = info and info.hyperlink
+            local link = info and safeStr(info.hyperlink)
             if link then
                 local _, _, _, loc = C_Item.GetItemInfoInstant(link)
-                if loc and fits[loc] then
-                    list[#list + 1] = { bag = bag, slot = i, link = link, icon = info.iconFileID, quality = info.quality,
-                        name = C_Item.GetItemInfo(link) or link:match("%[(.-)%]") or "?" }
+                if loc and not UI.Secret(loc) and fits[loc] then
+                    local itemName = safeStr(C_Item.GetItemInfo(link)) or link:match("%[(.-)%]") or "?"
+                    list[#list + 1] = { bag = bag, slot = i, link = link, icon = info.iconFileID,
+                        quality = safeNum(info.quality), name = itemName }
                 end
             end
         end
@@ -175,6 +197,9 @@ local function openFlyout(slot)
     for _, item in ipairs(wearable(slot.slotName)) do
         entries[#entries + 1] = { name = item.name, icon = item.icon, color = { quality(item.quality) },
             act = function()
+                if not canSwapSlot(id) then return end
+                local curLink = safeStr(C_Container.GetContainerItemLink(item.bag, item.slot))
+                if not curLink or curLink ~= item.link then return end
                 ClearCursor()
                 C_Container.PickupContainerItem(item.bag, item.slot)
                 PickupInventoryItem(id)
@@ -248,26 +273,33 @@ end
 local function paintSlot(slot)
     local id = slot.id
     local icon = GetInventoryItemTexture("player", id)
-    local link = icon and GetInventoryItemLink("player", id)
-    local q = icon and GetInventoryItemQuality("player", id)
+    local link = icon and safeStr(GetInventoryItemLink("player", id))
+    local q = icon and safeNum(GetInventoryItemQuality("player", id))
     slot.icon:SetTexture(icon or slot.empty)
     slot.icon:SetDesaturated(not icon)
     slot.icon:SetAlpha(icon and 1 or 0.4)
-    local broken = icon and GetInventoryItemDurability(id) == 0
+    local dur = icon and safeNum(GetInventoryItemDurability(id))
+    local broken = dur == 0
     slot.icon:SetVertexColor(1, broken and 0.25 or 1, broken and 0.25 or 1)
-    local count = icon and GetInventoryItemCount("player", id) or 0
+    local count = icon and safeNum(GetInventoryItemCount("player", id)) or 0
     slot.count:SetText(count > 1 and count or "")
     if icon then
         local r, g, b = quality(q)
-        colorLines(slot.edges, r, g, b, 1)
-        if slot.wash then
-            local from, to = 0.14, 0
-            if slot.side == "RIGHT" then from, to = 0, 0.14 end
-            fade(slot.wash, "HORIZONTAL", r, g, b, from, to)
-            slot.wash:Show()
+        if slot.washR ~= r or slot.washG ~= g or slot.washB ~= b or slot.washOn ~= true then
+            slot.washR, slot.washG, slot.washB, slot.washOn = r, g, b, true
+            colorLines(slot.edges, r, g, b, 1)
+            if slot.wash then
+                local from, to = 0.14, 0
+                if slot.side == "RIGHT" then from, to = 0, 0.14 end
+                fade(slot.wash, "HORIZONTAL", r, g, b, from, to)
+            end
         end
+        if slot.wash then slot.wash:Show() end
     else
-        colorLines(slot.edges, 1, 1, 1, 0.14)
+        if slot.washOn ~= false then
+            slot.washOn = false
+            colorLines(slot.edges, 1, 1, 1, 0.14)
+        end
         if slot.wash then slot.wash:Hide() end
     end
     if slot.name then
@@ -341,8 +373,19 @@ end
 ---------------------------------------------------------------------------
 -- The numbers
 ---------------------------------------------------------------------------
-local function whole(n) return BreakUpLargeNumbers and BreakUpLargeNumbers(math.floor(n + 0.5)) or math.floor(n + 0.5) end
-local function percent(fn) return function() return fn and ("%.1f%%"):format(fn()) end end
+local function whole(n)
+    n = safeNum(n)
+    if not n then return nil end
+    local v = math.floor(n + 0.5)
+    return BreakUpLargeNumbers and BreakUpLargeNumbers(v) or v
+end
+local function percent(fn)
+    return function()
+        if not fn then return nil end
+        local v = safeNum(fn())
+        return v and ("%.1f%%"):format(v) or nil
+    end
+end
 
 local function stat(i)
     return function()
@@ -354,7 +397,7 @@ end
 local STATS = {
     { "General", {
         { "Health", function() return whole(UnitHealthMax("player")) end },
-        { function() local _, token = UnitPowerType("player") return _G[token] or "Power" end,
+        { function() local _, token = UnitPowerType("player") return (token and not UI.Secret(token) and _G[token]) or "Power" end,
             function() return whole(UnitPowerMax("player")) end },
         { "Item level", function()
             if not GetAverageItemLevel then return nil end
@@ -363,7 +406,8 @@ local STATS = {
         end },
         { "Movement speed", function()
             local _, run = GetUnitSpeed("player")
-            return run and ("%d%%"):format(run / (BASE_MOVEMENT_SPEED or 7) * 100 + 0.5)
+            run = safeNum(run)
+            return run and ("%d%%"):format(math.floor(run / (BASE_MOVEMENT_SPEED or 7) * 100 + 0.5))
         end },
     } },
     { "Attributes", {
@@ -373,13 +417,18 @@ local STATS = {
     { "Combat", {
         { "Damage", function()
             local low, high = UnitDamage("player")
-            return low and ("%s - %s"):format(whole(low), whole(high))
+            low, high = whole(low), whole(high)
+            return low and high and ("%s - %s"):format(low, high)
         end },
         { "Attack power", function()
             local base, up, down = UnitAttackPower("player")
+            base, up, down = safeNum(base), safeNum(up) or 0, safeNum(down) or 0
             return base and whole(base + up + down)
         end },
-        { "Attack speed", function() local speed = UnitAttackSpeed("player") return speed and ("%.2f"):format(speed) end },
+        { "Attack speed", function()
+            local speed = safeNum(UnitAttackSpeed("player"))
+            return speed and ("%.2f"):format(speed)
+        end },
         { "Critical strike", percent(GetCritChance) },
     } },
     { "Defense", {
@@ -410,8 +459,14 @@ end
 local function paintStats()
     for _, row in ipairs(rows) do
         local ok, value = pcall(row.read)
-        row.value:SetText(ok and value or "-")
-        row.label:SetText(type(row.name) == "function" and row.name() or row.name)
+        if not ok or value == nil or UI.Secret(value) then value = "-" end
+        row.value:SetText(value)
+        if type(row.name) == "function" then
+            local okN, label = pcall(row.name)
+            row.label:SetText((okN and label and not UI.Secret(label)) and label or "")
+        else
+            row.label:SetText(row.name or "")
+        end
     end
 end
 
@@ -437,7 +492,10 @@ local function paintAll()
     for _, school in ipairs({ { 2, "ff7043", "Fire" }, { 3, "7ccc5a", "Nature" }, { 4, "6fc3ff", "Frost" },
         { 5, "b39ddb", "Shadow" }, { 6, "f48fb1", "Arcane" } }) do
         local _, value = UnitResistance("player", school[1])
-        if value and value ~= 0 then parts[#parts + 1] = ("|cff%s%s %d|r"):format(school[2], school[3], value) end
+        value = safeNum(value)
+        if value and value ~= 0 then
+            parts[#parts + 1] = ("|cff%s%s %d|r"):format(school[2], school[3], math.floor(value))
+        end
     end
     page.resist:SetText(#parts > 0 and ("Resist: " .. table.concat(parts, "  ")) or "")
     if page.remodel ~= false then
@@ -465,14 +523,21 @@ local function model()
     grip.padSkip = true
     grip:SetScript("OnMouseDown", function(self)
         hideFlyout()
-        local last = GetCursorPosition()
-        self:SetScript("OnUpdate", function()
-            local now = GetCursorPosition()
+        local last = safeNum(GetCursorPosition())
+        if not last then return end
+        self:SetScript("OnUpdate", function(s)
+            if not IsMouseButtonDown("LeftButton") then
+                s:SetScript("OnUpdate", nil)
+                return
+            end
+            local now = safeNum(GetCursorPosition())
+            if not now then return end
             turn((now - last) * 0.012)
             last = now
         end)
     end)
     grip:SetScript("OnMouseUp", function(self) self:SetScript("OnUpdate", nil) end)
+    page.grip = grip
     page.model = m
     if MonraGamepad then
         for i, key in ipairs({ "PADLTRIGGER", "PADRTRIGGER" }) do
@@ -569,19 +634,24 @@ UI.CharacterPages = {
         event = function(made, event)
             if event == "PLAYER_EQUIPMENT_CHANGED" or event == "UNIT_MODEL_CHANGED" then made.remodel = true end
         end,
-        hidden = function() flyout:Hide() end,
+        hidden = function(made)
+            flyout:Hide()
+            if made and made.grip then made.grip:SetScript("OnUpdate", nil) end
+        end,
         prompts = { { key = "A", label = "Change item" }, { key = "X", label = "Take off" },
             { key = "B", label = "Close" } },
     },
 }
 
 local function title()
-    local name = UnitPVPName and UnitPVPName("player")
+    local name = UnitPVPName and safeStr(UnitPVPName("player"))
+    if not name or name == "" then name = safeStr(UnitName("player")) or "" end
     local class, token = UnitClass("player")
+    class, token = safeStr(class) or "", safeStr(token)
+    local race = safeStr(UnitRace("player")) or ""
+    local level = math.floor(safeNum(UnitLevel("player")) or 0)
     local c = token and RAID_CLASS_COLORS and RAID_CLASS_COLORS[token]
-    return name and name ~= "" and name or UnitName("player"),
-        ("Level %d %s |c%s%s|r"):format(UnitLevel("player"), UnitRace("player") or "", c and c.colorStr or "ffffffff",
-            class or "")
+    return name, ("Level %d %s |c%s%s|r"):format(level, race, c and c.colorStr or "ffffffff", class)
 end
 
 UI.Module("skinchar", function()
@@ -600,11 +670,16 @@ UI.Module("skinchar", function()
         { "TOGGLECHARACTER4", "MonraPvPToggle", function() toggle("PVPRankFrame") end },
     })
     -- the micro menu, the pad's menu and everything else that asks the game for one of these pages
-    hooksecurefunc("ToggleCharacter", function(tab)
+    hooksecurefunc("ToggleCharacter", function(tab, onlyShow)
         if InCombatLockdown() then return end
         if own:Page(tab) then
-            if CharacterFrame:IsShown() then HideUIPanel(CharacterFrame) end
-            own:Toggle(tab)
+            if CharacterFrame and CharacterFrame:IsShown() then HideUIPanel(CharacterFrame) end
+            if onlyShow then
+                own:Go(tab)
+                own:Show()
+            else
+                own:Toggle(tab)
+            end
         else
             own:Hide()
         end

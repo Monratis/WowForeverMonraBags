@@ -38,8 +38,13 @@ local CHOICE = {
 local ONLY = { ROGUE = { "might", "kings" }, MAGE = { "wisdom", "kings" }, PRIEST = { "wisdom", "kings" },
     WARLOCK = { "wisdom", "kings" } }
 
+local function safeBool(value)
+    return not UI.Secret(value) and value and true or false
+end
+
 local function mine()
     local _, class = UnitClass("player")
+    if UI.Secret(class) or not class then return {}, nil end
     return BUFFS[class] or {}, class
 end
 
@@ -61,7 +66,18 @@ end
 
 -- every spell the player knows, by name; kept until the book changes
 local cached
-function Buffs.Forget() cached = nil end
+local blessingAllSet
+local function clearNameSets()
+    blessingAllSet = nil
+    for _, list in pairs(BUFFS) do
+        for _, buff in ipairs(list) do buff.nameSet = nil end
+    end
+    for _, entry in ipairs(BLESSINGS) do entry.nameSet = nil end
+end
+function Buffs.Forget()
+    cached = nil
+    clearNameSets()
+end
 function Buffs.Known()
     if cached then return cached end
     local known, book = {}, C_SpellBook
@@ -79,17 +95,28 @@ function Buffs.Known()
     return known
 end
 
--- true, false, or nil when the game hides the auras
-local function has(unit, names, filter)
+-- reusable per-unit aura lookup tables so each unit is scanned at most once per filter
+local helpfulSet, playerHelpfulSet = {}, {}
+
+local function scanAuras(unit, filter, out)
+    wipe(out)
     local get = C_UnitAuras and C_UnitAuras.GetAuraDataByIndex
-    if not get then return nil end
+    if not get then return false end
     for i = 1, 40 do
-        local ok, aura = pcall(get, unit, i, filter or "HELPFUL")
-        if not ok then return nil end
-        if not aura then return false end
+        local ok, aura = pcall(get, unit, i, filter)
+        if not ok then return false end
+        if not aura then return true end
         local name = aura.name
-        if UI.Secret(name) then return nil end
-        if names[name] then return true end
+        if UI.Secret(name) then return false end
+        out[name] = true
+    end
+    return true
+end
+
+local function hasIn(set, ok, names)
+    if not ok then return nil end
+    for name in pairs(names) do
+        if set[name] then return true end
     end
     return false
 end
@@ -105,36 +132,67 @@ local function canCast(spell, unit)
 end
 
 local function namesOf(buff, into)
-    into[spellName(buff.id) or ""] = true
-    for _, id in ipairs(buff.also or {}) do into[spellName(id) or ""] = true end
+    local name = spellName(buff.id)
+    if name then into[name] = true end
+    for _, id in ipairs(buff.also or {}) do
+        local also = spellName(id)
+        if also then into[also] = true end
+    end
     return into
 end
 
-local function ready(entry, unit, known)
+local function cachedNames(buff)
+    if buff.nameSet then return buff.nameSet end
+    local set = {}
+    if buff.any then
+        for _, ids in ipairs(buff.any) do
+            for _, id in ipairs(ids) do
+                local name = spellName(id)
+                if name then set[name] = true end
+            end
+        end
+    else
+        namesOf(buff, set)
+    end
+    if next(set) then buff.nameSet = set end
+    return set
+end
+
+local function allBlessingNames()
+    if blessingAllSet then return blessingAllSet end
+    local set = {}
+    for _, entry in ipairs(BLESSINGS) do namesOf(entry, set) end
+    if next(set) then blessingAllSet = set end
+    return set
+end
+
+local function ready(entry, unit, known, helpfulOk)
     local name = spellName(entry.id)
-    if name and known[name] and wanted(entry) and has(unit, namesOf(entry, {})) == false and canCast(name, unit) then
+    if name and known[name] and wanted(entry) and hasIn(helpfulSet, helpfulOk, cachedNames(entry)) == false
+        and canCast(name, unit) then
         return name
     end
 end
 
 -- what a paladin can give this unit: one name for the left click, or several to pick from
 local function blessings(unit, class, known)
-    local all = {}
-    for _, entry in ipairs(BLESSINGS) do namesOf(entry, all) end
+    local playerOk = scanAuras(unit, "HELPFUL|PLAYER", playerHelpfulSet)
     -- one of ours on them is enough: a second would only replace it
-    if has(unit, all, "HELPFUL|PLAYER") ~= false then return end
-    if ONLY[class] then
+    if hasIn(playerHelpfulSet, playerOk, allBlessingNames()) ~= false then return end
+    local helpfulOk = scanAuras(unit, "HELPFUL", helpfulSet)
+    if not helpfulOk then return end
+    if class and ONLY[class] then
         for _, key in ipairs(ONLY[class]) do
             for _, entry in ipairs(BLESSINGS) do
-                local name = entry.key == key and ready(entry, unit, known)
+                local name = entry.key == key and ready(entry, unit, known, helpfulOk)
                 if name then return name end
             end
         end
         return
     end
-    local rules, list = CHOICE[class] or {}, {}
+    local rules, list = (class and CHOICE[class]) or {}, {}
     for _, entry in ipairs(BLESSINGS) do
-        local name = rules[entry.key] ~= false and ready(entry, unit, known)
+        local name = rules[entry.key] ~= false and ready(entry, unit, known, helpfulOk)
         if name then list[#list + 1] = name end
     end
     if #list > 1 then return nil, list end
@@ -149,36 +207,37 @@ local function isTank(unit)
     -- the healer module's tank frames, with the player's own pick
     for _, f in ipairs(UI.Healer and UI.Healer.tankButtons or {}) do
         local tank = f:GetAttribute("unit")
-        if tank and UnitIsUnit(tank, unit) then return true end
+        if tank and safeBool(UnitIsUnit(tank, unit)) then return true end
     end
     return false
 end
 
-local function offeredTo(buff, unit)
-    if buff.tank and settings()[buff.key] == nil and (UnitIsUnit(unit, "player") or isTank(unit)) then return true end
+local function offeredTo(buff, unit, me)
+    if buff.tank and settings()[buff.key] == nil and (me or isTank(unit)) then return true end
     return wanted(buff)
 end
 
 -- the buff for the left click, and every missing one when there are several
 function Buffs.Missing(unit, known)
-    if not unit or not UnitExists(unit) or UnitIsDeadOrGhost(unit) or not UnitIsConnected(unit)
-        or not UnitCanAssist("player", unit) then return end
+    if not unit or not safeBool(UnitExists(unit)) or safeBool(UnitIsDeadOrGhost(unit))
+        or not safeBool(UnitIsConnected(unit)) or not safeBool(UnitCanAssist("player", unit)) then
+        return
+    end
     local buffs, class = mine()
     local _, theirs = UnitClass(unit)
-    local me = UnitIsUnit(unit, "player")
+    if UI.Secret(theirs) then theirs = nil end
+    local me = safeBool(UnitIsUnit(unit, "player"))
     if class == "PALADIN" then return blessings(unit, theirs, known) end
+    local helpfulOk = scanAuras(unit, "HELPFUL", helpfulSet)
+    if not helpfulOk then return end
     local list = {}
     local function add(name)
         if name and known[name] and #list < 4 and canCast(name, unit) then list[#list + 1] = name end
     end
     for _, buff in ipairs(buffs) do
-        if offeredTo(buff, unit) and (not buff.self or me) and (not buff.classes or buff.classes[theirs]) then
+        if offeredTo(buff, unit, me) and (not buff.self or me) and (not buff.classes or (theirs and buff.classes[theirs])) then
             if buff.any then
-                local all = {}
-                for _, ids in ipairs(buff.any) do
-                    for _, id in ipairs(ids) do all[spellName(id) or ""] = true end
-                end
-                if has(unit, all) == false then
+                if hasIn(helpfulSet, helpfulOk, cachedNames(buff)) == false then
                     for _, ids in ipairs(buff.any) do
                         for _, id in ipairs(ids) do
                             local name = spellName(id)
@@ -186,7 +245,7 @@ function Buffs.Missing(unit, known)
                         end
                     end
                 end
-            elseif has(unit, namesOf(buff, {})) == false then
+            elseif hasIn(helpfulSet, helpfulOk, cachedNames(buff)) == false then
                 add(spellName(buff.id))
             end
         end
@@ -214,6 +273,10 @@ local function eachFrame(fn)
     for _, f in ipairs(UI.Healer and UI.Healer.tankButtons or {}) do fn(f) end
 end
 
+local function setAttr(f, key, val)
+    if f:GetAttribute(key) ~= val then f:SetAttribute(key, val) end
+end
+
 local function mark(f, spell)
     local icon = marks[f]
     if not icon then
@@ -229,6 +292,8 @@ local function mark(f, spell)
         icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
         marks[f] = icon
     end
+    if icon.lastSpell == spell then return end
+    icon.lastSpell = spell
     if spell then icon:SetTexture(C_Spell.GetSpellTexture(spell)) end
     icon:SetShown(spell ~= nil)
 end
@@ -236,16 +301,19 @@ end
 -- what the click did before we took it (someone else may have rewritten it since)
 local function take(f, spell)
     local was = offered[f]
+    if was and was.ours == spell and f:GetAttribute("type1") == "spell" and f:GetAttribute("spell1") == spell then
+        return
+    end
     if not was or f:GetAttribute("type1") ~= "spell" or f:GetAttribute("spell1") ~= was.ours then
         was = {}
         for _, field in ipairs(FIELDS) do was[field] = f:GetAttribute(field) end
         offered[f] = was
     end
     was.ours = spell
-    f:SetAttribute("type1", "spell")
-    f:SetAttribute("spell1", spell)
-    f:SetAttribute("item1", nil)
-    f:SetAttribute("macro1", nil)
+    setAttr(f, "type1", "spell")
+    setAttr(f, "spell1", spell)
+    setAttr(f, "item1", nil)
+    setAttr(f, "macro1", nil)
 end
 
 local function giveBack(f)
@@ -253,13 +321,14 @@ local function giveBack(f)
     if not was then return end
     offered[f] = nil
     if f:GetAttribute("spell1") ~= was.ours then return end
-    for _, field in ipairs(FIELDS) do f:SetAttribute(field, was[field]) end
+    for _, field in ipairs(FIELDS) do setAttr(f, field, was[field]) end
 end
 
 -- secure buttons on the frame, one per blessing to pick from; made and hidden out of combat only
 local pickers = {}
 
 local FACE = { "PAD1", "PAD2", "PAD3", "PAD4" }
+local PICK_MARK_OPTS = { size = 14, point = "BOTTOM", x = 0, y = -4 }
 
 local function picks(f, list)
     local icons = pickers[f]
@@ -272,7 +341,10 @@ local function picks(f, list)
     local own = f == selfBar
     local outside = own or (not f.percent and f:GetWidth() >= 120)
     local size = own and 30 or f:GetWidth() < 120 and 16 or math.min(22, f:GetHeight() - 4)
-    for i = 1, math.max(#icons, list and #list or 0) do
+    local unit = f:GetAttribute("unit")
+    local count = list and #list or 0
+    local padStyle = MonraGamepad and MonraGamepad.IsGamepadStyle()
+    for i = 1, math.max(#icons, count) do
         local spell, b = list and list[i], icons[i]
         if spell and not b then
             b = CreateFrame("Button", nil, f, "SecureActionButtonTemplate")
@@ -292,44 +364,76 @@ local function picks(f, list)
         end
         if b then
             if spell then
-                b:SetSize(size, size)
-                b:ClearAllPoints()
-                if own then
-                    b:SetPoint("LEFT", f, "LEFT", (i - 1) * (size + 2), 0)
-                elseif outside then
-                    b:SetPoint("LEFT", f, "RIGHT", 4 + (i - 1) * (size + 2), 0)
-                else
-                    local right = f.percent and f.percent:IsShown() and -48 or -3
-                    b:SetPoint("RIGHT", f, "RIGHT", right - (#list - i) * (size + 2), 0)
+                if b.lastSize ~= size then
+                    b.lastSize = size
+                    b:SetSize(size, size)
                 end
-                b:SetAttribute("spell", spell)
-                b:SetAttribute("unit", f:GetAttribute("unit"))
-                b.icon:SetTexture(C_Spell.GetSpellTexture(spell))
+                local right = (not own and not outside and f.percent and f.percent:IsShown()) and -48 or -3
+                local pointKey = own and ("o:" .. i .. ":" .. size)
+                    or outside and ("x:" .. i .. ":" .. size)
+                    or ("i:" .. right .. ":" .. count .. ":" .. i .. ":" .. size)
+                if b.lastPointKey ~= pointKey then
+                    b.lastPointKey = pointKey
+                    b:ClearAllPoints()
+                    if own then
+                        b:SetPoint("LEFT", f, "LEFT", (i - 1) * (size + 2), 0)
+                    elseif outside then
+                        b:SetPoint("LEFT", f, "RIGHT", 4 + (i - 1) * (size + 2), 0)
+                    else
+                        b:SetPoint("RIGHT", f, "RIGHT", right - (count - i) * (size + 2), 0)
+                    end
+                end
+                setAttr(b, "spell", spell)
+                setAttr(b, "unit", unit)
+                if b.lastSpell ~= spell then
+                    b.lastSpell = spell
+                    b.icon:SetTexture(C_Spell.GetSpellTexture(spell))
+                end
                 -- under a controller each icon wears the button that casts it
                 if MonraGamepad then
-                    local pad = MonraGamepad.IsGamepadStyle() and FACE[i] or nil
-                    MonraGamepad.MarkButton(b, pad, { size = 14, point = "BOTTOM", x = 0, y = -4 })
+                    local pad = padStyle and FACE[i] or nil
+                    if b.lastPad ~= pad then
+                        b.lastPad = pad
+                        MonraGamepad.MarkButton(b, pad, PICK_MARK_OPTS)
+                    end
                 end
-                b:Show()
+                if not b:IsShown() then b:Show() end
             else
-                b:Hide()
+                if b:IsShown() then b:Hide() end
             end
         end
     end
 end
 
 local built = false
+local unitResults = {}
 
 -- combat: true when the fight is starting (attributes can still be written during that event)
 function Buffs.Refresh(combat)
     if not built or InCombatLockdown() then return end
     local known = not combat and Buffs.Known() or nil
     local covered = false
+    wipe(unitResults)
     eachFrame(function(f)
+        if not f:IsVisible() then
+            if offered[f] then giveBack(f) end
+            mark(f, nil)
+            picks(f, nil)
+            UI.Selector.SetPicks(f, nil)
+            return
+        end
         local unit = f:GetAttribute("unit")
-        if f:IsVisible() and unit and UnitExists(unit) and UnitIsUnit(unit, "player") then covered = true end
+        if unit and safeBool(UnitExists(unit)) and safeBool(UnitIsUnit(unit, "player")) then covered = true end
         local spell, list
-        if known then spell, list = Buffs.Missing(f:GetAttribute("unit"), known) end
+        if known and unit then
+            local cachedResult = unitResults[unit]
+            if not cachedResult then
+                local s, l = Buffs.Missing(unit, known)
+                cachedResult = { spell = s, list = l }
+                unitResults[unit] = cachedResult
+            end
+            spell, list = cachedResult.spell, cachedResult.list
+        end
         if spell then take(f, spell) else giveBack(f) end
         mark(f, not list and spell or nil)
         picks(f, list)
@@ -337,7 +441,14 @@ function Buffs.Refresh(combat)
         UI.Selector.SetPicks(f, list or (spell and { spell }))
     end)
     local spell, list
-    if known and not covered then spell, list = Buffs.Missing("player", known) end
+    if known and not covered then
+        local cachedResult = unitResults.player
+        if cachedResult then
+            spell, list = cachedResult.spell, cachedResult.list
+        else
+            spell, list = Buffs.Missing("player", known)
+        end
+    end
     list = list or (spell and { spell })
     picks(selfBar, list)
     UI.Selector.SetPicks(selfBar, list)
@@ -364,7 +475,6 @@ UI.Module("buffs", function()
         -- nameplates have auras too, and no frame of ours
         if event == "UNIT_AURA" and type(unit) == "string" and unit:find("^nameplate") then return end
         if event == "PLAYER_REGEN_DISABLED" then return Buffs.Refresh(true) end
-        if event == "PLAYER_TARGET_CHANGED" or event == "PLAYER_FOCUS_CHANGED" then return Buffs.Refresh() end
         dirty = true
     end)
     -- auras come in bursts, and walking into range has no event: at most twice a second, at least every two
@@ -377,36 +487,50 @@ UI.Module("buffs", function()
     Buffs.Refresh()
 end)
 
-local rows = {}
-for _, buff in ipairs((mine())) do
-    rows[#rows + 1] = { page = "buffs",
-        label = function() return buff.label or spellName(buff.id) or buff.key end,
-        text = function()
-            if buff.tank and settings()[buff.key] == nil then return "You and tanks" end
-            return wanted(buff) and "Offered" or "Off"
-        end,
-        click = function() settings()[buff.key] = not wanted(buff) end }
-end
-if select(2, mine()) == "PALADIN" then
-    for _, entry in ipairs(BLESSINGS) do
-        rows[#rows + 1] = { page = "buffs",
-            label = function() return spellName(entry.id) or entry.key end,
-            text = function() return wanted(entry) and "Offered" or "Off" end,
-            click = function() settings()[entry.key] = not wanted(entry) end }
-    end
-end
+local HOLD = { { "off", "Off" }, { "PADLTRIGGER", "Left trigger" }, { "PADRTRIGGER", "Right trigger" },
+    { "PADRSHOULDER", "Right bumper" } }
 
-if #rows == 0 then
-    rows[1] = { page = "buffs", label = "Your class has no buff to offer",
-        text = function() return "-" end, click = function() end }
-end
-local HOLD = { PADLTRIGGER = "Left trigger", PADRTRIGGER = "Right trigger", PADRSHOULDER = "Right bumper" }
-rows[#rows + 1] = { page = "buffs", label = "Pad: hold to pick who",
-    text = function() return HOLD[UI.Selector.DB().hold] or "Off" end,
-    click = function()
-        local pad = UI.Selector.DB()
-        pad.hold = pad.hold == "PADLTRIGGER" and "PADRTRIGGER" or pad.hold == "PADRTRIGGER" and "PADRSHOULDER"
-            or pad.hold == "PADRSHOULDER" and nil or "PADLTRIGGER"
-        UI.Selector.Refresh()
-    end }
-UI.AddPages({ { key = "buffs", label = "Buffs" } }, rows, function() Buffs.Refresh() end)
+UI.HubPage(function(api, parent)
+    local page = api.Settings.RegisterVerticalLayoutSubcategory(parent, "Buffs")
+    local C = UI.HubControls(api, page)
+    local function offer(entry, label)
+        C.check("buff_" .. entry.key, label,
+            function() return wanted(entry) and true or false end,
+            function(on)
+                settings()[entry.key] = on
+                Buffs.Refresh()
+            end)
+    end
+    for _, buff in ipairs((mine())) do
+        local label = buff.label or spellName(buff.id) or buff.key
+        if buff.tank then
+            -- untouched: offered to the player and the tanks only
+            C.choice("buff_" .. buff.key, label,
+                { { "tanks", "You and tanks" }, { "all", "Everyone" }, { "off", "Off" } },
+                function()
+                    local value = settings()[buff.key]
+                    if value == nil then return "tanks" end
+                    return value and "all" or "off"
+                end,
+                function(value)
+                    if value == "tanks" then
+                        settings()[buff.key] = nil
+                    else
+                        settings()[buff.key] = value == "all"
+                    end
+                    Buffs.Refresh()
+                end)
+        else
+            offer(buff, label)
+        end
+    end
+    if select(2, mine()) == "PALADIN" then
+        for _, entry in ipairs(BLESSINGS) do offer(entry, spellName(entry.id) or entry.key) end
+    end
+    C.choice("buff_hold", "Pad: hold to pick who", HOLD,
+        function() return UI.Selector.DB().hold or "off" end,
+        function(value)
+            UI.Selector.DB().hold = value ~= "off" and value or nil
+            UI.Selector.Refresh()
+        end)
+end)

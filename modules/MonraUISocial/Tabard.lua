@@ -16,6 +16,7 @@ local ART = { hide = {
 
 -- regions of the frame itself, by name: the portrait and the emblem corners
 local NAMED = { "TabardFrameEmblem", "TabardFramePortrait" }
+local BTN_TEX_GETTERS = { "GetNormalTexture", "GetPushedTexture", "GetDisabledTexture" }
 
 local function clear(region)
     if region and region.SetAlpha and not MonraUI.UI.Skin.Ours[region] then region:SetAlpha(0) end
@@ -42,9 +43,11 @@ end
 
 local function clearNamed(frame)
     for _, region in ipairs({ frame:GetRegions() }) do
-        local name = region.GetName and region:GetName() or ""
-        for _, prefix in ipairs(NAMED) do
-            if name:sub(1, #prefix) == prefix then clear(region) end
+        local name = region.GetName and region:GetName()
+        if not UI.Secret(name) and type(name) == "string" then
+            for _, prefix in ipairs(NAMED) do
+                if name:sub(1, #prefix) == prefix then clear(region) end
+            end
         end
     end
 end
@@ -52,7 +55,7 @@ end
 -- an arrow button of the designer: a flat box with a chevron in it, lit when the button can be pressed
 local function arrow(b, glyph, inset)
     if not b then return end
-    for _, get in ipairs({ "GetNormalTexture", "GetPushedTexture", "GetDisabledTexture" }) do
+    for _, get in ipairs(BTN_TEX_GETTERS) do
         clear(b[get] and b[get](b))
     end
     local ours = made[b]
@@ -78,6 +81,7 @@ local function arrow(b, glyph, inset)
 end
 
 local function dress(frame)
+    if not frame or (frame.IsForbidden and frame:IsForbidden()) then return end
     Skin.Walk(frame, ART, 0)
     clearNamed(frame)
     -- the picture's inset, the money well, the cost box and the five colour rows: a flat field and a thin line

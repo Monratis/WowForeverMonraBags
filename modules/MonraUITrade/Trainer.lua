@@ -4,11 +4,16 @@
 -- no field is written on them; what we make is kept in `made`.
 local UI = MonraUI.UI
 local STYLE, Skin = UI.STYLE, UI.Skin
+local OURS = Skin.Ours
 
 local made = setmetatable({}, { __mode = "k" }) -- game region or frame -> what we made for it
 
+local function forbidden(obj)
+    return not obj or (obj.IsForbidden and obj:IsForbidden())
+end
+
 local function clear(region)
-    if region and region.SetAlpha and not MonraUI.UI.Skin.Ours[region] then region:SetAlpha(0) end
+    if region and region.SetAlpha and not OURS[region] then region:SetAlpha(0) end
 end
 
 local function isType(object, kind)
@@ -28,7 +33,7 @@ local function recolourWords(text)
     local words = text:GetText()
     if not words or UI.Secret(words) then return end
     if words:find(RED, 1, true) or words:find(GREY, 1, true) then
-        local bad = hex(STYLE.bad)
+        local bad = hex(STYLE.bad or { 1, 0.38, 0.32 })
         local fixed = words:gsub("|cff808080(.-)|r", "%1"):gsub("|cffff0000", function() return bad end)
         text:SetText(fixed)
     end
@@ -101,8 +106,9 @@ end
 
 -- the list: its rows are the children of the scroll target
 local function rows(list)
+    if forbidden(list) then return end
     for _, child in ipairs({ list:GetChildren() }) do
-        if not (child.IsForbidden and child:IsForbidden()) then
+        if not forbidden(child) then
             if child.buttonContext == "ButtonContext_TrainerUISkill" then
                 skillRow(child)
             elseif child.buttonContext == "ButtonContext_TrainerUICategory" then
@@ -114,7 +120,7 @@ end
 
 -- the rank bar: the game's blue bar and its guild-frame edges become one flat bar on a plate
 local function rankBar(bar)
-    if not bar then return end
+    if forbidden(bar) then return end
     local fill = bar.GetStatusBarTexture and bar:GetStatusBarTexture()
     for _, region in ipairs({ bar:GetRegions() }) do
         if isType(region, "Texture") and region ~= fill then clear(region) end
@@ -135,33 +141,35 @@ end
 
 -- the Train button: lit while there is something to train, its lettering dim while not
 local function trainButton(b)
-    if not isType(b, "Button") then return end
-    Skin.Button(b)
-    local frame = Skin.Plate(b, STYLE.panel, nil, nil, STYLE.trim, 0.55)
-    local on = b:IsEnabled() and true or false
+    if forbidden(b) or not isType(b, "Button") then return end
     local state = made[b]
     if not state then
         state = {}
         made[b] = state
     end
+    Skin.Button(b)
+    local frame = Skin.Plate(b, STYLE.panel, nil, nil, STYLE.trim, 0.55)
+    local on = b:IsEnabled() and true or false
+    -- Skin.Button(b) wipes frame.edges every pass, so repaint them unconditionally
+    for _, edge in ipairs(frame.edges) do UI.Paint(edge, on and STYLE.trim or STYLE.border, on and 1 or nil) end
     if state.on ~= on then
         state.on = on
-        for _, edge in ipairs(frame.edges) do UI.Paint(edge, on and STYLE.trim or STYLE.border, on and 1 or nil) end
     end
     local text = b.GetFontString and b:GetFontString()
     if text then UI.Color(text, on and STYLE.heading or STYLE.dim) end
 end
 
 local function trainer(frame)
+    if forbidden(frame) then return end
     clear(frame.BG)
     clear(_G.ClassTrainerFrameMoneyBg)
     -- the money strip: a plate behind the coins
-    if frame.money then Skin.Plate(frame.money, STYLE.field, nil, -6, STYLE.border, 0.6) end
+    if frame.money and not forbidden(frame.money) then Skin.Plate(frame.money, STYLE.field, nil, -6, STYLE.border, 0.6) end
     rankBar(_G.ClassTrainerStatusBar)
     local list = frame.ScrollBox and frame.ScrollBox.ScrollTarget
     if list then rows(list) end
     local step = frame.skillStepButton
-    if step and step:IsShown() then skillRow(step) end
+    if step and not forbidden(step) and step:IsShown() then skillRow(step) end
     trainButton(frame.TrainButton or _G.ClassTrainerTrainButton)
 end
 

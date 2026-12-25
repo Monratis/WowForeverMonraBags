@@ -10,16 +10,19 @@ local function isKind(object, kind)
     return type(object) == "table" and object.GetObjectType and object:GetObjectType() == kind or false
 end
 
+local SLIDER_PARTS = { "Left", "Middle", "Right" }
+local STEPPER_KEYS = { "Back", "Forward" }
+
 -- the art of a texture in lower case ("" when it has none)
 local function artOf(texture)
     local art = texture.GetAtlas and texture:GetAtlas()
-    if type(art) ~= "string" then art = texture.GetTexture and texture:GetTexture() end
-    if type(art) ~= "string" and type(art) ~= "number" then return "" end
+    if UI.Secret(art) or type(art) ~= "string" then art = texture.GetTexture and texture:GetTexture() end
+    if UI.Secret(art) or (type(art) ~= "string" and type(art) ~= "number") then return "" end
     return tostring(art):lower()
 end
 
 local function clear(texture)
-    if isKind(texture, "Texture") then texture:SetAlpha(0) end
+    if isKind(texture, "Texture") and not (Skin.Ours and Skin.Ours[texture]) then texture:SetAlpha(0) end
 end
 
 -- a texture greyed, then in the theme's colour: the game's gold and metal go
@@ -34,7 +37,7 @@ end
 local function ink(text, role)
     if not isKind(text, "FontString") then return end
     local r, g, b = text:GetTextColor()
-    if r == nil or UI.Secret(r) then return end
+    if r == nil or UI.Secret(r) or UI.Secret(g) or UI.Secret(b) then return end
     local last = made[text]
     local ours = last and math.abs(r - last.r) + math.abs(g - last.g) + math.abs(b - last.b) < 0.02
     local state = role
@@ -49,23 +52,27 @@ local function ink(text, role)
     end
     local color = state == "heading" and STYLE.heading or state == "dim" and STYLE.dim or STYLE.text
     UI.Color(text, color)
-    made[text] = { r = color[1], g = color[2], b = color[3], state = state }
+    if last then
+        last.r, last.g, last.b, last.state = color[1], color[2], color[3], state
+    else
+        made[text] = { r = color[1], g = color[2], b = color[3], state = state }
+    end
 end
 
 -- a check box, drawn like everywhere else
 local function checkbox(box)
-    Skin.Check(box)
+    if box and box.GetCheckedTexture then Skin.Check(box) end
 end
 
 -- a slider: the rail greyed, the thumb in the accent
 local function slider(bar)
-    for _, key in ipairs({ "Left", "Middle", "Right" }) do flat(bar[key], STYLE.border) end
+    for _, key in ipairs(SLIDER_PARTS) do flat(bar[key], STYLE.border) end
     flat(bar.GetThumbTexture and bar:GetThumbTexture(), STYLE.accent)
 end
 
 -- the arrows at the ends of a slider with steppers
 local function stepper(parent)
-    for _, key in ipairs({ "Back", "Forward" }) do
+    for _, key in ipairs(STEPPER_KEYS) do
         local button = parent[key]
         if isKind(button, "Button") then
             for _, region in ipairs({ button:GetRegions() }) do

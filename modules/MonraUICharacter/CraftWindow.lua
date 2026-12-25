@@ -6,19 +6,29 @@ local text, tex = Kit.Text, Kit.Tex
 local GOLD, TEXT, MUTED = Kit.GOLD, Kit.TEXT, Kit.MUTED
 
 local craft, stable
-local ending
 local gameProfessions
+local useGameProfessions
+
+local function safeNum(val, fallback)
+    if val == nil or UI.Secret(val) or type(val) ~= "number" then return fallback or 0 end
+    return val
+end
+
+local function safeStr(val, fallback)
+    if val == nil or UI.Secret(val) or type(val) ~= "string" then return fallback or "" end
+    return val
+end
 
 local function leave(window)
-    ending = true
-    window:Hide()
-    ending = nil
+    if not window then return end
+    window._closing = true
+    pcall(window.Hide, window)
+    window._closing = nil
 end
 
 local function open(window, key)
     window:Go(key)
     window:Show()
-    window:Refresh()
     if window.nav then window.nav.SetIndex(1) end
 end
 
@@ -42,23 +52,26 @@ end
 local X = 330
 
 local function needed(recipeID)
-    local list = {}
+    local list, ids = {}, {}
     local schematic = C_TradeSkillUI.GetRecipeSchematic(recipeID, false)
     for _, slot in ipairs(schematic and schematic.reagentSlotSchematics or {}) do
         local reagent = slot.reagents and slot.reagents[1]
-        if reagent and reagent.itemID and slot.required ~= false and (slot.quantityRequired or 0) > 0 then
-            local have = C_Item.GetItemCount(reagent.itemID, true) or 0
-            list[#list + 1] = { id = reagent.itemID, need = slot.quantityRequired, have = have,
-                name = C_Item.GetItemNameByID(reagent.itemID) or "...",
+        local need = safeNum(slot.quantityRequired, 0)
+        if reagent and reagent.itemID and not UI.Secret(reagent.itemID) and slot.required ~= false and need > 0 then
+            local have = safeNum(C_Item.GetItemCount(reagent.itemID, true), 0)
+            local name = safeStr(C_Item.GetItemNameByID(reagent.itemID), "...")
+            ids[reagent.itemID] = true
+            list[#list + 1] = { id = reagent.itemID, need = need, have = have,
+                name = name ~= "" and name or "...",
                 icon = C_Item.GetItemIconByID(reagent.itemID) }
         end
     end
-    return list
+    return list, ids
 end
 
 local recipes = {
     key = "craft", label = "Recipes",
-    events = { "TRADE_SKILL_LIST_UPDATE", "BAG_UPDATE_DELAYED", "GET_ITEM_INFO_RECEIVED" },
+    events = { "TRADE_SKILL_LIST_UPDATE", "BAG_UPDATE_DELAYED" },
     prompts = { { key = "A", label = "Select" }, { key = "B", label = "Close" } },
     build = function(page)
         Kit.Panel(page, 14, -92, 300, 494)
@@ -108,10 +121,20 @@ local recipes = {
         end)
         button(X + 390, 176, "Game window", function()
             if not gameProfessions then return end
-            ending = true -- the profession stays open for the game's window
-            craft:Hide()
-            ending = nil
-            gameProfessions()
+            useGameProfessions = true
+            leave(craft) -- the profession stays open for the game's window
+            pcall(gameProfessions)
+            useGameProfessions = nil
+        end)
+
+        -- filter GET_ITEM_INFO_RECEIVED so unrelated item lookups don't redraw the whole recipe list
+        local itemInfo = CreateFrame("Frame", nil, page)
+        itemInfo:RegisterEvent("GET_ITEM_INFO_RECEIVED")
+        itemInfo:SetScript("OnEvent", function(_, _, itemID)
+            if craft and craft:IsShown() and itemID and not UI.Secret(itemID)
+                and page.reagentIDs and page.reagentIDs[itemID] then
+                craft:Refresh()
+            end
         end)
     end,
     refresh = function(page)
@@ -119,7 +142,9 @@ local recipes = {
         for _, id in ipairs(C_TradeSkillUI.GetFilteredRecipeIDs() or {}) do
             local info = C_TradeSkillUI.GetRecipeInfo(id)
             if info and info.learned then
-                local recipe = { id = id, name = info.name, icon = info.icon, can = info.numAvailable or 0 }
+                local name = safeStr(info.name, "?")
+                local can = safeNum(info.numAvailable, 0)
+                local recipe = { id = id, name = name, icon = info.icon, can = can }
                 items[#items + 1] = recipe
                 if id == page.picked then chosen = recipe end
             end
@@ -133,13 +158,16 @@ local recipes = {
         page.list:Set(items)
         page.empty:SetText(#items == 0 and "No recipes learned yet." or "")
         page.name:SetText(chosen and chosen.name or "")
-        page.reagents:Set(chosen and needed(chosen.id) or {})
+        local reagents, ids = {}, {}
+        if chosen then reagents, ids = needed(chosen.id) end
+        page.reagentIDs = ids
+        page.reagents:Set(reagents)
         page.one:SetShown(page.most > 0)
         page.all:SetShown(page.most > 1)
         if page.most > 1 then page.all:SetText("Create all (" .. page.most .. ")") end
     end,
     hidden = function()
-        if not ending then C_TradeSkillUI.CloseTradeSkill() end
+        if not craft._closing then C_TradeSkillUI.CloseTradeSkill() end
     end,
 }
 
@@ -167,8 +195,9 @@ local pets = {
             draw = function(row, slot)
                 row.icon:SetShown(slot.pet ~= nil)
                 if slot.pet then row.icon:SetTexture(slot.pet.icon) end
-                row.name:SetText(slot.pet and slot.pet.name or ("|cff666666" .. slot.empty .. "|r"))
-                row.note:SetText(slot.pet and ("level " .. (slot.pet.level or 0)) or "")
+                local petName = slot.pet and safeStr(slot.pet.name, "?")
+                row.name:SetText(petName or ("|cff666666" .. slot.empty .. "|r"))
+                row.note:SetText(slot.pet and ("level " .. safeNum(slot.pet.level, 0)) or "")
                 row.pick:SetShown(page.picked == slot.index)
             end,
             click = function(slot)
@@ -181,16 +210,18 @@ local pets = {
             b:SetPoint("TOPLEFT", x, -546)
             return b
         end
-        page.take = button(330, "Take with you", function() C_StableInfo.SetPetSlot(page.picked, 1) end)
+        page.take = button(330, "Take with you", function()
+            if page.picked then C_StableInfo.SetPetSlot(page.picked, 1) end
+        end)
         page.keep = button(330, "Leave in stable", function()
             if page.free then C_StableInfo.SetPetSlot(1, page.free) else Kit.Say("No free stable slot.") end
         end)
         page.buy = button(716, "Buy a slot", function()
-            StaticPopup_Show("MONRAUI_STABLE_SLOT", Kit.Coins(C_StableInfo.GetNextStableSlotCost() or 0))
+            StaticPopup_Show("MONRAUI_STABLE_SLOT", Kit.Coins(safeNum(C_StableInfo.GetNextStableSlotCost(), 0)))
         end)
     end,
     refresh = function(page)
-        local items, owned = {}, C_StableInfo.GetNumStableSlots() or 0
+        local items, owned = {}, safeNum(C_StableInfo.GetNumStableSlots(), 0)
         page.free = nil
         for i = 1, math.min(slots(), owned + 1) do
             local pet = C_StableInfo.GetStablePetInfo(i)
@@ -201,14 +232,18 @@ local pets = {
         page.list:Set(items)
         local pet = C_StableInfo.GetStablePetInfo(page.picked)
         page.model:SetShown(pet ~= nil)
-        if pet and pet.displayID then page.model:SetDisplayInfo(pet.displayID) end
+        if pet and pet.displayID and not UI.Secret(pet.displayID) and pet.displayID > 0 then
+            page.model:SetDisplayInfo(pet.displayID)
+        else
+            page.model:ClearModel()
+        end
         page.take:SetShown(pet ~= nil and page.picked > 1)
         page.keep:SetShown(pet ~= nil and page.picked == 1)
         page.buy:SetShown(owned < slots() - 1)
     end,
     hidden = function(page)
         page.picked = nil
-        if not ending then C_StableInfo.ClosePetStables() end
+        if not stable._closing then C_StableInfo.ClosePetStables() end
     end,
 }
 
@@ -217,17 +252,27 @@ UI.Module("skinchar", function()
     craft = Kit.Window({ name = "MonraCraftFrame", pages = { recipes }, alone = true, title = function()
         local info = C_TradeSkillUI.GetBaseProfessionInfo and C_TradeSkillUI.GetBaseProfessionInfo()
         if not info then return "Professions", "" end
-        return info.professionName or "Professions",
-            ("Skill %d / %d"):format(info.skillLevel or 0, info.maxSkillLevel or 0)
+        local profName = safeStr(info.professionName, "Professions")
+        local lvl = math.floor(safeNum(info.skillLevel, 0))
+        local maxLvl = math.floor(safeNum(info.maxSkillLevel, 0))
+        return profName ~= "" and profName or "Professions", ("Skill %d / %d"):format(lvl, maxLvl)
     end })
     stable = Kit.Window({ name = "MonraStableFrame", pages = { pets }, alone = true,
-        title = function() return UnitName("npc") or "Stable", "" end })
+        title = function()
+            local npc = safeStr(UnitName("npc"), "Stable")
+            return npc ~= "" and npc or "Stable", ""
+        end })
 
     if ShowProfessionsFrame and C_TradeSkillUI then
         local original = ShowProfessionsFrame
         gameProfessions = original
-        -- the game's event handler calls this by name: ours takes its place
-        ShowProfessionsFrame = function() open(craft, "craft") end
+        -- ProfessionsFrame:Hide() triggers OnHide -> CloseTradeSkill, so pass through only when requested or in combat
+        ShowProfessionsFrame = function(...)
+            if useGameProfessions or InCombatLockdown() then
+                return original(...)
+            end
+            open(craft, "craft")
+        end
     end
     local events = CreateFrame("Frame")
     for _, event in ipairs({ "TRADE_SKILL_CLOSE", "PET_STABLE_SHOW", "PET_STABLE_CLOSED" }) do
@@ -238,15 +283,28 @@ UI.Module("skinchar", function()
         elseif event == "PET_STABLE_CLOSED" then leave(stable)
         else leave(craft) end
     end)
-    -- the game's stable may be loaded after us
+    -- the game's stable may be loaded after us (check both StableFrame and PetStableFrame)
+    local muted = {}
     local function mute()
-        if not StableFrame then return false end
-        StableFrame:UnregisterEvent("PET_STABLE_SHOW")
-        return true
+        for _, name in ipairs({ "StableFrame", "PetStableFrame" }) do
+            local f = _G[name]
+            if f and not muted[name] and not (f.IsForbidden and f:IsForbidden()) and f.UnregisterEvent then
+                f:UnregisterEvent("PET_STABLE_SHOW")
+                muted[name] = true
+            end
+        end
+        return (muted.StableFrame and muted.PetStableFrame) and true or false
     end
     if not mute() then
         local wait = CreateFrame("Frame")
         wait:RegisterEvent("ADDON_LOADED")
-        wait:SetScript("OnEvent", function(self) if mute() then self:UnregisterAllEvents() end end)
+        wait:SetScript("OnEvent", function(self, _, addon)
+            if addon == "Blizzard_StableUI" or addon == "Blizzard_PetStableUI"
+                or _G.StableFrame or _G.PetStableFrame then
+                if mute() or addon == "Blizzard_StableUI" or addon == "Blizzard_PetStableUI" then
+                    self:UnregisterAllEvents()
+                end
+            end
+        end)
     end
 end)

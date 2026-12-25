@@ -35,13 +35,23 @@ local function tokenOf(localized)
 end
 
 local function usable(text)
-    return type(text) == "string" and text ~= "" and not UI.Secret(text)
+    return not UI.Secret(text) and type(text) == "string" and text ~= ""
+end
+
+local cachedCollect, cachedPrivate
+function R.Invalidate()
+    cachedCollect = nil
+    cachedPrivate = nil
 end
 
 -- the people of the Private Friends List addon and their characters we know: its saved table, only read
-function R.Private()
+function R.Private(force)
+    if cachedPrivate and not force then return cachedPrivate end
     local out, db = {}, _G.PrivateFriendsListDB
-    if type(db) ~= "table" or type(db.people) ~= "table" then return out end
+    if type(db) ~= "table" or type(db.people) ~= "table" then
+        cachedPrivate = out
+        return out
+    end
     local realm = "-" .. ns.RealmName()
     for _, person in pairs(db.people) do
         local chars = {}
@@ -50,24 +60,30 @@ function R.Private()
             if usable(name) then
                 -- our own realm needs no suffix
                 if #realm > 1 and name:sub(-#realm) == realm then name = name:sub(1, -#realm - 1) end
-                chars[#chars + 1] = { name = name, class = info.class, level = info.level }
+                chars[#chars + 1] = { name = name, class = not UI.Secret(info.class) and info.class or nil,
+                    level = not UI.Secret(info.level) and info.level or nil }
             end
         end
         if #chars > 0 then
             table.sort(chars, function(x, y) return x.name < y.name end)
-            out[#out + 1] = { who = person.label or person.nick or "?", chars = chars }
+            local who = usable(person.label) and person.label or (usable(person.nick) and person.nick or "?")
+            out[#out + 1] = { who = who, chars = chars }
         end
     end
     table.sort(out, function(x, y) return x.who:lower() < y.who:lower() end)
+    cachedPrivate = out
     return out
 end
 
 -- everything we can mail, in the order the list shows it; a name once (R.Build makes the frames)
-function R.Collect()
+function R.Collect(force)
+    if cachedCollect and not force then return cachedCollect end
     local realm, faction = ns.RealmName(), UnitFactionGroup("player")
     local seen, out = {}, {}
     local function add(e)
-        local key = e.name:lower()
+        local name = e.target or e.name
+        if not usable(name) then return end
+        local key = name:lower()
         if seen[key] then return end
         seen[key] = true
         out[#out + 1] = e
@@ -75,15 +91,20 @@ function R.Collect()
 
     local alts = {}
     local me = ns.PlayerName()
-    if me then seen[me:lower()] = true end
+    if usable(me) then
+        seen[me:lower()] = true
+        if realm and realm ~= "" then seen[(me .. "-" .. realm):lower()] = true end
+    end
     for _, a in ipairs(ns.Alts()) do
-        local sameRealm = a.realm == realm
-        local sameFaction = faction == nil or a.faction == faction
-        alts[#alts + 1] = {
-            name = a.name, target = sameRealm and a.name or (a.name .. "-" .. a.realm), class = a.class,
-            kind = sameFaction and "alt" or "other", key = a.key, enabled = sameFaction,
-            rank = (sameFaction and 0 or 2) + (sameRealm and 0 or 1),
-        }
+        if usable(a.name) and usable(a.realm) then
+            local sameRealm = a.realm == realm
+            local sameFaction = faction == nil or a.faction == faction
+            alts[#alts + 1] = {
+                name = a.name, target = sameRealm and a.name or (a.name .. "-" .. a.realm), class = a.class,
+                kind = sameFaction and "alt" or "other", key = a.key, enabled = sameFaction,
+                rank = (sameFaction and 0 or 2) + (sameRealm and 0 or 1),
+            }
+        end
     end
     table.sort(alts, function(x, y)
         if x.rank ~= y.rank then return x.rank < y.rank end
@@ -92,9 +113,9 @@ function R.Collect()
     for _, e in ipairs(alts) do add(e) end
 
     for _, name in ipairs(ns.Recent()) do
-        add({ name = name, target = name, kind = "recent", enabled = true })
+        if usable(name) then add({ name = name, target = name, kind = "recent", enabled = true }) end
     end
-    for _, person in ipairs(R.Private()) do
+    for _, person in ipairs(R.Private(force)) do
         for _, c in ipairs(person.chars) do
             add({ name = c.name, target = c.name, class = c.class, kind = "private", enabled = true })
         end
@@ -103,8 +124,8 @@ function R.Collect()
         for i = 1, C_FriendList.GetNumFriends() or 0 do
             local info = C_FriendList.GetFriendInfoByIndex(i)
             if info and usable(info.name) then
-                add({ name = info.name, target = info.name, class = tokenOf(info.className), kind = "friend",
-                    enabled = true })
+                local cls = not UI.Secret(info.className) and tokenOf(info.className) or nil
+                add({ name = info.name, target = info.name, class = cls, kind = "friend", enabled = true })
             end
         end
     end
@@ -112,10 +133,12 @@ function R.Collect()
         for i = 1, GetNumGuildMembers() or 0 do
             local name, _, _, _, _, _, _, _, _, _, classFile = GetGuildRosterInfo(i)
             if usable(name) then
-                add({ name = name, target = name, class = classFile, kind = "guild", enabled = true })
+                local cls = not UI.Secret(classFile) and classFile or nil
+                add({ name = name, target = name, class = cls, kind = "guild", enabled = true })
             end
         end
     end
+    cachedCollect = out
     return out
 end
 
@@ -149,9 +172,11 @@ local function makeRow(i)
     row.remove:SetScript("OnClick", function()
         if row.entry and row.entry.kind == "alt" then
             ns.RemoveAlt(row.entry.key)
+            R.Invalidate()
             R.entries = R.Collect()
             R.lastText = nil
             R.Side()
+            R.Refresh()
         end
     end)
     row.button:Hide()
@@ -162,7 +187,8 @@ end
 -- the rows that match what is typed, in the list's order
 function R.Refresh()
     if not R.frame then return end
-    local typed = (SendMailNameEditBox:GetText() or ""):lower()
+    local raw = SendMailNameEditBox:GetText()
+    local typed = (not UI.Secret(raw) and type(raw) == "string") and raw:lower() or ""
     local shown, total = {}, 0
     for _, e in ipairs(R.entries) do
         local match
@@ -206,20 +232,24 @@ function R.Refresh()
         R.head:SetText(("Recipients: %d"):format(total))
     end
     R.frame:SetHeight(22 + math.max(1, #shown) * ROW_H + 6)
+    R.frame:SetWidth(WIDTH)
+    -- with nobody to offer it is only in the way of the letter: out of sight until there is a name
+    R.frame:SetAlpha(total > 0 and 1 or 0)
 end
 
 -- the small window beside the mail: our characters, a click fills the name
-local SIDE_ROWS, SIDE_WIDTH = 16, 190
+local SIDE_ROWS, SIDE_WIDTH = 16, 244
 -- the private friends go under our characters while both fit the height of the mail window, else beside them
 function R.Place()
     if not R.people then return end
-    local under = R.side:GetHeight() + 4 + R.people:GetHeight() <= MailFrame:GetHeight()
     R.people:ClearAllPoints()
-    if under then
-        R.people:SetPoint("TOPLEFT", R.side, "BOTTOMLEFT", 0, -4)
-    else
-        R.people:SetPoint("TOPLEFT", R.side, "TOPRIGHT", 4, 0)
-    end
+    R.people:SetPoint("TOPLEFT", R.side, "BOTTOMLEFT", 0, -4)
+end
+
+-- how many lines of friends fit under our characters
+local function room()
+    local left = MailFrame:GetHeight() - 16 - R.side:GetHeight() - 4 - 32
+    return math.max(3, math.floor(left / ROW_H))
 end
 
 function R.Side()
@@ -242,6 +272,7 @@ function R.Side()
     end
     R.sideHint:SetShown(n == 0)
     R.side:SetHeight(26 + (n == 0 and 46 or n * ROW_H) + 6)
+    R.People(0)
     R.Place()
 end
 
@@ -249,13 +280,13 @@ local function buildSide()
     local side = CreateFrame("Frame", nil, SendMailFrame)
     R.side, R.sideRows = side, {}
     side:SetWidth(SIDE_WIDTH)
-    side:SetPoint("TOPLEFT", MailFrame, "TOPRIGHT", 4, 0)
+    side:SetPoint("TOPLEFT", MailFrame, "TOPLEFT", 8, -8)
     side:EnableMouse(true)
-    UI.Skin.Plate(side, S.bg, 1, nil, S.trim, 0.8)
+    UI.Skin.Plate(side, S.field, 0.45, nil, S.edge, 0)
     local head = UI.Font(side, 13, "LEFT")
     head:SetPoint("TOPLEFT", 8, -7)
     head:SetText("Your characters")
-    UI.Color(head, S.heading)
+    UI.Color(head, UI.Skin.AMBER)
     R.sideHint = UI.Font(side, 11, "LEFT")
     R.sideHint:SetPoint("TOPLEFT", 8, -28)
     R.sideHint:SetWidth(SIDE_WIDTH - 16)
@@ -283,8 +314,10 @@ local function buildSide()
         row.remove:SetScript("OnClick", function()
             if row.entry then
                 ns.RemoveAlt(row.entry.key)
+                R.Invalidate()
                 R.lastText = nil
                 R.Side()
+                R.Refresh()
             end
         end)
         row.button:Hide()
@@ -301,11 +334,11 @@ local function buildPeople()
     R.people, R.peopleRows, R.scroll = panel, {}, 0
     panel:SetWidth(SIDE_WIDTH)
     panel:EnableMouse(true)
-    UI.Skin.Plate(panel, S.bg, 1, nil, S.trim, 0.8)
+    UI.Skin.Plate(panel, S.field, 0.45, nil, S.edge, 0)
     local head = UI.Font(panel, 13, "LEFT")
     head:SetPoint("TOPLEFT", 8, -7)
     head:SetText("Private friends")
-    UI.Color(head, S.heading)
+    UI.Color(head, UI.Skin.AMBER)
     for i = 1, PEOPLE_ROWS do
         local row = {}
         row.button = CreateFrame("Button", nil, panel)
@@ -344,12 +377,13 @@ function R.People(step)
         for _, c in ipairs(person.chars) do lines[#lines + 1] = c end
     end
     R.people:SetShown(#lines > 0)
-    local over = math.max(0, #lines - PEOPLE_ROWS)
+    local fit = math.min(PEOPLE_ROWS, room())
+    local over = math.max(0, #lines - fit)
     R.scroll = math.max(0, math.min(over, (R.scroll or 0) + (step or 0)))
     R.up:SetShown(over > 0)
     R.down:SetShown(over > 0)
     for i = 1, PEOPLE_ROWS do
-        local row, line = R.peopleRows[i], lines[R.scroll + i]
+        local row, line = R.peopleRows[i], i <= fit and lines[R.scroll + i] or nil
         row.target = line and line.name
         row.button:SetShown(line ~= nil)
         if line then
@@ -361,7 +395,7 @@ function R.People(step)
             row.level:SetText(line.level and line.level > 0 and line.level or "")
         end
     end
-    R.people:SetHeight(26 + math.max(1, math.min(#lines, PEOPLE_ROWS)) * ROW_H + 6)
+    R.people:SetHeight(26 + math.max(1, math.min(#lines, fit)) * ROW_H + 6)
     R.Place()
 end
 
@@ -395,15 +429,33 @@ function R.Build()
     R.frame:SetFrameStrata("DIALOG")
     R.frame:SetFrameLevel(SendMailFrame:GetFrameLevel() + 40)
     R.frame:SetPoint("TOPLEFT", SendMailNameEditBox, "BOTTOMLEFT", 0, -4)
-    UI.Skin.Plate(R.frame, S.bg, 1, nil, S.trim, 0.8)
+    UI.Skin.Plate(R.frame, S.bg, 1, nil, S.edge, 0.8)
     R.frame:Hide()
     R.head = UI.Font(R.frame, 12, "LEFT")
     R.head:SetPoint("TOPLEFT", 6, -6)
-    UI.Color(R.head, S.heading)
+    UI.Color(R.head, S.text)
     for i = 1, ROWS do makeRow(i) end
     buildSide()
     buildPeople()
     R.People()
+
+    SendMailNameEditBox:HookScript("OnTextChanged", function(_, isUserInput)
+        R.userTyped = isUserInput and true or false
+    end)
+
+    local events = CreateFrame("Frame")
+    events:RegisterEvent("GUILD_ROSTER_UPDATE")
+    events:RegisterEvent("FRIENDLIST_UPDATE")
+    events:SetScript("OnEvent", function()
+        R.Invalidate()
+    end)
+    SendMailFrame:HookScript("OnShow", function()
+        R.Invalidate()
+        local cur = SendMailNameEditBox:GetText()
+        local text = (not UI.Secret(cur) and type(cur) == "string") and cur or ""
+        R.lastText, R.prevLen = text, #text
+        R.userTyped = false
+    end)
 
     -- inside the To box, at its right end (the cost of the letter is written beside it)
     R.button = ns.Button(SendMailNameEditBox, "Pick", 36, 18)
@@ -423,16 +475,23 @@ function R.Build()
             return
         end
         local box = SendMailNameEditBox
-        local text = box:GetText() or ""
+        local raw = box:GetText()
+        local text = (not UI.Secret(raw) and type(raw) == "string") and raw or ""
         if text ~= "" then R.lastName = text end
         local focused = box:HasFocus() and true or false
         if R.open or focused then
             R.idle = 0
-            if not R.frame:IsShown() then show() end
-            if text ~= R.lastText then
-                local grew = #text > R.prevLen
+            if not R.frame:IsShown() then
+                show()
                 R.lastText, R.prevLen = text, #text
-                if focused and grew then complete(text) end
+                R.userTyped = false
+                R.Refresh()
+            end
+            if text ~= R.lastText then
+                local grew = #text > (R.prevLen or 0)
+                R.lastText, R.prevLen = text, #text
+                if focused and grew and R.userTyped then complete(text) end
+                R.userTyped = false
                 R.Refresh()
             end
         elseif R.frame:IsShown() then

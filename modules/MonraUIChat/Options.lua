@@ -72,13 +72,42 @@ local function colorRow(label, key, values, names)
     return made
 end
 
-local function percent(v) return ("%d%%"):format(v * 100 + 0.5) end
+local function percent(v) return ("%d%%"):format(math.floor(v * 100 + 0.5)) end
 local function seconds(v) return v .. " s" end
 local function asGame(v) return v == 0 and "As the game has it" or tostring(v) end
 local COLORS = { "white", "gold", "theme", "accent", "class", "grey", "custom" }
 local COLOR_NAMES = { white = "White", gold = "Gold", theme = "Theme", accent = "Accent", class = "Class",
     grey = "Grey", subtle = "Faint white", custom = "Your own..." }
-local TIMES = { "none", "%H:%M ", "%H:%M:%S ", "%I:%M ", "%I:%M:%S ", "%I:%M %p ", "%I:%M:%S %p " }
+
+-- The game keeps the time on lines as one format string (none = off). The page shows it as two choices: what is
+-- written and on which clock. The clock is also kept by us, so it is not forgotten while the time is off.
+local STAMPS = {
+    ["24"] = { min = "%H:%M ", sec = "%H:%M:%S " },
+    ["12"] = { min = "%I:%M %p ", sec = "%I:%M:%S %p " },
+}
+local CLOCK_NAMES = { ["24"] = "24-hour", ["12"] = "12-hour AM/PM" }
+
+local function stamp()
+    local value = C_CVar.GetCVar("showTimestamps")
+    if value and value ~= "none" then return value end
+end
+
+local function clock()
+    local value = stamp()
+    if value then return value:find("%I", 1, true) and "12" or "24" end
+    return Chat.Settings().clock
+end
+
+local function precision()
+    local value = stamp()
+    if not value then return "off" end
+    return value:find("%S", 1, true) and "sec" or "min"
+end
+
+local function setStamp(hours, what)
+    Chat.Settings().clock = hours
+    C_CVar.SetCVar("showTimestamps", what == "off" and "none" or STAMPS[hours][what])
+end
 
 local TEXTURE_NAMES = { flat = "Flat", gradient = "Gradient", bar = "Classic bar", raid = "Raid bar" }
 for _, entry in ipairs(Chat.PATTERNS) do TEXTURE_NAMES[entry[1]] = entry[2] end
@@ -127,18 +156,25 @@ local PAGES = {
             function(v) return v == 0 and "As the chat" or tostring(v) end),
     } },
     { "Lines", {
-        row("Channel names", "channels", { "full", "zone", "number", "letter" },
-            { full = "Full", zone = "3. Trade", number = "3, G, P", letter = "T, G, P" }),
+        row("Channel names", "channels", { "full", "zone", "short", "number" },
+            { full = "Full", zone = "3. Trade", short = "T, Gen, P", number = "3, G, P" }),
         switch("Colour WTS, LF and prices", "trade"),
         { label = "Time on lines",
             text = function()
-                local value = C_CVar.GetCVar("showTimestamps")
-                if not value or value == "none" then return "Off" end
-                return date(value, time())
+                local value = stamp()
+                if not value then return "Off" end
+                local ok, out = pcall(date, value, time())
+                return ok and out or value
             end,
-            click = function(mouse)
-                C_CVar.SetCVar("showTimestamps", step(TIMES, C_CVar.GetCVar("showTimestamps"), mouse))
-            end },
+            click = function(mouse) setStamp(clock(), step({ "off", "min", "sec" }, precision(), mouse)) end },
+        { label = "Clock",
+            text = function()
+                local hours = clock()
+                local ok, out = pcall(date, STAMPS[hours].min, time())
+                local sample = ok and type(out) == "string" and (out:gsub(" $", "")) or ""
+                return ("%s (%s)"):format(CLOCK_NAMES[hours], sample)
+            end,
+            click = function(mouse) setStamp(step({ "24", "12" }, clock(), mouse), precision()) end },
         switch("Time on system and loot lines too", "stampAll"),
         { label = "Class colours on the speaker's name",
             text = function() return onOff(Chat.ClassNames()) end,
@@ -268,7 +304,7 @@ local function build(window)
         if PAGES[page][1] == "Icons" then
             local at = {}
             for i, key in ipairs(Chat.IconSettings().order) do at[key] = i end
-            table.sort(rows, function(a, b) return at[a.icon] < at[b.icon] end)
+            table.sort(rows, function(a, b) return (at[a.icon] or 99) < (at[b.icon] or 99) end)
         end
         for i, line in ipairs(board.rows) do
             local info = rows[i]
@@ -318,4 +354,6 @@ local function build(window)
 end
 
 Chat.PAGES = PAGES
-UI.AddPages({ { key = "chat", label = "Chat", build = build } }, {})
+UI.HubPage(function(api, parent)
+    UI.HubCanvas(api, parent, "Chat", 460, build)
+end)

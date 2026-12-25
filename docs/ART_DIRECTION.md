@@ -1,0 +1,87 @@
+# Monra UI art direction (dressed Blizzard windows)
+
+The starting point for any agent restyling a window in `modules/`. It was worked out on the Map & Quest Log window
+(`modules/MonraUIWorld`: `MapArt.lua`, `MapPanel.lua`, `MapWindow.lua`, `WorldMap.lua`). That code is the reference;
+this page says why it looks the way it does.
+
+The direction is still being refined with the user. Treat it as the current baseline, not as a finished spec, and
+update this page when the user accepts or rejects something.
+
+## The look in one paragraph
+
+GW2-style: dark painted surfaces, warm gold headings, soft light coming from the left, thin hairlines instead of
+boxes. Content is calm and flat; nothing wooden, parchment or storybook from the game's own art shows through.
+
+## Process the user expects
+
+1. Show a mockup before building a new window or a rework, and wait for approval.
+2. The game result has to look like the approved mockup, not merely closer to it.
+3. Check every visual change with a simulator render (see `AGENTS.md`), using long texts, many rows, full reward
+   lists and both collapsed and expanded states. Short sample data hides overlaps and clipping.
+4. Say what the render could not show. The simulator has other fonts and none of the other addons' additions.
+
+## Colours
+
+| Use | Value |
+|---|---|
+| Headings, lit names, active bar | `Art.LIGHT` = `1, 0.93, 0.73` |
+| Gold: glows, rules, zone names, edges | `Art.GOLD` (`Kit.GOLD`) |
+| Body text | `UI.STYLE.text` |
+| Secondary text, objectives | `UI.STYLE.dim` |
+| Opaque ground over scrolling content | `0.045, 0.043, 0.048` |
+| Flat button | ground `0.11, 0.105, 0.11`, 1 px top edge gold at 0.55 |
+
+Quest titles in the game's own list keep their difficulty colour: it carries information.
+
+## Type
+
+GW2 UI's `headlines.ttf` (headings) and `menomonia.ttf` (body) when GW2 UI is on disk, else `STANDARD_TEXT_FONT`.
+Always set them inside `pcall` with a fallback (`Art.Text`). GW2 UI's files are referenced, never shipped, and the
+window must look right without them.
+
+| Role | Size |
+|---|---|
+| Section caption | 15-17, headline face |
+| Row name | 13.5-14 |
+| Body text, row detail | 12 (3 px line spacing in long text) |
+| Zone name | 12-13, gold, body face |
+
+## Building blocks
+
+- **Section caption** (`caption()` in `MapPanel.lua`, `band()` in `WorldMap.lua`): soft gold glow from the left
+  (`Art.Glow`, alpha about 0.3) and a painted separator line under it. For the few top-level sections only.
+- **Zone heading:** gold words followed by a thin gold rule (alpha 0.30). Lighter than a caption; use it for groups
+  inside a list. A list of full caption bands looks heavy and was rejected.
+- **Row:** mark in a left column, name on top, dim detail under it starting at the same x, hairline below from the
+  text column (`1, 1, 1, 0.07`). No alternating bands, no boxes.
+- **Selected / tracked row:** gold glow plus a 2 px `Art.LIGHT` bar at the left edge.
+- **Mark** (`Art.Badge`): dark disc in a coloured ring with a number or ellipsis; a quest ready to hand in shows the
+  game's gold `?` without the disc.
+- **Buttons:** flat plate with a gold top edge.
+- **Reward / item:** icon plus a flat plate (`1, 1, 1, 0.06`), name left-aligned. No wooden name frames.
+- **Cut content:** fade into the ground colour, never a hard cut through an item. Anything laid over scrolling text
+  needs an opaque ground.
+
+## Rules of restraint
+
+- No extra action buttons where a click on the row can do it (left click: act, right click: skip), with a tooltip
+  that says so. "Lead me" / "Skip" buttons were rejected.
+- No large hero cards: the "Next step" card had to shrink to the size of a slightly taller row.
+- Do not add a number or label that another addon already writes in the same place (Quest Buddy writes its chain
+  count on the right of a quest title).
+- Integrate companion features into the window itself; no separate column beside it.
+
+## Dressing without breaking the game
+
+- Never replace Blizzard frames; restyle them, so other addons' calls and hooks keep working.
+- Companions (Quest Buddy, OpenMap, GW2 UI) are optional: the window works without any of them.
+- No `OnShow` scripts on children of game frames; drive redraws from our own clock or `hooksecurefunc`.
+- Frames from pools are reused: keep our parts in a side table (`made[frame]`), and hide what no longer applies.
+- After changing fonts in a game list, recompute row heights and call the list's `Layout()`, the way
+  `spaceRows()` does.
+- Register our textures in `UI.Skin.Ours`, or the common dressing strips them.
+
+## Still open
+
+- The quest list and quest page have not been accepted by the user in game yet.
+- OpenMap's stitched map did not show in the user's game; the cause is unknown.

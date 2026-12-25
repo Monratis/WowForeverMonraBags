@@ -43,8 +43,8 @@ Slots.Meta = Meta
 -------------------------------------------------------------------------------
 
 function Slots.FormatStackCount(count, isRecentGained)
-    if not count or count <= 1 then
-        if isRecentGained and count == 1 then return "+1" end
+    if not count or IsSecret(count) or count <= 1 then
+        if isRecentGained and not IsSecret(count) and count == 1 then return "+1" end
         return ""
     end
     local txt
@@ -478,7 +478,8 @@ local function SkinBlizzardItemButton(btn)
         local itemID = meta.data and meta.data.info and meta.data.info.itemID
         -- Alt-click with the Send tab of the mail open attaches the item (Monra UI: Mail, when switched on)
         if mouseBtn == "LeftButton" and IsAltKeyDown and IsAltKeyDown() and MonraUIMail and SendMailFrame
-            and SendMailFrame:IsShown() and MonraUI.UI.ModuleOn("skinmail") and meta.data and meta.data.bag then
+            and SendMailFrame:IsShown() and MonraUI and MonraUI.UI and MonraUI.UI.ModuleOn
+            and MonraUI.UI.ModuleOn("skinmail") and meta.data and meta.data.bag then
             MonraUIMail.AttachBagItem(meta.data.bag, meta.data.slot)
             return
         end
@@ -956,7 +957,8 @@ function Slots.AcquireDisplayButton(parent, size, bag, slot)
             local itemID = m.data and m.data.info and m.data.info.itemID
             -- Alt-click with the Send tab of the mail open attaches the item (Monra UI: Mail, when switched on)
             if mouseBtn == "LeftButton" and IsAltKeyDown and IsAltKeyDown() and MonraUIMail and SendMailFrame
-                and SendMailFrame:IsShown() and MonraUI.UI.ModuleOn("skinmail") and m.data and m.data.bag then
+                and SendMailFrame:IsShown() and MonraUI and MonraUI.UI and MonraUI.UI.ModuleOn
+                and MonraUI.UI.ModuleOn("skinmail") and m.data and m.data.bag then
                 MonraUIMail.AttachBagItem(m.data.bag, m.data.slot)
                 return
             end
@@ -1023,10 +1025,10 @@ end
 
 -- True when the item has an on-use spell (the "Use:" line in its tooltip).
 function Slots.HasUseEffect(itemID, link)
-    local getSpell = C_Item.GetItemSpell
+    local getSpell = C_Item and C_Item.GetItemSpell
     if not getSpell then return false end
-    local spellName = getSpell(link or itemID)
-    return spellName ~= nil
+    local ok, spellName = pcall(getSpell, link or itemID)
+    return ok and not IsSecret(spellName) and spellName ~= nil
 end
 
 -- Quest Tracker Pro's two looks: the gold "!" for an item that starts a quest you can take (the native look too),
@@ -1168,8 +1170,15 @@ function Slots.UpdateItemSlot(btn, data, opts)
     local info = data.info or {}
     local link = data.itemLink or info.hyperlink
     local itemID = info.itemID
-    local quality = info.quality or data._sortQuality or 1
-    local count = data._mergedCount or info.stackCount or 1
+    local rawQuality = info.quality
+    if IsSecret(rawQuality) then rawQuality = nil end
+    local quality = rawQuality or data._sortQuality or 1
+    local rawCount = data._mergedCount
+    if rawCount == nil then
+        rawCount = info.stackCount
+        if IsSecret(rawCount) then rawCount = nil end
+    end
+    local count = rawCount or 1
     local bag, slot = data.bag, data.slot
     local isReadOnly = opts.isReadOnly == true
 
@@ -1217,14 +1226,17 @@ function Slots.UpdateItemSlot(btn, data, opts)
     -- icons never change size when combat swaps secure buttons for preview tiles.
     if iconTex and iconTex.SetTexCoord then iconTex:SetTexCoord(0, 1, 0, 1) end
     local liveBag = (not isReadOnly) and bag or nil
-    local isJunk = Categories:IsJunk(itemID, quality, liveBag, slot, link)
+    local isJunk = data._isJunk
+    if isJunk == nil then
+        isJunk = Categories:IsJunk(itemID, quality, liveBag, slot, link)
+    end
     m.isJunk = isJunk
     local isObsolete = isJunk and Categories:IsObsoleteQuestItem(itemID, liveBag, slot)
     local desatJunk = isJunk
 
     -- Desaturate / locked state
     if iconTex then
-        local locked = (not isReadOnly) and info.isLocked
+        local locked = (not isReadOnly) and not IsSecret(info.isLocked) and info.isLocked
         local amount = 0
         if locked then
             amount = 1
@@ -1260,7 +1272,12 @@ function Slots.UpdateItemSlot(btn, data, opts)
     local isQuest = false
     if not isReadOnly and bag and slot and C_Container and C_Container.GetContainerItemQuestInfo then
         local qInfo = C_Container.GetContainerItemQuestInfo(bag, slot)
-        isQuest = qInfo and (qInfo.isQuestItem or (qInfo.questID ~= nil and not qInfo.isActive))
+        if qInfo then
+            local isQ = not IsSecret(qInfo.isQuestItem) and qInfo.isQuestItem
+            local qID = not IsSecret(qInfo.questID) and qInfo.questID ~= nil
+            local isActive = not IsSecret(qInfo.isActive) and qInfo.isActive
+            isQuest = isQ or (qID and not isActive)
+        end
     end
     local questKind = CompanionQuestKind(itemID)
     if questKind then isQuest = true end
@@ -1441,7 +1458,7 @@ local function ApplyLockDesaturation(btn, m)
         m.isJunk = isJunk
     end
     local amount = 0
-    if info.isLocked then
+    if not IsSecret(info.isLocked) and info.isLocked then
         amount = 1
     elseif isJunk then
         amount = JUNK_DESATURATION

@@ -287,6 +287,9 @@ end
 
 -- The window's own scale times the shared Monra size, never past the screen. Returns the scale it got.
 local function SetWindowScale(frame, own)
+    if InCombatLockdown and InCombatLockdown() and frame.IsProtected and frame:IsProtected() then
+        return frame.GetScale and frame:GetScale() or own
+    end
     local scale = own
     if MonraScale then scale = MonraScale.Factor(own, frame:GetWidth(), frame:GetHeight()) end
     local before = frame.GetScale and frame:GetScale() or scale

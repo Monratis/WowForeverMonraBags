@@ -16,11 +16,21 @@ local function buddy()
     if api and api.GetRouteSteps and api.IsReady and api.IsReady() then return api end
 end
 
-local function routeStep(questID)
+local function routeStepsMap()
     local api = buddy()
-    for _, step in ipairs(api and api.GetRouteSteps(40) or {}) do
-        if step.questID == questID then return step end
+    local map = {}
+    if not api then return map end
+    for _, step in ipairs(api.GetRouteSteps(40) or {}) do
+        if step.questID ~= nil then map[step.questID] = step end
     end
+    return map
+end
+
+local cachedSteps
+local function routeStep(questID)
+    if not questID then return nil end
+    if not cachedSteps then cachedSteps = routeStepsMap() end
+    return cachedSteps[questID]
 end
 
 local function levelColor(level)
@@ -34,11 +44,14 @@ local function entries(closed)
     for i = 1, C_QuestLog.GetNumQuestLogEntries() or 0 do
         local info = C_QuestLog.GetInfo(i)
         if info and info.isHeader then
-            hide = closed[info.title] and true or false
+            local title = (not UI.Secret(info.title) and info.title ~= nil) and info.title or nil
+            hide = title ~= nil and closed[title] and true or false
             out[#out + 1] = { header = true, title = info.title, closed = hide }
         elseif info and not info.isHidden and not hide then
-            info.index = i
-            out[#out + 1] = info
+            local copy = {}
+            for k, v in pairs(info) do copy[k] = v end
+            copy.index = i
+            out[#out + 1] = copy
         end
     end
     return out
@@ -138,7 +151,9 @@ local quests = {
             end,
             click = function(info)
                 if info.header then
-                    page.closed[info.title] = not page.closed[info.title] or nil
+                    if info.title ~= nil and not UI.Secret(info.title) then
+                        page.closed[info.title] = not page.closed[info.title] or nil
+                    end
                 else
                     if page.picked ~= info.questID then page.sheet.at = 0 end
                     page.picked = info.questID
@@ -165,7 +180,9 @@ local quests = {
             local api, step = buddy(), routeStep(info.questID)
             if api and step then api.LeadStep(step.key) end
         end)
-        page.share = action(3, function(info) QuestLogPushQuest(info.index) end)
+        page.share = action(3, function(info)
+            if QuestLogPushQuest and info.index then QuestLogPushQuest(info.index) end
+        end)
         page.drop = action(4, function(info)
             C_QuestLog.SetSelectedQuest(info.questID)
             C_QuestLog.SetAbandonQuest()
@@ -187,6 +204,7 @@ local quests = {
         page.lead:SetText("Lead me")
     end,
     refresh = function(page)
+        cachedSteps = nil
         local items, chosen, first = entries(page.closed), nil, nil
         for _, info in ipairs(items) do
             if not info.header then
@@ -240,7 +258,7 @@ local function routeItems(api)
     if #party > 0 then head("Shared with your party") end
     for _, quest in ipairs(party) do
         local who = {}
-        for _, member in ipairs(quest.members) do
+        for _, member in ipairs(quest.members or {}) do
             who[#who + 1] = ("%s %d/%d"):format(member.name, member.done, member.total)
         end
         items[#items + 1] = { questID = quest.questID, title = quest.name, note = table.concat(who, ", ") }
@@ -305,7 +323,10 @@ UI.Module("skinworld", function()
     window = Kit.Window({ name = "MonraQuestFrame", pages = pages, title = title })
     UI.questWindow = window
     if _G.QuestTrackerProAPI and _G.QuestTrackerProAPI.OnRouteChanged then
-        _G.QuestTrackerProAPI.OnRouteChanged(function() window:Refresh() end)
+        _G.QuestTrackerProAPI.OnRouteChanged(function()
+            cachedSteps = nil
+            window:Refresh()
+        end)
     end
     Kit.Keys({ { "TOGGLEQUESTLOG", "MonraQuestToggle", function() window:Toggle("quests") end } })
 end)

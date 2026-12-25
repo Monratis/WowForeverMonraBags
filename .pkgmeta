@@ -9,6 +9,7 @@ move-folders:
   MonraUIBags/modules/MonraUIHealer: MonraUIHealer
   MonraUIBags/modules/MonraUIBuffs: MonraUIBuffs
   MonraUIBags/modules/MonraUIChat: MonraUIChat
+  MonraUIBags/modules/MonraUINameplates: MonraUINameplates
   MonraUIBags/modules/MonraUIMail: MonraUIMail
   MonraUIBags/modules/MonraUICharacter: MonraUICharacter
   MonraUIBags/modules/MonraUITrade: MonraUITrade

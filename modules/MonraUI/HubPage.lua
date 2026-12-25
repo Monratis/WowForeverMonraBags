@@ -1,7 +1,156 @@
--- Monra UI's page in Monra Addons (Esc menu): the main way in. Its switches are the modules: the bags on the first page,
--- the unfinished ones on Experimental.
+-- Monra UI's pages in Monra Addons (Esc menu), the only place with its settings. The first page has the bags, the
+-- unfinished modules are on Experimental, the unit frames and their look follow, and every loaded module adds its own.
 local F = MonraUI
 local UI = F.UI
+
+-- a loaded module adds its own pages: fn(api, the Monra UI page)
+local modules = {}
+function UI.HubPage(fn)
+    modules[#modules + 1] = fn
+end
+
+-- short ways to add a setting to a page (no defaults: "Reset this page" leaves these as they are)
+function UI.HubControls(api, page)
+    local S = api.Settings
+    local function proxy(id, kind, label, get, set)
+        return S.RegisterProxySetting(page, "MUI_" .. id, S.VarType[kind], label, nil, get, set)
+    end
+    local C = {}
+    function C.check(id, label, get, set, tip)
+        return S.CreateCheckbox(page, proxy(id, "Boolean", label, get, set), tip)
+    end
+    -- list: { { value, label }, ... }
+    function C.choice(id, label, list, get, set, tip)
+        return S.CreateDropdown(page, proxy(id, type(list[1][1]) == "number" and "Number" or "String", label, get, set),
+            function()
+                local out = S.CreateControlTextContainer()
+                for _, entry in ipairs(list) do out:Add(entry[1], entry[2]) end
+                return out:GetData()
+            end, tip)
+    end
+    function C.number(id, label, low, high, step, get, set, tip)
+        return S.CreateSlider(page, proxy(id, "Number", label, get, set), S.CreateSliderOptions(low, high, step), tip)
+    end
+    return C
+end
+
+-- a board that draws itself (build(parent) returns it, with Refresh) as a page of the hub
+function UI.HubCanvas(api, parent, title, height, build)
+    local host = CreateFrame("Frame", nil, UIParent)
+    host:Hide()
+    host:SetSize(660, height)
+    local board = build(host)
+    board:SetPoint("TOPLEFT", 12, -8)
+    board:SetSize(468, height - 16)
+    host:SetScript("OnShow", function() board.Refresh() end)
+    api.Settings.RegisterCanvasLayoutSubcategory(parent, host, title)
+end
+
+-- /mui and every "settings" button in our windows. title: the page to show
+function UI.OpenSettings(title)
+    if not (MonraHub and MonraHub.OpenAt) then return UI.Say("Update Monra - Libraries to open the settings.") end
+    if not title and MonraHub.frame and MonraHub.frame:IsShown() then return MonraHub.frame:Hide() end
+    MonraHub:OpenAt("MonraUI")
+    local model = title and MonraHub.Model and MonraHub:Model("MonraUI")
+    for i, page in ipairs(model and model.pages or {}) do
+        if page.title == title then return MonraHub:ShowPage(i) end
+    end
+end
+
+---------------------------------------------------------------------------
+-- Unit frames: one is picked, the rows below belong to it
+---------------------------------------------------------------------------
+local TEXTS = { { "percent", "Percent" }, { "value", "Health" }, { "both", "Health and percent" }, { "none", "Nothing" } }
+local selected = "player"
+
+local function framePreview(api, layout, name, unit)
+    layout:AddInitializer(api.CreatePreviewInitializer(name, function(frame)
+        local preview = UI.Units.Preview(frame)
+        preview:SetPoint("TOP", 0, -24)
+        local function paint() preview:Show_(unit and unit() or selected) end
+        paint()
+        return 110, paint
+    end))
+end
+
+local function framesPage(api, parent)
+    local S = api.Settings
+    local page, layout = S.RegisterVerticalLayoutSubcategory(parent, "Unit frames")
+    local C = UI.HubControls(api, page)
+    local units = {}
+    for _, unit in ipairs(UI.Units.ORDER) do units[#units + 1] = { unit, UI.Units.SPECS[unit].label } end
+
+    local function get(key)
+        return function() return UI.Units.Settings(selected)[key] end
+    end
+    local function set(key)
+        return function(value)
+            if InCombatLockdown() then return UI.Say("Not in combat.") end
+            UI.Units.Settings(selected)[key] = value
+            UI.Units.Apply(selected)
+        end
+    end
+    local function hasCast() return UI.Units.SPECS[selected].cast ~= nil end
+    local function canBeElite() return selected ~= "player" and selected ~= "pet" end
+
+    local pick = C.choice("unit", "Frame", units, function() return selected end, function(unit) selected = unit end)
+    framePreview(api, layout, "The picked frame")
+    local function number(key, label, step)
+        local limit = UI.Units.LIMITS[key]
+        return C.number("frame_" .. key, label, limit[1], limit[2], step, get(key), set(key))
+    end
+    local function check(key, label)
+        return C.check("frame_" .. key, label, get(key), set(key))
+    end
+    number("w", "Width", 1)
+    number("h", "Height", 1)
+    number("power", "Power bar height (0 hides it)", 1)
+    C.choice("frame_text", "Health text", TEXTS, get("text"), set("text"))
+    check("name", "Name")
+    check("level", "Level")
+    check("portrait", "Portrait")
+    check("cast", "Cast bar"):SetParentInitializer(pick, hasCast)
+    number("castHeight", "Cast bar height", 1):SetParentInitializer(pick, hasCast)
+    check("marker", "Raid marker")
+    check("leader", "Group leader")
+    check("combat", "In combat")
+    check("elite", "Elite or rare"):SetParentInitializer(pick, canBeElite)
+    layout:AddInitializer(api.CreateSettingsButtonInitializer("The picked frame", "Reset this frame", function()
+        if not UI.Units.Reset(selected) then UI.Say("Not in combat.") end
+    end, "Back to its size and choices from the start."))
+end
+
+local function lookPage(api, parent)
+    local S = api.Settings
+    local page, layout = S.RegisterVerticalLayoutSubcategory(parent, "Look and theme")
+    local C = UI.HubControls(api, page)
+    local function get(key)
+        return function() return UI.Frames.Look()[key] end
+    end
+    local function set(key)
+        return function(value)
+            UI.Frames.Look()[key] = value
+            UI.Frames.ApplyLook()
+        end
+    end
+    if UI.Units then framePreview(api, layout, "Your frame", function() return "player" end) end
+    C.choice("look_texture", "Bar texture",
+        { { "painted", "Painted" }, { "flat", "Flat" }, { "blizzard", "Classic" }, { "raid", "Raid" } },
+        get("texture"), set("texture"))
+    C.check("look_class", "Health in class colours", get("class"), set("class"))
+    C.check("look_dark", "Dark health bars", get("dark"), set("dark"))
+    C.number("look_border", "Border thickness", 0, 3, 1, get("border"), set("border"))
+    C.number("look_font", "Font size change", -3, 5, 1, get("font"), set("font"))
+    if UI.THEME and MonraTheme then
+        local themes = { { "same", "Same as Monra Addons" } }
+        for _, id in ipairs(MonraTheme.ORDER) do themes[#themes + 1] = { id, MonraTheme.THEMES[id].name } end
+        C.choice("theme", "Theme of Monra UI", themes,
+            function() return UI.THEME.Choice() or "same" end,
+            function(id) UI.THEME.Choose(id ~= "same" and id or nil) end)
+    end
+    layout:AddInitializer(api.CreateSettingsButtonInitializer("The look of all frames", "Reset the look",
+        function() UI.Frames.ResetLook() end))
+end
 
 local function build(api)
     local Settings = api.Settings
@@ -23,6 +172,8 @@ local function build(api)
             function() ReloadUI() end, "Reloads the interface.", true))
     end
     reload(layout)
+    layout:AddInitializer(api.CreateSettingsButtonInitializer("Moved frames", "Reset places",
+        function() UI.ResetPlaces() end, "Every frame back where it started."))
     -- (on until switched off; kept in our settings also while the module is not loaded)
     local back = Settings.RegisterProxySetting(experimental, "MUI_padback", Settings.VarType.Boolean,
         "Automatic Gamepad UI: back with the keyboard", true,
@@ -35,16 +186,10 @@ local function build(api)
         end)
     Settings.CreateCheckbox(experimental, back, "Off: once a controller turns the Gamepad UI on it stays, whatever you do with the keyboard.")
     reload(expLayout)
-    -- (the Action Bars module loads after this page is built: looked up on the click)
-    expLayout:AddInitializer(api.CreateSettingsButtonInitializer("Keyboard skills to the gamepad", "Open", function()
-        if not UI.PadCopy then return UI.Say("Switch the Action Bars module on first.") end
-        if MonraHub.frame then MonraHub.frame:Hide() end
-        UI.PadCopy.Show()
-    end, "Shows where each skill would land before it moves it.", true))
-    expLayout:AddInitializer(api.CreateSettingsButtonInitializer("Frames: size, look and place", "Open", function()
-        if MonraHub.frame then MonraHub.frame:Hide() end
-        UI.Command("")
-    end, "The settings window of the frames.", true))
+
+    if UI.Units then framesPage(api, cat) end
+    if UI.ModuleOn("units") or UI.ModuleOn("group") then lookPage(api, cat) end
+    for _, page in ipairs(modules) do page(api, cat) end
 end
 
 if MonraHub then MonraHub:Register("MonraUI", build) end

@@ -45,7 +45,12 @@ local function slotOf(id)
     if game and game.action then return game.action end
     local first = C_GamepadUI and C_GamepadUI.GetFirstGamepadActionStorageSlotIndex
         and C_GamepadUI.GetFirstGamepadActionStorageSlotIndex()
-    return first and first + id - 1 - (id > 8 and 4 or 0)
+    if not first then return nil end
+    local unit = pageUnit()
+    local tracker = unit and unit.PageTracker
+    local page = tracker and tracker.currentPage or 1
+    if page < 1 or page > 3 then page = 1 end
+    return first + (page - 1) * 28 + id - 1 - (id > 8 and 4 or 0)
 end
 
 local function glyph(key, size)
@@ -95,21 +100,27 @@ local function art(texture, atlas)
     texture:SetAtlas(atlas)
 end
 
+local MARK_OPTS_ROUND = { size = 28, point = "BOTTOM", x = 0, y = 4 }
+local MARK_OPTS_SQUARE = { size = 34, point = "BOTTOM", x = 0, y = 4 }
+
 -- recheck: the pad or its icon set may have changed, so the mark is made again
 local function dress(b, slot, recheck)
     local full = slot and HasAction(slot) or false
-    b.empty:SetShown(not full)
-    b.border:SetShown(full)
+    if b.lastFull ~= full then
+        b.lastFull = full
+        b.empty:SetShown(not full)
+        b.border:SetShown(full)
+    end
     if full then
-        art(b.border, b.slotShape .. (IsCurrentAction(slot) and "-border-selected" or "-border-normal"))
+        local cur = IsCurrentAction(slot)
+        art(b.border, b.slotShape .. ((not UI.Secret(cur) and cur) and "-border-selected" or "-border-normal"))
     else
         art(b.empty, emptyArt(b.index))
     end
     if (recheck or b.marked ~= full) and MonraGamepad and MonraGamepad.MarkButton then
         b.marked = full
         -- the D-pad arrows are small inside their picture: drawn larger
-        MonraGamepad.MarkButton(b.top, full and b.key or nil,
-            { size = b.round and 28 or 34, point = "BOTTOM", x = 0, y = 4 })
+        MonraGamepad.MarkButton(b.top, full and b.key or nil, b.round and MARK_OPTS_ROUND or MARK_OPTS_SQUARE)
     end
 end
 
@@ -118,7 +129,7 @@ end
 local function cross(parent)
     for i = 1, 8 do
         local b = CreateFrame("Frame", nil, parent)
-        UI.Bars.Dress(b, SIZE)
+        UI.Bars.Dress(b, SIZE, true)
         shape(b, i)
         local place = PLACE[(i - 1) % 4 + 1]
         local side = i <= 4 and -1 or 1
@@ -152,7 +163,7 @@ function Pad.Create()
     local lt = trigger(root, "PADLTRIGGER", -(1.5 * SIZE + 8))
     local rt = trigger(root, "PADRTRIGGER", 1.5 * SIZE + 8)
     UI.Movable(root, "padcross", "Gamepad bar", 0, -430)
-    UI.Bars.CreateXP()
+    UI.CreateXP()
 
     -- beside the game's own pad editor: fill it from the keyboard bars
     local copy = CreateFrame("Button", nil, UIParent)
@@ -169,6 +180,14 @@ function Pad.Create()
     if UI.PadCopy then C_Timer.After(3, UI.PadCopy.Offer) end
 
     local strata = root:GetFrameStrata()
+    local lastStrata, lastCopyShown, lastLtAlpha, lastRtAlpha, lastTracker
+    local cooldownDirty = true
+    local cdEvents = CreateFrame("Frame")
+    cdEvents:RegisterEvent("ACTIONBAR_UPDATE_COOLDOWN")
+    cdEvents:RegisterEvent("SPELL_UPDATE_COOLDOWN")
+    cdEvents:RegisterEvent("ACTIONBAR_SLOT_CHANGED")
+    cdEvents:SetScript("OnEvent", function() cooldownDirty = true end)
+
     local since, age = 1, 1
     root:SetScript("OnUpdate", function(_, elapsed)
         since, age = since + elapsed, age + elapsed
@@ -178,24 +197,51 @@ function Pad.Create()
         if not unit then return end
         local recheck = age >= 1
         if recheck then age = 0 end
-        unit:SetAlpha(0)
+        local alpha = unit:GetAlpha()
+        if UI.Secret(alpha) or alpha ~= 0 then unit:SetAlpha(0) end
         -- the page number and how to change it stay the game's
-        if unit.PageTracker then unit.PageTracker:SetIgnoreParentAlpha(true) end
+        local tracker = unit.PageTracker
+        if tracker and tracker ~= lastTracker then
+            lastTracker = tracker
+            if tracker.SetIgnoreParentAlpha then tracker:SetIgnoreParentAlpha(true) end
+        end
         -- the editor dims the screen: our bar goes above it
-        root:SetFrameStrata(editor() and "DIALOG" or strata)
-        copy:SetShown(UI.PadCopy ~= nil and editor() ~= nil)
+        local edit = editor()
+        local wantStrata = edit and "DIALOG" or strata
+        if lastStrata ~= wantStrata then
+            lastStrata = wantStrata
+            root:SetFrameStrata(wantStrata)
+        end
+        local wantCopy = UI.PadCopy ~= nil and edit ~= nil
+        if lastCopyShown ~= wantCopy then
+            lastCopyShown = wantCopy
+            copy:SetShown(wantCopy)
+        end
         local active = unit.GetActiveBar and unit:GetActiveBar()
         local left, right, two = inside(gameButton(9), active), inside(gameButton(17), active),
             inside(gameButton(25), active)
-        lt:SetAlpha((left or two) and 1 or 0.35)
-        rt:SetAlpha((right or two) and 1 or 0.35)
+        local ltAlpha = (left or two) and 1 or 0.35
+        if lastLtAlpha ~= ltAlpha then
+            lastLtAlpha = ltAlpha
+            lt:SetAlpha(ltAlpha)
+        end
+        local rtAlpha = (right or two) and 1 or 0.35
+        if lastRtAlpha ~= rtAlpha then
+            lastRtAlpha = rtAlpha
+            rt:SetAlpha(rtAlpha)
+        end
         -- the game's numbering: 1-8 alone, 9-16 with LT, 17-24 with RT, 25-32 with both
         local layer = two and 24 or left and 8 or right and 16 or 0
+        local doCd = cooldownDirty or recheck
+        cooldownDirty = false
         for i, b in ipairs(buttons) do
             -- alone the face buttons are the game's (jump and the rest), not slots
             local slot = (layer > 0 or i <= 4) and slotOf(layer + i) or nil
             UI.Bars.ShowSlot(b, slot)
-            UI.Bars.ShowCooldown(b, slot)
+            if doCd or b.lastSlot ~= slot then
+                b.lastSlot = slot
+                UI.Bars.ShowCooldown(b, slot)
+            end
             dress(b, slot, recheck)
         end
     end)

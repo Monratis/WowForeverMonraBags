@@ -704,7 +704,7 @@ end
 -- A quiet section caption for the item grids: a small muted chevron and label with a faint
 -- line trailing off to the right, so the sections still read as one grid.
 -- Sets h._chevron, h._label and h._line; the caller sets the header's height.
-local captions = {} -- dressed again when the theme changes
+local captions = setmetatable({}, { __mode = "k" }) -- frame -> dress, repainted when the theme changes
 local function CreateSectionCaption(h)
     local chevron = CreateChevron(h, 8)
     chevron:SetPoint("LEFT", 2, 0)
@@ -753,7 +753,7 @@ local function CreateSectionCaption(h)
             Paint(lbl, "text", "muted", 0.85)
         end
     end
-    captions[#captions + 1] = dress
+    captions[h] = dress
     dress()
     return h
 end
@@ -810,7 +810,7 @@ local function Frozen(id, build)
 end
 
 local function DressCaptions()
-    for _, dress in ipairs(captions) do dress() end
+    for _, dress in pairs(captions) do dress() end
 end
 
 local function Restyle()

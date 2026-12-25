@@ -11,6 +11,7 @@ local PARTS = {
     { ours = "buffs", feature = "ui.buffs", label = "Buffs" },
     { ours = "bars", feature = "ui.actionbars", label = "Action bars" },
     { ours = "chat", feature = "ui.chat", label = "Chat" },
+    { ours = "plates", feature = "ui.nameplates", label = "Nameplates" },
     { ours = "skinchar", feature = "ui.skin.character", label = "Character windows" },
     { ours = "skintrade", feature = "ui.skin.trading", label = "Trading windows" },
     { ours = "skinworld", feature = "ui.skin.world", label = "World windows" },
@@ -31,6 +32,9 @@ local WHOLE = {
     { "ui.buffs", "EllesmereUIAuraBuffReminders", "EllesmereUI Aura Reminders" },
     { "ui.actionbars", "EllesmereUIActionBars", "EllesmereUI Action Bars" },
     { "ui.chat", "EllesmereUIChat", "EllesmereUI Chat" },
+    { "ui.nameplates", "EllesmereUINameplates", "EllesmereUI Nameplates" },
+    { "ui.nameplates", "Plater", "Plater" },
+    { "ui.nameplates", "Platynator", "Platynator" },
     { "ui.skin.hud", "EllesmereUIMinimap", "EllesmereUI Minimap" },
     { "ui.mail", "Posty_Forever", "Posty" },
     { WINDOWS, "EllesmereUIBlizzardSkin", "EllesmereUI Blizzard Skin", "ui.skin@EllesmereUIBlizzardSkin" },
@@ -43,7 +47,7 @@ local WHOLE = {
 local SUITES = { { "ElvUI", "ElvUI" }, { "GW2_UI", "GW2 UI" }, { "Tukui", "Tukui" } }
 local SUITE_DOES = {
     { "ui.unitframes", "units" }, { "ui.groupframes", "group" }, { "ui.actionbars", "bars" }, { "ui.chat", "chat" },
-    { "ui.skin.hud", "hud" },
+    { "ui.skin.hud", "hud" }, { "ui.nameplates", "nameplates" },
 }
 
 local features, rules = {}, {}
@@ -118,13 +122,17 @@ end
 
 local events = CreateFrame("Frame")
 events:RegisterEvent("PLAYER_LOGIN")
-events:SetScript("OnEvent", UI.RegisterConflicts)
+events:SetScript("OnEvent", function(self)
+    self:UnregisterEvent("PLAYER_LOGIN")
+    UI.RegisterConflicts()
+end)
 
 -- The player switched a part of ours on after picking the other addon: forget that pick, so the window asks again
 -- (and can turn their module off).
 function UI.PartSwitchedOn(ours)
+    if not conflicts then return end
     for _, part in ipairs(PARTS) do
-        if conflicts and part.ours == ours then
+        if part.ours == ours then
             for _, rule in ipairs(rules) do
                 local does = type(rule.feature) == "table" and rule.feature or { rule.feature }
                 local same = false

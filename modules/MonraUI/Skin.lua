@@ -8,12 +8,9 @@ local Skin = {}
 local unpack = unpack or table.unpack
 UI.Skin = Skin
 
-local done = setmetatable({}, { __mode = "k" }) -- frame or region -> what we made for it
+local done = setmetatable({}, { __mode = "k" }) -- frame, region or art -> true / owner frame
+local plates = setmetatable({}, { __mode = "k" }) -- frame -> its plate object
 local EVERY = 0.2 -- the game fills its windows as they are used: look again this often while one is open
-
-local function paintEdges(edges, color)
-    for _, edge in ipairs(edges) do UI.Paint(edge, color) end
-end
 
 -- Four surfaces, lit from above: the window (stone and a drop shadow), the sunken well, the card and the control.
 -- The colours a caller hands to plate() say which: the window's ground, the field, the panel with a trim line.
@@ -22,7 +19,10 @@ local WHITE = UI.WHITE
 local ours = setmetatable({}, { __mode = "k" }) -- what we drew: never swept away with the game's art
 Skin.Ours = ours
 local function mine(...)
-    for i = 1, select("#", ...) do ours[(select(i, ...))] = true end
+    for i = 1, select("#", ...) do
+        local obj = select(i, ...)
+        if obj ~= nil then ours[obj] = true end
+    end
 end
 
 -- light (v 1) or shadow (v 0) over a surface: no theme colour, so nothing to repaint
@@ -136,13 +136,23 @@ end
 
 local PLATE = {}
 PLATE.__index = PLATE
-function PLATE:Each(fn)
-    fn(self.bg)
-    for _, t in ipairs(self.shades) do fn(t) end
-    for _, t in ipairs(self.edges) do fn(t) end
+function PLATE:SetShown(on)
+    self.bg:SetShown(on)
+    for _, t in ipairs(self.shades) do t:SetShown(on) end
+    for _, t in ipairs(self.edges) do t:SetShown(on) end
 end
-function PLATE:SetShown(on) self:Each(function(t) t:SetShown(on) end) end
-function PLATE:SetAlpha(a) self:Each(function(t) t:SetAlpha(a) end) end
+function PLATE:SetAlpha(a)
+    self.bg:SetAlpha(a)
+    for _, t in ipairs(self.shades) do t:SetAlpha(a) end
+    for _, t in ipairs(self.edges) do t:SetAlpha(a) end
+end
+
+local WINDOW_SHADE_EDGES = {
+    { "BOTTOMLEFT", "TOPLEFT", "BOTTOMRIGHT", "TOPRIGHT", "VERTICAL", 0.5, 0 },
+    { "TOPLEFT", "BOTTOMLEFT", "TOPRIGHT", "BOTTOMRIGHT", "VERTICAL", 0, 0.5 },
+    { "TOPRIGHT", "TOPLEFT", "BOTTOMRIGHT", "BOTTOMLEFT", "HORIZONTAL", 0, 0.5 },
+    { "TOPLEFT", "TOPRIGHT", "BOTTOMLEFT", "BOTTOMRIGHT", "HORIZONTAL", 0.5, 0 },
+}
 
 -- the window canvas, neutral: the side's colour and crest are the character page's only
 local function windowShades(frame, made)
@@ -156,7 +166,6 @@ local function windowShades(frame, made)
     glow:SetAllPoints(made.bg)
     glow:SetTexture(MEDIA .. "glow.tga")
     glow:SetVertexColor(0.30, 0.31, 0.34, 0.22)
-    local pieces = { paint, glow }
     local light = shade(frame, -6, 1, 0, 0.035)
     light:SetPoint("TOPLEFT", made.bg)
     light:SetPoint("TOPRIGHT", made.bg)
@@ -164,14 +173,9 @@ local function windowShades(frame, made)
     local dark = shade(frame, -6, 0, 0.45, 0)
     dark:SetPoint("TOPLEFT", made.bg, "LEFT")
     dark:SetPoint("BOTTOMRIGHT", made.bg)
-    made.shades = { light, dark }
-    for _, piece in ipairs(pieces) do made.shades[#made.shades + 1] = piece end
-    for _, e in ipairs({
-        { "BOTTOMLEFT", "TOPLEFT", "BOTTOMRIGHT", "TOPRIGHT", "VERTICAL", 0.5, 0 },
-        { "TOPLEFT", "BOTTOMLEFT", "TOPRIGHT", "BOTTOMRIGHT", "VERTICAL", 0, 0.5 },
-        { "TOPRIGHT", "TOPLEFT", "BOTTOMRIGHT", "BOTTOMLEFT", "HORIZONTAL", 0, 0.5 },
-        { "TOPLEFT", "TOPRIGHT", "BOTTOMLEFT", "BOTTOMRIGHT", "HORIZONTAL", 0.5, 0 },
-    }) do
+    made.paint = paint
+    made.shades = { light, dark, paint, glow }
+    for _, e in ipairs(WINDOW_SHADE_EDGES) do
         local t = shade(frame, -8, 0, e[6], e[7], e[5])
         t:SetPoint(e[1], made.bg, e[2])
         t:SetPoint(e[3], made.bg, e[4])
@@ -181,10 +185,10 @@ local function windowShades(frame, made)
 end
 
 local function plate(frame, color, alpha, inset, line, lineAlpha)
-    local made = done[frame]
+    local made = plates[frame]
     if made and made.bg then return made end
     made = setmetatable(made or {}, PLATE)
-    done[frame] = made
+    plates[frame] = made
     inset = inset or 0
     local window = color == STYLE.bg
     local well = color == STYLE.field
@@ -241,8 +245,41 @@ end
 local primary = setmetatable({}, { __mode = "k" }) -- the one main button of a window
 local buttons = setmetatable({}, { __mode = "k" }) -- button -> its plate
 
--- our button art on one of the game's buttons
-local function dressButton(b)
+-- our button art on one of the game's buttons; in a flat window a plain box with a thin line instead
+-- the colours of a painted window (opts.painted), whatever the theme
+local AMBER, BRONZE = { 0.91, 0.70, 0.29 }, { 0.42, 0.37, 0.28 }
+local DARKBTN, AMBERBTN = { 0.16, 0.14, 0.12 }, { 0.55, 0.39, 0.12 }
+Skin.AMBER = AMBER
+
+-- a box with round corners and a thin line, in place of a square plate: Set(fill, line, alpha)
+local function round(frame, inset, grow)
+    local box = {}
+    for i, file in ipairs({ "round", "roundline" }) do
+        local t = frame:CreateTexture(nil, i == 1 and "BACKGROUND" or "BORDER", nil, i == 1 and -6 or -7)
+        t:SetTexture("Interface\\AddOns\\MonraUI\\media\\" .. file .. ".tga")
+        if t.SetTextureSliceMargins then t:SetTextureSliceMargins(9, 9, 9, 9) end
+        local i2, up = inset or 0, grow or 0
+        t:SetPoint("TOPLEFT", i2, up - i2)
+        t:SetPoint("BOTTOMRIGHT", -i2, i2 - up)
+        mine(t)
+        box[i] = t
+    end
+    function box.Set(fill, line, alpha)
+        box[1]:SetVertexColor(fill[1], fill[2], fill[3], alpha or 1)
+        box[2]:SetVertexColor(line[1], line[2], line[3], alpha or 1)
+    end
+    function box:SetShown(on) self[1]:SetShown(on) self[2]:SetShown(on) end
+    return box
+end
+Skin.Round = round
+
+local function dressButton(b, flat)
+    if flat then
+        local made = plate(b, STYLE.panel, nil, nil, STYLE.edge)
+        made.flat, made.gold = true, flat == "gold"
+        buttons[b] = made
+        return made
+    end
     local made = plate(b, STYLE.panel, nil, nil, STYLE.trim)
     made.art = UI.ButtonArt(b)
     for _, t in ipairs(made.art.slices) do mine(t) end
@@ -254,8 +291,31 @@ end
 local function paintButton(b)
     local made = buttons[b]
     if not made then return end
-    local on = not b.IsEnabled or b:IsEnabled()
-    made.art.Set(on and (primary[b] and "buttonmain" or "button") or "buttonoff")
+    local on = (not b.IsEnabled or b:IsEnabled()) and true or false
+    local main = on and (primary[b] and true or false) or false
+    if made._on == on and made._main == main then return end
+    made._on, made._main = on, main
+    if made.gold then
+        made:SetShown(false)
+        made.round = made.round or round(b, 1)
+        made.round.Set(main and AMBERBTN or DARKBTN, main and AMBER or BRONZE, on and 1 or 0.5)
+        local words = b.GetFontString and b:GetFontString()
+        if words then UI.Color(words, on and STYLE.text or STYLE.dim) end
+        return
+    end
+    if made.flat then
+        made.bg:SetAlpha(1)
+        UI.Paint(made.bg, STYLE.panel)
+        made.shades[1]:SetShown(false)
+        for _, edge in ipairs(made.edges) do
+            edge:SetAlpha(1)
+            UI.Paint(edge, main and STYLE.accent or STYLE.edge, on and 1 or 0.35)
+        end
+        local words = b.GetFontString and b:GetFontString()
+        if words then UI.Color(words, main and STYLE.accent or on and STYLE.text or STYLE.dim) end
+        return
+    end
+    made.art.Set(on and (main and "buttonmain" or "button") or "buttonoff")
     made.bg:SetColorTexture(0, 0, 0, 0)
     made.shades[1]:SetAlpha(0)
     for _, edge in ipairs(made.edges) do edge:SetColorTexture(0, 0, 0, 0) end
@@ -276,43 +336,143 @@ local function hoverWash(b, made)
 end
 
 -- a red game button (three slices)
-local function skinButton(b)
-    if not done[b] then
+local function skinButton(b, flat)
+    if not buttons[b] then
         clear(b.Left) clear(b.Middle) clear(b.Right) clear(b.Center)
-        hoverWash(b, dressButton(b))
+        hoverWash(b, dressButton(b, flat))
     end
     paintButton(b)
 end
 
--- a tab: the game shows the *Active slices on the picked one; our button art, the picked one in gold
-local function skinTab(tab)
-    local made = done[tab]
+-- a tab hanging from the window's bottom edge: the window's own dark, no top edge so the two read as one piece. The
+-- picked one (the game shows its *Active slices) is lit from below in the accent colour. A tab over a page inside the
+-- window (the game marks it isTopTab) is the other way up: a top edge, open towards the page under it.
+local tabs = setmetatable({}, { __mode = "k" }) -- tab -> its pieces
+local TAB_CLEAR_KEYS = { "Left", "Middle", "Right", "LeftActive", "MiddleActive", "RightActive",
+    "LeftHighlight", "MiddleHighlight", "RightHighlight" }
+
+local function tabPieces(tab)
+    for _, key in ipairs(TAB_CLEAR_KEYS) do
+        clear(tab[key])
+    end
+    local made = { edges = {} }
+    made.bg = tab:CreateTexture(nil, "BACKGROUND", nil, -8)
+    local upper = tab.isTopTab
+    made.bg:SetPoint("TOPLEFT", 2, upper and -5 or 0)
+    made.bg:SetPoint("BOTTOMRIGHT", -2, upper and 0 or 3)
+    made.glow = tab:CreateTexture(nil, "BACKGROUND", nil, -7)
+    made.glow:SetPoint("BOTTOMLEFT", made.bg)
+    made.glow:SetPoint("BOTTOMRIGHT", made.bg)
+    made.glow:SetHeight(20)
+    made.glow:SetTexture(WHITE)
+    for i = 1, 3 do
+        made.edges[i] = tab:CreateTexture(nil, "BORDER")
+        made.edges[i]:SetColorTexture(1, 1, 1, 0.13)
+    end
+    local left, right, bottom = made.edges[1], made.edges[2], made.edges[3]
+    left:SetPoint("TOPLEFT", made.bg) left:SetPoint("BOTTOMLEFT", made.bg) left:SetWidth(1)
+    right:SetPoint("TOPRIGHT", made.bg) right:SetPoint("BOTTOMRIGHT", made.bg) right:SetWidth(1)
+    local lid = upper and "TOP" or "BOTTOM"
+    bottom:SetPoint(lid .. "LEFT", made.bg) bottom:SetPoint(lid .. "RIGHT", made.bg) bottom:SetHeight(1)
+    made.line = tab:CreateTexture(nil, "OVERLAY")
+    made.line:SetPoint("BOTTOMLEFT", made.bg)
+    made.line:SetPoint("BOTTOMRIGHT", made.bg)
+    made.line:SetHeight(2)
+    local wash = tab:CreateTexture(nil, "HIGHLIGHT")
+    wash:SetColorTexture(1, 1, 1, 0.07)
+    wash:SetAllPoints(made.bg)
+    mine(made.bg, made.glow, made.line, wash, unpack(made.edges))
+    return made
+end
+
+local function skinTab(tab, painted)
+    local made = tabs[tab]
     if not made then
-        for _, key in ipairs({ "Left", "Middle", "Right", "LeftActive", "MiddleActive", "RightActive",
-            "LeftHighlight", "MiddleHighlight", "RightHighlight" }) do
-            clear(tab[key])
-        end
-        made = { art = UI.ButtonArt(tab) }
-        done[tab] = made
-        for _, t in ipairs(made.art.slices) do mine(t) end
+        made = tabPieces(tab)
+        tabs[tab] = made
     end
     local picked = tab.LeftActive and tab.LeftActive:IsShown() and true or false
+    local isPainted = painted and true or false
+    local c = isPainted and AMBER or STYLE.accent
+    if made._picked == picked and made._painted == isPainted and made._color == c then return end
+    made._picked, made._painted, made._color = picked, isPainted, c
+    -- a painted window's tabs are words with a line under the open one
+    made.bg:SetAlpha(isPainted and 0 or 1)
+    for _, edge in ipairs(made.edges) do edge:SetAlpha(isPainted and 0 or 1) end
+    UI.Paint(made.bg, STYLE.bg, isPainted and 0 or 1)
+    made.glow:SetGradient("VERTICAL", CreateColor(c[1], c[2], c[3], 0.28), CreateColor(c[1], c[2], c[3], 0))
+    made.glow:SetShown(picked and not isPainted)
+    UI.Paint(made.line, c)
+    made.line:SetShown(picked)
     local label = tab.GetFontString and tab:GetFontString()
     if label then
-        if picked then label:SetTextColor(0.96, 0.89, 0.72) else UI.Color(label, STYLE.dim) end
-    end
-    if made.picked ~= picked then
-        made.picked = picked
-        made.art.Set(picked and "buttonmain" or "button")
+        UI.Color(label, picked and STYLE.text or STYLE.dim)
+        -- the game lifts and drops the words with the open tab: in a painted window they stay on one line
+        if isPainted then
+            label:ClearAllPoints()
+            label:SetPoint("CENTER", tab, "CENTER", 0, 0)
+        end
     end
 end
 
+-- a list's column header (it carries the sort arrow): no box, its name over a thin line that runs out
+local headers = setmetatable({}, { __mode = "k" })
+local function skinHeader(b)
+    if not headers[b] then
+        headers[b] = true
+        clear(b.Left) clear(b.Middle) clear(b.Right)
+        local line = b:CreateTexture(nil, "BACKGROUND", nil, -5)
+        UI.Paint(line, STYLE.edge, 0.7)
+        line:SetHeight(1)
+        line:SetPoint("BOTTOMLEFT", 2, 0)
+        line:SetPoint("BOTTOMRIGHT", -2, 0)
+        local wash = b:CreateTexture(nil, "HIGHLIGHT")
+        wash:SetColorTexture(1, 1, 1, 0.05)
+        wash:SetAllPoints()
+        mine(line, wash)
+    end
+    local label = b.GetFontString and b:GetFontString()
+    if label then UI.Color(label, STYLE.dim) end
+end
+
+-- the plate the common dressing put under a frame, taken out of sight: that window draws the area its own way
+function Skin.Unbox(frame)
+    local made = frame and plates[frame]
+    -- hidden, not only clear: a shade's gradient carries its own alpha and stayed to be seen in the game
+    if made and made.bg then made:SetShown(false) end
+end
+
+-- a strip in the theme's bar colour along a window's bottom for money and other totals, with a thin line over it.
+-- Called again, it only takes the new height (a window whose pages need more or less room).
+local footers = setmetatable({}, { __mode = "k" })
+function Skin.Footer(frame, height)
+    local strip = footers[frame]
+    if not strip then
+        strip = frame:CreateTexture(nil, "BACKGROUND", nil, -3)
+        footers[frame] = strip
+        UI.Paint(strip, STYLE.bar)
+        strip:SetPoint("BOTTOMLEFT", 1, 1)
+        strip:SetPoint("BOTTOMRIGHT", -1, 1)
+        local line = frame:CreateTexture(nil, "BACKGROUND", nil, -2)
+        UI.Paint(line, STYLE.edge, 0.55)
+        line:SetPoint("BOTTOMLEFT", strip, "TOPLEFT")
+        line:SetPoint("BOTTOMRIGHT", strip, "TOPRIGHT")
+        line:SetHeight(1)
+        mine(strip, line)
+    end
+    strip:SetHeight(height)
+end
+
 local checks = setmetatable({}, { __mode = "k" }) -- check box -> its plate and tick
+local CHECK_TEXTURES = { "GetNormalTexture", "GetPushedTexture", "GetCheckedTexture", "GetDisabledCheckedTexture" }
+local PLAIN_TEXTURES = { "GetNormalTexture", "GetPushedTexture", "GetDisabledTexture" }
+local CLOSE_TEXTURES = { "GetNormalTexture", "GetPushedTexture", "GetDisabledTexture", "GetHighlightTexture" }
 
 local function isCheck(frame)
     if not isType(frame, "CheckButton") or frame.Icon or frame.icon then return false end
     local w, h = frame:GetSize()
-    return w and w > 8 and w <= 34 and math.abs(w - h) < 6
+    if not w or not h or UI.Secret(w) or UI.Secret(h) then return false end
+    return w > 8 and w <= 34 and math.abs(w - h) < 6
 end
 
 local function skinCheck(b)
@@ -320,7 +480,9 @@ local function skinCheck(b)
     if not made then
         made = {}
         checks[b] = made
-        local size = math.min(16, b:GetWidth() - 4)
+        local w = b:GetWidth()
+        local size = math.min(16, (w and not UI.Secret(w) and w or 20) - 4)
+        if size < 4 then size = 12 end
         made.box = b:CreateTexture(nil, "BACKGROUND", nil, -6)
         made.box:SetSize(size, size)
         made.box:SetPoint("CENTER")
@@ -344,36 +506,42 @@ local function skinCheck(b)
             highlight:SetAllPoints(made.box)
         end
     end
-    for _, get in ipairs({ "GetNormalTexture", "GetPushedTexture", "GetCheckedTexture", "GetDisabledCheckedTexture" }) do
+    for _, get in ipairs(CHECK_TEXTURES) do
         clear(b[get] and b[get](b))
     end
-    local on, ticked = b:IsEnabled(), b:GetChecked() and true or false
-    UI.Paint(made.box, ticked and STYLE.strong or STYLE.field, 1)
+    local on, ticked = (not b.IsEnabled or b:IsEnabled()) and true or false, b:GetChecked() and true or false
+    UI.Paint(made.box, ticked and (STYLE.strong or STYLE.accent) or STYLE.field, 1)
     for _, edge in ipairs(made.edges) do UI.Paint(edge, STYLE.edge, on and 1 or 0.5) end
     made.tick:SetShown(ticked)
     made.tick:SetAlpha(on and 1 or 0.5)
 end
 
-local function skinEditBox(box)
-    if done[box] or not ((box.Left and box.Right) or box.NineSlice) then return end
+local function skinEditBox(box, painted)
+    if not ((box.Left and box.Right) or box.NineSlice) then return end
     clear(box.Left) clear(box.Middle) clear(box.Right) clear(box.NineSlice)
+    if done[box] or plates[box] then return end
+    if painted then
+        done[box] = true
+        Skin.Round(box).Set({ 0.04, 0.04, 0.045 }, { 0.3, 0.27, 0.21 }, 0.9)
+        return
+    end
     plate(box, STYLE.field)
 end
 
 -- a button drawn as one picture (the confirmation boxes): the game may put the art back, so cleared each look
-local function skinPlainButton(b)
-    for _, get in ipairs({ "GetNormalTexture", "GetPushedTexture", "GetDisabledTexture" }) do
+local function skinPlainButton(b, flat)
+    for _, get in ipairs(PLAIN_TEXTURES) do
         clear(b[get] and b[get](b))
     end
-    if not done[b] then
-        hoverWash(b, dressButton(b))
+    if not buttons[b] then
+        hoverWash(b, dressButton(b, flat))
     end
     paintButton(b)
 end
 
 local function skinClose(b)
     if not b or done[b] then return end
-    for _, get in ipairs({ "GetNormalTexture", "GetPushedTexture", "GetDisabledTexture", "GetHighlightTexture" }) do
+    for _, get in ipairs(CLOSE_TEXTURES) do
         clear(b[get] and b[get](b))
     end
     done[b] = true
@@ -387,6 +555,8 @@ local function skinClose(b)
     wash:SetPoint("BOTTOMRIGHT", -3, 3)
 end
 
+Skin.Check = skinCheck
+
 -- the metal frame of a window or of an inset in it
 local function stripBorder(frame)
     local slice = frame.NineSlice
@@ -395,7 +565,11 @@ end
 
 local function matches(region, list)
     local art = region.GetAtlas and region:GetAtlas()
-    if type(art) ~= "string" then art = region.GetTexture and region:GetTexture() end
+    if UI.Secret(art) then return false end
+    if type(art) ~= "string" then
+        art = region.GetTexture and region:GetTexture()
+        if UI.Secret(art) then return false end
+    end
     if type(art) ~= "string" and type(art) ~= "number" then return false end
     art = tostring(art):lower()
     for _, pattern in ipairs(list) do
@@ -412,7 +586,8 @@ local function lighten(text)
         text:SetText((words:gsub("|cff000000(.-)|r", "%1")))
     end
     local r, g, b = text:GetTextColor()
-    if r and not UI.Secret(r) and math.max(r, g, b) < 0.5 and 0.2126 * r + 0.7152 * g + 0.0722 * b < 0.3 then
+    if r and g and b and not UI.Secret(r) and not UI.Secret(g) and not UI.Secret(b)
+        and math.max(r, g, b) < 0.5 and 0.2126 * r + 0.7152 * g + 0.0722 * b < 0.3 then
         local _, size = text:GetFont()
         UI.Color(text, (size or 0) >= 15 and STYLE.heading or STYLE.text) -- big ink is a heading
         text:SetShadowColor(0, 0, 0, 1)
@@ -420,10 +595,11 @@ local function lighten(text)
 end
 
 -- the game's gold lettering takes the theme's heading colour
-local function gild(text)
+local function gild(text, flat)
     local r, g, b = text:GetTextColor()
-    if r and not UI.Secret(r) and r > 0.98 and math.abs(g - 0.82) < 0.02 and b < 0.02 then
-        UI.Color(text, STYLE.heading)
+    if r and g and b and not UI.Secret(r) and not UI.Secret(g) and not UI.Secret(b)
+        and r > 0.98 and math.abs(g - 0.82) < 0.02 and b < 0.02 then
+        UI.Color(text, flat and STYLE.muted or STYLE.heading)
     end
 end
 
@@ -436,6 +612,15 @@ local CONTROLS = { "ui-quickslot2", "common-dropdown", "minimal-scrollbar", "com
 -- pieces of the old frames that only double our lines
 local GONE = { "ui-frame-inner", "common-framedivider", "diamondmetal", "common-dropdown-textholder",
     "common-dropdown-b-button", "common-dropdown-c-button" }
+local ARROW_PAT = { "minimal-scrollbar-arrow" }
+local TRACK_PAT = { "minimal-scrollbar-track" }
+local THUMB_PAT = { "minimal_sliderbar", "minimal-scrollbar-thumb" }
+local DROPDOWN_PAT = { "common-dropdown" }
+local SELECTED_PAT = { "selected" }
+local SORT_ARROW_PAT = { "sortarrow" }
+local QUEST_HIDE_PAT = { "questbg", "questlog-background" }
+local HTML_TAGS = { "p", "h1", "h2", "h3" }
+local FULL_COORDS = { 0, 1, 0, 1 }
 
 local function regions(frame, opts)
     local button = isType(frame, "Button") -- (its lettering changes with the pointer: the game's)
@@ -449,24 +634,27 @@ local function regions(frame, opts)
                 region:SetAlpha(0)
             elseif opts.fade and matches(region, opts.fade) then
                 region:SetAlpha(0.3)
-            elseif matches(region, { "minimal-scrollbar-arrow" }) then
+            elseif matches(region, ARROW_PAT) then
                 region:SetAlpha(0)
-            elseif matches(region, { "minimal-scrollbar-track" }) then
+            elseif matches(region, TRACK_PAT) then
                 region:SetAlpha(0.25)
-            elseif matches(region, { "minimal_sliderbar", "minimal-scrollbar-thumb" }) then
+            elseif matches(region, THUMB_PAT) then
                 region:SetDesaturated(true)
                 UI.Tint(region, STYLE.muted or STYLE.edge, 1)
             elseif matches(region, GONE) then
                 region:SetAlpha(0)
                 -- a dropdown loses its art and gets the control's plate
-                if button and matches(region, { "common-dropdown" }) then plate(frame, STYLE.panel, nil, 2, STYLE.trim) end
+                if button and matches(region, DROPDOWN_PAT) then
+                    local box = plate(frame, STYLE.panel, nil, 2, opts.flat and STYLE.edge or STYLE.trim)
+                    if opts.flat and box.shades[1] then box.shades[1]:SetShown(false) end
+                end
             elseif matches(region, CONTROLS) then
                 region:SetDesaturated(true)
-                UI.Tint(region, matches(region, { "selected" }) and STYLE.trim or STYLE.edge, 1)
+                UI.Tint(region, matches(region, SELECTED_PAT) and STYLE.trim or STYLE.edge, 1)
             end
         elseif kind == "FontString" then
             if opts.ink then lighten(region) end
-            if not button then gild(region) end
+            if not button then gild(region, opts.flat) end
         end
     end
 end
@@ -475,12 +663,13 @@ end
 local function inkBody(frame)
     if isType(frame, "EditBox") then
         local r, g, b = frame:GetTextColor()
-        if r and not UI.Secret(r) and math.max(r, g, b) < 0.5 then
+        if r and g and b and not UI.Secret(r) and not UI.Secret(g) and not UI.Secret(b)
+            and math.max(r, g, b) < 0.5 then
             frame:SetTextColor(STYLE.text[1], STYLE.text[2], STYLE.text[3])
         end
     elseif isType(frame, "SimpleHTML") then
         local c = STYLE.text
-        for _, tag in ipairs({ "p", "h1", "h2", "h3" }) do frame:SetTextColor(tag, c[1], c[2], c[3]) end
+        for _, tag in ipairs(HTML_TAGS) do frame:SetTextColor(tag, c[1], c[2], c[3]) end
     end
 end
 
@@ -528,42 +717,48 @@ end
 -- a painting inside a sunken area, faint and grey, fading out upwards: an atlas, or a file and the part of it shown
 function Skin.Painting(frame, art, alpha)
     if not frame or done[art] == frame then return end
+    if art.atlas and not (C_Texture and C_Texture.GetAtlasInfo and C_Texture.GetAtlasInfo(art.atlas)) then return end
     local t = frame:CreateTexture(nil, "BACKGROUND", nil, -5)
     mine(t)
     if art.atlas then
-        if not C_Texture.GetAtlasInfo(art.atlas) then return end
         t:SetAtlas(art.atlas)
     else
         t:SetTexture(art.file)
-        t:SetTexCoord(unpack(art.coords or { 0, 1, 0, 1 }))
+        t:SetTexCoord(unpack(art.coords or FULL_COORDS))
     end
     t:SetPoint("BOTTOMLEFT", 1, 1)
     t:SetPoint("BOTTOMRIGHT", -1, 1)
     if art.height then t:SetHeight(art.height) else t:SetPoint("TOPLEFT", 1, -1) end
     t:SetDesaturated(true)
     t:SetGradient("VERTICAL", CreateColor(1, 1, 1, alpha), CreateColor(1, 1, 1, art.height and 0 or alpha * 0.35))
+    done[art] = frame
     return t
 end
 
 local function walk(frame, opts, depth)
+    if not frame or (frame.IsForbidden and frame:IsForbidden()) then return end
     regions(frame, opts)
     -- the rows of any list: a bar under each
     local target = frame.ScrollTarget
-    if target and target.GetChildren then
+    if target and not (target.IsForbidden and target:IsForbidden()) and target.GetChildren then
         for _, row in ipairs({ target:GetChildren() }) do
-            local h = row:GetHeight()
-            if h and not UI.Secret(h) and h >= 14 and h <= 60 and isType(row, "Button") then Skin.Band(row) end
+            if not (row.IsForbidden and row:IsForbidden()) then
+                local h = row:GetHeight()
+                if h and not UI.Secret(h) and h >= 14 and h <= 60 and isType(row, "Button") then Skin.Band(row) end
+            end
         end
     end
     if opts.ink then inkBody(frame) end
     if depth > 0 and frame.CloseButton then skinClose(frame.CloseButton) end
     if depth > 0 then
         if frame.LeftActive and frame.Left then
-            skinTab(frame)
+            skinTab(frame, opts.flat == "gold")
+        elseif frame.Arrow and frame.Left and matches(frame.Arrow, SORT_ARROW_PAT) then
+            skinHeader(frame)
         elseif frame.Left and (frame.Middle or frame.Center) and frame.Right and isType(frame, "Button") then
-            skinButton(frame)
+            skinButton(frame, opts.flat)
         elseif isType(frame, "EditBox") then
-            skinEditBox(frame)
+            skinEditBox(frame, opts.flat == "gold")
         elseif frame.SelectedTexture and frame.Icon and frame.Background then
             skinSideTab(frame)
         elseif isCheck(frame) then
@@ -575,7 +770,9 @@ local function walk(frame, opts, depth)
             local w, h = frame:GetSize()
             local pw, ph
             if parent then pw, ph = parent:GetSize() end
-            if not (w and pw) or UI.Secret(w) or pw - w >= 8 or ph - h >= 8 then plate(frame, STYLE.field, 0.7) end
+            local readable = w and h and pw and ph
+                and not UI.Secret(w) and not UI.Secret(h) and not UI.Secret(pw) and not UI.Secret(ph)
+            if not readable or pw - w >= 8 or ph - h >= 8 then plate(frame, STYLE.field, 0.7) end
         end
     end
     if depth >= 9 then return end
@@ -588,40 +785,127 @@ local function walk(frame, opts, depth)
 end
 
 local titles = setmetatable({}, { __mode = "k" }) -- the game's font string -> ours
+local untitled = setmetatable({}, { __mode = "k" }) -- the game's font string -> a window draws its own title
+local OTHER_SCRIPTS = { ruRU = true, koKR = true, zhCN = true, zhTW = true }
 local function largeTitle(frame, text, size, x, y)
-    local ours = titles[text]
-    if not ours then
-        ours = frame:CreateFontString(nil, "OVERLAY")
-        ours:SetFont(STANDARD_TEXT_FONT, size, "")
-        ours:SetTextColor(0.91, 0.91, 0.93)
-        ours:SetShadowColor(0, 0, 0, 1)
-        ours:SetShadowOffset(1, -1)
-        ours:SetJustifyH("LEFT")
-        ours:SetWordWrap(false)
-        ours:SetPoint("TOPLEFT", frame, "TOPLEFT", x, y)
-        titles[text] = ours
+    local label = titles[text]
+    if not label then
+        label = frame:CreateFontString(nil, "OVERLAY")
+        label:SetFont(STANDARD_TEXT_FONT, size, "")
+        label:SetTextColor(0.91, 0.91, 0.93)
+        label:SetShadowColor(0, 0, 0, 1)
+        label:SetShadowOffset(1, -1)
+        label:SetJustifyH("LEFT")
+        label:SetWordWrap(false)
+        label:SetPoint("TOPLEFT", frame, "TOPLEFT", x, y)
+        label._size = size
+        titles[text] = label
         -- hooks only: the game goes on writing its own, unseen
-        hooksecurefunc(text, "SetText", function(_, words) ours:SetText(words) end)
-        hooksecurefunc(text, "SetFormattedText", function(self) ours:SetText(self:GetText()) end)
+        hooksecurefunc(text, "SetText", function(_, words)
+            label:SetText(words)
+            label._text = UI.Secret(words) and nil or words
+        end)
+        hooksecurefunc(text, "SetFormattedText", function(self)
+            local words = self:GetText()
+            label:SetText(words)
+            label._text = UI.Secret(words) and nil or words
+        end)
     end
     text:SetAlpha(0)
-    ours:SetText(text:GetText() or "")
+    local raw = text:GetText()
+    local words = raw ~= nil and raw or ""
+    if UI.Secret(words) or label._text ~= words then
+        label:SetText(words)
+        label._text = UI.Secret(words) and nil or words
+    end
+    label:SetShown(not untitled[text])
 end
 
-local function title(frame)
+-- a centred title is set in the face of the bags' titles; it has Latin letters only
+
+local function title(frame, centred)
     local container = frame.TitleContainer
     local text = (container and container.TitleText) or frame.TitleText
     if not text then return end
+    if centred then
+        largeTitle(frame, text, 16, 0, -6)
+        local label = titles[text]
+        if not label._centred then
+            label._centred = true
+            label:ClearAllPoints()
+            label:SetPoint("TOP", frame, "TOP", 0, -5)
+            label:SetJustifyH("CENTER")
+            if not OTHER_SCRIPTS[GetLocale()] then label:SetFont("Fonts\\MORPHEUS.TTF", 22, "") end
+        end
+        return
+    end
     local width = frame:GetWidth()
     local narrow = width and not UI.Secret(width) and width < 420
     -- (high in the band: the game's own search boxes and choices start some 26 down)
     largeTitle(frame, text, narrow and 16 or 18, 16, -6)
 end
 
+-- the large title the dressing wrote for this window, for a window that moves it to make room
+function Skin.Title(frame)
+    local container = frame.TitleContainer
+    local text = (container and container.TitleText) or frame.TitleText
+    return text and titles[text]
+end
+
+-- a window that paints its own header takes the dressing's large title away (and gives it back)
+function Skin.ShowTitle(text, shown)
+    untitled[text] = not shown or nil
+    if titles[text] then titles[text]:SetShown(shown) end
+end
+
 -- The paintings of the header band, all in the client: a file, or an atlas and the strip of it that is shown.
 
 -- parts: what each module asked for. The window's own frame is dressed once; a `part` (a page of a window two
 -- modules share) only by the module that owns it.
+-- a painted window: a round canvas under it that reaches `raise` above the frame for the title, no box and no lines
+local MEDIA_PATH = "Interface\\AddOns\\MonraUI\\media\\"
+local painted = setmetatable({}, { __mode = "k" }) -- frame -> its textures
+local function canvas(frame, raise, words)
+    local art = painted[frame]
+    if not art then
+        art = { bg = frame:CreateTexture(nil, "BACKGROUND", nil, -8) }
+        painted[frame] = art
+        art.bg:SetTexture(MEDIA_PATH .. "canvas.tga")
+        art.bg:SetPoint("TOPLEFT", 0, raise)
+        art.bg:SetPoint("BOTTOMRIGHT", 0, 0)
+        mine(art.bg)
+    end
+    local cross = frame.CloseButton or _G[(frame:GetName() or "") .. "CloseButton"]
+    if cross then
+        skinClose(cross)
+        if not art.crossPlaced then
+            art.crossPlaced = true
+            cross:ClearAllPoints()
+            cross:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -4, raise - 6)
+        end
+    end
+    local container = frame.TitleContainer
+    local text = (container and container.TitleText) or frame.TitleText
+    if not text then return end
+    largeTitle(frame, text, 24, 18, raise - 10)
+    local label = titles[text]
+    if not label._canvasFont then
+        label._canvasFont = true
+        if not OTHER_SCRIPTS[GetLocale()] then label:SetFont("Fonts\\MORPHEUS.TTF", 28, "") end
+    end
+    if words and (UI.Secret(words) or label._text ~= words) then
+        label:SetText(words)
+        label._text = UI.Secret(words) and nil or words
+    end
+end
+
+local function appendList(dst, src)
+    if not src then return dst end
+    dst = dst or {}
+    for _, v in ipairs(src) do dst[#dst + 1] = v end
+    return dst
+end
+
 local function dress(frame, parts)
     stripBorder(frame)
     clear(frame.Bg) clear(frame.TopTileStreaks) clear(frame.PortraitContainer)
@@ -651,22 +935,58 @@ local function dress(frame, parts)
         edge:SetPoint("TOPRIGHT", made.bar, "BOTTOMRIGHT", 0, 12)
         edge:SetHeight(24)
         edge:SetVertexColor(0.015, 0.018, 0.027, 0.9)
+        made.edge = edge
     end
-    title(frame)
-    local own = { skip = {} }
+    -- a window with its title in the middle is flat to the top, as the bags are: no darker band behind it
+    local centred, flat = false, false
+    for _, opts in ipairs(parts) do centred, flat = centred or opts.centred or false, flat or opts.flat or false end
+    made.bar:SetShown(not centred)
+    if made.edge then made.edge:SetShown(not centred) end
+    -- and no light or shading over it, the brush strokes alone
+    for _, t in ipairs(made.shades or {}) do t:SetShown(not centred or t == made.paint) end
+    local paintedOpts, pane
     for _, opts in ipairs(parts) do
-        for _, name in ipairs(opts.primary or {}) do
-            local b = _G
-            for key in name:gmatch("[^%.]+") do b = b and b[key] end
-            if b then primary[b] = true end
+        if opts.painted then paintedOpts = opts end
+        pane = pane or opts.pane
+    end
+    if paintedOpts or pane then
+        made:SetShown(false)
+        made.bar:SetShown(false)
+        if made.edge then made.edge:SetShown(false) end
+    end
+    if paintedOpts then
+        local words = paintedOpts.title
+        canvas(frame, paintedOpts.painted, words)
+        flat = "gold"
+    elseif pane then
+        flat = "gold"
+        -- a page shown inside another window has no title of its own
+        local text = (frame.TitleContainer and frame.TitleContainer.TitleText) or frame.TitleText
+        if text then text:SetAlpha(0) end
+    else
+        title(frame, centred)
+    end
+    local own = { skip = {}, flat = flat }
+    if not parts.primaryResolved then
+        local allFound = true
+        for _, opts in ipairs(parts) do
+            for _, pName in ipairs(opts.primary or {}) do
+                local b = _G
+                for key in pName:gmatch("[^%.]+") do b = b and b[key] end
+                if b then primary[b] = true else allFound = false end
+            end
         end
+        if allFound then parts.primaryResolved = true end
     end
     for _, key in ipairs(parts.shared or {}) do
         if frame[key] then own.skip[frame[key]] = true end
     end
     for _, opts in ipairs(parts) do
         if not opts.part then
-            own.hide, own.fade, own.tint, own.ink = opts.hide, opts.fade, opts.tint, opts.ink
+            own.hide = appendList(own.hide, opts.hide)
+            own.fade = appendList(own.fade, opts.fade)
+            own.tint = appendList(own.tint, opts.tint)
+            own.ink = own.ink or opts.ink
         end
     end
     walk(frame, own, 0)
@@ -687,21 +1007,25 @@ local steps, owner, glyphs = {}, nil, {}
 local function tabsOf(frame)
     local list, seen = {}, {}
     local function add(tab)
-        if type(tab) == "table" and not seen[tab] and tab.LeftActive and tab:IsShown() and tab:GetLeft() then
-            seen[tab] = true
-            list[#list + 1] = tab
-        end
+        if type(tab) ~= "table" or seen[tab] then return end
+        if tab.IsForbidden and tab:IsForbidden() then return end
+        if not (tab.LeftActive and tab:IsShown()) then return end
+        local left = tab.GetLeft and tab:GetLeft()
+        if not left or UI.Secret(left) then return end
+        seen[tab] = true
+        list[#list + 1] = tab
     end
     for i = 1, frame.numTabs or (frame.Tabs and #frame.Tabs) or 0 do
         add((frame.Tabs and frame.Tabs[i]) or _G[(frame:GetName() or "") .. "Tab" .. i])
     end
     -- tabs another addon hung in the same row (Auctionator)
     local row = list[1] and list[1]:GetTop()
-    if row then
+    if row and not UI.Secret(row) then
         local function near(parent, depth)
             for _, child in ipairs({ parent:GetChildren() }) do
                 if not (child.IsForbidden and child:IsForbidden()) then
-                    if child.LeftActive and child:GetTop() and math.abs(child:GetTop() - row) < 12 then add(child) end
+                    local top = child.LeftActive and child:GetTop()
+                    if top and not UI.Secret(top) and math.abs(top - row) < 12 then add(child) end
                     if depth > 0 then near(child, depth - 1) end
                 end
             end
@@ -724,11 +1048,11 @@ local function release()
     owner, steps.on = nil, nil
 end
 
-local made = setmetatable({}, { __mode = "k" }) -- tab -> key -> its picture
+local tabGlyphs = setmetatable({}, { __mode = "k" }) -- tab -> key -> its picture
 local function picture(tab, key, point, to, x)
-    made[tab] = made[tab] or {}
-    local text = made[tab][key] or UI.Font(tab, 12, "CENTER")
-    made[tab][key] = text
+    tabGlyphs[tab] = tabGlyphs[tab] or {}
+    local text = tabGlyphs[tab][key] or UI.Font(tab, 12, "CENTER")
+    tabGlyphs[tab][key] = text
     text:ClearAllPoints()
     text:SetPoint(point, tab, to, x, 0)
     text:SetText(MonraGamepad.ButtonGlyph(key, 20))
@@ -746,7 +1070,9 @@ local function shoulder(frame)
     for i, tab in ipairs(list) do
         if tab.LeftActive:IsShown() then at = i end
     end
-    local state = tostring(frame) .. at .. "/" .. #list
+    local prevTab = #list > 0 and list[(at - 2) % #list + 1] or nil
+    local nextTab = #list > 0 and list[at % #list + 1] or nil
+    local state = tostring(frame) .. ":" .. at .. "/" .. #list .. ":" .. tostring(prevTab) .. ":" .. tostring(nextTab)
     if steps.on == state then return end
     release()
     if #list < 2 then return end
@@ -790,7 +1116,8 @@ local function menu(frame)
     local slice = frame.NineSlice
     if slice then
         for _, region in ipairs({ slice:GetRegions() }) do
-            if isType(region, "Texture") then clear(region) else UI.Color(region, STYLE.heading) end
+            if isType(region, "Texture") then clear(region)
+            elseif isType(region, "FontString") then UI.Color(region, STYLE.heading) end
         end
     end
     skinClose(frame.ClosePanelButton)
@@ -798,7 +1125,7 @@ local function menu(frame)
     local header = frame.Header
     local width = frame:GetWidth()
     -- a narrow menu: the large title on a brush stroke at its top (a wide window keeps its own title)
-    if header and header.Text and not UI.Secret(width) and width < 420 then
+    if header and header.Text and width and not UI.Secret(width) and width < 420 then
         clear(header.LeftBG) clear(header.CenterBG) clear(header.RightBG)
         Skin.Heading(frame, header.Text)
     elseif header then
@@ -816,9 +1143,10 @@ local function tooltip(frame)
     local slice = frame.NineSlice
     if not slice then return end
     slice:SetAlpha(0)
-    -- the middle piece is coloured by the game on its own: give it the theme's ground, so it never shows as a box
-    if slice.Center then slice.Center:Hide() end
+    -- clear with alpha instead of Hide so the game's frame layout/state isn't disturbed
+    if slice.Center then clear(slice.Center) end
     local made = plate(frame, STYLE.bg, 0.97, nil, STYLE.trim, 0.6)
+    for _, edge in ipairs(made.edges) do edge:SetAlpha(0) end -- a flat card, no line round it
     local shown = slice:IsShown()
     made:SetShown(shown)
     if frame.CloseButton then skinClose(frame.CloseButton) end
@@ -833,7 +1161,7 @@ local function map(frame)
     title(border)
     plate(frame, STYLE.bg, 1, nil, STYLE.trim, 0.8)
     local log = frame == _G.WorldMapFrame and _G.QuestMapFrame
-    if log and log:IsShown() then walk(log, { ink = true, hide = { "questbg", "questlog-background" } }, 1) end
+    if log and log:IsShown() then walk(log, { ink = true, hide = QUEST_HIDE_PAT }, 1) end
 end
 
 -- four lines just outside a picture
@@ -853,8 +1181,8 @@ end
 
 -- The minimap: square, a thin line round it. Addons that put buttons round it ask GetMinimapShape.
 local function minimap(frame)
-    if not done[frame] then
-        done[frame] = { edges = around(frame, frame, STYLE.trim) }
+    if not plates[frame] then
+        plates[frame] = { edges = around(frame, frame, STYLE.trim) }
         frame:SetMaskTexture(UI.WHITE)
         GetMinimapShape = function() return "SQUARE" end
     end
@@ -862,18 +1190,19 @@ local function minimap(frame)
     local top = _G.MinimapCluster and MinimapCluster.BorderTop
     if top then
         clear(top)
-        if top.GetParent then plate(MinimapCluster.BorderTop, STYLE.field, 0.9, nil, STYLE.trim, 0.5) end
+        if top.CreateTexture then plate(top, STYLE.field, 0.9, nil, STYLE.trim, 0.5) end
     end
 end
 
 -- Buffs and debuffs in the corner: the icons trimmed and lined. A debuff keeps the game's coloured ring.
+local AURA_EDGE = { 0, 0, 0 }
 local function auras(frame)
     for _, aura in ipairs(frame.auraFrames or {}) do
         local icon = aura.Icon
         if icon and icon.SetTexCoord and not done[icon] and not (aura.IsForbidden and aura:IsForbidden()) then
             done[icon] = true
             icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
-            if frame ~= _G.DebuffFrame then around(aura, icon, STYLE.trim) end
+            if frame ~= _G.DebuffFrame then around(aura, icon, AURA_EDGE) end
         end
     end
 end
@@ -884,56 +1213,134 @@ local windows = {} -- the game frames to dress: { frame, parts, shown, slow }
 -- never closed, so dressing them as often as a window would go on for the whole session
 local SLOW = { Minimap = true, BuffFrame = true, DebuffFrame = true }
 local SLOW_EVERY = 1
+-- for this long after a window opens, after a click and when its contents arrive, it is dressed on every frame, so
+-- the game's own look is not seen before ours
+local BURST = 0.4
+local LATE = { "MERCHANT_SHOW", "MERCHANT_UPDATE", "MAIL_SHOW", "MAIL_INBOX_UPDATE", "AUCTION_HOUSE_SHOW",
+    "AUCTION_HOUSE_BROWSE_RESULTS_UPDATED", "COMMODITY_SEARCH_RESULTS_UPDATED", "ITEM_SEARCH_RESULTS_UPDATED",
+    "OWNED_AUCTIONS_UPDATED" }
+local seenErrors = {}
+local function reportError(err)
+    local key = tostring(err)
+    if seenErrors[key] then return end
+    seenErrors[key] = true
+    geterrorhandler()(err)
+end
+
+local function isMouseOver(frame)
+    if frame.IsMouseOver then return frame:IsMouseOver() end
+    return MouseIsOver and MouseIsOver(frame)
+end
+
+local burst = 0
 local clock = CreateFrame("Frame")
 local wait, slowWait = 0, 0
--- the last moment bindings can change before a fight
-clock:RegisterEvent("PLAYER_REGEN_DISABLED")
-clock:SetScript("OnEvent", release)
-clock:SetScript("OnUpdate", function(_, elapsed)
+local clockActive = false
+
+local function onClockUpdate(_, elapsed)
     wait = wait + elapsed
     local due = wait >= EVERY
     if due then wait = 0 end
     slowWait = slowWait + elapsed
     local slowDue = slowWait >= SLOW_EVERY
     if slowDue then slowWait = 0 end
+    local hurried = burst > 0
+    if hurried then burst = math.max(0, burst - elapsed) end
+    local anyBurst = hurried
+    if not due and not slowDue and not hurried then
+        for _, window in ipairs(windows) do
+            if window.burst and window.burst > 0 then anyBurst = true break end
+        end
+        if not anyBurst then return end
+    end
     for _, window in ipairs(windows) do
+        local winBurst = window.burst or 0
+        local winHurried = hurried or winBurst > 0
+        if winBurst > 0 then window.burst = math.max(0, winBurst - elapsed) end
         local shown = window.frame:IsVisible() and true or false
         -- at once when it opens, then now and again for what the game adds as it is used
-        local now = due
+        local now = due or winHurried
         if window.slow then now = slowDue end
+        if shown and not window.shown and not window.slow then
+            window.burst = BURST
+            now = true
+        end
         if shown and (now or not window.shown) then
             local ok, err = pcall(window.parts.dress or dress, window.frame, window.parts)
-            if not ok then geterrorhandler()(err) end
+            if not ok then reportError(err) end
+            if window.parts.tabs and not InCombatLockdown() then shoulder(window.frame) end
+        elseif not shown and window.shown and owner == window.frame then
+            release()
         end
         window.shown = shown
-        if window.parts.tabs and not InCombatLockdown() then
-            if shown then shoulder(window.frame) elseif owner == window.frame then release() end
-        end
     end
+end
+
+local function wakeClock()
+    if clockActive or #windows == 0 then return end
+    clockActive = true
+    clock:SetScript("OnUpdate", onClockUpdate)
+end
+
+-- the last moment bindings can change before a fight
+clock:RegisterEvent("PLAYER_REGEN_DISABLED")
+clock:RegisterEvent("GLOBAL_MOUSE_UP")
+for _, event in ipairs(LATE) do pcall(clock.RegisterEvent, clock, event) end
+clock:SetScript("OnEvent", function(_, event)
+    if event == "PLAYER_REGEN_DISABLED" then return release() end
+    if event == "GLOBAL_MOUSE_UP" then
+        -- only burst the visible window actually under the cursor
+        for _, window in ipairs(windows) do
+            if not window.slow and window.frame:IsVisible() and isMouseOver(window.frame) then
+                window.burst = BURST
+            end
+        end
+        return
+    end
+    burst = BURST
 end)
 
 local function apply(name, opts)
     local frame = _G[name]
     if not frame then return end
     for _, window in ipairs(windows) do
-        if window.frame == frame then
-            window.parts[#window.parts + 1], window.shown = opts, false
+        -- a module's own dresser (Skin.Frame) has an entry of its own: options added to it would never be read
+        if window.frame == frame and not window.parts.dress then
+            window.parts[#window.parts + 1] = opts
+            window.parts.shared = appendList(window.parts.shared, opts.shared)
+            window.parts.tabs = window.parts.tabs or opts.tabs
+            window.parts.primaryResolved = nil
+            window.shown = false
             return
         end
     end
-    windows[#windows + 1] = { frame = frame, parts = { opts, shared = opts.shared, tabs = opts.tabs } }
+    windows[#windows + 1] = { frame = frame, burst = 0,
+        parts = { opts, shared = appendList(nil, opts.shared), tabs = opts.tabs } }
+    wakeClock()
 end
 
--- a frame the game loads later is taken when it arrives
+-- a frame the game loads later is taken when it arrives: one shared listener
+local pendingWait = {}
+local waiter = CreateFrame("Frame")
+waiter:SetScript("OnEvent", function(self)
+    for name, list in pairs(pendingWait) do
+        if _G[name] then
+            pendingWait[name] = nil
+            for _, fn in ipairs(list) do fn() end
+        end
+    end
+    if not next(pendingWait) then self:UnregisterEvent("ADDON_LOADED") end
+end)
+
 local function whenThere(name, fn)
     if _G[name] then return fn() end
-    local waiter = CreateFrame("Frame")
+    local list = pendingWait[name]
+    if not list then
+        list = {}
+        pendingWait[name] = list
+    end
+    list[#list + 1] = fn
     waiter:RegisterEvent("ADDON_LOADED")
-    waiter:SetScript("OnEvent", function(self)
-        if not _G[name] then return end
-        self:UnregisterAllEvents()
-        fn()
-    end)
 end
 
 -- for the window files: the same dressing of single controls
@@ -944,7 +1351,7 @@ Skin.Check, Skin.Primary, Skin.SideTab = skinCheck, primary, skinSideTab
 -- opts: hide / fade / tint = pieces of texture names (gone, faint, darkened), ink = text written for parchment is made
 -- light, art = the header band's painting ("inn" / "hall") with face = "npc" / "player", primary = names of the
 -- window's main button, tabs = LB / RB step through the window's tabs (the game's cursor does not), part = the page of the window
--- this is about, shared = all its pages.
+-- this is about, shared = all its pages, centred = the title in the middle over a flat top.
 function Skin.Window(name, opts)
     whenThere(name, function() apply(name, opts) end)
 end
@@ -955,7 +1362,8 @@ local KINDS = { popup = popup, menu = menu, tooltip = tooltip, map = map,
 function Skin.Frame(name, kind)
     whenThere(name, function()
         -- a module may hand in a dresser of its own
-        windows[#windows + 1] = { frame = _G[name], slow = SLOW[name],
+        windows[#windows + 1] = { frame = _G[name], slow = SLOW[name], burst = 0,
             parts = { dress = type(kind) == "function" and kind or KINDS[kind] } }
+        wakeClock()
     end)
 end

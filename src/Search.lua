@@ -36,6 +36,7 @@ local ACCENT_PAIRS = {
 
 local function Clean(str)
     if type(str) ~= "string" or str == "" then return "" end
+    if not str:find("[\128-\255]") then return str:lower() end
     local s = str
     for _, pair in ipairs(ACCENT_PAIRS) do
         if s:find(pair[1], 1, true) then
@@ -202,13 +203,11 @@ local function ItemMatchesBind(data, kw, isReadOnly)
     return false
 end
 
-local function ItemMatchesSet(data, setQuery)
-    local info = data.info or {}
-    local itemID = info.itemID or (data.itemLink and ItemIDFromString(data.itemLink))
-    if not itemID then return false end
-    if not (C_EquipmentSet and C_EquipmentSet.GetEquipmentSetIDs) then return false end
+local function BuildSetItemLookup(setQuery)
+    local out = {}
+    if not (C_EquipmentSet and C_EquipmentSet.GetEquipmentSetIDs) then return out end
     local ids = C_EquipmentSet.GetEquipmentSetIDs()
-    if not ids then return false end
+    if not ids then return out end
     local wantAny = (setQuery == nil or setQuery == "" or setQuery == "*")
     for _, setID in ipairs(ids) do
         local sname = C_EquipmentSet.GetEquipmentSetInfo(setID)
@@ -216,12 +215,33 @@ local function ItemMatchesSet(data, setQuery)
             local setItems = C_EquipmentSet.GetItemIDs and C_EquipmentSet.GetItemIDs(setID)
             if setItems then
                 for _, sid in pairs(setItems) do
-                    if sid == itemID then return true end
+                    if sid then out[sid] = true end
                 end
             end
         end
     end
-    return false
+    return out
+end
+
+local function ItemMatchesSet(data, setQuery, ctx)
+    local info = data.info or {}
+    local itemID = info.itemID or (data.itemLink and ItemIDFromString(data.itemLink))
+    if not itemID then return false end
+    local key = (setQuery == nil or setQuery == "") and "*" or setQuery
+    if ctx then
+        local cache = ctx.sets
+        if not cache then
+            cache = {}
+            ctx.sets = cache
+        end
+        local lookup = cache[key]
+        if not lookup then
+            lookup = BuildSetItemLookup(key)
+            cache[key] = lookup
+        end
+        return lookup[itemID] == true
+    end
+    return BuildSetItemLookup(key)[itemID] == true
 end
 
 local function ItemIsQuest(data, isReadOnly)
@@ -277,8 +297,8 @@ local function ItemIsCollectedMog(data, isReadOnly)
     local itemID = info.itemID or (link and ItemIDFromString(link))
     if not (link or itemID) then return false end
     if C_TransmogCollection and C_TransmogCollection.GetItemInfo then
-        local appID = C_TransmogCollection.GetItemInfo(link or itemID)
-        if not appID then return false end
+        local ok, appID = pcall(C_TransmogCollection.GetItemInfo, link or itemID)
+        if not ok or IsSecret(appID) or not appID then return false end
     end
     local bag = (not isReadOnly) and data.bag or nil
     local slot = (not isReadOnly) and data.slot or nil
@@ -418,7 +438,7 @@ local UNTAGGED_BIND = {
     boe = true, bop = true, bou = true, boa = true, bound = true, soulbound = true,
 }
 
-local function MatchTaggedTerm(term, data, catName, isReadOnly)
+local function MatchTaggedTerm(term, data, catName, isReadOnly, ctx)
     local tag, op, val = term.tag, term.op, term.val
     local info = data.info or {}
     local link = data.itemLink or info.hyperlink
@@ -462,7 +482,7 @@ local function MatchTaggedTerm(term, data, catName, isReadOnly)
     elseif tag == "b" or tag == "bind" then
         return ItemMatchesBind(data, val, isReadOnly)
     elseif tag == "set" then
-        return ItemMatchesSet(data, val)
+        return ItemMatchesSet(data, val, ctx)
     elseif tag == "tt" or tag == "tip" or tag == "tooltip" then
         return ItemMatchesTooltip(data, val, isReadOnly)
     elseif tag == "pin" or tag == "pinned" then
@@ -500,7 +520,7 @@ local function MatchTaggedTerm(term, data, catName, isReadOnly)
     return false
 end
 
-local function MatchUntaggedTerm(term, data, catName, isReadOnly)
+local function MatchUntaggedTerm(term, data, catName, isReadOnly, ctx)
     local val = term.val
     if GetItemNameClean(data):find(val, 1, true) then return true end
     if catName and Clean(catName):find(val, 1, true) then return true end
@@ -510,7 +530,7 @@ local function MatchUntaggedTerm(term, data, catName, isReadOnly)
     if UNTAGGED_BIND[val] then
         return ItemMatchesBind(data, val, isReadOnly)
     elseif val == "set" then
-        return ItemMatchesSet(data, "*")
+        return ItemMatchesSet(data, "*", ctx)
     elseif val == "pin" or val == "pinned" then
         return data.pinned == true
     elseif val == "junk" then
@@ -553,12 +573,12 @@ local function MatchUntaggedTerm(term, data, catName, isReadOnly)
     return false
 end
 
-local function MatchTerm(term, data, catName, isReadOnly)
+local function MatchTerm(term, data, catName, isReadOnly, ctx)
     local ok
     if term.tag then
-        ok = MatchTaggedTerm(term, data, catName, isReadOnly)
+        ok = MatchTaggedTerm(term, data, catName, isReadOnly, ctx)
     else
-        ok = MatchUntaggedTerm(term, data, catName, isReadOnly)
+        ok = MatchUntaggedTerm(term, data, catName, isReadOnly, ctx)
     end
     if term.negate then
         return not ok
@@ -572,10 +592,11 @@ function Search.Matches(data, query, catName, opts)
     local branches = CompileQuery(query)
     if not branches then return true end
     local isReadOnly = opts and opts.isReadOnly == true
+    local ctx = {}
     for _, terms in ipairs(branches) do
         local allOk = true
         for _, term in ipairs(terms) do
-            if not MatchTerm(term, data, catName, isReadOnly) then
+            if not MatchTerm(term, data, catName, isReadOnly, ctx) then
                 allOk = false
                 break
             end

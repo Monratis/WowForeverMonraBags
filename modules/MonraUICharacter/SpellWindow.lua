@@ -4,7 +4,7 @@
 local UI = MonraUI.UI
 local Kit = UI.Kit
 local text, color, tex = Kit.Text, Kit.Color, Kit.Tex
-local GOLD, GOLD_TEXT, TEXT, MUTED = Kit.GOLD, Kit.GOLD_TEXT, Kit.TEXT, Kit.MUTED
+local GOLD, TEXT, MUTED = Kit.GOLD, Kit.TEXT, Kit.MUTED
 
 local window
 
@@ -15,7 +15,7 @@ local function lines()
     for i = 1, C_SpellBook.GetNumSpellBookSkillLines() or 0 do
         local info = C_SpellBook.GetSpellBookSkillLineInfo(i)
         if info and not info.shouldHide and (info.numSpellBookItems or 0) > 0 and not info.offSpecID then
-            info.id = i
+            info.id = info.skillLineID or info.name
             out[#out + 1] = info
         end
     end
@@ -52,10 +52,16 @@ local book = {
     build = function(page)
         Kit.Panel(page, 14, -92, 242, 494)
         Kit.Panel(page, 264, -92, 640, 494)
-        page.schools = Kit.List(page, { x = 22, y = -100, width = 220, rows = 14, height = 34,
+        page.head = Kit.Heading(page, 276, -100, 610, "")
+        -- the trees those schools are learned in: the game's own window
+        Kit.Button(page, "Talents", 220, function()
+            if InCombatLockdown() then return Kit.Say(ERR_NOT_IN_COMBAT or "Not in combat.") end
+            window:Hide()
+            Kit.OpenTalents()
+        end):SetPoint("TOPLEFT", 25, -548)
+        page.schools = Kit.List(page, { x = 22, y = -100, width = 220, rows = 12, height = 36,
             build = function(row)
-                row.pick = tex(row, "BACKGROUND", 1, GOLD[1], GOLD[2], GOLD[3], 0.2)
-                row.pick:SetAllPoints()
+                row.pick = Kit.Picked(row)
                 row.icon = tex(row, "ARTWORK", 0)
                 row.icon:SetSize(26, 26)
                 row.icon:SetPoint("LEFT", 6, 0)
@@ -75,7 +81,7 @@ local book = {
                 window:Refresh()
             end })
         -- two columns of spells: one list of pairs
-        page.spells = Kit.List(page, { x = 276, y = -100, width = 614, rows = 11, height = 44,
+        page.spells = Kit.List(page, { x = 276, y = -130, width = 614, rows = 10, height = 45,
             build = function(row)
                 row.band:Hide()
                 row:EnableMouse(false)
@@ -85,19 +91,20 @@ local book = {
                     local cell = CreateFrame("Button", nil, row)
                     cell:SetSize(302, 40)
                     cell:SetPoint("LEFT", (i - 1) * 310, 0)
-                    local back = tex(cell, "BACKGROUND", 0, 1, 1, 1, 0.045)
-                    back:SetAllPoints()
+                    local rule = tex(cell, "BACKGROUND", 0, 1, 1, 1, 0.07)
+                    rule:SetPoint("BOTTOMLEFT", 46, -2)
+                    rule:SetPoint("BOTTOMRIGHT", -2, -2)
+                    rule:SetHeight(1)
                     local hi = tex(cell, "HIGHLIGHT", 0, GOLD[1], GOLD[2], GOLD[3], 0.16)
                     hi:SetAllPoints()
                     cell.icon = tex(cell, "ARTWORK", 0)
                     cell.icon:SetSize(34, 34)
                     cell.icon:SetPoint("LEFT", 3, 0)
                     cell.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
-                    cell.name = text(cell, 12, TEXT)
-                    cell.name:SetPoint("TOPLEFT", 46, -7)
+                    cell.name = text(cell, 13, TEXT)
                     cell.name:SetWidth(248)
-                    cell.sub = text(cell, 10, MUTED)
-                    cell.sub:SetPoint("BOTTOMLEFT", 46, 7)
+                    cell.sub = text(cell, 11, MUTED)
+                    cell.sub:SetPoint("BOTTOMLEFT", 46, 5)
                     cell.sub:SetWidth(248)
                     cell:RegisterForDrag("LeftButton")
                     cell:SetScript("OnClick", function(self)
@@ -110,8 +117,13 @@ local book = {
                     cell:SetScript("OnEnter", function(self)
                         if not self.spell then return end
                         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-                        if GameTooltip.SetSpellBookItem then GameTooltip:SetSpellBookItem(self.spell.slot, bank())
-                        else GameTooltip:SetText(self.spell.name) end
+                        if GameTooltip.SetSpellBookItem then
+                            if not pcall(GameTooltip.SetSpellBookItem, GameTooltip, self.spell.slot, bank()) then
+                                GameTooltip:SetText(self.spell.name or "")
+                            end
+                        else
+                            GameTooltip:SetText(self.spell.name or "")
+                        end
                         GameTooltip:Show()
                     end)
                     cell:SetScript("OnLeave", GameTooltip_Hide)
@@ -132,6 +144,10 @@ local book = {
                         if info.isPassive then sub = sub ~= "" and (sub .. " · passive") or "Passive" end
                         if future(info) then sub = "Not learned yet" end
                         cell.sub:SetText(sub)
+                        -- a lone name sits in the middle of its row
+                        cell.name:ClearAllPoints()
+                        if sub == "" then cell.name:SetPoint("LEFT", 46, 0)
+                        else cell.name:SetPoint("TOPLEFT", 46, -6) end
                     end
                 end
             end })
@@ -154,6 +170,7 @@ local book = {
             if i % 2 == 1 then pairs_[#pairs_ + 1] = { info } else pairs_[#pairs_][2] = info end
         end
         page.spells:Set(pairs_)
+        page.head:SetText(chosen and chosen.name or "")
         page.empty:SetText(#pairs_ == 0 and "No spells here." or "")
     end,
 }

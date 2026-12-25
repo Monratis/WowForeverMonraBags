@@ -5,6 +5,8 @@ local UI = MonraUI.UI
 local STYLE, Skin = UI.STYLE, UI.Skin
 
 local made = setmetatable({}, { __mode = "k" }) -- game frame or region -> what we made for it
+local INK_OPT = { ink = true }
+local COIN_KEYS = { "gold", "silver", "copper" }
 
 local function ink(text, color)
     if text and text.SetTextColor then UI.Color(text, color) end
@@ -40,7 +42,7 @@ end
 local function money(frame)
     local row = frame.MoneyInputFrame
     if not (row and row:IsShown()) then return end
-    for _, key in ipairs({ "gold", "silver", "copper" }) do
+    for _, key in ipairs(COIN_KEYS) do
         local box = row[key]
         if box then
             for _, region in ipairs({ box:GetRegions() }) do
@@ -70,10 +72,14 @@ end
 -- the buttons: lettering in the text colour, dim while they cannot be pressed; hover is the theme's accent
 local function buttons(frame)
     local container = frame.ButtonContainer
-    local list = { frame.ExtraButton }
-    for i = 1, 4 do list[#list + 1] = container and container["Button" .. i] end
+    local list = {}
+    if frame.ExtraButton then list[#list + 1] = frame.ExtraButton end
+    for i = 1, 4 do
+        local btn = container and container["Button" .. i]
+        if btn then list[#list + 1] = btn end
+    end
     for _, b in ipairs(list) do
-        if b and b:IsShown() then
+        if b:IsShown() then
             Skin.PlainButton(b)
             hide(b.Flash) -- the gold glow the game pulses on a button
             local hover = b.GetHighlightTexture and b:GetHighlightTexture()
@@ -96,7 +102,7 @@ local function dress(frame)
         ink(box, STYLE.text)
         ink(box.Instructions, STYLE.dim) -- the hint in an empty box was dark grey on dark: now readable
     end
-    if frame.Dropdown and frame.Dropdown:IsShown() then Skin.Walk(frame.Dropdown, { ink = true }, 1) end
+    if frame.Dropdown and frame.Dropdown:IsShown() then Skin.Walk(frame.Dropdown, INK_OPT, 1) end
     timer(frame)
     money(frame)
     item(frame)

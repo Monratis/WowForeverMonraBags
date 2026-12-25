@@ -1131,6 +1131,7 @@ function CategoryManager:ClassifyItem(itemLink, itemID, bag, slot, quality, sepa
     -- An assignment to a turned-off category waits; the item is sorted as if unassigned.
     local assignedKey = itemID and assignments and assignments[itemID]
     if assignedKey then
+        if itemData then itemData._isJunk = (assignedKey == JUNK_KEY) end
         local ai = IndexOfKey(cats, assignedKey)
         if ai and not _offIdx[ai] then return ai end
     end
@@ -1150,6 +1151,7 @@ function CategoryManager:ClassifyItem(itemLink, itemID, bag, slot, quality, sepa
     end
 
     if itemID and self._junkCatIdx and self:IsObsoleteQuestItem(itemID, bag, slot) then
+        if itemData then itemData._isJunk = true end
         return self._junkCatIdx
     end
 
@@ -1198,7 +1200,9 @@ function CategoryManager:ClassifyItem(itemLink, itemID, bag, slot, quality, sepa
     if self._junkCatIdx then
         local liveBag = skipQuestContainerQuery and nil or bag
         local liveSlot = skipQuestContainerQuery and nil or slot
-        if IsAutoQualityJunk(itemLink, itemID, liveBag, liveSlot, quality, classID, subClassID, equipSlot) then
+        local isAutoJunk = IsAutoQualityJunk(itemLink, itemID, liveBag, liveSlot, quality, classID, subClassID, equipSlot)
+        if itemData and itemData._isJunk == nil then itemData._isJunk = isAutoJunk end
+        if isAutoJunk then
             return self._junkCatIdx
         end
     end

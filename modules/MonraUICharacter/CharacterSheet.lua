@@ -3,19 +3,24 @@
 -- no script or field is set on the game's frames.
 local UI = MonraUI.UI
 local STYLE, Skin = UI.STYLE, UI.Skin
+local OURS = Skin.Ours
 
 local made = setmetatable({}, { __mode = "k" }) -- game frame -> what we made for it
 
+local function forbidden(obj)
+    return not obj or (obj.IsForbidden and obj:IsForbidden())
+end
+
 local function clear(region)
-    if region and region.SetAlpha and not MonraUI.UI.Skin.Ours[region] then region:SetAlpha(0) end
+    if region and not forbidden(region) and region.SetAlpha and not OURS[region] then region:SetAlpha(0) end
 end
 
 -- a texture whose atlas name holds one of the words goes (the game's own frame pieces)
 local function clearAtlas(frame, words)
-    if not frame or not frame.GetRegions then return end
+    if forbidden(frame) or not frame.GetRegions then return end
     for _, region in ipairs({ frame:GetRegions() }) do
-        local art = region.GetAtlas and region:GetAtlas()
-        if type(art) == "string" then
+        local art = not forbidden(region) and region.GetAtlas and region:GetAtlas()
+        if type(art) == "string" and not UI.Secret(art) then
             art = art:lower()
             for _, word in ipairs(words) do
                 if art:find(word, 1, true) then clear(region) break end
@@ -44,12 +49,12 @@ local SLOTS = { "CharacterHeadSlot", "CharacterNeckSlot", "CharacterShoulderSlot
 local function slots()
     for _, name in ipairs(SLOTS) do
         local slot = _G[name]
-        if slot and slot.GetNormalTexture then
+        if not forbidden(slot) and slot.GetNormalTexture then
             clear(slot:GetNormalTexture())
-            if slot.BorderFrame and slot.BorderFrame.GetRegions then
-                for _, region in ipairs({ slot.BorderFrame:GetRegions() }) do clear(region) end
-            end
             if not made[slot] then
+                if not forbidden(slot.BorderFrame) and slot.BorderFrame.GetRegions then
+                    for _, region in ipairs({ slot.BorderFrame:GetRegions() }) do clear(region) end
+                end
                 made[slot] = Skin.Plate(slot, STYLE.field, 1, 0, STYLE.border, 0.9)
             end
         end
@@ -74,7 +79,8 @@ local function banner(scene)
         art.crest:SetPoint("CENTER", 0, 12)
     end
     local side = Skin.Side()
-    local width = scene:GetWidth() or 0
+    local width = scene:GetWidth()
+    if not width or UI.Secret(width) or type(width) ~= "number" then width = 0 end
     if art.side == side and art.width == width then return end
     art.side, art.width = side, width
     art.paint:SetShown(side and true or false)
@@ -121,15 +127,31 @@ end
 -- streaks over it) and any plate the common skin gave it go
 local function bar()
     local page = _G.PaperDollFrame
-    if not page or not page.GetChildren then return end
+    if forbidden(page) or not page.GetChildren then return end
+    local found = made[page]
+    if found then
+        for _, region in ipairs(found) do clear(region) end
+        return
+    end
     for _, child in ipairs({ page:GetChildren() }) do
-        local regions, stone = { child:GetRegions() }, false
-        for _, region in ipairs(regions) do
-            if region:GetObjectType() == "Texture" and tostring(region:GetTexture()) == "374155" then stone = true end
-        end
-        if stone then
+        if not forbidden(child) then
+            local regions, stone = { child:GetRegions() }, false
             for _, region in ipairs(regions) do
-                if region:GetObjectType() == "Texture" then region:SetAlpha(0) end
+                if not forbidden(region) and region:GetObjectType() == "Texture" then
+                    local t = region:GetTexture()
+                    if not UI.Secret(t) and tostring(t) == "374155" then stone = true end
+                end
+            end
+            if stone then
+                local list = {}
+                for _, region in ipairs(regions) do
+                    if not forbidden(region) and region:GetObjectType() == "Texture" then
+                        list[#list + 1] = region
+                        region:SetAlpha(0)
+                    end
+                end
+                made[page] = list
+                return
             end
         end
     end
@@ -140,17 +162,31 @@ local function pane()
     local host = _G.CharacterFrameRightPaneHost
     local box = _G.CharacterStatsPaneScrollBox
     for _, frame in ipairs({ host, box }) do
-        if frame and frame.GetRegions then
-            for _, region in ipairs({ frame:GetRegions() }) do
-                if region.GetObjectType and region:GetObjectType() == "Texture" then clear(region) end
+        if not forbidden(frame) and frame.GetRegions then
+            local list = made[frame]
+            if not list or type(list) ~= "table" or not list.tex then
+                local texList = {}
+                for _, region in ipairs({ frame:GetRegions() }) do
+                    if not forbidden(region) and region.GetObjectType and region:GetObjectType() == "Texture"
+                        and not OURS[region] then
+                        texList[#texList + 1] = region
+                    end
+                end
+                if frame == host then
+                    if not made[host] then
+                        made[host] = Skin.Plate(host, STYLE.field, 1, 0, STYLE.border, 0.5)
+                        Skin.Paint(host, -6, 0.75, 0.70, 0.62, 0.10)
+                    end
+                    made[host].tex = texList
+                else
+                    made[box] = { tex = texList }
+                end
+                list = made[frame]
             end
+            for _, region in ipairs(list.tex) do clear(region) end
         end
     end
     clear(box and box.ClassBackground)
-    if host and not made[host] then
-        made[host] = Skin.Plate(host, STYLE.field, 1, 0, STYLE.border, 0.5)
-        Skin.Paint(host, -6, 0.75, 0.70, 0.62, 0.10)
-    end
 end
 
 ---------------------------------------------------------------------------
@@ -158,19 +194,21 @@ end
 ---------------------------------------------------------------------------
 local function stats()
     local box = _G.CharacterStatsPaneScrollBox
-    if not box or not box.GetChildren then return end
+    if forbidden(box) or not box:IsShown() or not box.GetChildren then return end
     -- the rows are the box's own children or those of its list: looked for two levels down
     local function rows(frame, depth)
         for _, row in ipairs({ frame:GetChildren() }) do
-            if row.Title and row.Title.GetObjectType then
-                UI.Color(row.Title, STYLE.heading)
-                Skin.Heading(row)
+            if not forbidden(row) then
+                if row.Title and row.Title.GetObjectType then
+                    UI.Color(row.Title, STYLE.heading)
+                    Skin.Heading(row)
+                end
+                if row.Label and row.Label.GetObjectType then
+                    UI.Color(row.Label, STYLE.muted or STYLE.dim)
+                    Skin.Band(row, 6)
+                end
+                if depth > 0 then rows(row, depth - 1) end
             end
-            if row.Label and row.Label.GetObjectType then
-                UI.Color(row.Label, STYLE.muted or STYLE.dim)
-                Skin.Band(row, 6)
-            end
-            if depth > 0 then rows(row, depth - 1) end
         end
     end
     rows(box, 2)
@@ -209,23 +247,25 @@ end
 ---------------------------------------------------------------------------
 local function skillRows(frame, depth)
     for _, child in ipairs({ frame:GetChildren() }) do
-        local highlight = child.Content and child.Content.BackgroundHighlight
-        if highlight then
-            for _, key in ipairs({ "Left", "Middle", "Right" }) do
-                if highlight[key] then UI.Tint(highlight[key], STYLE.edge, 1) end
+        if not forbidden(child) then
+            local highlight = child.Content and child.Content.BackgroundHighlight
+            if highlight then
+                for _, key in ipairs({ "Left", "Middle", "Right" }) do
+                    if highlight[key] then UI.Tint(highlight[key], STYLE.edge, 1) end
+                end
             end
+            if depth > 0 then skillRows(child, depth - 1) end
         end
-        if depth > 0 then skillRows(child, depth - 1) end
     end
 end
 
 local function skills()
     local page = _G.SkillsFrame
-    if page and page.GetChildren then skillRows(page, 3) end
+    if not forbidden(page) and page:IsShown() and page.GetChildren then skillRows(page, 3) end
 end
 
 local function dress(frame)
-    if not frame then return end
+    if forbidden(frame) or not frame:IsShown() then return end
     model()
     slots()
     strip()
