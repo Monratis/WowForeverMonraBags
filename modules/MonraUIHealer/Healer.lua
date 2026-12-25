@@ -318,6 +318,7 @@ UI.Module("healer", function()
         if event == "PLAYER_REGEN_ENABLED" then
             if not waitingRoster and not waitingBindings then return end
             if waitingBindings then queuedFull = true end
+            if waitingRoster then queuedRoster = true end
         else
             queuedRoster = true
         end

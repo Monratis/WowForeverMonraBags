@@ -1,7 +1,7 @@
 local Wow = require("wow")
 
 -- Scenario 41: with a controller this window stands in for the game's bags: the D-pad and the item buttons are
--- bound to it, a merchant keeps the pad until RT, and a fight hands the D-pad to the secure header.
+-- bound to it, a merchant keeps the pad until RT, and a fight gives every button back.
 
 local ITEMS = {}
 for i = 1, 4 do
@@ -133,31 +133,18 @@ assert(Keys().PADDRIGHT and Keys().PADLTRIGGER, "RT brings the pad to the bags, 
 merchant:Hide()
 ns.Pad.Check()
 
--- a fight: bindings move to the secure header, and go again after it
-assert(env.MonraBagPadFight, "the secure header is made out of a fight, ahead of time")
+-- a fight: every button goes back to the game, and the window returns after it
+local function Fight()
+    c.fire("PLAYER_REGEN_DISABLED")
+    c.inCombat = true
+    ns.Pad.Check()
+    assert(not ns.Pad.IsActive() and not ns.BagWindow.IsShown() and next(c.bindings) == nil, "nothing is ours in a fight")
+    c.inCombat = false
+    c.fire("PLAYER_REGEN_ENABLED")
+end
 env.MonraBagPadMenu:GetScript("OnClick")(env.MonraBagPadMenu, "LeftButton", false)
-ns.Pad.StartFight()
-assert(c.bindings[env.MonraBagPadFight] and c.bindings[env.MonraBagPadFight].PADDRIGHT, "the header holds the D-pad")
-c.inCombat = true
-ns.Pad.Check()
-assert(ns.BagWindow.IsShown(), "the window stays through the fight")
--- B in the fight: nothing of ours may touch bindings then
-local clear = env.ClearOverrideBindings
-env.ClearOverrideBindings = function() assert(not c.inCombat, "bindings are locked in combat") end
-env.MonraBagPadFightClose:GetScript("OnClick")(env.MonraBagPadFightClose, "LeftButton", true)
-assert(not ns.Pad.IsActive() and not ns.BagWindow.IsShown(), "B closes ours in a fight")
-env.ClearOverrideBindings = clear
--- (the secure snippet and the backpack click, which the simulator does not run)
-c.bindings[env.MonraBagPadFight] = nil
-bags:Hide()
-c.inCombat = false
-ns.Pad.Check()
-bags:Show()
-ns.Pad.Check()
-ns.Pad.StartFight()
-c.inCombat = false
-ns.Pad.EndFight()
-assert(c.bindings[env.MonraBagPadFight] == nil and Keys().PADDRIGHT, "back to the usual bindings")
+Fight()
+assert(ns.BagWindow.IsShown() and Keys().PADDRIGHT, "back over the game's bags")
 
 bags:Hide()
 ns.Pad.Check()
@@ -174,3 +161,8 @@ assert(Keys().PADDRIGHT and Keys().PAD2 ~= "OPENALLBAGS", "B closes it rather th
 env.MonraBagPadCancel:GetScript("OnClick")(env.MonraBagPadCancel)
 assert(not ns.Pad.IsActive() and not ns.BagWindow.IsShown(), "B closed it")
 assert(not Keys().PADDRIGHT, "the pad is given back")
+
+-- opened on its own, it comes back after a fight too
+ns.BagWindow.Toggle()
+Fight()
+assert(ns.Pad.IsActive() and ns.BagWindow.IsShown(), "the window opened alone is back")

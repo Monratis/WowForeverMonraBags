@@ -168,6 +168,7 @@ local function EnsureEditPopup()
     Theme.SetFont(nameBox, 11, "")
     Theme.PaintText(nameBox, "text", 1)
     if nameBox.SetMaxLetters then nameBox:SetMaxLetters(24) end
+    nameBox:SetScript("OnEscapePressed", function() p:Hide() end)
     p._nameBox = nameBox
 
     local iconGrid = CreateFrame("Frame", nil, p)
@@ -248,8 +249,10 @@ local function EnsureEditPopup()
             if SetGuildBankTabInfo and name ~= "" and icon then
                 pcall(SetGuildBankTabInfo, tab, name, icon)
             end
-            if SetGuildBankText then
-                pcall(SetGuildBankText, tab, p._descBox:GetText() or "")
+            -- only an edited text: saving an untouched box before the text arrived would erase it
+            local desc = p._descBox:GetText() or ""
+            if SetGuildBankText and desc ~= p._loadedDesc then
+                pcall(SetGuildBankText, tab, desc)
             end
         end
         p:Hide()
@@ -275,6 +278,11 @@ local function EnsureEditPopup()
     return p
 end
 
+local function LoadTabDescription(p)
+    p._descBox:SetText(GetGuildBankText and GetGuildBankText(p._tabIndex) or "")
+    p._loadedDesc = p._descBox:GetText()
+end
+
 local function ShowEditTabPopup(tabIndex)
     if not _liveOpen then return end
     local p = EnsureEditPopup()
@@ -291,8 +299,7 @@ local function ShowEditTabPopup(tabIndex)
         end
     end
     if QueryGuildBankText then pcall(QueryGuildBankText, tabIndex) end
-    local desc = GetGuildBankText and GetGuildBankText(tabIndex) or ""
-    p._descBox:SetText(desc)
+    LoadTabDescription(p)
     p:Show()
 end
 
@@ -440,7 +447,7 @@ local function RenderTabRail(tabs)
                 end
                 sub = L("guild_remaining_withdrawals", wStr)
                 if CanEditTab(t.tabIndex) then
-                    sub = sub .. "\n" .. L("guild_edit_tab") .. " (Right-Click)"
+                    sub = sub .. "\n" .. L("guild_edit_tab_hint")
                 end
             end
             ShowWidgetTooltip(self, t.name, sub)
@@ -597,6 +604,8 @@ local function PlaceGuildSlotTile(data, x, y, slotSize, catName)
             end
         end
         m.customOnClick = function(_, _, mouseBtn)
+            -- middle click pins, as on every other tile
+            if mouseBtn == "MiddleButton" then return false end
             if mouseBtn == "RightButton" then
                 if AutoStoreGuildBankItem then
                     AutoStoreGuildBankItem(tab, slot)
@@ -727,14 +736,9 @@ local function RenderCategoryGrid(scan, cols, slotSize, spacing)
     return math.abs(y)
 end
 
-local function FormatLogAge(year, month, day, hour)
-    local parts = {}
-    if year and year > 0 then parts[#parts + 1] = tostring(year) .. "y" end
-    if month and month > 0 then parts[#parts + 1] = tostring(month) .. "mo" end
-    if day and day > 0 then parts[#parts + 1] = tostring(day) .. "d" end
-    if hour and hour > 0 then parts[#parts + 1] = tostring(hour) .. "h" end
-    if #parts == 0 then return "<1h" end
-    return table.concat(parts, " ")
+-- "[3 days ago] ", with the game's own words for the time passed
+local function LogAge(year, month, day, hour)
+    return "|cff7b8698[" .. L("guild_log_ago", TimeUtil.GetRecentTimeDate(year, month, day, hour)) .. "]|r "
 end
 
 local function RenderLogView()
@@ -756,7 +760,7 @@ local function RenderLogView()
             local txType, name, link, count, tab1, tab2, year, month, day, hour =
                 GetGuildBankTransaction(_currentTab, i)
             if txType and name then
-                local age = "|cff7b8698[" .. FormatLogAge(year, month, day, hour) .. " ago]|r "
+                local age = LogAge(year, month, day, hour)
                 local itemStr = link or UNKNOWN or "Item"
                 if (count or 1) > 1 then
                     itemStr = itemStr .. " x" .. tostring(count)
@@ -780,14 +784,14 @@ local function RenderLogView()
         for i = 1, num do
             local txType, name, amount, year, month, day, hour = GetGuildBankMoneyTransaction(i)
             if txType and name then
-                local age = "|cff7b8698[" .. FormatLogAge(year, month, day, hour) .. " ago]|r "
+                local age = LogAge(year, month, day, hour)
                 local moneyStr = FormatMoney(amount or 0)
                 if txType == "deposit" then
                     PushLogLine(age .. "|cff3cd070+ " .. name .. "|r " .. moneyStr)
                 elseif txType == "withdraw" then
                     PushLogLine(age .. "|cfff05858- " .. name .. "|r " .. moneyStr)
                 elseif txType == "repair" then
-                    PushLogLine(age .. "|cfff09840" .. name .. " (repair)|r " .. moneyStr)
+                    PushLogLine(age .. "|cfff09840" .. name .. " (" .. L("guild_log_repair") .. ")|r " .. moneyStr)
                 else
                     PushLogLine(age .. name .. ": " .. moneyStr)
                 end
@@ -886,6 +890,7 @@ end
 local function EnsureFrame()
     if _frame then return _frame end
 
+    Data.Metrics(Theme.Canvas())
     _blizzStash = CreateFrame("Frame", nil, UIParent)
     _blizzStash:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", -6000, -6000)
     _blizzStash:SetSize(1, 1)
@@ -1071,8 +1076,9 @@ local function EnsureFrame()
     _depBtn:Hide()
 
     _wdrBtn = MakeFooterBtn(_footer, L("guild_withdraw_gold"), function()
-        local cap = GetGuildBankWithdrawMoney and GetGuildBankWithdrawMoney() or 0
-        local capText = (cap and cap > 0) and FormatMoney(cap) or L("guild_unlimited")
+        -- negative means no daily limit; 0 means the limit is used up
+        local cap = GetGuildBankWithdrawMoney and GetGuildBankWithdrawMoney() or -1
+        local capText = cap >= 0 and FormatMoney(cap) or L("guild_unlimited")
         ShowInputPopup({
             message = L("guild_withdraw_prompt", capText),
             onConfirm = function(txt)
@@ -1264,6 +1270,11 @@ local function SyncGuildBank(tabChanged)
     _updateQueued = false
     if _liveOpen and Offline.CaptureGuildSnapshot then
         Offline.CaptureGuildSnapshot(tabChanged)
+    end
+    -- the queried tab text may only be here now
+    local p = _editPopup
+    if p and p:IsShown() and p._descBox:GetText() == p._loadedDesc then
+        LoadTabDescription(p)
     end
     GuildBankWindow.RefreshIfShown()
 end

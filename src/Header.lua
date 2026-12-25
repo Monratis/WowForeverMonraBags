@@ -484,7 +484,8 @@ end
 local function LayoutCrests(hdr, title, closeBtn)
     local faction, guild = hdr._factionCrest, hdr._guildCrest
     -- the Canvas look, as Monra UI's windows: no crests, the title at the left, the cross at the right
-    local canvas = Theme.Canvas and Theme.Canvas()
+    -- (a header built short has no room for that look until a reload)
+    local canvas = Theme.Canvas and Theme.Canvas() and TITLE_ROW_H > 34
     if hdr._shade then
         hdr._shade:SetShown(canvas)
         hdr._stroke:SetShown(canvas)

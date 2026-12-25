@@ -16,6 +16,7 @@ local BETWEEN = 0.2 -- seconds between two takes: the server answers each one fi
 local job -- the letters being opened or returned, one after the other
 local snap -- the inbox as it was at the last change: { [index] = header }
 local inboxDirty = false
+local sentAway = false -- a letter the player returns or deletes is on its way out: nothing was collected from it
 local quiet, pendingCopper, pendingLetters = 0, 0, 0
 
 local function cleanText(v)
@@ -335,7 +336,9 @@ local function processInboxUpdate()
     local new = readAll()
     -- letters came or went outside our own job: the picks would point at others now
     if snap and not job and #new ~= #snap then I.selected = {} end
-    if snap and not (job and job.op == "return") then
+    local gone = sentAway and snap and #new < #snap
+    if gone then sentAway = false end
+    if snap and not gone and not (job and job.op == "return") then
         local letters, copper = tally(snap, new)
         if letters > 0 then
             pendingLetters = pendingLetters + letters
@@ -360,6 +363,7 @@ local function tick(elapsed)
         end
         snap = nil
         inboxDirty = false
+        sentAway = false
         shownState = nil
         I.selected = {}
         setPad(false)
@@ -385,7 +389,16 @@ local function tick(elapsed)
     end
 end
 
+-- an emptied letter the game deletes by itself holds nothing, so it does not count here
+local function leaving(index)
+    local h = header(index)
+    if h.money > 0 or h.items > 0 then sentAway = true end
+end
+
 function I.Build()
+    for _, name in ipairs({ "ReturnInboxItem", "DeleteInboxItem" }) do
+        if type(_G[name]) == "function" then hooksecurefunc(name, leaving) end
+    end
     for i = 1, ROWS do
         local row = _G["MailItem" .. i]
         local button = _G["MailItem" .. i .. "Button"]

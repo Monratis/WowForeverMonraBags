@@ -70,6 +70,8 @@ local function EnsureContextMenu()
     menu:SetFrameStrata("FULLSCREEN_DIALOG")
     menu:SetFrameLevel(150)
     menu:EnableMouse(true)
+    -- a row low on the screen would open its menu past the bottom edge
+    menu:SetClampedToScreen(true)
     menu:Hide()
     if MonraScale then MonraScale.Register(menu) end
     Theme.ApplyWindowBackground(menu, 0.96)

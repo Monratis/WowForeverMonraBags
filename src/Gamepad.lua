@@ -6,7 +6,8 @@
 -- actions, LB / RB jump between sections, View goes to the search box.
 -- Never calls into the game's controller cursor (FrameControlsManager, SmartNavigation): that taints its bindings.
 -- Beside a merchant, mail, bank, trade and the like the pad stays with that window: RT comes to the bags, LT goes
--- back. A fight that starts with the window open hands the D-pad to a secure header (see "In a fight").
+-- back. In a fight no button is ours: our window goes, the game's bags and buttons are the player's, and it comes
+-- back after (see "In a fight").
 local _, ns = ...
 local L = ns.L
 local BagWindow = ns.BagWindow
@@ -35,7 +36,7 @@ local menuAt = 0
 local lastExtra
 local faded = {}
 local held, wait
-local BuildFight
+local resume = false -- a window opened by itself went for a fight and comes back after it
 
 local function GameBags()
     return _G.ContainerFrameCombinedBags
@@ -649,8 +650,6 @@ local function Activate()
         hints:SetHeight((text:GetStringHeight() or 12) + 10)
     end
     hints:Show()
-    -- secure frames can only be made out of a fight, and the first fight starts without warning
-    BuildFight()
     Refresh()
     -- the window the player walked up to keeps the pad
     if besides then StepAway(true) end
@@ -662,7 +661,7 @@ local function Deactivate()
     CloseMenu()
     HideTooltip()
     focused, bound = nil, nil
-    -- (in a fight this is B: the secure header has already let the pad go, and ours were cleared as it began)
+    -- (bindings cannot be touched in a fight, and none are ours then)
     if not InCombatLockdown() then ClearOverrideBindings(owner) end
     marker:Hide()
     if hints then hints:Hide() end
@@ -815,125 +814,21 @@ owner:SetScript("OnUpdate", function(_, elapsed)
     Check()
 end)
 -------------------------------------------------------------------------------
---  In a fight: the game lets only secure code move the bindings
+--  In a fight: no button is ours
 -------------------------------------------------------------------------------
 
--- Written out as a fight starts: which item button lies which way from which. The D-pad's snippet then walks it
--- and re-aims A / X / Y; the highlight and tooltip follow from the "at" attribute.
-local header, closeButton
-local steps = {}
-local fightList = {}
-
-local STEP = [[
-    local head = self:GetFrameRef("head")
-    local at = head:GetAttribute("at")
-    local to = at and head:GetAttribute(self:GetAttribute("way") .. at)
-    if not to then return end
-    local name = head:GetAttribute("name" .. to)
-    head:SetBindingClick(true, "PAD1", name, "LeftButton")
-    head:SetBindingClick(true, "PAD3", name, "RightButton")
-    head:SetBindingClick(true, "PAD4", name, "MiddleButton")
-    head:SetAttribute("at", to)
-]]
-
--- Made at the first fight that needs it (never in combat lockdown, which a /reload in a fight would be).
-function BuildFight()
-    if header then return end
-    header = CreateFrame("Frame", "MonraBagPadFight", UIParent, "SecureHandlerBaseTemplate")
-    for direction in pairs(DIRECTIONS) do
-        local step = CreateFrame("Button", "MonraBagPadFight" .. direction, UIParent, "SecureHandlerClickTemplate")
-        step:RegisterForClicks("AnyDown")
-        step:SetAttribute("way", direction)
-        step:SetFrameRef("head", header)
-        step:SetAttribute("_onclick", STEP)
-        steps[direction] = step
-    end
-
-    -- B: the header lets the pad go, and the game's backpack button (clicked securely) shuts the bags
-    closeButton = CreateFrame("Button", "MonraBagPadFightClose", UIParent, "SecureActionButtonTemplate")
-    closeButton:RegisterForClicks("AnyDown")
-    closeButton:SetAttribute("useOnKeyDown", true)
-    if _G.MainMenuBarBackpackButton then
-        closeButton:SetAttribute("type", "click")
-        closeButton:SetAttribute("clickbutton", _G.MainMenuBarBackpackButton)
-    end
-    SecureHandlerWrapScript(closeButton, "OnClick", header, [[ owner:ClearBindings() ]])
-    closeButton:HookScript("OnClick", function()
-        Deactivate()
-        dismissed = true
-    end)
-
-    header:HookScript("OnAttributeChanged", function(_, name, value)
-        if name ~= "at" or not fighting then return end
-        local widget = fightList[value]
-        if widget then Stand(widget) end
-    end)
-end
-
+-- Bindings cannot be changed once a fight has begun, so anything still held would stay held after the window is
+-- closed. Everything goes as it starts, while that is still allowed.
 local function StartFight()
-    if not active then return end
-    local list = {}
-    for _, widget in ipairs(Pad.Candidates()) do
-        if IsItem(widget) then list[#list + 1] = widget end
-    end
-    if #list == 0 then
-        Deactivate()
-        return
-    end
-    BuildFight()
-    -- a pop-up left open would stay on screen with nothing driving it
-    CloseMenu()
-    if away then StepAway(false) end
-    local index, cx, cy = {}, {}, {}
-    for i, widget in ipairs(list) do
-        index[widget] = i
-        local x, y = Center(widget)
-        cx[i], cy[i] = x, y
-    end
-    for i, widget in ipairs(list) do
-        header:SetAttribute("name" .. i, widget:GetName())
-        local fx, fy = cx[i], cy[i]
-        for direction in pairs(DIRECTIONS) do
-            local best, bestScore
-            if fx then
-                for j = 1, #list do
-                    if j ~= i and cx[j] then
-                        local dx, dy = cx[j] - fx, cy[j] - fy
-                        local along, across
-                        if direction == "RIGHT" then along, across = dx, math.abs(dy)
-                        elseif direction == "LEFT" then along, across = -dx, math.abs(dy)
-                        elseif direction == "UP" then along, across = dy, math.abs(dx)
-                        else along, across = -dy, math.abs(dx) end
-                        if along > 1 then
-                            local score = along + 2.5 * across
-                            if not bestScore or score < bestScore then best, bestScore = j, score end
-                        end
-                    end
-                end
-            end
-            header:SetAttribute(direction .. i, best)
-        end
-    end
-    local at = focused and index[focused] or 1
-    fightList, held = list, nil
-    ClearOverrideBindings(owner)
-    bound, fighting = nil, true
-    for direction, pad in pairs(DIRECTIONS) do
-        SetOverrideBindingClick(header, true, pad, steps[direction]:GetName())
-    end
-    local name = list[at]:GetName()
-    SetOverrideBindingClick(header, true, "PAD1", name, "LeftButton")
-    SetOverrideBindingClick(header, true, "PAD3", name, "RightButton")
-    SetOverrideBindingClick(header, true, "PAD4", name, "MiddleButton")
-    SetOverrideBindingClick(header, true, "PAD2", closeButton:GetName())
-    header:SetAttribute("at", at)
-    Stand(list[at])
+    resume = active and asked
+    Deactivate()
+    fighting = true
 end
 
 local function EndFight()
     if not fighting then return end
-    fighting, bound = false, nil
-    ClearOverrideBindings(header)
+    fighting = false
+    if resume then asked, resume = true, false end
     Check()
 end
 

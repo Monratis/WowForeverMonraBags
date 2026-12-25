@@ -166,10 +166,11 @@ local function Step(delta)
     ShowCandidate()
 end
 
--- The slot still holds what the popup shows: bags may have changed since it opened.
+-- The slot still holds what the popup shows: bags may have changed since it opened, or it was pinned since.
 local function StillThere(c)
     local info = GetContainerItemInfoFn(c.bag, c.slot)
     return info ~= nil and info.itemID == c.itemID and not info.isLocked
+        and not Data.IsItemPinned(c.link, c.itemID)
 end
 
 local function Destroy()

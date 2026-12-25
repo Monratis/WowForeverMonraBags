@@ -416,6 +416,7 @@ function Wow.new(opts)
     env.GetBuildInfo = function() return "12.0.1", "16001", "Jan 1 2026", 16001 end
     env.GetTime = function() return client.now end
     env.time = function() return client.now end
+    env.TimeUtil = { GetRecentTimeDate = function(_, _, _, hour) return (hour or 0) .. " hours" end }
     env.UnitLevel = function() return client.level end
     env.UnitClass = function() return client.class, client.class, 2 end
     env.UnitName = function() return client.name, client.realm end

@@ -38,9 +38,12 @@ Data.SECTION_GAP         = 4
 -- Gap between the search box and the first grid row.
 Data.GRID_TOP_GAP        = 6
 
--- The Canvas look has the taller header and headings of Monra UI's windows. Set before the windows
--- are built.
+-- The Canvas look has the taller header and headings of Monra UI's windows. The first window built decides for all
+-- of them until the next reload: a header already built keeps its height.
+local measured = false
 function Data.Metrics(canvas)
+    if measured then return end
+    measured = true
     Data.TITLE_ROW_H, Data.HEADER_H = canvas and 62 or 34, canvas and 93 or 65
     Data.SECTION_HDR_H, Data.SECTION_STEP = canvas and 22 or 14, canvas and 26 or 16
     Data.SECTION_GAP = canvas and 6 or 4

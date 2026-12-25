@@ -666,7 +666,10 @@ local function showParts(f)
         f.line:Hide()
         f.name:Show()
     else
+        -- a plate reused from a bare name: Layout does not run again for it
         f.ink:SetShown(Plates.Settings().ink)
+        f.name:SetShown(Plates.Settings().name)
+        f.line:SetShown(Plates.Settings().execute > 0)
     end
     -- the edge belongs to the text layer, which a bare name keeps; marked so a new look leaves it off
     f.edges.off = bare

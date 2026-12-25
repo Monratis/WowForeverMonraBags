@@ -492,6 +492,7 @@ local function SkinBlizzardItemButton(btn)
             local nowPinned = Data.TogglePin(meta.data and meta.data.itemLink, itemID)
             if ns.BagWindow and ns.BagWindow.RefreshIfShown then ns.BagWindow.RefreshIfShown() end
             if ns.BankWindow and ns.BankWindow.RefreshIfShown then ns.BankWindow.RefreshIfShown() end
+                if ns.GuildBankWindow and ns.GuildBankWindow.RefreshIfShown then ns.GuildBankWindow.RefreshIfShown() end
             if nowPinned then
                 Slots.FlashPinFeedback(self, true)
             end

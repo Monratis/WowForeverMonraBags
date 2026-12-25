@@ -225,9 +225,9 @@ Setup.ShowLink = ShowLink
 -- the settings page of each chosen module is opened in turn, with a strip under it to go on.
 ---------------------------------------------------------------------------
 local EXP_W, EXP_COL = 560, 250
--- a module's page in Monra UI's settings window; the window looks have nothing to set
-local PAGES = { units = "frame", group = "frame", healer = "heal", buffs = "buffs", bars = "bars", chat = "chat",
-    autopad = "experimental" }
+-- the title of a module's page in Monra UI's settings; the window looks have nothing to set
+local PAGES = { units = "Unit frames", group = "Party and raid", healer = "Healer: clicks", buffs = "Buffs",
+    bars = "Action bars", chat = "Chat", plates = "Nameplates", autopad = "Experimental" }
 
 local _exp, _tour
 
@@ -248,8 +248,8 @@ local function Finish(ui)
     local keys = {}
     for _, m in ipairs(Chosen(ui)) do keys[#keys + 1] = m.key end
     _exp:Hide()
-    if not ui.pendingReload then return end
-    ui.pendingReload = nil
+    if not _exp.changed then return end
+    _exp.changed = nil
     if ns.db then ns.db.setupTour = keys end
     ReloadUI()
 end
@@ -274,13 +274,14 @@ local function BuildQuestion(ui)
     f.checks = {}
     local function Sync()
         for _, c in ipairs(f.checks) do c:Sync() end
-        f.done:SetLabel(L(ui.pendingReload and "su_exp_reload" or "su_exp_no"))
+        f.done:SetLabel(L(f.changed and "su_exp_reload" or "su_exp_no"))
     end
     for i, m in ipairs(list) do
         local c = Dialog.Check(f, m.label, nil,
             function() return ui.ModuleOn(m.key) == true end,
             function(on)
                 ui.SwitchModule(m.key, on)
+                f.changed = true -- a switch takes effect with a reload
                 -- one switch can turn another on with it (the healer needs the group frames)
                 Sync()
             end)
@@ -312,8 +313,7 @@ end
 ---------------------------------------------------------------------------
 local function TourPage(ui)
     local m = _tour.list[_tour.at]
-    ui.Options.Show()
-    ui.Options.Open(PAGES[m.key])
+    ui.OpenSettings(PAGES[m.key])
     _tour.title:SetText(("%s  (%d / %d)"):format(m.label, _tour.at, #_tour.list))
     _tour.next:SetLabel(L(_tour.at < #_tour.list and "su_tour_next" or "setup_finish"))
 end
@@ -327,7 +327,7 @@ local function BuildTour(ui)
             TourPage(ui)
         else
             f:Hide()
-            if _G.MonraUIOptions then _G.MonraUIOptions:Hide() end
+            if MonraHub.frame then MonraHub.frame:Hide() end
         end
     end)
     f.next:SetPoint("BOTTOM", f, "BOTTOM", 0, 16)
@@ -341,7 +341,7 @@ end
 -- after login: the pages of the modules picked before the reload
 function Setup.ContinueTour()
     local ui, keys = Modules(), ns.db and ns.db.setupTour
-    if not (ui and keys and ui.Options and ui.Options.Show) then return end
+    if not (ui and keys and ui.OpenSettings and MonraHub and MonraHub.OpenAt) then return end
     if InCombatLockdown() then
         C_Timer.After(LOGIN_DELAY, Setup.ContinueTour)
         return
@@ -362,7 +362,7 @@ function Setup.ContinueTour()
     _tour = _tour or BuildTour(ui)
     _tour.list, _tour.at = list, 1
     TourPage(ui)
-    local options = _G.MonraUIOptions
+    local options = MonraHub.frame
     _tour:ClearAllPoints()
     if options then
         _tour:SetPoint("TOP", options, "BOTTOM", 0, -6)

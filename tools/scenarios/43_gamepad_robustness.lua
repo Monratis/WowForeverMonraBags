@@ -24,7 +24,6 @@ bags:Hide()
 bags:Show()
 ns.Pad.Check()
 assert(ns.Pad.IsActive(), "the window stands in for the game's bags")
-assert(env.MonraBagPadFight, "the secure fight header is made when the window opens, not in the fight")
 
 -- the simulator does not lay anchors out: give the item buttons their places in a row
 local placed = 0
@@ -121,20 +120,15 @@ for _ = 1, 200 do
     ns.Pad.Move("RIGHT")
 end
 assert(menu:IsShown(), "Y opens the actions")
-local realCreate = env.CreateFrame
-env.CreateFrame = function(kind, name, parent, template, ...)
-    assert(not (c.inCombat and template and template:find("Secure")), "no secure frame is made in a fight")
-    return realCreate(kind, name, parent, template, ...)
-end
-c.inCombat = true
 c.fire("PLAYER_REGEN_DISABLED")
+c.inCombat = true
 assert(not menu:IsShown(), "the pop-up closes when the fight starts")
-assert(c.bindings[env.MonraBagPadFight] and c.bindings[env.MonraBagPadFight].PADDRIGHT, "the header holds the D-pad")
-assert(c.bindings[owner] == nil, "nothing of ours is left bound")
+assert(next(c.bindings) == nil, "no button is ours in a fight")
+assert(not ns.BagWindow.IsShown() and bags:GetAlpha() == 1, "the game's own bags take over")
+ns.Pad.Check()
+assert(not ns.Pad.IsActive(), "and ours stay away until it ends")
 
 c.inCombat = false
 c.fire("PLAYER_REGEN_ENABLED")
-env.CreateFrame = realCreate
-assert(c.bindings[env.MonraBagPadFight] == nil, "the header lets go after the fight")
-assert(c.bindings[owner] and c.bindings[owner].PADDRIGHT, "the pad is ours again")
+assert(ns.BagWindow.IsShown() and c.bindings[owner] and c.bindings[owner].PADDRIGHT, "the pad is ours again")
 assert(not menu:IsShown(), "the pop-up stays shut")

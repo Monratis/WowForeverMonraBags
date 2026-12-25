@@ -32,6 +32,24 @@ seenNew.load(".")
 seenNew.advance(5)
 assert(not seenNew.env.MonraBagSetup, "the guide does not open again")
 
+-- With Monra UI the last step offers the experimental modules: a switch reloads, and each chosen page opens after.
+local mui = Wow.new({ items = {}, accountDB = { setupRev = seenOld.ns.accountDB.setupRev } })
+mui.load(".")
+local switched, opened = {}, {}
+mui.env.MonraUI = { UI = {
+    MODULES = { { key = "bars", label = "Action bars", flag = true } },
+    ModuleOn = function(key) return switched[key] == true end,
+    SwitchModule = function(key, value) switched[key] = value end,
+    OpenSettings = function(title) opened[#opened + 1] = title end,
+} }
+mui.env.MonraHub = { OpenAt = function() end }
+local ask = mui.ns.Setup.ShowExperimental()
+ask.checks[1]:GetScript("OnClick")(ask.checks[1])
+ask.done:GetScript("OnClick")(ask.done)
+assert(mui.reloaded == 1 and mui.ns.db.setupTour[1] == "bars", "a switched module reloads and is remembered")
+mui.ns.Setup.ContinueTour()
+assert(opened[1] == "Action bars", "the chosen module's page opens after the reload")
+
 -- A theme that no longer exists still gets pictures.
 local oldTheme = Wow.new({ items = {}, charDB = { theme = "midnight", settingsRev = 10 }, accountDB = { setupDone = true } })
 oldTheme.load(".")

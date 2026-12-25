@@ -549,7 +549,9 @@ local function RenderAllItemsView(scan, cols, slotSize, spacing)
             if anyMatch or selectedCat == ci then
                 hdrIdx = hdrIdx + 1
                 local hdr = AcquireSectionHeader(hdrIdx)
-                local isCol = _collapsedSections[ci] == true
+                -- by name: a position would hand the state to another section once they are reordered
+                local key = cat._defaultName or cat.name
+                local isCol = _collapsedSections[key] == true
                 hdr._chevron:SetCollapsed(isCol)
                 hdr._label:SetText(cat.name .. " (" .. tostring(#list) .. ")")
                 hdr:ClearAllPoints()
@@ -559,7 +561,7 @@ local function RenderAllItemsView(scan, cols, slotSize, spacing)
                     if Header and Header.ClearActiveSearchFocus then
                         Header.ClearActiveSearchFocus(false)
                     end
-                    _collapsedSections[ci] = not isCol
+                    _collapsedSections[key] = not isCol
                     BankWindow.Refresh()
                 end)
                 hdr:Show()
@@ -669,6 +671,7 @@ end
 local function EnsureFrame()
     if _frame then return _frame end
 
+    Data.Metrics(Theme.Canvas())
     _blizzStash = CreateFrame("Frame", nil, UIParent)
     _blizzStash:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", -6000, -6000)
     _blizzStash:SetSize(1, 1)

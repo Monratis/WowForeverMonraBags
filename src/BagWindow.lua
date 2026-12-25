@@ -787,7 +787,9 @@ local function RenderAllItemsView(scan, cols, slotSize, spacing, tradeKeys)
             if anyMatch or selectedCat == ci then
                 hdrIdx = hdrIdx + 1
                 local hdr = AcquireSectionHeader(hdrIdx)
-                local isCol = _collapsedSections[ci] == true
+                -- by name: a position would hand the state to another section once they are reordered
+                local key = cat._defaultName or cat.name
+                local isCol = _collapsedSections[key] == true
                 hdr._chevron:SetCollapsed(isCol)
                 local free = SectionFreeSlots(scan, cat)
                 hdr._label:SetText(cat.name .. " (" .. tostring(#displayList) .. ")"
@@ -816,7 +818,7 @@ local function RenderAllItemsView(scan, cols, slotSize, spacing, tradeKeys)
                     if CursorHasItem and CursorHasItem() then
                         if Select.HandleCursorDropOnCategory(ci) then return end
                     end
-                    _collapsedSections[ci] = not isCol
+                    _collapsedSections[key] = not isCol
                     BagWindow.Refresh()
                 end)
                 hdr:SetScript("OnReceiveDrag", function()
@@ -1464,7 +1466,7 @@ function BagWindow.Refresh(keepTiles)
         for bag, n in pairs(scan.capPerBag or {}) do
             all, used = all + n, used + n - (scan.freePerBag[bag] or 0)
         end
-        _header._sub:SetText(used .. " / " .. all .. " slots used")
+        _header._sub:SetText(L("slots_used", used, all))
     end
     _footer:UpdateMoney()
     _footer:UpdateCurrencies()

@@ -15,10 +15,13 @@ function Slash.ResetPositions()
         ns.db.bagPos = nil
         ns.db.bankPos = nil
         ns.db.bankSnapshotPos = nil
+        ns.db.guildPos = nil
         ns.db.bagColumns = ns.DEFAULTS.bagColumns
         ns.db.bagHeight = ns.DEFAULTS.bagHeight
         ns.db.bankColumns = ns.DEFAULTS.bankColumns
         ns.db.bankHeight = ns.DEFAULTS.bankHeight
+        ns.db.guildColumns = ns.DEFAULTS.guildColumns
+        ns.db.guildHeight = ns.DEFAULTS.guildHeight
     end
     if ns.BagWindow and ns.BagWindow.GetFrame then
         local bf = ns.BagWindow.GetFrame()
@@ -36,49 +39,18 @@ function Slash.ResetPositions()
         end
         ns.BankWindow.RefreshIfShown()
     end
+    if ns.GuildBankWindow and ns.GuildBankWindow.GetFrame then
+        local gf = ns.GuildBankWindow.GetFrame()
+        if gf then
+            gf:ClearAllPoints()
+            gf:SetPoint("CENTER", UIParent, "CENTER", 0, 20)
+        end
+        ns.GuildBankWindow.RefreshIfShown()
+    end
     if ns.OfflineView and ns.OfflineView.RefreshIfShown then
         ns.OfflineView.RefreshIfShown()
     end
     Print(L("reset_pos_done"))
-end
-
--- Temporary: says which condition of the trade highlight fails in the live game.
-local function TradeDebug()
-    local lines = {}
-    local function Add(line) lines[#lines + 1] = line end
-    local _, class = UnitClass("player")
-    local inInstance, instanceType = IsInInstance()
-    Add(("class=%s instance=%s/%s infoType=%s"):format(tostring(class), tostring(inInstance),
-        tostring(instanceType), tostring(select(2, GetInstanceInfo()))))
-    Add(("tradePanel=%s TradeFrame=%s"):format(tostring(ns.Data.IsItemPanelOpen("trade")),
-        tostring(TradeFrame and TradeFrame:IsShown())))
-    for bag = 0, 4 do
-        for slot = 1, C_Container.GetContainerNumSlots(bag) do
-            local info = C_Container.GetContainerItemInfo(bag, slot)
-            local link = info and info.hyperlink
-            local classID, subClassID
-            if link then classID, subClassID = select(6, C_Item.GetItemInfoInstant(link)) end
-            if classID == 0 then
-                local data = { bag = bag, slot = slot, info = info, itemLink = link }
-                Add(("%d:%d [%s] id=%s sub=%s bound=%s match=%s"):format(bag, slot, link:match("%[(.-)%]") or "?", tostring(info.itemID),
-                    tostring(subClassID), tostring(info.isBound),
-                    tostring(ns.Data.GetTradeHighlightColor(data, false, false) ~= nil)))
-            end
-        end
-    end
-    local buttons, glows, visible = 0, 0, 0
-    local f = EnumerateFrames()
-    while f do
-        local m = not f:IsForbidden() and f:IsVisible() and ns.Slots.Meta(f)
-        if m and m.overlay then
-            buttons = buttons + 1
-            if m.overlay.tradeGlow:IsShown() then glows = glows + 1 end
-            if m.overlay.tradeGlow:IsVisible() then visible = visible + 1 end
-        end
-        f = EnumerateFrames(f)
-    end
-    Add(("buttons=%d glowShown=%d glowVisible=%d"):format(buttons, glows, visible))
-    ns.GearReport.Show(table.concat(lines, "\n"))
 end
 
 function Slash.HandleCommand(msg)
@@ -107,8 +79,6 @@ function Slash.HandleCommand(msg)
         else
             Print(L("slash_sell_no_merchant"))
         end
-    elseif cmd == "tradedebug" then
-        TradeDebug()
     elseif cmd == "gearcheck" or cmd == "gear" then
         ns.GearReport.Show()
     elseif cmd == "setup" or cmd == "guide" then

@@ -158,8 +158,7 @@ local macros = {
             if i and not inFight() then
                 local name, _, body = GetMacroInfo(i)
                 if not name then return end
-                local display = name:gsub("%%", "%%%%")
-                local popup = StaticPopup_Show("MONRAUI_DELETE_MACRO", display)
+                local popup = StaticPopup_Show("MONRAUI_DELETE_MACRO", name)
                 if popup then
                     popup.data = { index = i, name = name, body = body, page = page }
                 end

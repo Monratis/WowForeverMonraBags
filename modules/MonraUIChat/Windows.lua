@@ -47,7 +47,8 @@ function Chat.Shows(frame, kind)
 end
 
 function Chat.SetKind(frame, kind, on)
-    local change = on and ChatFrame_AddMessageGroup or ChatFrame_RemoveMessageGroup
+    -- the frame's own methods: the ChatFrame_* globals exist only with the game's deprecation fallbacks on
+    local change = on and frame.AddMessageGroup or frame.RemoveMessageGroup
     for i = 2, #kind do change(frame, kind[i]) end
 end
 

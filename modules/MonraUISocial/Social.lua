@@ -95,11 +95,9 @@ local function tab(button)
         made[button] = line
     end
     -- the game's own tab art (its lit slices, its hover slices, the pink line) goes; ours is drawn instead
-    local keep = { [line] = true }
-    common:Each(function(t) keep[t] = true end)
     common:SetAlpha(0)
     for _, region in ipairs({ button:GetRegions() }) do
-        if isTexture(region) and not keep[region] and not MonraUI.UI.Skin.Ours[region] then clear(region) end
+        if isTexture(region) and region ~= line and not MonraUI.UI.Skin.Ours[region] then clear(region) end
     end
     local picked = button.LeftActive:IsShown() and true or false
     local pointed = button:IsMouseOver() and true or false
