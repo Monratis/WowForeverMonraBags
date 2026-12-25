@@ -870,7 +870,7 @@ end
 local function auras(frame)
     for _, aura in ipairs(frame.auraFrames or {}) do
         local icon = aura.Icon
-        if icon and not done[icon] and not (aura.IsForbidden and aura:IsForbidden()) then
+        if icon and icon.SetTexCoord and not done[icon] and not (aura.IsForbidden and aura:IsForbidden()) then
             done[icon] = true
             icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
             if frame ~= _G.DebuffFrame then around(aura, icon, STYLE.trim) end

@@ -127,8 +127,9 @@ local PAGES = {
             function(v) return v == 0 and "As the chat" or tostring(v) end),
     } },
     { "Lines", {
-        switch("Short channel names ([P], [G])", "short"),
-        switch("Letters for General, Trade and such", "letters"),
+        row("Channel names", "channels", { "full", "zone", "number", "letter" },
+            { full = "Full", zone = "3. Trade", number = "3, G, P", letter = "T, G, P" }),
+        switch("Colour WTS, LF and prices", "trade"),
         { label = "Time on lines",
             text = function()
                 local value = C_CVar.GetCVar("showTimestamps")

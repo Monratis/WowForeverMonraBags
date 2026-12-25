@@ -163,11 +163,26 @@ local function build(main)
 end
 
 -- left of the panel unless the player or the screen's edge says right
+local function onRight(main)
+    local set = Chat.Settings()
+    local left = main:GetLeft()
+    return set.side == "right" or (set.side == "auto" and left ~= nil and left - Chat.PAD - set.sideWidth < 0)
+end
+
+-- how far a strip that touches the panel widens it, to the left and to the right
+function Chat.SideReach()
+    local set, main = Chat.Settings(), _G.ChatFrame1
+    if not main or set.sidebar ~= "always" or not set.sideBg or set.sideApart ~= 0 then return 0, 0 end
+    local reach = set.sideWidth - 1
+    if onRight(main) then return 0, reach end
+    return reach, 0
+end
+
 local function place(main)
     local set = Chat.Settings()
     local PAD, HEAD, FOOT = Chat.PAD, Chat.HEAD, Chat.FOOT
     local left = main:GetLeft()
-    local right = set.side == "right" or (set.side == "auto" and left ~= nil and left - PAD - set.sideWidth < 0)
+    local right = onRight(main)
     local gap = set.sideApart - 1
     side:ClearAllPoints()
     side:SetWidth(set.sideWidth)
@@ -233,7 +248,7 @@ function Chat.SidebarTick(alpha, over)
     local set = Chat.Settings()
     side:SetAlpha(set.sidebar == "mouseover" and not over and 0 or alpha)
     -- the window may be moved in the game's Edit Mode: the strip follows to the side with room
-    if ChatFrame1:GetLeft() ~= side.left then place(ChatFrame1) end
+    if ChatFrame1:GetLeft() ~= side.left then Chat.Apply() end
     since = since + 1
     if since < 10 then return end
     since = 0

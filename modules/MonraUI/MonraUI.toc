@@ -3,7 +3,7 @@
 ## Category: Monra Addons
 ## Group: MonraUI
 ## Notes: The core of Monra UI: module switches and the settings window.
-## Version: 0.2.1.75
+## Version: 0.2.1.76
 ## Author: Monratis
 ## X-License: MIT
 ## Dependencies: MonraLibraries

@@ -12,7 +12,7 @@ local DEFAULTS = {
     -- text and typing line
     font = 0, outline = "shadow", spacing = 2, fade = true, top = false, editHeight = 32, editSize = 0,
     -- lines
-    short = false, letters = false, stampAll = false, namesInText = false, hover = true, history = true, keep = 100,
+    channels = "zone", trade = true, stampAll = false, namesInText = false, hover = true, history = true, keep = 100,
     rolls = false, rollStarts = true,
     -- whispers
     whisper = "none", alert = false, alertText = true, alertTime = 5,
@@ -35,6 +35,9 @@ function Chat.Settings()
     if look.alpha == 0.75 and not look.readable then look.alpha = nil end
     if look.font == 0 and not look.readable then look.font = nil end
     look.readable = true
+    -- (two switches said how channel names read)
+    if look.short then look.channels = look.letters and "letter" or "number" end
+    look.short, look.letters = nil, nil
     -- (the first build had a switch here)
     if type(look.outline) == "boolean" then look.outline = look.outline and "outline" or "shadow" end
     for key, value in pairs(DEFAULTS) do
@@ -102,6 +105,14 @@ end
 
 local function clear(region)
     if region and region.SetAlpha and not MonraUI.UI.Skin.Ours[region] then region:SetAlpha(0) end
+end
+
+-- The game fades its own window art back in under the pointer, but only art that is shown: so it stays hidden.
+local function hide(region)
+    clear(region)
+    region:Hide()
+    hooksecurefunc(region, "Show", region.Hide)
+    hooksecurefunc(region, "SetShown", function(self, shown) if shown then self:Hide() end end)
 end
 
 local function lines(frame, over, color, alpha)
@@ -220,16 +231,36 @@ local function layoutTabs()
     end
 end
 
+-- Tabs past the first two live in the dock's scrolling part, which the game keeps low: in play our plate was drawn
+-- over them and they all but vanished. The whole row stands above the plate.
+local function raiseTabs()
+    local dock = GENERAL_CHAT_DOCK
+    local scroll = dock and dock.scrollFrame
+    if not scroll or scroll:GetFrameStrata() == "MEDIUM" then return end
+    dock:SetFrameStrata("MEDIUM")
+    scroll:SetFrameStrata("MEDIUM")
+    local child = scroll:GetScrollChild()
+    if child then child:SetFrameStrata("MEDIUM") end
+end
+
+-- the typing line closes the panel: as wide as it (the button strip included) and sharing its border
 local function placeBox(frame, box)
     local set = Chat.Settings()
+    local out = set.borderOut
+    local left, right = 0, 0
+    if Chat.SideReach then left, right = Chat.SideReach() end
+    left, right = -PAD - out - left, PAD + out + right
     box:ClearAllPoints()
     box:SetHeight(set.editHeight)
     if set.top then
-        box:SetPoint("BOTTOMLEFT", frame, "TOPLEFT", -PAD, HEAD - 5)
-        box:SetPoint("BOTTOMRIGHT", frame, "TOPRIGHT", PAD, HEAD - 5)
+        -- (tabs standing above the panel keep their place under the line)
+        local y = set.tabsInside and HEAD + out - 1 or HEAD - 1
+        box:SetPoint("BOTTOMLEFT", frame, "TOPLEFT", left, y)
+        box:SetPoint("BOTTOMRIGHT", frame, "TOPRIGHT", right, y)
     else
-        box:SetPoint("TOPLEFT", frame, "BOTTOMLEFT", -PAD, -FOOT + 5)
-        box:SetPoint("TOPRIGHT", frame, "BOTTOMRIGHT", PAD, -FOOT + 5)
+        local y = -FOOT - out + 1
+        box:SetPoint("TOPLEFT", frame, "BOTTOMLEFT", left, y)
+        box:SetPoint("TOPRIGHT", frame, "BOTTOMRIGHT", right, y)
     end
 end
 
@@ -242,7 +273,15 @@ local function wheel(frame, delta)
 end
 
 local function hover(frame, link)
-    if not Chat.Settings().hover or type(link) ~= "string" or UI.Secret(link) then return end
+    if type(link) ~= "string" or UI.Secret(link) then return end
+    local channel = Chat.FullChannel and Chat.FullChannel(link)
+    if channel then
+        GameTooltip:SetOwner(frame, "ANCHOR_CURSOR")
+        GameTooltip:SetText(channel)
+        GameTooltip:Show()
+        return
+    end
+    if not Chat.Settings().hover then return end
     local kind = link:match("^(%a+):")
     if kind ~= "item" and kind ~= "spell" and kind ~= "quest" and kind ~= "enchant" then return end
     GameTooltip:SetOwner(frame, "ANCHOR_CURSOR")
@@ -365,6 +404,14 @@ local function paint(frame, made)
     local box = made.box
     if box then
         placeBox(frame, box)
+        -- the panel's own ground and border, with the tint of the tab strip
+        ground(made.boxBg, set)
+        UI.Paint(made.boxTint, STYLE.bar, set.alpha * 0.8)
+        for i, edge in ipairs(made.boxEdges) do
+            edge:SetColorTexture(r, g, b, a)
+            edge:SetShown(set.border > 0 and set.alpha > 0)
+            if i <= 2 then edge:SetHeight(thick) else edge:SetWidth(thick) end
+        end
         local typed = set.editSize > 0 and set.editSize or made.size + set.font
         local letters = set.editFace == "chat" and face() or Chat.FacePath(set.editFace)
         box:SetFont(letters, typed, "")
@@ -384,7 +431,7 @@ local function dress(frame)
     -- the game's own background and buttons: unseen and not clickable
     for _, region in ipairs({ frame:GetRegions() }) do
         local region_name = region.GetName and region:GetName()
-        if region:GetObjectType() == "Texture" and region_name and region_name:find(name, 1, true) then clear(region) end
+        if region:GetObjectType() == "Texture" and region_name and region_name:find(name, 1, true) then hide(region) end
     end
     local buttons = _G[name .. "ButtonFrame"]
     if buttons then
@@ -413,7 +460,7 @@ local function dress(frame)
     back:SetPoint("BOTTOMRIGHT", PAD, -FOOT)
     -- under everything of the chat: at the chat's own strata the plate was drawn over the tabs and greyed their names
     back:SetFrameStrata("BACKGROUND")
-    back:SetFrameLevel(1)
+    back:SetFrameLevel(0)
     made.back = back
     made.bg = back:CreateTexture(nil, "BACKGROUND")
     made.bg:SetAllPoints()
@@ -432,13 +479,11 @@ local function dress(frame)
         made.box = box
         for _, piece in ipairs(BOX_ART) do clear(_G[name .. "EditBox" .. piece]) end
         clear(box.focusLeft) clear(box.focusMid) clear(box.focusRight)
-        local ground = box:CreateTexture(nil, "BACKGROUND")
-        ground:SetPoint("TOPLEFT", 0, -4)
-        ground:SetPoint("BOTTOMRIGHT", 0, 4)
-        UI.Paint(ground, STYLE.field, 0.97)
-        local rim = CreateFrame("Frame", nil, box)
-        rim:SetAllPoints(ground)
-        lines(rim, "BORDER", STYLE.border)
+        made.boxBg = box:CreateTexture(nil, "BACKGROUND", nil, -2)
+        made.boxBg:SetAllPoints()
+        made.boxTint = box:CreateTexture(nil, "BACKGROUND", nil, -1)
+        made.boxTint:SetAllPoints()
+        made.boxEdges = lines(box, "BORDER", STYLE.border)
         box:SetAltArrowKeyMode(false) -- arrows walk what was typed before, without Alt
     end
 
@@ -482,6 +527,7 @@ end
 
 function Chat.Apply()
     for frame, made in pairs(windows) do paint(frame, made) end
+    raiseTabs()
     layoutTabs()
     if Chat.Sidebar then Chat.Sidebar() end
 end
@@ -524,6 +570,7 @@ local clock = CreateFrame("Frame")
 local wait, shownAlpha, ticks = 0, 1, 0
 local function tick()
     ticks = ticks + 1
+    raiseTabs()
     -- tabs are painted when one is picked, and every two seconds for what the game or the theme changed
     local again = ticks % 10 == 1
     local over, busy = pointed(), typing()

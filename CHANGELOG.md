@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.2.1.76
+
+- Fixed a repeating Lua error from the buff skin when an aura icon is not a plain picture.
+- Chat: the game's own window background no longer shows up behind the panel under the pointer.
+- Chat: channel names are shortened by default ("3. Trade"); point at one to see the full name. The form is picked in Lines > Channel names.
+- Chat: WTS, WTB, WTT, LF, LFM, LFG, LFW and prices (480g, 30s, 1g50s) stand out in their own colours.
+- Chat: the typing line now looks like the bottom of the chat panel: same width, ground and border.
+- Chat: fixed the tabs after Combat Log (Party, Guild and your own windows) being all but invisible behind the panel.
+
 ## 0.2.1.75
 
 - EasyBags is now part of Monra UI by name: the bags addon folder is MonraUIBags. Settings start fresh: set your bags up once more.

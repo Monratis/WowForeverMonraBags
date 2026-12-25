@@ -3,7 +3,7 @@
 ## Category: Monra Addons
 ## Group: MonraUI
 ## Notes: New look: game menu, settings, confirmation boxes, tooltips, addon list, clock and help.
-## Version: 0.2.1.75
+## Version: 0.2.1.76
 ## Author: Monratis
 ## X-License: MIT
 ## LoadOnDemand: 1

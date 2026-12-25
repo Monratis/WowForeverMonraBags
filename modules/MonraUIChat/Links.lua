@@ -38,7 +38,8 @@ local function plain(text)
     end))
 end
 
-function Chat.LinkAddresses(msg)
+-- runs `plain` over the words only: links are left as they are
+function Chat.OutsideLinks(msg, plain)
     local out, at = {}, 1
     while true do
         local from, to = msg:find("|H.-|h.-|h", at)
@@ -49,6 +50,10 @@ function Chat.LinkAddresses(msg)
     end
     out[#out + 1] = plain(msg:sub(at))
     return table.concat(out)
+end
+
+function Chat.LinkAddresses(msg)
+    return Chat.OutsideLinks(msg, plain)
 end
 
 -- a chat line as it reads, without colours, links and pictures

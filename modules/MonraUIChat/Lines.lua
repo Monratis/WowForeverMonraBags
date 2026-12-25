@@ -7,13 +7,18 @@ local Chat = UI.Chat
 
 local SHORT = { GUILD = "G", OFFICER = "O", PARTY = "P", RAID = "R", INSTANCE_CHAT = "I" }
 
+local fullNames = {} -- link target -> the name before it was shortened
+
 local function shortName(id, label)
+    local form = Chat.Settings().channels
     if id:find("^channel:") then
         local number, name = label:match("^(%d+)%.%s*(.+)$")
         if not number then return label end
-        if Chat.Settings().letters then return name:match("^[%z\1-\127\194-\244][\128-\191]*") end
-        return number
+        if form == "letter" then return name:match("^[%z\1-\127\194-\244][\128-\191]*") end
+        if form == "number" then return number end
+        return number .. ". " .. name:gsub("%s+%-%s.*$", "") -- without the zone or realm part
     end
+    if form == "zone" then return label end
     local kind = id:match("^[^:]+")
     local short = SHORT[kind]
     if not short then return label end
@@ -21,6 +26,18 @@ local function shortName(id, label)
         short = short .. "L"
     end
     return short
+end
+
+-- the whole name of a shortened channel link, for its tooltip
+function Chat.FullChannel(link)
+    local id = link:match("^channel:(.+)$")
+    if not id or Chat.Settings().channels == "full" then return end
+    if fullNames[id] then return fullNames[id] end
+    -- a line kept over a reload: ask the game
+    local number = tonumber(id:match("^channel:(%d+)"))
+    if not number or not GetChannelName then return end
+    local _, name = GetChannelName(number)
+    return name and (number .. ". " .. name)
 end
 
 local function stamped(msg)
@@ -31,9 +48,11 @@ end
 -- the line as it is to be shown
 function Chat.Rewrite(msg)
     local set = Chat.Settings()
-    if set.short then
+    if set.channels ~= "full" then
         msg = msg:gsub("(|Hchannel:([^|]-)|h)%[(.-)%]|h", function(open, id, label)
-            return open .. "[" .. shortName(id, label) .. "]|h"
+            local short = shortName(id, label)
+            if short ~= label then fullNames[id] = label end
+            return open .. "[" .. short .. "]|h"
         end)
     end
     if set.stampAll then
@@ -85,28 +104,53 @@ end
 
 function Chat.ColorNames(msg)
     fresh()
-    local out, at = {}, 1
-    local function plain(text)
+    return Chat.OutsideLinks(msg, function(text)
         return (text:gsub("[^%s%p%d]+", function(word)
             local class = known[word]
             local c = class and (CUSTOM_CLASS_COLORS or RAID_CLASS_COLORS)[class]
             if c then return ("|cff%02x%02x%02x%s|r"):format(c.r * 255, c.g * 255, c.b * 255, word) end
         end))
+    end)
+end
+
+-- selling, buying, swapping and looking for people: each has its colour, to be found at a glance
+local LOOKING = "ffd080ff"
+local WORDS = { WTS = "ff40e070", WTB = "ff40c8ff", WTT = "ffffa030", LF = LOOKING, LFM = LOOKING, LFG = LOOKING,
+    LFW = LOOKING }
+local COINS = { g = "ffffd100", s = "ffc7c7cf", c = "ffeda55f" }
+
+local function paint(color, text) return "|c" .. color .. text .. "|r" end
+
+-- "480g", "30s", "1g50s": each part in its coin's colour (nil when the word is no price)
+local function price(word)
+    local out = {}
+    while word ~= "" do
+        local amount, coin, rest = word:match("^(%d[%d%.,]*[kK]?)([gGsScC])(.*)$")
+        if not amount then return end
+        out[#out + 1] = paint(COINS[coin:lower()], amount .. coin)
+        word = rest
     end
-    while true do
-        local from, to = msg:find("|H.-|h.-|h", at)
-        if not from then break end
-        out[#out + 1] = plain(msg:sub(at, from - 1))
-        out[#out + 1] = msg:sub(from, to)
-        at = to + 1
-    end
-    out[#out + 1] = plain(msg:sub(at))
     return table.concat(out)
 end
 
-local function nameFilter(_, _, msg, ...)
-    if not Chat.Settings().namesInText or msg == nil or UI.Secret(msg) then return false end
-    local new = Chat.ColorNames(msg)
+function Chat.ColorTrade(msg)
+    return Chat.OutsideLinks(msg, function(text)
+        return (text:gsub("%f[%w][%w%.,]+", function(found)
+            local word, tail = found:match("^(.-)([%.,]*)$")
+            local upper = word:upper()
+            local color = WORDS[upper] or upper:find("^LF%d+M?$") and LOOKING
+            if color then return paint(color, word) .. tail end
+            local priced = price(word)
+            return priced and priced .. tail
+        end))
+    end)
+end
+
+local function wordFilter(_, _, msg, ...)
+    if msg == nil or UI.Secret(msg) then return false end
+    local set, new = Chat.Settings(), msg
+    if set.namesInText then new = Chat.ColorNames(new) end
+    if set.trade then new = Chat.ColorTrade(new) end
     if new == msg then return false end
     return false, new, ...
 end
@@ -161,7 +205,7 @@ function Chat.StartLines()
     if add then
         for _, event in ipairs({ "SAY", "YELL", "GUILD", "OFFICER", "PARTY", "PARTY_LEADER", "RAID", "RAID_LEADER",
             "WHISPER", "CHANNEL", "INSTANCE_CHAT", "INSTANCE_CHAT_LEADER" }) do
-            add("CHAT_MSG_" .. event, nameFilter)
+            add("CHAT_MSG_" .. event, wordFilter)
         end
     end
     local events = CreateFrame("Frame")
