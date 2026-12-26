@@ -230,10 +230,20 @@ function Net.handlers.B1(sender, d)
         end
     end
     if #items == 0 then return end
-    local messages = P.feedPack(Net.me() or "?", 0, math.random(1, 2 ^ 30), items)
-    while #messages > BACKLOG_PARTS and #items > 1 do
-        for _ = 1, math.max(1, math.floor(#items * 0.3)) do table.remove(items) end
-        messages = P.feedPack(Net.me() or "?", 0, math.random(1, 2 ^ 30), items)
+    -- the newest lines that fit: all of them, or 30% fewer at a time. Tried from the smallest, since packing all of
+    -- them first took long enough to be seen as a stutter.
+    local sizes, size = { #items }, #items
+    while size > 1 do
+        size = size - math.max(1, math.floor(size * 0.3))
+        sizes[#sizes + 1] = size
+    end
+    local messages
+    for i = #sizes, 1, -1 do
+        local newest = {}
+        for k = 1, sizes[i] do newest[k] = items[k] end
+        local tried = P.feedPack(Net.me() or "?", 0, math.random(1, 2 ^ 30), newest)
+        if messages and #tried > BACKLOG_PARTS then break end
+        messages = tried
     end
     answeredAt = now
     for _, message in ipairs(messages) do

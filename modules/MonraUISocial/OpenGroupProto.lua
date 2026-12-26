@@ -422,6 +422,8 @@ function P.b91dec(s)
 end
 
 local function feedClean(s, len) return (clean(s, len):gsub("[~%^]", " ")) end
+-- one batch goes to several players and packing it is the slow part, so the last one is kept
+local lastText, lastPacked
 -- a batch of lines -> its messages
 -- lo, hi: the names this copy is for (strictly between them; "" = open), see Nearby.lua
 function P.feedPack(origin, chan, digest, entries, lo, hi)
@@ -435,7 +437,9 @@ function P.feedPack(origin, chan, digest, entries, lo, hi)
 		end
 	end
 	if #list == 0 then return {} end
-	local packed = P.b91enc(P.lz(table.concat(list, "~")))
+	local text = table.concat(list, "~")
+	if text ~= lastText then lastText, lastPacked = text, P.b91enc(P.lz(text)) end
+	local packed = lastPacked
 	local head = ("T1;%s;%d;%d;"):format(clean(origin, P.NAME_LEN), int(chan, 0, 99999) or 0, int(digest, 0, 2^31) or 0)
 	local range = ";" .. clean(lo or "", P.NAME_LEN) .. ";" .. clean(hi or "", P.NAME_LEN) .. ";"
 	local room = P.MAX_LEN - #head - #range - 10

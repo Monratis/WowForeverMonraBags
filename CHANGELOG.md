@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.1.89
+
+- Group finder, other layers: no more short stutter when the recent chat lines are sent to a player who just logged in, and a little less work passing them on.
+
 ## 0.2.1.88
 
 - Group finder, other layers: switched off and on again, your own listed group is shown to others at once, also after a reload everyone is greeted again, and posts held through a long fight are no longer lost when nobody else passes them on.
