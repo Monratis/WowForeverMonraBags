@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.1.92
+
+- Collections (New look: character windows) painted like our other windows: the pages as words under the title, quiet rows, no brown boards or painted backdrops behind the models.
+- Toys and heirlooms show what you point at, large, on the right; what can be worn is shown on your character.
+- Death recap (New look: menus): the blow that killed you large, and the hits before it with a bar of the health each one took.
+
 ## 0.2.1.91
 
 - Talent window (New look) painted like our other windows: each tree under its own head, clear rims and ranks on every talent, a padlock on a second spec you have not unlocked.

@@ -3,7 +3,7 @@
 ## Category: Monra Addons
 ## Group: MonraUI
 ## Notes: The game's chat in Monra UI's look, with web links you can copy, a copy window for the chat text, a row of buttons at the side and lines kept over a reload.
-## Version: 0.2.1.91
+## Version: 0.2.1.92
 ## Author: Monratis
 ## X-License: MIT
 ## LoadOnDemand: 1
