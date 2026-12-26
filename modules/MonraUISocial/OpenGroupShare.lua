@@ -275,16 +275,26 @@ local function inTrade()
     return false
 end
 
+-- somebody else on our layer says they report these
+local function reportedByOthers(what)
+    local now = time()
+    for _, at in pairs(claims[what]) do
+        if now - at < CLAIM_KEEP then return true end
+    end
+    return false
+end
+
 local function reportLines()
     local mine, now = Net.Shard(), time()
     if #pending == 0 or Net.Quiet() then return end
     if not on() or not Net.Shares("noLines") or mine <= 0 then wipe(pending) return end
     local lfg, trade = mayReport("c"), inTrade() and mayReport("t")
     local items, what = {}, {}
+    -- lines held through a fight or an instance: old ones are dropped only when somebody else reports
+    local keep = { l = reportedByOthers("c") and LINE_STALE or REPEAT, t = reportedByOthers("t") and LINE_STALE or REPEAT }
     for i = #pending, 1, -1 do
         local line = pending[i]
-        -- (old ones, held through a fight or an instance, have been reported by somebody else)
-        if now - line.got <= LINE_STALE and (line.kind == "l" and lfg or line.kind == "t" and trade) then
+        if now - line.got <= keep[line.kind] and (line.kind == "l" and lfg or line.kind == "t" and trade) then
             line.age, what[line.kind] = now - line.got, true
             items[#items + 1] = line
             sentKeys[line.key] = now

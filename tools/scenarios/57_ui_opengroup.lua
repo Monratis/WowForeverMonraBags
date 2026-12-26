@@ -287,7 +287,16 @@ sent = {}
 hear("H1;12;30;0.6.3", "Another One")
 pass(10)
 assert(#sent == 0 and #Net.Rows() == 0 and saved.opengroup.off, "off means off")
+assert(#saved.opengroup.told.Alliance > 0, "who heard the goodbye is kept over a reload")
+sent, entry = {}, true
 Net.SetOn(true)
+pass(10)
+assert(sent[1] and sent[1].message:sub(1, 3) == "L1;", "switched back on, our listing goes first: "
+    .. tostring(sent[1] and sent[1].message))
+assert(#saved.opengroup.told.Alliance == 0 and sentTo("Ola Nowak", "H1;47;20;0.6.3"), "and they are greeted again")
+entry = false
+frame.scripts.OnEvent(frame, "LFG_LIST_ACTIVE_ENTRY_UPDATE")
+pass(60)
 
 -- with OpenGroup installed we only read its lists
 theirs, sent = true, {}

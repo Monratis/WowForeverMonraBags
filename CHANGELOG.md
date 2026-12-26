@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.1.88
+
+- Group finder, other layers: switched off and on again, your own listed group is shown to others at once, also after a reload everyone is greeted again, and posts held through a long fight are no longer lost when nobody else passes them on.
+
 ## 0.2.1.87
 
 - Group finder: groups from other layers, over the network of the OpenGroup addon (https://github.com/openmap-world/opengroup, MIT). Their players and ours see each other's listed groups and LookingForGroup posts.

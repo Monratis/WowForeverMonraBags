@@ -285,7 +285,7 @@ local function tellGroup(force)
     pcall(C_ChatInfo.SendAddonMessage, P.PREFIX, message, IsInRaid() and "RAID" or "PARTY")
 end
 
-local function announce()
+local function announce(urgent)
     tellGroup(false)
     local message = ownMessage()
     if not message then return end
@@ -294,7 +294,7 @@ local function announce()
     table.sort(names)
     for _ = 1, math.min(ANNOUNCE_PEERS, #names) do
         announceAt = (announceAt - 1) % #names + 1
-        send(names[announceAt], message)
+        send(names[announceAt], message, false, urgent)
         announceAt = announceAt + 1
     end
 end
@@ -311,7 +311,7 @@ local function delist(urgent)
 end
 
 -- told again only when what it says changes (the timer keeps it alive)
-local function ownChanged()
+local function ownChanged(urgent)
     if not active() then return end
     local listing, unreadable = ownListing()
     if unreadable then return end
@@ -320,7 +320,7 @@ local function ownChanged()
     if mine and mine.says == says then return end
     saved.seq = saved.seq + 1
     mine = { seq = saved.seq, says = says }
-    announce()
+    announce(urgent)
     tellGroup(true)
     return true
 end
@@ -777,10 +777,11 @@ function Net.SetOn(on)
         -- goodbyes still waiting are taken back, and whoever heard one is greeted again
         wipe(relayQ)
         if active() then
+            -- our own listing first: the greetings below may take a minute or two to go out
+            ownChanged(not quiet())
             for _, name in ipairs(told) do send(name, P.hello(Net.Shard(), level()), false, true) end
             wipe(told)
             hello()
-            ownChanged()
         end
     else
         -- what was waiting is dropped; our group is said to be gone while we still may speak
@@ -807,6 +808,10 @@ function Net.Start()
     local faction = UnitFactionGroup("player") or "?"
     saved.peers[faction] = saved.peers[faction] or {}
     peers = saved.peers[faction]
+    -- kept over a reload, so that switching back on still reaches whoever heard the goodbye
+    saved.told = saved.told or {}
+    saved.told[faction] = saved.told[faction] or {}
+    told = saved.told[faction]
     started = true
 
     C_ChatInfo.RegisterAddonMessagePrefix(P.PREFIX)
