@@ -100,3 +100,14 @@ window must look right without them.
 - Aggro colours must not look like the purple DoT piece on the bar.
 - Quest progress is a tab on the right end of the bar.
 - Aggro signals inform and never nag: nothing blinks or repeats, the vibration is one short tap, off by default.
+
+## Group finder window (user's verdicts, 2026-12-26)
+
+- Rejected: a strong gold band on the clicked row. The click is barely marked; what stands out (green line and
+  "asked ... ago") is who has been written to or invited.
+- Rejected: a brush stroke that ends in a straight cut. Both ends of `stroke.tga` are torn.
+- Rejected: the game's role atlases on our paint. Tank, heal and damage are our own `role_*.tga`.
+- Our large window is the default group finder.
+- Rejected: exclusions on a separate page, and flat black / red boxes as the cells of a table. Accepted direction:
+  the roles-and-classes table in the left column, role icons straight on the paint, a brushed red cross (`ban.tga`)
+  over the one left out.

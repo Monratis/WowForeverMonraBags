@@ -437,19 +437,27 @@ end
 -- The roles: the icon alone, lit when it is picked, its name under it. The check box under it stays where the game has
 -- it, only unseen: a click on it or on the icon picks the role as before.
 ---------------------------------------------------------------------------
-local ROLES = { { "Tank", "TANK", "Tank" }, { "Healer", "HEALER", "Healer" }, { "DPS", "DAMAGER", "Damage" } }
+local ROLES = { { "Tank", "TANK", "Tank", "tank" }, { "Healer", "HEALER", "Healer", "heal" },
+    { "DPS", "DAMAGER", "Damage", "dps" } }
+
+-- our own painted role icons: tank, heal, dps
+local function roleArt(texture, kind)
+    texture:SetTexture(MEDIA .. "role_" .. kind .. ".tga")
+    texture:SetTexCoord(0, 1, 0, 1)
+end
 
 local function paintRole(b)
     local ours = made[b]
     if not ours then return end
     local picked = b.CheckButton and b.CheckButton:GetChecked() and true or false
     local icon = b.GetNormalTexture and b:GetNormalTexture()
-    for _, region in ipairs({ icon or false, b.Background or false }) do
-        if region then
-            region:SetDesaturated(not picked)
-            region:SetAlpha(picked and 1 or 0.45)
-        end
+    if icon then
+        roleArt(icon, ours.art)
+        icon:SetDesaturated(not picked)
+        icon:SetAlpha(picked and 1 or 0.45)
     end
+    -- our icon carries its own rim: the game's plate under it goes
+    if b.Background then b.Background:SetAlpha(0) end
     ours.glow:SetShown(picked)
     local c = picked and CREAM or MUTED
     ours.text:SetTextColor(c[1], c[2], c[3])
@@ -463,7 +471,7 @@ local function roles(listing, frame)
             if b and b.CheckButton then
                 local ours = made[b]
                 if not ours then
-                    ours = { glow = piece(b, "BACKGROUND", -8, "glow.tga", 0.94, 0.7, 0.27, 0.8) }
+                    ours = { glow = piece(b, "BACKGROUND", -8, "glow.tga", 0.94, 0.7, 0.27, 0.8), art = info[4] }
                     made[b] = ours
                     ours.glow:SetPoint("TOPLEFT", -18, 18)
                     ours.glow:SetPoint("BOTTOMRIGHT", 18, -18)
@@ -563,7 +571,7 @@ local function tally(row, ours, id, picked, gone)
         ours.counts = {}
         for i, info in ipairs(ROLE_ICONS) do
             local icon = row:CreateTexture(nil, "ARTWORK")
-            icon:SetAtlas("groupfinder-icon-role-large-" .. info[2])
+            roleArt(icon, info[2])
             icon:SetSize(22, 22)
             mine(icon)
             ours.counts[i] = { icon = icon, number = words(row, 14, BODY, CREAM, "LEFT") }
@@ -604,6 +612,56 @@ local function glow(region, alpha)
     region:SetPoint("BOTTOMRIGHT", 10, -4)
 end
 
+---------------------------------------------------------------------------
+-- Who has been written to or invited, by whatever button: the rows of those listings are marked
+---------------------------------------------------------------------------
+local Asked = { at = {}, listeners = {}, GREEN = { 0.45, 0.85, 0.45 } }
+UI.Asked = Asked
+
+local function person(name)
+    if UI.Secret(name) or type(name) ~= "string" or name == "" then return nil end
+    local who, realm = name:match("^([^-]+)-(.+)$")
+    if who and GetNormalizedRealmName and realm == GetNormalizedRealmName() then return who end
+    return name
+end
+
+function Asked.Note(name)
+    name = person(name)
+    if not name then return end
+    Asked.at[name] = GetTime()
+    for _, fn in ipairs(Asked.listeners) do UI.Try(fn) end
+end
+
+-- seconds since, or nil
+function Asked.Since(name)
+    name = person(name)
+    local at = name and Asked.at[name]
+    return at and GetTime() - at or nil
+end
+
+function Asked.Words(seconds)
+    return seconds < 60 and "asked just now" or ("asked " .. math.floor(seconds / 60) .. " m ago")
+end
+
+if hooksecurefunc and C_ChatInfo and C_ChatInfo.SendChatMessage then
+    hooksecurefunc(C_ChatInfo, "SendChatMessage", function(_, kind, _, target)
+        if not UI.Secret(kind) and kind == "WHISPER" then Asked.Note(target) end
+    end)
+end
+if hooksecurefunc and C_PartyInfo and C_PartyInfo.InviteUnit then
+    hooksecurefunc(C_PartyInfo, "InviteUnit", Asked.Note)
+end
+
+-- the clicked row only tells what the buttons act on: barely there
+local PICKED = 0.05
+local function bar(row, x, inset)
+    local line = piece(row, "BACKGROUND", -3, nil, Asked.GREEN[1], Asked.GREEN[2], Asked.GREEN[3], 0.9)
+    line:SetPoint("TOPLEFT", x, -inset)
+    line:SetPoint("BOTTOMLEFT", x, inset)
+    line:SetWidth(2)
+    return line
+end
+
 local function entry(row)
     if not row or (row.IsForbidden and row:IsForbidden()) then return end
     local activity, name = row.ActivityName, row.Name
@@ -616,6 +674,7 @@ local function entry(row)
         ours.ink = piece(row, "BACKGROUND", -7, "ink.tga", 1, 1, 1, 0.92)
         ours.ink:SetPoint("TOPLEFT", 0, -3)
         ours.ink:SetPoint("BOTTOMRIGHT", 0, 3)
+        ours.bar = bar(row, 14, 12)
         ours.title = words(row, 18, HEADLINE, CREAM, "LEFT")
         ours.title:SetWidth(240)
         ours.leader = words(row, 13, BODY, CREAM, "LEFT")
@@ -634,7 +693,7 @@ local function entry(row)
         "NewPlayerFriendlyIcon", "PlaystyleLabel" }) do
         clear(row[key])
     end
-    glow(row.Selected, 0.3)
+    glow(row.Selected, PICKED)
     glow(row.Highlight, 0.2)
     local picked = row.Selected and row.Selected:IsShown() and true or false
     local gone = not UI.Secret(row.isDelisted) and row.isDelisted and true or false
@@ -667,6 +726,9 @@ local function entry(row)
     if not UI.Secret(style) and style and style ~= "" then
         line = line == "" and style or line .. "  " .. style
     end
+    local since = info and Asked.Since(info.name)
+    ours.bar:SetShown(since ~= nil)
+    if since then line = line .. "  |cff73d973" .. Asked.Words(since) .. "|r" end
     ours.level:SetText(line)
     local lit = picked and CREAM or MUTED
     ours.level:SetTextColor(lit[1], lit[2], lit[3])
@@ -723,7 +785,7 @@ local function player(row)
         ours.ink = piece(row, "BACKGROUND", -6, "ink.tga", 1, 1, 1, 1)
         ours.ink:SetPoint("TOPLEFT", -8, -4)
         ours.ink:SetPoint("BOTTOMRIGHT", 4, 3)
-        ours.picked = piece(row, "BACKGROUND", -5, "stroke.tga", 0.9, 0.65, 0.24, 0.38)
+        ours.picked = piece(row, "BACKGROUND", -5, "stroke.tga", 0.9, 0.65, 0.24, PICKED)
         ours.picked:SetPoint("TOPLEFT", -10, 4)
         ours.picked:SetPoint("BOTTOMRIGHT", 0, -4)
         ours.hover = piece(row, "HIGHLIGHT", 0, "stroke.tga", GOLD[1], GOLD[2], GOLD[3], 0.12)
@@ -1083,12 +1145,19 @@ local function keepPlace(frame)
     place(frame, true)
 end
 
+-- the painted pieces, for our own large window (Finder.lua)
+UI.FinderArt = { piece = piece, face = face, MEDIA = MEDIA, HEADLINE = HEADLINE, BODY = BODY, GOLD = GOLD,
+    CREAM = CREAM, MUTED = MUTED, roleArt = roleArt }
+
 UI.Module("skinsocial", function()
     Skin.When("LFGParentFrame", function() keepPlace(LFGParentFrame) end)
     -- the game redraws a row whenever its group changes: dressed again in the same instant
     Skin.When("LFGBrowseFrame", function()
         if _G.LFGBrowseSearchEntry_Update then
             hooksecurefunc("LFGBrowseSearchEntry_Update", function(row) UI.Try(entry, row) end)
+            Asked.listeners[#Asked.listeners + 1] = function()
+                if _G.LFGBrowseFrame and _G.LFGBrowseFrame:IsShown() then entries(_G.LFGBrowseFrame.ScrollBox) end
+            end
         end
         if _G.LFGBrowseSearchEntry_SetSelection then
             hooksecurefunc("LFGBrowseSearchEntry_SetSelection", function(row) UI.Try(entry, row) end)

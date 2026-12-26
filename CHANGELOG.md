@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.2.1.85
+
+- New large Group Finder window (New look), opened by the group finder key; /mgf opens it too. "List my group" and "Who" still lead to the game's own pages.
+- Group finder: every listing with its group and roles, where the leader is and how long the walk to the dungeon takes (Quest Buddy 1.0.0.240 or newer; without it, how many zones away).
+- Group finder: ask to join, whisper or invite with one click; the messages are yours to change.
+- Group finder: one table of roles and classes to filter by, and to cross a class out of a role for good.
+- Group finder, collecting a group: the empty places, who wrote to you, and "Invite next" for whoever fits.
+- Group finder: the groups you have already written to are marked.
+- New role icons for tank, healer and damage; brush strokes no longer end in a straight cut.
+
 ## 0.2.1.84
 
 - Group finder (New look: friends, guild and communities) repainted like the game menu: a torn canvas, the title on a stroke of gold, the three pages as tabs under it.

@@ -3,7 +3,7 @@
 ## Category: Monra Addons
 ## Group: MonraUI
 ## Notes: New look: friends, guild and communities, group finder, tabard and guild papers.
-## Version: 0.2.1.84
+## Version: 0.2.1.85
 ## Author: Monratis
 ## X-License: MIT
 ## LoadOnDemand: 1
@@ -14,6 +14,11 @@ Social.lua
 SocialWindow.lua
 Communities.lua
 GroupFinder.lua
+FinderZones.lua
+Finder.lua
+FinderFilters.lua
+FinderMessages.lua
+FinderLead.lua
 Tabard.lua
 GuildRegistrar.lua
 Petition.lua
