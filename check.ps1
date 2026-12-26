@@ -77,6 +77,11 @@ if ($LASTEXITCODE -ne 0) { $problems++ }
 Write-Host "4. Simulator scenarios (tools/scenarios, run against a fake WoW client)" -ForegroundColor Cyan
 lua tools/sim/run.lua
 if ($LASTEXITCODE -ne 0) { $problems++ }
+Write-Host "5. Talent plan tests (tools/talents)" -ForegroundColor Cyan
+foreach ($test in "test_talent_plan.lua", "test_talent_plan_ui.lua") {
+    lua "tools/talents/$test"
+    if ($LASTEXITCODE -ne 0) { $problems++ }
+}
 Pop-Location
 
 if ($problems -eq 0) { Write-Host "`nAll checks passed." -ForegroundColor Green; exit 0 }

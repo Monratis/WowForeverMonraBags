@@ -3,7 +3,6 @@ local _, ns = ...
 local L = ns.L
 local FormatMoney = ns.FormatMoney
 local CreateInsetBorder = ns.CreateInsetBorder
-local SetInsetBorderColor = ns.SetInsetBorderColor
 local SaveWindowPos = ns.SaveWindowPos
 local RestoreWindowPos = ns.RestoreWindowPos
 local SettleWindowPos = ns.SettleWindowPos
@@ -72,11 +71,6 @@ local function CloseBankInteraction()
     end
 end
 
-local function HasLockedButtons()
-    return InCombatLockdown and InCombatLockdown() and #_buttons > 0
-        and _buttons[1].IsProtected and _buttons[1]:IsProtected()
-end
-
 local function GetOrCreateCarrierParent(bagID)
     local p = _bankParents[bagID]
     if p then return p end
@@ -108,15 +102,7 @@ local function ReleaseGridWidgets(stashParent, keepPainted)
 end
 
 local function AcquireSectionHeader(idx)
-    local h = _sectionHeaders[idx]
-    if h then return h end
-
-    h = CreateFrame("Button", nil, _content)
-    h:SetHeight(Data.SECTION_HDR_H)
-    Theme.CreateSectionCaption(h)
-
-    _sectionHeaders[idx] = h
-    return h
+    return Theme.AcquireSectionHeader(_sectionHeaders, _content, idx, Data.SECTION_HDR_H)
 end
 
 -------------------------------------------------------------------------------
@@ -791,7 +777,7 @@ local function EnsureFrame()
         if not (BagWindow and BagWindow.IsShown and BagWindow.IsShown()) then
             Select.ExitMode()
         end
-        if not HasLockedButtons() then
+        if not Slots.HasLockedButtons(_buttons) then
             ReleaseGridWidgets(_frame)
         else
             _dirty = true
@@ -859,7 +845,7 @@ function BankWindow.Refresh(keepTiles)
     if not _frame or not _frame:IsShown() or not _bankOpen then return end
 
     local ownScale = Data.GetSetting("bagScale") or 1.0
-    local scale = ns.SetWindowScale(_frame, ownScale)
+    ns.SetWindowScale(_frame, ownScale)
 
     local cols = math.max(MIN_COLS, math.min(MAX_COLS, Data.GetSetting("bankColumns") or 14))
     local slotSize = Data.SLOT_SIZE
@@ -877,7 +863,7 @@ function BankWindow.Refresh(keepTiles)
         Offline.CaptureBankSnapshot()
     end
 
-    if HasLockedButtons() then
+    if Slots.HasLockedButtons(_buttons) then
         _dirty = true
         _sidebar:Rebuild(scan.counts, scan.totalItems)
         local sbW = _sidebar:GetWidthPx()

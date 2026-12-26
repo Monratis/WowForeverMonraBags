@@ -905,3 +905,14 @@ ns.Theme = {
     OnRestyle = OnRestyle,
     Restyle = Restyle,
 }
+
+-- The idx-th section heading of a window's pool, created on first use.
+function ns.Theme.AcquireSectionHeader(pool, parent, idx, height)
+    local h = pool[idx]
+    if h then return h end
+    h = CreateFrame("Button", nil, parent)
+    h:SetHeight(height)
+    CreateSectionCaption(h)
+    pool[idx] = h
+    return h
+end

@@ -8,7 +8,6 @@ local HideWidgetTooltip = ns.HideWidgetTooltip
 local Theme = ns.Theme
 local Categories = ns.CategoryManager
 local Data = ns.Data
-local Slots = ns.Slots
 
 local Selector = {}
 ns.Select = Selector

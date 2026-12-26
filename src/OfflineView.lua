@@ -60,15 +60,7 @@ local function ReleaseWidgets(keepPainted)
 end
 
 local function AcquireSectionHeader(idx)
-    local h = _sectionHeaders[idx]
-    if h then return h end
-
-    h = CreateFrame("Button", nil, _content)
-    h:SetHeight(Data.SECTION_HDR_H)
-    Theme.CreateSectionCaption(h)
-
-    _sectionHeaders[idx] = h
-    return h
+    return Theme.AcquireSectionHeader(_sectionHeaders, _content, idx, Data.SECTION_HDR_H)
 end
 
 local function ItemMatchesSearch(data, q, catName)
@@ -316,7 +308,7 @@ function OfflineView.Refresh(keepTiles)
     Data.ReleaseAllSlotTables("offline")
 
     local ownScale = Data.GetSetting("bagScale") or 1.0
-    local scale = ns.SetWindowScale(_frame, ownScale)
+    ns.SetWindowScale(_frame, ownScale)
 
     local snap = Offline.GetSnapshot()
     local slotSize = Data.SLOT_SIZE

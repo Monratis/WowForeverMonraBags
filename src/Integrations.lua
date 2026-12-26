@@ -1,6 +1,5 @@
 local _, ns = ...
 
-local L = ns.L
 local Data = ns.Data
 local Theme = ns.Theme
 

@@ -122,3 +122,9 @@ window must look right without them.
 - Layout: the user chose A, the three columns (`all_screens.py`). Page names as bare words on the paint were rejected (they do not look clickable); proposal in `tabs.py`, awaiting a verdict: outlined tabs standing on the header rule, the open one taller and lit from below.
 
 Built in 0.2.1.90 (`modules/MonraUITrade/Auction*.lua`): layout A with these buttons and tabs. Differences from the mockups that came from reading it in the game renderer: lettering has a soft shadow instead of an outline (the outline ran the letters together), quality colours are lifted towards white, and a "Game window" link stands above the tabs for other addons.
+
+## Talent window and planner (mockups in `D:\ai\visuals\talent-plan`, 2026-12-26)
+
+- Accepted: layout A (`a_painted.png`), one canvas for the trees and the path column on the right.
+- Rejected: the planner on flat boxed columns; small dark talents without a rank; kind of square pictures inside a round ring (tree icons are round); gold lettering on a gold stroke and small grey print (unreadable).
+- The column must not cost legibility: the window slides left first and shrinks only when it still cannot fit.

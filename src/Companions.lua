@@ -4,7 +4,6 @@
 local _, ns = ...
 
 local IsSecret = ns.IsSecret
-local Data = ns.Data
 
 local Companions = {}
 ns.Companions = Companions

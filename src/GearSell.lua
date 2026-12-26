@@ -15,7 +15,6 @@ ns.GearSell = GearSell
 
 local GetItemInfoFn = C_Item and C_Item.GetItemInfo
 local GetItemInfoInstantFn = C_Item and C_Item.GetItemInfoInstant
-local GetPurchaseInfoFn = C_Container and C_Container.GetContainerItemPurchaseInfo
 
 local QUALITY_GREEN, QUALITY_BLUE = 2, 3
 local AUCTION_CUT = 0.05   -- the auction house keeps 5% of the sale price
@@ -72,13 +71,6 @@ end
 local function IsUpgrade(link)
     if not (Upgrades and Upgrades.IsSureUpgrade) then return false end
     return (Upgrades.IsSureUpgrade(link))
-end
-
-local function IsRefundable(bag, slot)
-    if not GetPurchaseInfoFn then return false end
-    local purchase = GetPurchaseInfoFn(bag, slot, false)
-    if not purchase or IsSecret(purchase.refundSeconds) then return purchase ~= nil end
-    return (purchase.refundSeconds or 0) > 0
 end
 
 -- Price verdict for one item: true when the vendor price is as good as it gets. The second result says why,
@@ -138,7 +130,7 @@ function GearSell.Explain(info, link, bag, slot)
     if Categories:IsProtectedFromSale(itemID, link, bag, slot) then
         return false, "protected (pinned, in a set, quest item or special bag)"
     end
-    if IsRefundable(bag, slot) then return false, "still refundable" end
+    if Data.IsRefundable(bag, slot) then return false, "still refundable" end
     if not GearSell.PricesAreFresh() then return false, "auction prices are missing or too old" end
     if IsUpgrade(link) then return false, "Pawn or GearQuest calls it an upgrade" end
     return PriceVerdict(link, quality, vendor, info.isBound == true)

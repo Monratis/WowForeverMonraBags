@@ -89,6 +89,7 @@ local GetLinkFn       = C_Container.GetContainerItemLink
 local GetBagNameFn    = C_Container.GetBagName
 
 local GetItemInfoCompat = C_Item.GetItemInfo
+local GetPurchaseInfoFn = C_Container and C_Container.GetContainerItemPurchaseInfo
 local GetItemInfoInstantCompat = C_Item.GetItemInfoInstant
 local GetDetailedItemLevelInfoCompat = C_Item.GetDetailedItemLevelInfo
 
@@ -336,7 +337,6 @@ ns.TogglePin    = TogglePin
 -------------------------------------------------------------------------------
 
 local _recentItems = {}   -- [itemID] = GetTime() when acquired
-local _recentGained = {}  -- [itemID] = cumulative picked-up count
 local _prevCounts = {}    -- [itemID] = last seen bag total
 local _recentBaselineTaken = false
 
@@ -373,13 +373,11 @@ local function UpdateRecent(cur)
         local prev = _prevCounts[id] or 0
         if count > prev then
             _recentItems[id] = now
-            _recentGained[id] = (_recentGained[id] or 0) + (count - prev)
         end
     end
     for id in pairs(_recentItems) do
         if not cur[id] then
             _recentItems[id] = nil
-            _recentGained[id] = nil
         end
     end
     _prevCounts = cur
@@ -389,13 +387,8 @@ function Data.IsRecentItem(itemID)
     return itemID ~= nil and _recentItems[itemID] ~= nil
 end
 
-function Data.GetRecentGained(itemID)
-    return itemID and _recentGained[itemID] or nil
-end
-
 function Data.ClearRecentItems()
     for k in pairs(_recentItems) do _recentItems[k] = nil end
-    for k in pairs(_recentGained) do _recentGained[k] = nil end
 end
 
 -------------------------------------------------------------------------------
@@ -1249,15 +1242,6 @@ local function OrderTableForKey(key)
     return GetVisualOrder(), key
 end
 
-function Data.SaveCategoryOrder(key, items)
-    local tbl, k = OrderTableForKey(key)
-    local list = {}
-    for i, d in ipairs(items) do
-        list[i] = (d.info and d.info.itemID) or 0
-    end
-    tbl[k] = list
-end
-
 function Data.ApplySavedOrder(key, items)
     local tbl, k = OrderTableForKey(key)
     local saved = tbl[k]
@@ -1292,34 +1276,17 @@ function Data.ApplySavedOrder(key, items)
     end)
 end
 
-function Data.ClearGroupOrder(groupName)
-    if not groupName then return end
-    GetVisualOrder()[groupName] = nil
-end
-
 -------------------------------------------------------------------------------
---  Expansion buckets & Bag display naming
+--  Bag display naming
 -------------------------------------------------------------------------------
 
-function Data.BuildExpansionBuckets(items)
-    local byExp = {}
-    local expOrder = {}
-    for _, d in ipairs(items) do
-        local expID = d._expacID or 0
-        if not d._expacID and d.itemLink and GetItemInfoCompat then
-            local _, _, _, _, _, _, _, _, _, _, _, _, _, _, expacID = GetItemInfoCompat(d.itemLink)
-            expID = expacID or 0
-            d._expacID = expID
-        end
-        if not byExp[expID] then
-            byExp[expID] = {}
-            expOrder[#expOrder + 1] = expID
-        end
-        local bucket = byExp[expID]
-        bucket[#bucket + 1] = d
-    end
-    table.sort(expOrder, function(a, b) return a > b end)
-    return byExp, expOrder
+-- A vendor purchase that can still be returned is never sold. A hidden refund time counts as refundable.
+function Data.IsRefundable(bag, slot)
+    if not GetPurchaseInfoFn then return false end
+    local purchase = GetPurchaseInfoFn(bag, slot, false)
+    if not purchase then return false end
+    if IsSecret(purchase.refundSeconds) then return true end
+    return type(purchase.refundSeconds) == "number" and purchase.refundSeconds > 0
 end
 
 function Data.BagDisplayName(bagID)
@@ -1331,20 +1298,6 @@ function Data.BagDisplayName(bagID)
     local name = GetBagNameFn and GetBagNameFn(bagID)
     if name and name ~= "" then return name end
     return L("bag_n", bagID)
-end
-
-function Data.HasPinnedItems(items)
-    for _, d in ipairs(items) do
-        if d.pinned then return true end
-    end
-    return false
-end
-
-function Data.HasRecentItems(items)
-    for _, d in ipairs(items) do
-        if d.isRecent then return true end
-    end
-    return false
 end
 
 -------------------------------------------------------------------------------
@@ -1401,12 +1354,6 @@ function Data.ToggleBagHidden(bag)
     end
     ns.db.hiddenBags[bag] = true
     return true
-end
-
-function Data.ClearHiddenBags()
-    if ns.db and ns.db.hiddenBags then
-        wipe(ns.db.hiddenBags)
-    end
 end
 
 -- Keyed by the bag family bitmask GetContainerNumFreeSlots returns.

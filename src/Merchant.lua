@@ -16,7 +16,6 @@ ns.Merchant = Merchant
 local GetSlotsFn = C_Container.GetContainerNumSlots
 local GetContainerItemInfoFn = C_Container and C_Container.GetContainerItemInfo
 local GetLinkFn = C_Container.GetContainerItemLink
-local GetPurchaseInfoFn = C_Container and C_Container.GetContainerItemPurchaseInfo
 local UseItemFn = C_Container.UseContainerItem
 local GetItemInfoFn = C_Item.GetItemInfo
 
@@ -64,14 +63,6 @@ end
 --  Safe SellJunk sweep (respects pins, sets, special bags, refundable items)
 -------------------------------------------------------------------------------
 
-local function IsRefundable(bag, slot)
-    if not GetPurchaseInfoFn then return false end
-    local purchase = GetPurchaseInfoFn(bag, slot, false)
-    if not purchase then return false end
-    if IsSecret(purchase.refundSeconds) then return true end
-    return type(purchase.refundSeconds) == "number" and purchase.refundSeconds > 0
-end
-
 local function IsSlotInEquipmentSet(bag, slot, setGear)
     if setGear[bag * 1000 + slot] then return true end
     if C_Container and C_Container.GetContainerItemEquipmentSetInfo then
@@ -79,14 +70,6 @@ local function IsSlotInEquipmentSet(bag, slot, setGear)
         if IsSecret(inSet) or inSet then return true end
     end
     return false
-end
-
-local function SlotStartsQuest(bag, slot)
-    if not (C_Container and C_Container.GetContainerItemQuestInfo) then return false end
-    local q = C_Container.GetContainerItemQuestInfo(bag, slot)
-    if not q then return false end
-    if IsSecret(q.questID) or IsSecret(q.isActive) then return true end
-    return q.questID ~= nil
 end
 
 -- What may be sold from one slot: nil when it is not junk; false when it is junk that has to stay; else the entry
@@ -106,7 +89,7 @@ local function Judge(bag, slot, setGear, sellGear)
     if IsSecret(info.hasNoValue) or IsSecret(info.hasLoot) or IsSecret(info.stackCount)
         or Data.IsItemPinned(link, itemID) or IsSlotInEquipmentSet(bag, slot, setGear)
         or info.hasNoValue or info.hasLoot
-        or QuestNeedsItem(itemID) or SlotStartsQuest(bag, slot) or IsRefundable(bag, slot) then
+        or QuestNeedsItem(itemID) or ns.SlotStartsQuest(bag, slot) or Data.IsRefundable(bag, slot) then
         return false
     end
     local query = link or itemID

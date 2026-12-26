@@ -229,7 +229,6 @@ provider = MonraConflicts:New({
 
 -- True while the player gave this feature to an external addon whose copy really runs.
 function Conflicts.Yields(feature) return provider:Yields(feature) end
-function Conflicts.ApplyChoices() provider:Apply() end
 function Conflicts.Entries() return provider:Handled() end
 function Conflicts.CenterRows() return provider:Rows() end
 function Conflicts.MarkAsked(id) provider:MarkAsked(id) end

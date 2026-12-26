@@ -1,7 +1,6 @@
 local _, ns = ...
 
 local L = ns.L
-local CreateInsetBorder = ns.CreateInsetBorder
 local RegisterEscapeClose = ns.RegisterEscapeClose
 local Theme = ns.Theme
 local Data = ns.Data
@@ -25,11 +24,6 @@ local _buttons = {}
 local _previewButtons = {}
 local _emptySlots = {}
 local _dirty = false
-
-local function HasLockedButtons()
-    return InCombatLockdown and InCombatLockdown() and #_buttons > 0
-        and _buttons[1].IsProtected and _buttons[1]:IsProtected()
-end
 
 local function ReleaseButtons()
     Slots.ReleaseItemButtons(_buttons, _frame)
@@ -79,7 +73,7 @@ local function EnsureFrame()
 
     f:SetScript("OnShow", function() Keyring.Refresh() end)
     f:SetScript("OnHide", function()
-        if not HasLockedButtons() then
+        if not Slots.HasLockedButtons(_buttons) then
             ReleaseButtons()
         else
             _dirty = true
@@ -120,7 +114,7 @@ function Keyring.Refresh()
         _dirty = true
         return
     end
-    if HasLockedButtons() then
+    if Slots.HasLockedButtons(_buttons) then
         _dirty = true
         for _, btn in ipairs(_buttons) do
             Slots.UpdateButtonCombatState(btn)

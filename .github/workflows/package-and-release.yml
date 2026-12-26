@@ -76,6 +76,11 @@ jobs:
       - name: Run simulator scenarios
         run: lua tools/sim/run.lua
 
+      - name: Run talent plan tests
+        run: |
+          lua tools/talents/test_talent_plan.lua
+          lua tools/talents/test_talent_plan_ui.lua
+
       - name: Setup Luarocks
         uses: leafo/gh-actions-luarocks@v6
 

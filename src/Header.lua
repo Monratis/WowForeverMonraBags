@@ -847,18 +847,9 @@ function Header.Create(parent, opts)
         searchWrap:SetPoint("LEFT", sb, "TOPRIGHT", 10, BUTTON_ROW_Y + TITLE_ROW_H)
     end
 
-    function hdr:SetTitle(txt)
-        title:SetText(txt)
-        self:UpdateEmblems()
-    end
-
     function hdr:ClearSearch()
         searchBox:SetText("")
         searchBox:ClearFocus()
-    end
-
-    function hdr:GetSearchText()
-        return searchBox:GetText() or ""
     end
 
     hdr:UpdateButtons()

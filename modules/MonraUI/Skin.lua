@@ -902,23 +902,31 @@ end
 -- a painted window: a round canvas under it that reaches `raise` above the frame for the title, no box and no lines
 local MEDIA_PATH = "Interface\\AddOns\\MonraUI\\media\\"
 local painted = setmetatable({}, { __mode = "k" }) -- frame -> its textures
-local function canvas(frame, raise, words)
+local extended = setmetatable({}, { __mode = "k" }) -- frame -> how far its canvas reaches past the right edge
+
+-- a side panel of ours lies on the same canvas: it grows to the right by `right` (0 puts it back)
+function Skin.Extend(frame, right) extended[frame] = right end
+
+-- wide: the round, worn canvas of the large windows, its rim outside the frame so nothing written lies on it
+local function canvas(frame, raise, words, wide)
     local art = painted[frame]
     if not art then
         art = { bg = frame:CreateTexture(nil, "BACKGROUND", nil, -8) }
         painted[frame] = art
-        art.bg:SetTexture(MEDIA_PATH .. "canvas.tga")
-        art.bg:SetPoint("TOPLEFT", 0, raise)
-        art.bg:SetPoint("BOTTOMRIGHT", 0, 0)
+        art.bg:SetTexture(MEDIA_PATH .. (wide and "canvas_wide.tga" or "canvas.tga"))
         mine(art.bg)
     end
+    local rim, right = wide and 24 or 0, extended[frame] or 0
     local cross = frame.CloseButton or _G[(frame:GetName() or "") .. "CloseButton"]
-    if cross then
-        skinClose(cross)
-        if not art.crossPlaced then
-            art.crossPlaced = true
+    if cross then skinClose(cross) end
+    if art.right ~= right then
+        art.right = right
+        art.bg:ClearAllPoints()
+        art.bg:SetPoint("TOPLEFT", -rim, raise)
+        art.bg:SetPoint("BOTTOMRIGHT", right + rim, wide and -18 or 0)
+        if cross then
             cross:ClearAllPoints()
-            cross:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -4, raise - 6)
+            cross:SetPoint("TOPRIGHT", frame, "TOPRIGHT", right - 4, raise - 6)
         end
     end
     local container = frame.TitleContainer
@@ -993,7 +1001,7 @@ local function dress(frame, parts)
     end
     if paintedOpts then
         local words = paintedOpts.title
-        canvas(frame, paintedOpts.painted, words)
+        canvas(frame, paintedOpts.painted, words, paintedOpts.wide)
         flat = "gold"
     elseif pane then
         flat = "gold"

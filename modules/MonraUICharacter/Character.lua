@@ -13,7 +13,7 @@ UI.Module("skinchar", function()
         ink = true, hide = { "spellbook-page", "spellbook-book", "spellbook-list-backplate" },
         tint = { "spellbook-item-backplate" } })
     UI.Skin.Window("PlayerSpellsFrame", { part = "TalentsFrame", shared = { "SpellBookFrame", "TalentsFrame" },
-        ink = true, hide = { "talents-inner-frame" } })
+        ink = true, hide = { "talents-inner-frame" }, painted = 8, wide = true })
     UI.Skin.Window("ProfessionsFrame", { ink = true, fade = { "profession-overview-card", "profession-background" } })
     UI.Skin.Window("InspectFrame", { tabs = true, ink = true, fade = { "-bg" } })
     UI.Skin.Window("DressUpFrame", {})

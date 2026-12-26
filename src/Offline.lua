@@ -310,15 +310,6 @@ function Offline.GetGuildBankItemCount(itemID)
     return (counts and counts[itemID]) or 0
 end
 
-function Offline.ClearGuildSnapshot()
-    if ns.db then
-        ns.db.guildSnapshot = nil
-    end
-    if ns.GuildBankWindow and ns.GuildBankWindow.RefreshIfShown then
-        ns.GuildBankWindow.RefreshIfShown()
-    end
-end
-
 function Offline.GetEquippedItemCount(itemID)
     if not (itemID and GetInventoryItemID) then return 0 end
     local total = 0

@@ -1,7 +1,5 @@
 local _, ns = ...
 
-local L = ns.L
-local COLORS = ns.COLORS
 local IsSecret = ns.IsSecret
 local QualityColor = ns.QualityColor
 local CreateInsetBorder = ns.CreateInsetBorder
@@ -62,9 +60,8 @@ Slots.Meta = Meta
 --  Count formatter
 -------------------------------------------------------------------------------
 
-function Slots.FormatStackCount(count, isRecentGained)
+function Slots.FormatStackCount(count)
     if IsSecret(count) or not count or count <= 1 then
-        if isRecentGained and not IsSecret(count) and count == 1 then return "+1" end
         return ""
     end
     local txt
@@ -1365,12 +1362,10 @@ function Slots.UpdateItemSlot(btn, data, opts)
     end
 
     -- Stack count
-    local countStr = Slots.FormatStackCount(count, data._recentGained)
+    local countStr = Slots.FormatStackCount(count)
     if countStr ~= "" then
         ov.count:SetText(countStr)
-        if data._recentGained then
-            ov.count:SetTextColor(0.45, 0.95, 0.55, 1)
-        elseif data._mergedCount then
+        if data._mergedCount then
             ov.count:SetTextColor(1, 0.90, 0.45, 1)
         else
             ov.count:SetTextColor(1, 1, 1, 1)
@@ -1546,6 +1541,12 @@ end
 
 local _flashToken = 0
 
+-- True in combat once the list holds secure item buttons: they can be neither released nor moved then.
+function Slots.HasLockedButtons(buttons)
+    return InCombatLockdown and InCombatLockdown() and #buttons > 0
+        and buttons[1].IsProtected and buttons[1]:IsProtected()
+end
+
 function Slots.TriggerFlashIfMatch(btn, itemID)
     if not btn or not itemID or not btn:IsShown() then return end
     local m = _meta[btn]
@@ -1620,7 +1621,7 @@ function Slots.UpdateButtonCombatState(btn)
         end
         btn:SetAlpha(Slots.Alpha(m))
         if m.overlay then
-            local countStr = Slots.FormatStackCount(info.stackCount or 1, m.data._recentGained)
+            local countStr = Slots.FormatStackCount(info.stackCount or 1)
             if countStr ~= "" then
                 m.overlay.count:SetText(countStr)
                 m.overlay.count:Show()

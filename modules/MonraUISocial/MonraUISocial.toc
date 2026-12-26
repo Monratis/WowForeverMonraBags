@@ -3,7 +3,7 @@
 ## Category: Monra Addons
 ## Group: MonraUI
 ## Notes: New look: friends, guild and communities, group finder, tabard and guild papers.
-## Version: 0.2.1.90
+## Version: 0.2.1.91
 ## Author: Monratis
 ## X-License: MIT
 ## LoadOnDemand: 1

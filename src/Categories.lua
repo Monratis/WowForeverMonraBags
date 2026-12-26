@@ -643,16 +643,6 @@ function CategoryManager:IsCategoryOff(cat, dc)
     return (dc[cat._defaultName] and self:CanDisableCategory(cat)) and true or false
 end
 
-function CategoryManager:FirstOnMember(groupName, dc)
-    local cats = self:GetCategories()
-    for i = 1, #cats do
-        local c = cats[i]
-        if c.groupName == groupName and not self:IsCategoryOff(c, dc) then
-            return i, c
-        end
-    end
-end
-
 -- Gear worn lately, so a second set (tank, healer, damage) carried in the bags is never junked or sold, even
 -- when it is not saved as an equipment set. Kept per character and per equipment slot: the newest few pieces, so
 -- swapping between three sets keeps all of them, while outgrown gear drops out after a few upgrades.
@@ -696,6 +686,7 @@ local function SlotStartsQuest(bag, slot)
     if not q or IsSecret(q.questID) or IsSecret(q.isActive) then return q ~= nil end
     return q.questID ~= nil
 end
+ns.SlotStartsQuest = SlotStartsQuest
 
 -- True when the game marks a live container slot as a quest item or quest starter (fail closed on secret fields).
 local function SlotIsQuest(bag, slot)

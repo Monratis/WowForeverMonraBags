@@ -128,6 +128,7 @@ local released = 0
 house.ClearPostItem = function() released = released + 1 end
 env.AuctionHouseFrame = house
 
+sim.load("modules/MonraUI/Painted.lua", env)
 for _, name in ipairs({ "AuctionKit", "AuctionWindow", "AuctionBuy", "AuctionSell", "AuctionMine" }) do
     sim.load("modules/MonraUITrade/" .. name .. ".lua", env)
 end

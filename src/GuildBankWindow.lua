@@ -112,15 +112,7 @@ end
 -------------------------------------------------------------------------------
 
 local function AcquireSectionHeader(idx)
-    local h = _headers[idx]
-    if h then return h end
-
-    h = CreateFrame("Button", nil, _content)
-    h:SetHeight(Data.SECTION_HDR_H)
-    Theme.CreateSectionCaption(h)
-
-    _headers[idx] = h
-    return h
+    return Theme.AcquireSectionHeader(_headers, _content, idx, Data.SECTION_HDR_H)
 end
 
 -------------------------------------------------------------------------------

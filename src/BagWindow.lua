@@ -1,7 +1,6 @@
 local _, ns = ...
 
 local L = ns.L
-local DEFAULTS = ns.DEFAULTS
 local FifthSlotFamily = ns.FifthSlotFamily
 local CreateInsetBorder = ns.CreateInsetBorder
 local SaveWindowPos = ns.SaveWindowPos
@@ -18,7 +17,6 @@ local Select = ns.Select
 local Sidebar = ns.Sidebar
 local Header = ns.Header
 local Footer = ns.Footer
-local OfflineView = ns.OfflineView
 local Search = ns.Search
 local BagSorter = ns.BagSorter
 local HasBitOverlap = ns.HasBitOverlap

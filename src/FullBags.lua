@@ -9,7 +9,6 @@ local L = ns.L
 local Print = ns.Print
 local IsSecret = ns.IsSecret
 local FormatMoney = ns.FormatMoney
-local Theme = ns.Theme
 local Data = ns.Data
 local Categories = ns.CategoryManager
 local Dialog = ns.Dialog
@@ -22,7 +21,6 @@ local GetSlotsFn = C_Container.GetContainerNumSlots
 local GetFreeSlotsFn = C_Container.GetContainerNumFreeSlots
 local GetContainerItemInfoFn = C_Container.GetContainerItemInfo
 local GetLinkFn = C_Container.GetContainerItemLink
-local GetPurchaseInfoFn = C_Container.GetContainerItemPurchaseInfo
 local GetQuestInfoFn = C_Container.GetContainerItemQuestInfo
 local PickupFn = C_Container.PickupContainerItem
 local GetItemInfoFn = C_Item.GetItemInfo
@@ -67,12 +65,6 @@ local function IsProfessionTool(itemID)
     return classID == IC_WEAPON and subClassID == WEAPON_SUB_FISHINGPOLE
 end
 
-local function IsRefundable(bag, slot)
-    if not GetPurchaseInfoFn then return false end
-    local p = GetPurchaseInfoFn(bag, slot, false)
-    return p ~= nil and (p.refundSeconds or 0) > 0
-end
-
 -- What a whole stack is worth and where that figure comes from (a Who Won That source or "vendor").
 local function StackWorth(link, sellPrice, count)
     local companions = ns.Companions
@@ -98,7 +90,7 @@ local function CollectCandidates()
                         or Data.IsItemPinned(link, info.itemID)
                         or setGear[bag * 1000 + slot]
                         or IsQuestSlot(bag, slot)
-                        or IsRefundable(bag, slot)
+                        or Data.IsRefundable(bag, slot)
                         or IsProfessionTool(info.itemID)
                         or (merchant and merchant.QuestNeedsItem(info.itemID))
                     local count = info.stackCount or 1

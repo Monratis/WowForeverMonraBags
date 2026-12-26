@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.2.1.91
+
+- Talent window (New look) painted like our other windows: each tree under its own head, clear rims and ranks on every talent, a padlock on a second spec you have not unlocked.
+- Talent planner in Monra UI (from Quest Buddy): press Plan, click talents in the order you want them, and a column beside the window lists the path with levels. Presets per talent group and "Learn next".
+- "Spend planned points by itself" at the foot of the talent window: off until you tick it.
+- Plans saved by Quest Buddy are taken over once its own planner is gone.
+- In plan mode the window moves aside, and shrinks a little only when the column would not fit the screen.
+- Bags, bank and vendor: internal clean-up. The full-bags helper no longer sells an item whose refund time the game hides.
+
 ## 0.2.1.90
 
 - New auction house window (New look: trading windows): categories and filters on the left, what is on sale in the middle, the picked item with its offers on the right. Buying, bidding and cancelling always ask first.
