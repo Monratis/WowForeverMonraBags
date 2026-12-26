@@ -156,7 +156,7 @@ function page.build(frame)
     ui.rows = {}
     for i = 1, ROWS do
         local y = 161 + (i - 1) * STEP
-        local row = A.row(frame, 30, y - 21, right - 30, STEP - 1, function(self)
+        local row = A.row(frame, 30, y - 21, right - 30, STEP, function(self)
             picked = self.entry and self.entry.auctionID
             draw()
         end)

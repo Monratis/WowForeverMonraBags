@@ -388,6 +388,136 @@ local function tabPieces(tab)
     return made
 end
 
+local function paintedTabSlice(parent, file, layer, sub)
+    local t = parent:CreateTexture(nil, layer, nil, sub)
+    t:SetTexture("Interface\\AddOns\\MonraUI\\media\\" .. file)
+    if t.SetTextureSliceMargins then t:SetTextureSliceMargins(9, 9, 9, 9) end
+    t:SetAllPoints()
+    mine(t)
+    return t
+end
+
+local function tabHangs(tab)
+    if tab.isTopTab then return false end
+    -- Walk up past tiny holder frames (e.g. LibAHTab's 10x10 rootFrame) to the actual window frame.
+    local host = tab.GetParent and tab:GetParent()
+    while host and host ~= UIParent do
+        local h = host.GetHeight and host:GetHeight()
+        if not UI.Secret(h) and h and h >= 100 then break end
+        host = host.GetParent and host:GetParent()
+    end
+    if host and host ~= UIParent and tab.GetCenter and host.GetTop and host.GetBottom then
+        local _, cy = tab:GetCenter()
+        local pTop, pBot = host:GetTop(), host:GetBottom()
+        if cy and pTop and pBot and not UI.Secret(cy) and not UI.Secret(pTop) and not UI.Secret(pBot) then
+            return math.abs(cy - pBot) < math.abs(pTop - cy)
+        end
+    end
+    return false
+end
+
+-- Rounded button-like tab matching the approved Auction House mockup (AuctionKit.lua): resting thin cream outline,
+-- hover bright gold rim with a low bottom light and white text, active taller with soft gold light from its foot.
+local function paintPaintedTab(tab, made, hang)
+    local p = made.tabArt
+    if not p then
+        local clip = CreateFrame("Frame", nil, tab)
+        if clip.SetClipsChildren then clip:SetClipsChildren(true) end
+        local art = CreateFrame("Frame", nil, clip)
+        p = {
+            clip = clip,
+            art = art,
+            back = paintedTabSlice(art, "box6.tga", "BACKGROUND", -6),
+            light = art:CreateTexture(nil, "BACKGROUND", nil, -5),
+            line = paintedTabSlice(art, "box6line.tga", "BORDER", 0),
+            bold = paintedTabSlice(art, "box6bold.tga", "BORDER", 1),
+        }
+        p.light:SetTexture(WHITE)
+        p.light:SetPoint("BOTTOMLEFT", clip, "BOTTOMLEFT", 1, 0)
+        p.light:SetPoint("BOTTOMRIGHT", clip, "BOTTOMRIGHT", -1, 0)
+        mine(clip, art, p.light)
+        made.tabArt = p
+        tab:HookScript("OnEnter", function()
+            made._hover = true
+            if made._painted then paintPaintedTab(tab, made, tabHangs(tab)) end
+        end)
+        tab:HookScript("OnLeave", function()
+            made._hover = nil
+            if made._painted then paintPaintedTab(tab, made, tabHangs(tab)) end
+        end)
+        tab:HookScript("OnHide", function()
+            made._hover = nil
+            if made._painted then paintPaintedTab(tab, made, tabHangs(tab)) end
+        end)
+    end
+    local picked = made._picked
+    local hover = made._hover and not picked
+    -- keep the rounded box behind the game tab's own FontString (which sits on `tab`), while above the window canvas
+    local level = math.max(0, (tab:GetFrameLevel() or 2) - 1)
+    p.clip:SetFrameLevel(level)
+    p.art:SetFrameLevel(level)
+    if hang == nil then hang = tabHangs(tab) end
+    made._hang = hang
+    local h = picked and 34 or 30
+    p.clip:ClearAllPoints()
+    if hang then
+        p.clip:SetPoint("TOPLEFT", tab, "TOPLEFT", 1, 0)
+        p.clip:SetPoint("TOPRIGHT", tab, "TOPRIGHT", -1, 0)
+        p.clip:SetHeight(h)
+        p.art:ClearAllPoints()
+        p.art:SetPoint("TOPLEFT", 0, 10)
+        p.art:SetPoint("BOTTOMRIGHT", 0, 0)
+    else
+        p.clip:SetPoint("BOTTOMLEFT", tab, "BOTTOMLEFT", 1, 0)
+        p.clip:SetPoint("BOTTOMRIGHT", tab, "BOTTOMRIGHT", -1, 0)
+        p.clip:SetHeight(h)
+        p.art:ClearAllPoints()
+        p.art:SetPoint("TOPLEFT", 0, 0)
+        p.art:SetPoint("BOTTOMRIGHT", 0, -10)
+    end
+    p.clip:Show()
+    p.back:SetVertexColor(picked and 0.17 or 0.09, picked and 0.15 or 0.078, picked and 0.126 or 0.07,
+        picked and 0.92 or 0.65)
+    p.light:ClearAllPoints()
+    if hang then
+        p.light:SetPoint("TOPLEFT", p.clip, "TOPLEFT", 1, 0)
+        p.light:SetPoint("TOPRIGHT", p.clip, "TOPRIGHT", -1, 0)
+    else
+        p.light:SetPoint("BOTTOMLEFT", p.clip, "BOTTOMLEFT", 1, 0)
+        p.light:SetPoint("BOTTOMRIGHT", p.clip, "BOTTOMRIGHT", -1, 0)
+    end
+    p.light:SetShown(picked or hover or false)
+    if picked then
+        local a0, a1 = 0.5, 0
+        if hang then a0, a1 = a1, a0 end
+        p.light:SetGradient("VERTICAL", CreateColor(0.84, 0.62, 0.23, a0), CreateColor(0.84, 0.62, 0.23, a1))
+        p.light:SetHeight(h * 0.85)
+    elseif hover then
+        local a0, a1 = 0.66, 0
+        if hang then a0, a1 = a1, a0 end
+        p.light:SetGradient("VERTICAL", CreateColor(0.84, 0.62, 0.23, a0), CreateColor(0.84, 0.62, 0.23, a1))
+        p.light:SetHeight(h * 0.34)
+    end
+    local strong = picked or hover
+    p.line:SetShown(not strong)
+    p.bold:SetShown(strong or false)
+    local label = tab.GetFontString and tab:GetFontString()
+    if picked then
+        p.bold:SetVertexColor(0.91, 0.76, 0.38, 1)
+        if label then label:SetTextColor(1, 0.93, 0.73, 1) end
+    elseif hover then
+        p.bold:SetVertexColor(1, 0.886, 0.59, 1)
+        if label then label:SetTextColor(1, 1, 1, 1) end
+    else
+        p.line:SetVertexColor(1, 0.925, 0.78, 0.36)
+        if label then label:SetTextColor(0.91, 0.87, 0.776, 0.9) end
+    end
+    if label then
+        label:ClearAllPoints()
+        label:SetPoint("CENTER", p.clip, "CENTER", 0, 0)
+    end
+end
+
 local function skinTab(tab, painted)
     local made = tabs[tab]
     if not made then
@@ -397,25 +527,28 @@ local function skinTab(tab, painted)
     local picked = tab.LeftActive and tab.LeftActive:IsShown() and true or false
     local isPainted = painted and true or false
     local c = isPainted and AMBER or STYLE.accent
-    if made._picked == picked and made._painted == isPainted and made._color == c then return end
+    local hang = isPainted and tabHangs(tab) or false
+    if made._picked == picked and made._painted == isPainted and made._color == c
+        and (not isPainted or made._hang == hang) then return end
     made._picked, made._painted, made._color = picked, isPainted, c
-    -- a painted window's tabs are words with a line under the open one
-    made.bg:SetAlpha(isPainted and 0 or 1)
-    for _, edge in ipairs(made.edges) do edge:SetAlpha(isPainted and 0 or 1) end
-    UI.Paint(made.bg, STYLE.bg, isPainted and 0 or 1)
+    if isPainted then
+        made.bg:SetAlpha(0)
+        for _, edge in ipairs(made.edges) do edge:SetAlpha(0) end
+        made.glow:SetShown(false)
+        made.line:SetShown(false)
+        paintPaintedTab(tab, made, hang)
+        return
+    end
+    if made.tabArt then made.tabArt.clip:Hide() end
+    made.bg:SetAlpha(1)
+    for _, edge in ipairs(made.edges) do edge:SetAlpha(1) end
+    UI.Paint(made.bg, STYLE.bg, 1)
     made.glow:SetGradient("VERTICAL", CreateColor(c[1], c[2], c[3], 0.28), CreateColor(c[1], c[2], c[3], 0))
-    made.glow:SetShown(picked and not isPainted)
+    made.glow:SetShown(picked)
     UI.Paint(made.line, c)
     made.line:SetShown(picked)
     local label = tab.GetFontString and tab:GetFontString()
-    if label then
-        UI.Color(label, picked and STYLE.text or STYLE.dim)
-        -- the game lifts and drops the words with the open tab: in a painted window they stay on one line
-        if isPainted then
-            label:ClearAllPoints()
-            label:SetPoint("CENTER", tab, "CENTER", 0, 0)
-        end
-    end
+    if label then UI.Color(label, picked and STYLE.text or STYLE.dim) end
 end
 
 -- a list's column header (it carries the sort arrow): no box, its name over a thin line that runs out
@@ -797,7 +930,7 @@ local function walk(frame, opts, depth)
         elseif isType(frame, "EditBox") then
             skinEditBox(frame, opts.flat == "gold")
         elseif frame.SelectedTexture and frame.Icon and frame.Background then
-            skinSideTab(frame)
+            if not ours[frame] and not opts.skipSideTabs then skinSideTab(frame) end
         elseif isCheck(frame) then
             skinCheck(frame)
         elseif frame.NineSlice and frame.NineSlice.IsShown and frame.NineSlice:IsShown() then
@@ -1032,6 +1165,7 @@ local function dress(frame, parts)
                 own.fade = appendList(own.fade, opts.fade)
                 own.tint = appendList(own.tint, opts.tint)
                 own.ink = own.ink or opts.ink
+                own.skipSideTabs = own.skipSideTabs or opts.skipSideTabs
             end
         end
         parts.own = own

@@ -214,7 +214,10 @@ function Selector.Refresh()
         for _, unit in ipairs(users.healer and { "player", "target", "focus", "pet" } or {}) do
             list[#list + 1] = _G["MonraUI_" .. unit]
         end
-        if not _G.MonraUI_player then list[#list + 1] = _G.MonraUI_SelfBuffs end
+        -- (buffs of one's own have a held button of their own, then the small bar is empty)
+        if not _G.MonraUI_player and (users.healer or not (UI.Buffs and UI.Buffs.PadKey())) then
+            list[#list + 1] = _G.MonraUI_SelfBuffs
+        end
     end
     for i, f in ipairs(list) do SecureHandlerSetFrameRef(controller, "u" .. i, f) end
     controller:SetAttribute("count", #list)

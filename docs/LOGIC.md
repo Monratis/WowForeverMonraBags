@@ -73,7 +73,9 @@ plain left click casts it, with the icon beside the frame (a speck in the corner
 target, focus and pet frames show none: the player's buffs are by the map. A paladin: for warriors, hunters, druids, shamans and paladins, who may want different
 blessings, the frame shows each missing one as an icon and the player clicks it; rogues and casters get the obvious one
 on the left click. Only the paladin's own blessing counts as already there. The click's own job comes back as combat starts. Self buffs only on the player. Thorns goes to the player and to tanks unless switched off. One-of-a-kind self buffs (mage and warlock
-armor, hunter aspects) show every known variant to pick from. Aspects are off by default: hunters swap them all the time. When neither the player frame nor a group frame shows the player, their own
+armor, hunter aspects) show every known variant to pick from. Aspects are off by default: hunters swap them all the time. With a controller, the player's own missing buffs are on a held button (`db.buffSettings.selfPad`, the right bumper
+unless changed): nothing shows until it is held, the face buttons cast, and it is bound only out of combat and only
+while something is missing. Without that button: when neither the player frame nor a group frame shows the player, their own
 missing buffs are a small movable bar (`MonraUI_SelfBuffs`). With several missing, the left
 click gives the first and each has an icon. Switches on
 the "Buffs" page (`db.buffSettings`).

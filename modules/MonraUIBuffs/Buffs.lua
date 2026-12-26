@@ -477,6 +477,105 @@ local function picks(f, list)
     end
 end
 
+---------------------------------------------------------------------------
+-- Your own buffs with a controller: nothing is on screen until the button is held, then each missing one stands with
+-- its face button, and letting go puts them away. Out of combat only, and while nothing is missing the button is
+-- the game's.
+---------------------------------------------------------------------------
+-- a trigger may also count as Shift or Ctrl for the game, so every key is bound with those too
+local PREFIX = { "", "SHIFT-", "CTRL-", "CTRL-SHIFT-", "ALT-", "ALT-SHIFT-", "ALT-CTRL-", "ALT-CTRL-SHIFT-" }
+local HELD_SIZE = 34
+local HELD_MARK_OPTS = { size = 18, point = "BOTTOM", x = 0, y = -6 }
+
+local SELF_SNIPPET = [=[
+    local panel = self:GetFrameRef("panel")
+    if not down then
+        self:ClearBindings()
+        panel:Hide()
+        return
+    end
+    if PlayerInCombat() then return end
+    for i = 1, self:GetAttribute("keys") do
+        self:SetBindingClick(true, self:GetAttribute("key" .. i), self:GetAttribute("to" .. i), "LeftButton")
+    end
+    panel:Show()
+]=]
+
+local selfPad
+
+-- the button to hold, nil where there is none: not a controller, switched off, or the walk over the group has it
+function Buffs.PadKey()
+    if not (MonraGamepad and MonraGamepad.IsGamepadStyle()) then return nil end
+    local key = settings().selfPad or "PADRSHOULDER"
+    if key == "off" or key == UI.Selector.DB().hold then return nil end
+    return key
+end
+
+local function createSelfPad()
+    local hold = CreateFrame("Button", "MonraUI_SelfPad", UIParent, "SecureHandlerClickTemplate")
+    hold:RegisterForClicks("AnyDown", "AnyUp")
+    hold:SetAttribute("_onclick", SELF_SNIPPET)
+    local panel = CreateFrame("Frame", "MonraUI_SelfPadPanel", UIParent, "SecureHandlerBaseTemplate")
+    panel:SetFrameStrata("HIGH")
+    panel:SetSize(4 * (HELD_SIZE + 8), HELD_SIZE)
+    -- where "Your missing buffs" stands in the edit mode
+    panel:SetPoint("LEFT", selfBar, "LEFT")
+    panel:Hide()
+    SecureHandlerSetFrameRef(hold, "panel", panel)
+    local casts, n = {}, 0
+    for i = 1, 4 do
+        local b = CreateFrame("Button", "MonraUI_SelfCast" .. i, panel, "SecureActionButtonTemplate")
+        b:SetSize(HELD_SIZE, HELD_SIZE)
+        b:SetPoint("LEFT", (i - 1) * (HELD_SIZE + 8), 0)
+        -- keep click registration and useOnKeyDown aligned so casts fire once on release
+        b:RegisterForClicks("AnyUp")
+        b:SetAttribute("useOnKeyDown", false)
+        b:SetAttribute("type", "spell")
+        b:SetAttribute("unit", "player")
+        b.icon = b:CreateTexture(nil, "ARTWORK")
+        b.icon:SetAllPoints()
+        b.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+        b:Hide()
+        casts[i] = b
+        for _, prefix in ipairs(PREFIX) do
+            n = n + 1
+            hold:SetAttribute("key" .. n, prefix .. FACE[i])
+            hold:SetAttribute("to" .. n, "MonraUI_SelfCast" .. i)
+        end
+    end
+    hold:SetAttribute("keys", n)
+    return { hold = hold, owner = CreateFrame("Frame", nil, UIParent), panel = panel, casts = casts }
+end
+
+-- out of combat only: what stands on the held button, and whether the button is ours at all
+local function updateSelfPad(key, list)
+    local count = key and list and math.min(#list, 4) or 0
+    if count == 0 and not selfPad then return end
+    selfPad = selfPad or createSelfPad()
+    for i, b in ipairs(selfPad.casts) do
+        local spell = i <= count and list[i] or nil
+        setAttr(b, "spell", spell)
+        if b.lastSpell ~= spell then
+            b.lastSpell = spell
+            b.icon:SetTexture(spell and C_Spell.GetSpellTexture(spell))
+            b:SetShown(spell ~= nil)
+            MonraGamepad.MarkButton(b, spell and FACE[i], HELD_MARK_OPTS)
+        end
+    end
+    local want = count > 0 and key or nil
+    -- bound anew only on a change: rewriting while the button is down would lose its release
+    if want == selfPad.bound then return end
+    selfPad.bound = want
+    ClearOverrideBindings(selfPad.hold)
+    ClearOverrideBindings(selfPad.owner)
+    selfPad.panel:Hide()
+    if not want then return end
+    -- no priority: a window's own use of the button, like its tabs, goes first
+    for _, prefix in ipairs(PREFIX) do
+        SetOverrideBindingClick(selfPad.owner, false, prefix .. want, "MonraUI_SelfPad")
+    end
+end
+
 local built = false
 local unitResults = {}
 
@@ -515,8 +614,9 @@ function Buffs.Refresh(combat)
         -- the pad casts the same: one suggestion on A, or the icons on A, B, X, Y
         UI.Selector.SetPicks(f, list or (spell and { spell }))
     end)
+    local key = Buffs.PadKey()
     local spell, list
-    if known and not covered then
+    if known and (key or not covered) then
         local cachedResult = unitResults.player
         if cachedResult then
             spell, list = cachedResult.spell, cachedResult.list
@@ -525,6 +625,9 @@ function Buffs.Refresh(combat)
         end
     end
     list = list or (spell and { spell })
+    updateSelfPad(key, list)
+    -- the small bar is for those with no other way: with the held button nothing stays on screen
+    if key or covered then list = nil end
     picks(selfBar, list)
     UI.Selector.SetPicks(selfBar, list)
     UI.Selector.PicksChanged()
@@ -539,6 +642,9 @@ UI.Module("buffs", function()
     -- its buttons are secure, so the game has to hide it in a fight
     RegisterStateDriver(selfBar, "visibility", "[combat] hide; show")
     UI.Selector.Use("buffs")
+    if MonraGamepad and MonraGamepad.OnStyleChanged then
+        MonraGamepad.OnStyleChanged(function() Buffs.Refresh() end)
+    end
     local watch = CreateFrame("Frame")
     for _, event in ipairs({ "UNIT_AURA", "GROUP_ROSTER_UPDATE", "PLAYER_REGEN_ENABLED", "PLAYER_REGEN_DISABLED",
         "PLAYER_ENTERING_WORLD", "SPELLS_CHANGED", "PLAYER_TARGET_CHANGED", "PLAYER_FOCUS_CHANGED", "UNIT_PET" }) do
@@ -631,5 +737,13 @@ UI.HubPage(function(api, parent)
         function(value)
             UI.Selector.DB().hold = value ~= "off" and value or nil
             UI.Selector.Refresh()
+            Buffs.Refresh()
         end)
+    C.choice("buff_selfpad", "Pad: hold for your own buffs", HOLD,
+        function() return settings().selfPad or "PADRSHOULDER" end,
+        function(value)
+            settings().selfPad = value
+            Buffs.Refresh()
+            UI.Selector.Refresh()
+        end, "Nothing shows until you hold it. The same button as above keeps its job there.")
 end)

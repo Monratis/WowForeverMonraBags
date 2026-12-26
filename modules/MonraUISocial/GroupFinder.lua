@@ -11,8 +11,8 @@ local MEDIA = "Interface\\AddOns\\MonraUI\\media\\"
 local GOLD = { 0.89, 0.75, 0.47 }
 local CREAM = { 1, 0.945, 0.82 }
 local MUTED = { 0.63, 0.6, 0.53 }
--- how far the canvas stands above the window (the title), and the ring of the eye to its left
-local RISE, SIDE = 92, 16
+-- how far the canvas stands above the window (the compact title + icon tabs), and the ring of the eye to its left
+local RISE, SIDE = 54, 16
 -- GW2 UI's lettering when it is installed (never shipped with us), else the game's
 local HEADLINE = { "Interface\\AddOns\\GW2_UI\\fonts\\headlines.ttf", "Fonts\\MORPHEUS.TTF" }
 local BODY = { "Interface\\AddOns\\GW2_UI\\fonts\\menomonia.ttf" }
@@ -208,28 +208,28 @@ local function chrome(frame)
     warm:SetPoint("TOPLEFT", 0, RISE)
     warm:SetPoint("BOTTOMRIGHT")
     local wash = piece(frame, "BACKGROUND", -4, "wash.tga", 1, 0.84, 0.59, 0.95)
-    wash:SetPoint("TOPLEFT", 5, 87)
-    wash:SetPoint("TOPRIGHT", -32, 87)
-    wash:SetHeight(75)
+    wash:SetPoint("TOPLEFT", 5, 50)
+    wash:SetPoint("TOPRIGHT", -32, 50)
+    wash:SetHeight(48)
     local line = piece(frame, "BACKGROUND", -3, nil, GOLD[1], GOLD[2], GOLD[3], 0.6)
-    line:SetPoint("TOPLEFT", 24, 15)
-    line:SetPoint("TOPRIGHT", -24, 15)
+    line:SetPoint("TOPLEFT", 20, 4)
+    line:SetPoint("TOPRIGHT", -20, 4)
     line:SetHeight(1)
 
     local ring = piece(frame, "ARTWORK", 2, "ring.tga")
-    ring:SetSize(89, 89)
-    ring:SetPoint("CENTER", frame, "TOPLEFT", 29, 62)
+    ring:SetSize(56, 56)
+    ring:SetPoint("CENTER", frame, "TOPLEFT", 28, 30)
     ours.ring = ring
     -- the game draws the resting eye as one picture with its corner frame, which is off: an eye of the game's own
     -- here, under the animation that plays while the group is listed
     local eye = frame:CreateTexture(nil, "ARTWORK", nil, 1)
     eye:SetAtlas("groupfinder-eye-single")
-    eye:SetSize(56, 56)
+    eye:SetSize(35, 35)
     eye:SetPoint("CENTER", ring)
     mine(eye)
 
-    local title = words(frame, 30, HEADLINE, CREAM, "LEFT")
-    title:SetPoint("LEFT", frame, "TOPLEFT", 84, 51)
+    local title = words(frame, 21, HEADLINE, CREAM, "LEFT")
+    title:SetPoint("LEFT", frame, "TOPLEFT", 64, 28)
     local english = GetLocale() == "enUS" or GetLocale() == "enGB"
     title:SetText(not english and _G.LFG_TITLE or "Group Finder")
 
@@ -240,63 +240,196 @@ local function chrome(frame)
 end
 
 ---------------------------------------------------------------------------
--- The three pages: the game's side tabs, laid in a row under the title, a word on a stroke each
+-- Compact icon tabs right in the header beside the title (List Group, Browse, Who, plus addon tabs like Mastercraft)
 ---------------------------------------------------------------------------
 local TABS = {
-    { key = "ListingTab", x = 84, text = function() return _G.LFG_LIST_GROUP or _G.LIST_GROUP or "List Group" end },
-    { key = "BrowsingTab", x = 229, text = function() return _G.BROWSE or "Browse" end },
-    { key = "WhoListingTab", x = 374, text = function() return _G.WHO or "Who" end },
+    { key = "ListingTab", icon = "Interface\\Icons\\INV_SideTab_GroupFinder_c60" },
+    { key = "BrowsingTab", icon = "Interface\\Icons\\INV_Misc_Spyglass_03" },
+    { key = "WhoListingTab", icon = "Interface\\Icons\\INV_Misc_GroupLooking" },
 }
 
-local function paintTab(tab)
-    local ours = made[tab]
-    if not ours then return end
-    local picked = tab.SelectedTexture and tab.SelectedTexture:IsShown() and true or false
-    ours.ink:SetShown(not picked)
-    ours.stroke:SetShown(picked)
-    local c = picked and CREAM or MUTED
-    ours.text:SetTextColor(c[1], c[2], c[3])
+local function isGameTab(frame, child)
+    for _, info in ipairs(TABS) do
+        if frame[info.key] == child then return true end
+    end
+    return false
 end
 
-local function pageTab(frame, info)
-    local tab = frame[info.key]
-    if not tab or not tab.SelectedTexture then return end
-    local ours = made[tab]
-    if not ours then
-        ours = {}
-        made[tab] = ours
-        ours.ink = piece(tab, "BACKGROUND", -6, "ink.tga", 1, 1, 1, 0.85)
-        ours.ink:SetPoint("LEFT")
-        ours.ink:SetPoint("RIGHT")
-        ours.ink:SetHeight(36)
-        ours.stroke = piece(tab, "BACKGROUND", -5, "stroke.tga", 0.9, 0.65, 0.24, 0.6)
-        ours.stroke:SetPoint("LEFT")
-        ours.stroke:SetPoint("RIGHT")
-        ours.stroke:SetHeight(38)
-        ours.text = words(tab, 16, BODY, MUTED)
-        ours.text:SetPoint("CENTER")
-        ours.text:SetText(info.text())
-        for _, key in ipairs({ "Show", "Hide", "SetShown" }) do
-            hooksecurefunc(tab.SelectedTexture, key, function() paintTab(tab) end)
+local function isAnchoredTo(child, target)
+    if not (child and target and child.GetNumPoints) then return false end
+    for i = 1, child:GetNumPoints() do
+        local _, rel = child:GetPoint(i)
+        if rel == target then return true end
+    end
+    return false
+end
+
+-- Extra side tabs added by other addons (for example Mastercraft's Looking For Crafter tab anchored under Who).
+local function extraTabs(frame)
+    local found, seen = {}, {}
+    local function add(child)
+        if child and not seen[child] and not (child.IsForbidden and child:IsForbidden())
+            and not isGameTab(frame, child) and child.Icon and child.SelectedTexture then
+            seen[child] = true
+            found[#found + 1] = child
         end
     end
+    add(_G.MastercraftLFGSideTab)
+    local who = frame and frame.WhoListingTab
+    if who then
+        for _, child in ipairs({ frame:GetChildren() }) do
+            if isAnchoredTo(child, who) then add(child) end
+        end
+    end
+    return found
+end
+
+local function paintTab(tab, active)
+    local ours = made[tab]
+    if not ours then return end
+    local picked
+    if active ~= nil then
+        picked = active
+    else
+        picked = tab.SelectedTexture and tab.SelectedTexture:IsShown() and true or false
+    end
+    ours.glow:SetShown(picked)
+    ours.bar:SetShown(picked)
+    ours.ring:SetAlpha(picked and 0.95 or 0.35)
+    if tab.SelectedTexture and tab.SelectedTexture.SetAlpha then tab.SelectedTexture:SetAlpha(0) end
+    if tab.TabGlowAnimation and tab.TabGlowAnimation.Stop then tab.TabGlowAnimation:Stop() end
+    if tab.TabGlow and tab.TabGlow.Hide then tab.TabGlow:Hide() end
+    if ours.icon then
+        ours.icon:SetDesaturated(not picked)
+        ours.icon:SetAlpha(picked and 1 or 0.72)
+    end
+end
+
+local function paintAllTabs(frame)
+    local extras = extraTabs(frame)
+    local extraOpen = false
+    for _, tab in ipairs(extras) do
+        if tab:IsShown() and tab.SelectedTexture and tab.SelectedTexture:IsShown() then
+            extraOpen = true
+            break
+        end
+    end
+    for _, info in ipairs(TABS) do
+        local tab = frame[info.key]
+        if tab then
+            local picked = not extraOpen and tab.SelectedTexture and tab.SelectedTexture:IsShown() and true or false
+            paintTab(tab, picked)
+        end
+    end
+    for _, tab in ipairs(extras) do
+        local picked = tab:IsShown() and tab.SelectedTexture and tab.SelectedTexture:IsShown() and true or false
+        paintTab(tab, picked)
+    end
+end
+
+local function clearSideTabChrome(tab)
     -- the game's picture of a side tab goes; whether a page is the open one is still told by its SelectedTexture
     for _, key in ipairs({ "Background", "Icon", "TabGlow", "SelectedTexture", "Mask" }) do
         local region = tab[key]
         if region and region.SetAlpha and key ~= "Mask" then region:SetAlpha(0) end
     end
+    if tab.TabGlowAnimation and tab.TabGlowAnimation.Stop then tab.TabGlowAnimation:Stop() end
+    if tab.TabGlow and tab.TabGlow.Hide then tab.TabGlow:Hide() end
     local hover = tab.HighlightTexture
     if hover then
-        hover:SetColorTexture(1, 1, 1, 0.05)
+        hover:SetColorTexture(GOLD[1], GOLD[2], GOLD[3], 0.14)
         hover:ClearAllPoints()
-        hover:SetPoint("TOPLEFT", 12, -8)
-        hover:SetPoint("BOTTOMRIGHT", -12, 8)
+        hover:SetPoint("TOPLEFT", 2, -2)
+        hover:SetPoint("BOTTOMRIGHT", -2, 2)
     end
-    if not locked(tab) then
-        tab:SetSize(145, 41)
-        centre(tab, frame, info.x, -14)
+    if tab.GetRegions then
+        for _, region in ipairs({ tab:GetRegions() }) do
+            if not UI.Skin.Ours[region] and region ~= hover and isType(region, "Texture") then
+                region:SetAlpha(0)
+            end
+        end
     end
-    paintTab(tab)
+end
+
+local function headerIconTab(frame, tab, x, fallbackIcon)
+    if not tab or not tab.SelectedTexture then return end
+    mine(tab)
+    local ours = made[tab]
+    if not ours then
+        ours = {}
+        made[tab] = ours
+        ours.glow = piece(tab, "BACKGROUND", -6, "glow.tga", 0.96, 0.71, 0.24, 0.55)
+        ours.glow:SetPoint("TOPLEFT", -8, 8)
+        ours.glow:SetPoint("BOTTOMRIGHT", 8, -8)
+        ours.glow:Hide()
+        ours.bg = piece(tab, "BACKGROUND", -5, nil, 0.06, 0.055, 0.05, 0.78)
+        ours.bg:SetPoint("TOPLEFT", 2, -2)
+        ours.bg:SetPoint("BOTTOMRIGHT", -2, 2)
+        ours.icon = tab:CreateTexture(nil, "ARTWORK", nil, 1)
+        ours.icon:SetPoint("TOPLEFT", 4, -4)
+        ours.icon:SetPoint("BOTTOMRIGHT", -4, 4)
+        ours.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+        mine(ours.icon)
+        ours.ring = piece(tab, "BORDER", 2, "box4line.tga", GOLD[1], GOLD[2], GOLD[3], 0.4)
+        ours.ring:SetPoint("TOPLEFT", 1, -1)
+        ours.ring:SetPoint("BOTTOMRIGHT", -1, 1)
+        ours.bar = piece(tab, "OVERLAY", 3, nil, GOLD[1], GOLD[2], GOLD[3], 0.95)
+        ours.bar:SetPoint("BOTTOMLEFT", 4, -3)
+        ours.bar:SetPoint("BOTTOMRIGHT", -4, -3)
+        ours.bar:SetHeight(2)
+        ours.bar:Hide()
+        for _, key in ipairs({ "Show", "Hide", "SetShown" }) do
+            hooksecurefunc(tab.SelectedTexture, key, function() paintAllTabs(frame) end)
+        end
+        if tab.SetChecked then
+            hooksecurefunc(tab, "SetChecked", function() paintAllTabs(frame) end)
+        end
+    end
+    local tex
+    if tab.Icon and tab.Icon.GetTexture then
+        local t = tab.Icon:GetTexture()
+        if not UI.Secret(t) and t then tex = t end
+    end
+    if tex or fallbackIcon then ours.icon:SetTexture(tex or fallbackIcon) end
+    clearSideTabChrome(tab)
+    ours.x = x
+    if not ours.stand then
+        local busy
+        function ours.stand()
+            if busy or locked(tab) then return end
+            busy = true
+            tab:SetSize(30, 30)
+            tab:SetFrameLevel(frame:GetFrameLevel() + 4) -- above the drag handle
+            centre(tab, frame, ours.x, 28)
+            busy = false
+        end
+        hooksecurefunc(tab, "SetPoint", ours.stand)
+    end
+    ours.stand()
+end
+
+local function layoutTabs(frame)
+    local all = {}
+    for _, info in ipairs(TABS) do
+        local tab = frame[info.key]
+        if tab and tab.SelectedTexture then
+            all[#all + 1] = { tab = tab, fallback = info.icon }
+        end
+    end
+    for _, tab in ipairs(extraTabs(frame)) do
+        if tab:IsShown() then
+            all[#all + 1] = { tab = tab }
+        end
+    end
+    local n = #all
+    local step = n > 5 and 30 or 34
+    -- pack the icon buttons neatly on the right side of the header, left of the close button
+    local rightX = 392
+    for i, item in ipairs(all) do
+        local x = rightX - (n - i) * step
+        headerIconTab(frame, item.tab, x, item.fallback)
+    end
+    paintAllTabs(frame)
 end
 
 ---------------------------------------------------------------------------
@@ -347,7 +480,7 @@ end
 ---------------------------------------------------------------------------
 -- The categories: the game's painting with a torn edge on a stroke of ink, gold behind the one pointed at
 ---------------------------------------------------------------------------
-local function category(button, index, frame)
+local function category(button, index, frame, top, step, height)
     local art = button.Icon
     local ours = made[button]
     if not ours then
@@ -380,25 +513,29 @@ local function category(button, index, frame)
     clear(button.HighlightTexture)
     clear(button.GetPushedTexture and button:GetPushedTexture())
     ours.index = index
+    ours.top = top
+    ours.step = step
+    ours.height = height
     if not ours.stand then
         -- the game anchors the buttons again as it lays the page out: back in the same instant
         local busy
         function ours.stand()
             if busy or locked(button) then return end
             busy = true
-            button:SetSize(362, 55)
+            local h = ours.height or 55
+            button:SetSize(362, h)
             button:ClearAllPoints()
-            button:SetPoint("TOPLEFT", frame, "TOPLEFT", 48, -156 - (ours.index - 1) * 75)
+            button:SetPoint("TOPLEFT", frame, "TOPLEFT", 48, (ours.top or -126) - (ours.index - 1) * (ours.step or 74))
             art:ClearAllPoints()
             art:SetPoint("TOPLEFT", button, "TOPLEFT")
-            art:SetSize(362, 55)
+            art:SetSize(362, h)
             busy = false
         end
         hooksecurefunc(button, "SetPoint", ours.stand)
         -- the game may lay the button out larger than its art: only the painting answers the pointer
         button:HookScript("OnSizeChanged", function(self, w, h)
             if locked(self) or UI.Secret(w) or UI.Secret(h) or not (w and h) then return end
-            self:SetHitRectInsets(0, math.max(0, w - 362), 0, math.max(0, h - 55))
+            self:SetHitRectInsets(0, math.max(0, w - 362), 0, math.max(0, h - (ours.height or 55)))
         end)
     end
     ours.stand()
@@ -408,21 +545,39 @@ local function category(button, index, frame)
     art:SetAlpha(on and 0.85 or 0.4)
     local label = button.Label
     if label then
-        face(label, 22, HEADLINE, on and CREAM or MUTED)
+        local hasSub = button.by and isType(button.by, "FontString")
+        face(label, hasSub and 20 or 22, HEADLINE, on and CREAM or MUTED)
         label:SetWidth(0)
         label:ClearAllPoints()
-        label:SetPoint("LEFT", art, "LEFT", 27, 0)
+        label:SetPoint("LEFT", art, "LEFT", 27, hasSub and 7 or 0)
+        if hasSub then
+            face(button.by, 10, BODY, GOLD)
+            button.by:ClearAllPoints()
+            button.by:SetPoint("TOPLEFT", label, "BOTTOMLEFT", 0, -2)
+        end
     end
 end
 
 local function categories(view, frame)
     if not view then return end
-    local list = {}
+    local list, seen = {}, {}
+    local function add(child)
+        if child and not seen[child] and not (child.IsForbidden and child:IsForbidden())
+            and child.Cover and child.Label and child.Icon and child:IsShown() then
+            seen[child] = true
+            list[#list + 1] = child
+        end
+    end
+    -- Keep Blizzard's own categories in their exact display order first (Dungeons, Quests & Zones, Battlegrounds, Custom).
+    if type(view.CategoryButtons) == "table" then
+        for _, child in ipairs(view.CategoryButtons) do add(child) end
+    end
+    -- Then append any extra banner added by another addon (e.g. Mastercraft's Looking For Crafter) below Custom.
     local function find(parent, depth)
         for _, child in ipairs({ parent:GetChildren() }) do
             if not (child.IsForbidden and child:IsForbidden()) then
                 if child.Cover and child.Label and child.Icon then
-                    if child:IsShown() then list[#list + 1] = child end
+                    add(child)
                 elseif depth > 0 then
                     find(child, depth - 1)
                 end
@@ -430,7 +585,18 @@ local function categories(view, frame)
         end
     end
     find(view, 2)
-    for i, b in ipairs(list) do category(b, i, frame) end
+    local count = #list
+    local top, step, height
+    if count <= 4 then
+        top, step, height = -98, 80, 58
+    elseif count == 5 then
+        top, step, height = -92, 70, 54
+    else
+        top = -86
+        step = math.floor(372 / count)
+        height = math.max(36, step - 10)
+    end
+    for i, b in ipairs(list) do category(b, i, frame, top, step, height) end
 end
 
 ---------------------------------------------------------------------------
@@ -451,16 +617,85 @@ local function paintRole(b)
     if not ours then return end
     local picked = b.CheckButton and b.CheckButton:GetChecked() and true or false
     local icon = b.GetNormalTexture and b:GetNormalTexture()
-    if icon then
-        roleArt(icon, ours.art)
-        icon:SetDesaturated(not picked)
-        icon:SetAlpha(picked and 1 or 0.45)
+    if icon then icon:SetAlpha(0) end
+    if ours.icon then
+        roleArt(ours.icon, ours.art)
+        ours.icon:SetDesaturated(not picked)
+        ours.icon:SetAlpha(picked and 1 or 0.45)
     end
     -- our icon carries its own rim: the game's plate under it goes
     if b.Background then b.Background:SetAlpha(0) end
     ours.glow:SetShown(picked)
     local c = picked and CREAM or MUTED
     ours.text:SetTextColor(c[1], c[2], c[3])
+end
+
+local ROLE_KINDS = { TANK = "tank", HEALER = "heal", DAMAGER = "dps" }
+
+local function paintNewcomer(b)
+    local ours = made[b]
+    if not ours then return end
+    local check = b.CheckButton
+    local picked = check and check:GetChecked() and true or false
+    local enabled = not check or not check.IsEnabled or check:IsEnabled()
+    ours.glow:SetShown(picked and enabled)
+    ours.icon:SetDesaturated(not picked or not enabled)
+    ours.icon:SetAlpha(not enabled and 0.35 or (picked and 1 or 0.45))
+    local c = not enabled and MUTED or (picked and CREAM or MUTED)
+    ours.text:SetTextColor(c[1], c[2], c[3])
+end
+
+local function newcomerButton(b, frame, inGroup)
+    if not b then return end
+    local check = b.CheckButton
+    local ours = made[b]
+    if not ours then
+        ours = {}
+        made[b] = ours
+        ours.glow = piece(b, "BACKGROUND", -8, "glow.tga", 0.94, 0.7, 0.27, 0.8)
+        ours.glow:SetPoint("TOPLEFT", -12, 12)
+        ours.glow:SetPoint("BOTTOMRIGHT", 12, -12)
+        ours.glow:Hide()
+        ours.icon = b:CreateTexture(nil, "ARTWORK", nil, 1)
+        ours.icon:SetAllPoints(b)
+        roleArt(ours.icon, "guide")
+        mine(ours.icon)
+        ours.text = words(b, 12, BODY, MUTED)
+        ours.text:SetPoint("TOP", b, "BOTTOM", 0, -3)
+        ours.text:SetText("Guide")
+        if check then
+            hooksecurefunc(check, "SetChecked", function() paintNewcomer(b) end)
+            check:HookScript("OnClick", function() paintNewcomer(b) end)
+            if check.SetEnabled then hooksecurefunc(check, "SetEnabled", function() paintNewcomer(b) end) end
+            if check.Enable then hooksecurefunc(check, "Enable", function() paintNewcomer(b) end) end
+            if check.Disable then hooksecurefunc(check, "Disable", function() paintNewcomer(b) end) end
+        end
+    end
+    -- hide the game's large flag, murloc corner badge and square checkbox art
+    for _, region in ipairs({ b:GetRegions() }) do
+        if not UI.Skin.Ours[region] and isType(region, "Texture") then region:SetAlpha(0) end
+    end
+    clear(b.cover)
+    clear(b.GetNormalTexture and b:GetNormalTexture())
+    if check then
+        check:SetAlpha(0)
+        if not locked(check) then
+            check:ClearAllPoints()
+            check:SetSize(20, 20)
+            check:SetPoint("CENTER", b, "CENTER")
+        end
+    end
+    if not locked(b) then
+        b:SetScale(1)
+        b:SetSize(40, 40)
+        b:ClearAllPoints()
+        if inGroup then
+            b:SetPoint("TOPLEFT", frame, "TOPLEFT", 48, -16)
+        else
+            b:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -48, -16)
+        end
+    end
+    paintNewcomer(b)
 end
 
 local function roles(listing, frame)
@@ -473,10 +708,13 @@ local function roles(listing, frame)
                 if not ours then
                     ours = { glow = piece(b, "BACKGROUND", -8, "glow.tga", 0.94, 0.7, 0.27, 0.8), art = info[4] }
                     made[b] = ours
-                    ours.glow:SetPoint("TOPLEFT", -18, 18)
-                    ours.glow:SetPoint("BOTTOMRIGHT", 18, -18)
-                    ours.text = words(b, 14, BODY, MUTED)
-                    ours.text:SetPoint("TOP", b, "BOTTOM", 0, -5)
+                    ours.glow:SetPoint("TOPLEFT", -12, 12)
+                    ours.glow:SetPoint("BOTTOMRIGHT", 12, -12)
+                    ours.icon = b:CreateTexture(nil, "ARTWORK", nil, 1)
+                    ours.icon:SetAllPoints(b)
+                    mine(ours.icon)
+                    ours.text = words(b, 12, BODY, MUTED)
+                    ours.text:SetPoint("TOP", b, "BOTTOM", 0, -3)
                     ours.text:SetText(_G[info[2]] or info[3])
                     hooksecurefunc(b.CheckButton, "SetChecked", function() paintRole(b) end)
                     b.CheckButton:HookScript("OnClick", function() paintRole(b) end)
@@ -484,36 +722,59 @@ local function roles(listing, frame)
                 end
                 b.CheckButton:SetAlpha(0)
                 if not locked(b) then
+                    b:SetSize(40, 40)
                     b:ClearAllPoints()
-                    b:SetPoint("TOPLEFT", frame, "TOPLEFT", 36 + (i - 1) * 87, -48)
+                    b:SetPoint("TOPLEFT", frame, "TOPLEFT", 48 + (i - 1) * 56, -16)
                 end
                 paintRole(b)
             end
         end
     end
     local group = listing.GroupRoleButtons
+    local inGroup = group and group:IsShown() and true or false
     if group and not locked(group) then
+        group:SetSize(166, 54)
         group:ClearAllPoints()
-        group:SetPoint("TOPLEFT", frame, "TOPLEFT", 322, -37)
-        -- the assigned role hangs to the right in the game, outside our canvas: left of the role check instead
-        local icon, poll = group.RoleIcon, group.RolePollButton
+        group:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -48, -14)
+        -- align Role Check to the right edge so the role icon never touches the newcomer toggle
+        local icon, poll, drop = group.RoleIcon, group.RolePollButton, group.RoleDropdown
+        if poll then
+            poll:ClearAllPoints()
+            poll:SetPoint("TOPRIGHT", group, "TOPRIGHT", 0, -2)
+        end
+        if drop and poll then
+            drop:ClearAllPoints()
+            drop:SetPoint("TOPRIGHT", poll, "BOTTOMRIGHT", 0, -6)
+        end
         if icon and poll then
-            icon:SetScale(0.75)
+            if icon.Background then icon.Background:SetAlpha(0) end
+            clear(icon.cover)
+            icon:SetScale(1)
+            icon:SetSize(38, 38)
+            local kind = icon.roleID and ROLE_KINDS[icon.roleID]
+            local tex = icon.GetNormalTexture and icon:GetNormalTexture()
+            local gOurs = made[icon]
+            if not gOurs then
+                gOurs = { icon = icon:CreateTexture(nil, "ARTWORK", nil, 1) }
+                gOurs.icon:SetAllPoints(icon)
+                mine(gOurs.icon)
+                made[icon] = gOurs
+            end
+            if kind then
+                if tex then tex:SetAlpha(0) end
+                roleArt(gOurs.icon, kind)
+                gOurs.icon:SetDesaturated(false)
+                gOurs.icon:SetAlpha(1)
+                gOurs.icon:Show()
+            else
+                gOurs.icon:Hide()
+                if tex then tex:SetAlpha(1) end
+            end
             icon:ClearAllPoints()
-            icon:SetPoint("TOPRIGHT", poll, "TOPLEFT", -12, 8)
+            icon:SetPoint("RIGHT", poll, "LEFT", -8, -8)
         end
     end
-    local newcomer = listing.NewPlayerFriendlyButton
-    if newcomer and not locked(newcomer) then
-        newcomer:SetScale(0.8)
-        newcomer:ClearAllPoints()
-        -- in a group the role check takes the right side
-        if group and group:IsShown() then
-            newcomer:SetPoint("TOPLEFT", frame, "TOPLEFT", 36, -52)
-        else
-            newcomer:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -34, -52)
-        end
-    end
+    newcomerButton(listing.NewPlayerFriendlyButton, frame, inGroup)
 end
 
 ---------------------------------------------------------------------------
@@ -893,13 +1154,13 @@ end
 local function browse(frame)
     if not frame then return end
     for _, key in ipairs({ "BarTop", "BarMiddle", "Bg", "BackgroundArt" }) do clear(frame[key]) end
-    dropdown(frame.CategoryDropdown, 32, 130, -44)
+    dropdown(frame.CategoryDropdown, 32, 130, -20)
     local activity = frame.ActivityDropdown
     if activity then
-        dropdown(activity, 0, 170)
+        dropdown(activity, 0, 152)
         if not locked(activity) then
             activity:ClearAllPoints()
-            activity:SetPoint("LEFT", frame.CategoryDropdown, "RIGHT", 24, 0)
+            activity:SetPoint("LEFT", frame.CategoryDropdown, "RIGHT", 20, 0)
         end
     end
     local refresh = frame.RefreshButton
@@ -910,18 +1171,23 @@ local function browse(frame)
         button(refresh)
         if not locked(refresh) then
             refresh:SetSize(55, 36)
-            at(refresh, "TOPRIGHT", frame, -28, -39)
+            at(refresh, "TOPRIGHT", frame, -28, -15)
         end
     end
     if frame.OptionsButton and not locked(frame.OptionsButton) then
-        at(frame.OptionsButton, "TOPRIGHT", frame, -58, 62)
+        frame.OptionsButton:ClearAllPoints()
+        if refresh then
+            frame.OptionsButton:SetPoint("RIGHT", refresh, "LEFT", -8, 0)
+        else
+            at(frame.OptionsButton, "TOPRIGHT", frame, -28, -15)
+        end
     end
     if frame.ScrollBox and not locked(frame.ScrollBox) then
-        at(frame.ScrollBox, "TOPLEFT", frame, 14, -86)
-        frame.ScrollBox:SetSize(429, 388)
+        at(frame.ScrollBox, "TOPLEFT", frame, 14, -62)
+        frame.ScrollBox:SetSize(429, 412)
     end
-    button(frame.GroupInviteButton, 31, 25, 133, 36, "BOTTOMLEFT", false)
-    button(frame.SendMessageButton, -31, 25, 157, 36, "BOTTOMRIGHT", true)
+    button(frame.GroupInviteButton, 31, 25, 130, 36, "BOTTOMLEFT", false)
+    button(frame.SendMessageButton, -31, 25, 140, 36, "BOTTOMRIGHT", true)
     entries(frame.ScrollBox)
 end
 
@@ -1011,27 +1277,31 @@ local function activityPage(view, frame)
     clear(view.BarMiddle)
     local style = view.PlayStyleDropdown
     if style then
-        dropdown(style, 34, 200)
+        dropdown(style, 34, 214)
         if not locked(style) then
             style:ClearAllPoints()
-            style:SetPoint("TOPLEFT", frame, "TOPLEFT", 34, -142)
+            style:SetPoint("TOPLEFT", frame, "TOPLEFT", 34, -90)
         end
     end
     local levels = view.LevelRangesCheckbox
     if levels then
         if not locked(levels) then
             levels:ClearAllPoints()
-            levels:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -30, -139)
+            levels:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -30, -90)
         end
-        if levels.Text then face(levels.Text, 13, BODY, GOLD) end
+        if levels.Text then
+            face(levels.Text, 13, BODY, GOLD)
+            levels.Text:SetWordWrap(false)
+            levels.Text:SetWidth(0)
+        end
         mark(levels.Checkbox, 18)
     end
     local box = view.ScrollBox
     if box then
         if not locked(box) then
             box:ClearAllPoints()
-            box:SetPoint("TOPLEFT", frame, "TOPLEFT", 14, -176)
-            box:SetSize(view.ScrollBar and view.ScrollBar:IsShown() and 400 or 430, 214)
+            box:SetPoint("TOPLEFT", frame, "TOPLEFT", 14, -124)
+            box:SetSize(view.ScrollBar and view.ScrollBar:IsShown() and 400 or 430, 266)
         end
         choices(box)
     end
@@ -1097,17 +1367,21 @@ local function dress(frame)
     if close then
         Skin.Close(close)
         cross(close)
-        if not locked(close) then centre(close, frame, 431, 73) end
+        if not locked(close) then
+            close:SetFrameLevel(frame:GetFrameLevel() + 5)
+            centre(close, frame, 434, 28)
+        end
     end
     local eye = _G.LFGParentFramePortrait
     if eye then
         clear(eye.texture) -- the gold ring of the portrait off, the eye stays
         if not locked(eye) then
+            eye:SetScale(0.62)
             eye:ClearAllPoints()
             eye:SetPoint("CENTER", ours.ring, "CENTER")
         end
     end
-    for _, info in ipairs(TABS) do pageTab(frame, info) end
+    layoutTabs(frame)
     -- the header names the window: the pages' own titles go
     for _, name in ipairs(PAGE_NAMES) do
         local p = _G[name]
@@ -1169,8 +1443,9 @@ UI.Module("skinsocial", function()
             if _G[name] then hooksecurefunc(name, function(row) UI.Try(choice, row) end) end
         end
     end)
-    -- pane: no box or title of the common kind, this file draws the window; the tabs are ours to dress
-    UI.Skin.Window("LFGParentFrame", { pane = true, shared = { "ListingTab", "BrowsingTab", "WhoListingTab" },
+    -- pane: no box or title of the common kind, this file draws the window; the tabs (including addon tabs) are ours to dress
+    UI.Skin.Window("LFGParentFrame", { pane = true, skipSideTabs = true,
+        shared = { "ListingTab", "BrowsingTab", "WhoListingTab" },
         primary = { "LFGListingFrame.PostButton", "LFGBrowseFrame.SendMessageButton" },
         hide = { "groupfinder-background", "groupfinder-stat-stonebg", "groupfinder-scrollline", "common-insideframe", "374155",
             "common-dropdown-textholder" } })

@@ -17,23 +17,77 @@ local switching, current
 local tabs, spare, moreMenu = {}, {}, nil
 
 local function padOn()
+    if MonraGamepad and MonraGamepad.IsGamepadStyle then return MonraGamepad.IsGamepadStyle() end
     return C_GamePad and C_GamePad.IsEnabled and C_GamePad.IsEnabled()
 end
 
 ---------------------------------------------------------------------------
 -- The game's window: out of sight, never hidden
 ---------------------------------------------------------------------------
+local function savePoints(frame)
+    if not (frame.GetNumPoints and frame.GetPoint) then return nil end
+    local n = frame:GetNumPoints()
+    if type(n) ~= "number" or n <= 0 then return nil end
+    local pts = {}
+    for i = 1, n do
+        local p, rel, rp, x, y = frame:GetPoint(i)
+        if p then pts[#pts + 1] = { p, rel, rp, x, y } end
+    end
+    return pts
+end
+
+local function restorePoints(frame, pts)
+    if not (pts and frame.ClearAllPoints and frame.SetPoint) then return end
+    frame:ClearAllPoints()
+    for _, pt in ipairs(pts) do
+        frame:SetPoint(pt[1], pt[2], pt[3], pt[4], pt[5])
+    end
+end
+
+-- Keep scale untouched while tucked away: shrinking the game window to 0.001 breaks font-width math for addons
+-- that build LibAHTab buttons during AUCTION_HOUSE_SHOW (stretching tabs across the entire screen).
 local function tuckAway()
-    if not saved then saved = { scale = house:GetScale(), alpha = house:GetAlpha() } end
+    if not saved then
+        saved = {
+            scale = house:GetScale(),
+            alpha = house:GetAlpha(),
+            clamped = house.IsClampedToScreen and house:IsClampedToScreen(),
+            mouse = house.IsMouseEnabled and house:IsMouseEnabled(),
+            points = savePoints(house),
+        }
+    end
     house:SetAlpha(0)
-    house:SetScale(0.001)
+    if house.EnableMouse then house:EnableMouse(false) end
+    if house.SetClampedToScreen then house:SetClampedToScreen(false) end
+    if house.ClearAllPoints and house.SetPoint then
+        house:ClearAllPoints()
+        house:SetPoint("TOPLEFT", UIParent, "TOPLEFT", -10000, 10000)
+    end
+end
+
+local function fixForeignTabWidths()
+    if not PanelTemplates_TabResize then return end
+    local function check(tab)
+        if type(tab) ~= "table" or not tab.GetWidth then return end
+        local w = tab:GetWidth()
+        if not UI.Secret(w) and w and w > 240 then
+            pcall(PanelTemplates_TabResize, tab, 20, nil, 70)
+        end
+    end
+    local lib = _G.LibStub and _G.LibStub("LibAHTab-1-0", true)
+    for _, tab in ipairs(lib and lib.internalState and lib.internalState.Tabs or {}) do check(tab) end
+    for i = 4, #(house.Tabs or {}) do check(house.Tabs[i]) end
 end
 
 local function bringBack()
     if not saved then return end
     house:SetScale(saved.scale)
     house:SetAlpha(saved.alpha)
+    if house.SetClampedToScreen and saved.clamped ~= nil then house:SetClampedToScreen(saved.clamped) end
+    if house.EnableMouse and saved.mouse ~= nil then house:EnableMouse(saved.mouse) end
+    restorePoints(house, saved.points)
     saved = nil
+    fixForeignTabWidths()
 end
 
 ---------------------------------------------------------------------------
@@ -67,7 +121,6 @@ function A.ShowGame(button)
     window:Hide()
     switching = false
     bringBack()
-    if A.back then A.back:Show() end
     if button and button.Click then button:Click() end
 end
 
@@ -277,6 +330,8 @@ local function build()
     A.window = window
 
     A.img(window, "canvas_wide.tga", -24, -18, W + 48, H + 36, nil, 1, "BACKGROUND", -8)
+    -- Soften the canvas streaks behind the lists and header so item text and quality colors read cleanly.
+    A.box(window, 6, 62, W - 12, H - 68, 0.02, 0.02, 0.026, 0.28, "BACKGROUND", -7)
     A.img(window, "stroke.tga", 16, 8, 300, 50, A.STROKE, 0.55, "BACKGROUND", -6)
     A.label(window, 36, 34, "Auction House", 28, A.CREAM, true)
     A.rule(window, 24, 62, W - 48, 0.59)
@@ -303,16 +358,6 @@ local function build()
     close:SetScript("OnLeave", function() A.color(cross, A.GOLD) end)
     close:SetScript("OnClick", function() window:Hide() end)
 
-    -- the game's window with everything other addons put on it
-    local other = CreateFrame("Button", nil, window)
-    A.place(other, window, W - 148, 3, 96, 18)
-    local words = A.words(other, 11, A.MUTED, false, "RIGHT")
-    words:SetPoint("RIGHT")
-    words:SetText("Game window")
-    other:SetScript("OnEnter", function() words:SetTextColor(1, 1, 1) end)
-    other:SetScript("OnLeave", function() A.color(words, A.MUTED) end)
-    other:SetScript("OnClick", function() A.ShowGame() end)
-
     buildDialog()
     for _, page in pairs(A.pages) do
         local frame = CreateFrame("Frame", nil, window)
@@ -338,10 +383,11 @@ local function build()
 
     -- a controller switched on in the middle of a visit: the game's window has its cursor
     local function pad()
-        if padOn() then A.ShowGame() end
+        if padOn() and window:IsShown() then A.ShowGame() end
     end
     A.on("GAME_PAD_ACTIVE_CHANGED", pad)
     A.on("CVAR_UPDATE", pad)
+    if MonraGamepad and MonraGamepad.OnStyleChanged then MonraGamepad.OnStyleChanged(pad) end
 
     events = CreateFrame("Frame")
     events:SetScript("OnEvent", function(_, event, ...)
@@ -381,17 +427,29 @@ end
 
 function A.Current() return current end
 
-function A.Open()
+local function pageForMode(mode)
+    if type(mode) ~= "table" or #mode == 0 or not AuctionHouseFrameDisplayMode then return nil end
+    local dm = AuctionHouseFrameDisplayMode
+    if mode == dm.Buy then return "buy" end
+    if mode == dm.Sell or mode == dm.CommoditiesSell then return "sell" end
+    if mode == dm.Auctions then return "mine" end
+    return nil
+end
+
+function A.Open(pageKey)
     if not house or not house:IsShown() or padOn() then return end
     -- another addon keeps the game's window out of sight for a window of its own
     if not saved and (house:GetAlpha() < 0.1 or house:GetScale() < 0.1) then return end
     if not window then build() end
-    if A.back then A.back:Hide() end
     tuckAway()
     place()
     local fresh = not window:IsShown()
     window:Show()
-    if fresh then A.Select("buy") end
+    if pageKey and A.pages[pageKey] then
+        A.Select(pageKey)
+    elseif fresh then
+        A.Select("buy")
+    end
     -- other addons make their tabs as the auction house opens
     C_Timer.After(0, function() if window:IsShown() then header() end end)
     C_Timer.After(1, function() if window:IsShown() then header() end end)
@@ -411,7 +469,6 @@ local function closed()
         if page.frame and page.reset then page.reset() end
     end
     bringBack()
-    if A.back then A.back:Hide() end
 end
 
 function A.Attach(frame)
@@ -419,22 +476,18 @@ function A.Attach(frame)
     house = frame
     A.house = frame
 
-    local back = A.button(frame, 0, 0, 120, 26, "Monra view", { main = true, click = function()
-        -- off another addon's page first, so that it stops listening to clicks in the bags
-        if frame.displayMode == nil and frame.BuyTab then frame.BuyTab:Click() end
-        A.Open()
-    end })
-    back:ClearAllPoints()
-    back:SetPoint("BOTTOMRIGHT", frame, "TOPRIGHT", -4, 2)
-    back:Hide()
-    A.back = back
-
-    frame:HookScript("OnShow", A.Open)
+    frame:HookScript("OnShow", function() A.Open() end)
     frame:HookScript("OnHide", closed)
-    -- another addon opening its page asks the game for no page of its own (Auctionator's start tab, a slash command)
+    -- another addon opening its page asks the game for no page of its own (Auctionator's start tab, a slash command);
+    -- returning to Buy, Sell or Auctions brings Monra view right back on that tab.
     if frame.SetDisplayMode then
         hooksecurefunc(frame, "SetDisplayMode", function(_, mode)
-            if type(mode) == "table" and #mode == 0 and window and window:IsShown() then A.ShowGame() end
+            if type(mode) == "table" and #mode == 0 and window and window:IsShown() then
+                A.ShowGame()
+            elseif (not window or not window:IsShown()) and not switching and not padOn() and frame:IsShown() then
+                local pageKey = pageForMode(mode)
+                if pageKey then A.Open(pageKey) end
+            end
         end)
     end
     -- an item right-clicked in the bags, and a name shift-clicked into the search

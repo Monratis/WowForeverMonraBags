@@ -113,6 +113,16 @@ local function sidebarGround(frame, list)
     end
     local shown = list:IsVisible()
     for _, region in pairs(ours) do region:SetShown(shown) end
+    if not ours.tabRule then
+        local rule = frame:CreateTexture(nil, "ARTWORK", nil, 0)
+        rule:SetColorTexture(0.91, 0.76, 0.38, 0.59)
+        rule:SetHeight(1)
+        rule:SetPoint("TOPLEFT", frame, "TOPLEFT", 12, -34)
+        rule:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -12, -34)
+        ours.tabRule = rule
+        UI.Skin.Ours[rule] = true
+    end
+    ours.tabRule:SetShown(true)
 end
 
 local function sidebar(list)

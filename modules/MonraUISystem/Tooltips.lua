@@ -6,6 +6,8 @@ local UI = MonraUI.UI
 local STYLE, Skin = UI.STYLE, UI.Skin
 
 local made = setmetatable({}, { __mode = "k" }) -- tooltip -> its bar; pieces already handled
+local padded = setmetatable({}, { __mode = "k" }) -- tooltip -> padding already applied for this show
+local barColor = setmetatable({}, { __mode = "k" }) -- tooltip -> last color applied to its bar
 local WCAG = 4.5 -- the lines must reach this contrast on the tooltip's ground
 local bgLum
 
@@ -108,7 +110,9 @@ local function layout(tooltip, first, unit)
     end
     local lines = tooltip:NumLines()
     if usable(lines) and lines > 1 and unit then quiet(tooltip, lines) end
-    if tooltip.SetPadding then
+    -- GetPadding may return fewer than four values depending on the client, so apply padding at most once per show
+    -- instead of calling SetPadding repeatedly from the skin polling clock.
+    if tooltip.SetPadding and not padded[tooltip] then
         local right, bottom, left, top = 0, 0, 0, 0
         if tooltip.GetPadding then
             local r0, b0, l0, t0 = tooltip:GetPadding()
@@ -117,6 +121,7 @@ local function layout(tooltip, first, unit)
             if usable(l0) then left = l0 end
             if usable(t0) then top = t0 end
         end
+        padded[tooltip] = true
         if right < PAD or left < PAD then
             tooltip:SetPadding(math.max(right, PAD), bottom, math.max(left, PAD), top)
         end
@@ -129,8 +134,12 @@ local function layout(tooltip, first, unit)
         r, g, b = edge[1], edge[2], edge[3]
     end
     local t = bar(tooltip)
-    t:SetColorTexture(r, g, b, 1)
-    t:Show()
+    local colorKey = r .. "," .. g .. "," .. b
+    if barColor[tooltip] ~= colorKey then
+        barColor[tooltip] = colorKey
+        t:SetColorTexture(r, g, b, 1)
+    end
+    if not t:IsShown() then t:Show() end
 end
 
 -- the name a size up, for every tooltip
@@ -246,9 +255,22 @@ end
 UI.Module("skinsystem", function()
     bgLum = nil
     for _, name in ipairs(TOOLTIPS) do
-        if _G[name] then ours[_G[name]] = true end
+        local tip = _G[name]
+        if tip then
+            ours[tip] = true
+            if tip.HookScript then
+                tip:HookScript("OnTooltipCleared", function(self) padded[self] = nil end)
+                tip:HookScript("OnHide", function(self) padded[self] = nil end)
+            end
+        end
         UI.Skin.Frame(name, function(frame)
-            ours[frame] = true
+            if not ours[frame] then
+                ours[frame] = true
+                if frame.HookScript then
+                    frame:HookScript("OnTooltipCleared", function(self) padded[self] = nil end)
+                    frame:HookScript("OnHide", function(self) padded[self] = nil end)
+                end
+            end
             dress(frame)
         end)
     end

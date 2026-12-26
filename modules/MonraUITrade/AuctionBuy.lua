@@ -150,7 +150,7 @@ local function hasUpgradeFilter()
 end
 
 local function buildLeft(frame)
-    A.img(frame, "ink.tga", 10, 70, 210, 580, nil, 0.8)
+    A.panel(frame, 12, 64, 212, A.H - 74, "RIGHT", 0.5)
     ui.search = A.field(frame, 30, 96, 170, { left = false, letters = 60, enter = function() page.search() end })
     ui.search:SetJustifyH("LEFT")
     ui.hint = A.label(ui.search, 0, 0, "Search...", 12, A.MUTED)
@@ -325,7 +325,7 @@ local function buildMiddle(frame)
     ui.rows = {}
     for i = 1, ROWS do
         local y = 115 + (i - 1) * STEP
-        local row = A.row(frame, 236, y - 17, 592, STEP - 1, function(self)
+        local row = A.row(frame, 236, y - 17, 592, STEP, function(self)
             if not self.result then return end
             if IsModifiedClick() then
                 local link = select(2, C_Item.GetItemInfo(self.result.itemKey.itemID))
@@ -579,11 +579,10 @@ local function placeBid()
 end
 
 local function buildRight(frame)
-    A.img(frame, "ink.tga", 844, 70, 266, 580, nil, 0.92)
-    A.img(frame, "ring.tga", 938, 84, 78, 78, nil, 1, "BORDER")
-    ui.panelIcon = A.icon(frame, 42):At(956, 102)
+    A.panel(frame, 842, 64, 266, A.H - 74, "LEFT", 0.58)
+    ui.panelIcon = A.roundIcon(frame, 66, 78, false):At(938, 84)
     local hover = CreateFrame("Button", nil, frame)
-    A.place(hover, frame, 956, 102, 42, 42)
+    A.place(hover, frame, 938, 84, 78, 78)
     hover:SetScript("OnEnter", function(self)
         if picked then A.tooltip(self, picked.itemKey) end
     end)
@@ -603,7 +602,7 @@ local function buildRight(frame)
     ui.offers = {}
     for i = 1, OFFERS do
         local y = 280 + (i - 1) * OFFER_STEP
-        local row = A.row(frame, 860, y - 13, 236, 26, function(self)
+        local row = A.row(frame, 860, y - 13, 236, OFFER_STEP, function(self)
             if commodity() then
                 local want = 0
                 for j = 1, self.index do

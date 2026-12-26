@@ -312,10 +312,9 @@ local function confirmed(kind)
 end
 
 function page.build(frame)
-    A.img(frame, "ink.tga", 10, 70, 330, A.H - 80, nil, 0.85)
+    A.panel(frame, 12, 64, 330, A.H - 74, "RIGHT", 0.54)
     A.caption(frame, 28, 102, 200, "Your item")
-    A.img(frame, "ring.tga", 30, 122, 72, 72, nil, 1, "BORDER")
-    ui.icon = A.icon(frame, 40):At(46, 138)
+    ui.icon = A.roundIcon(frame, 60, 72, true):At(30, 122)
     local slot = CreateFrame("Button", nil, frame)
     A.place(slot, frame, 30, 122, 72, 72)
     slot:RegisterForClicks("LeftButtonUp", "RightButtonUp")
@@ -381,7 +380,7 @@ function page.build(frame)
     ui.rows = {}
     for i = 1, ROWS do
         local y = 169 + (i - 1) * STEP
-        local row = A.row(frame, 360, y - 17, right - 360, STEP - 1, function(self)
+        local row = A.row(frame, 360, y - 17, right - 360, STEP, function(self)
             local offer = offers[self.index]
             if not offer then return end
             local price = offer.unitPrice or offer.buyoutAmount

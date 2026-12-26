@@ -248,6 +248,85 @@ function A.icon(parent, size, layer)
     return icon
 end
 
+local CIRCLE_MASK = "Interface\\CharacterFrame\\TempPortraitAlphaMask"
+
+-- A circular medallion icon for detail/sell slots: masks the square item art cleanly inside ring.tga so no corners
+-- protrude past the circle, and tints the ring by the item's quality.
+function A.roundIcon(parent, size, ringSize, showEmpty)
+    local holder = CreateFrame("Frame", nil, parent)
+    holder:SetSize(ringSize, ringSize)
+    local back = holder:CreateTexture(nil, "ARTWORK", nil, 0)
+    back:SetSize(size, size)
+    back:SetPoint("CENTER")
+    back:SetColorTexture(0.05, 0.045, 0.045, 0.85)
+    local art = holder:CreateTexture(nil, "ARTWORK", nil, 1)
+    art:SetSize(size, size)
+    art:SetPoint("CENTER")
+    art:SetTexCoord(0.07, 0.93, 0.07, 0.93)
+    if holder.CreateMaskTexture and art.AddMaskTexture then
+        local mask = holder:CreateMaskTexture()
+        if mask then
+            mask:SetTexture(CIRCLE_MASK, "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+            mask:SetSize(size, size)
+            mask:SetPoint("CENTER")
+            art:AddMaskTexture(mask)
+            if back.AddMaskTexture then back:AddMaskTexture(mask) end
+        end
+    end
+    local ring = holder:CreateTexture(nil, "OVERLAY", nil, 2)
+    ring:SetTexture(MEDIA .. "ring.tga")
+    ring:SetAllPoints()
+    local icon = { frame = holder }
+    function icon:At(x, y)
+        A.place(holder, parent, x, y, ringSize, ringSize)
+        return self
+    end
+    function icon:Set(texture, quality)
+        local has = texture ~= nil
+        holder:SetShown(has or showEmpty or false)
+        art:SetShown(has)
+        if has then
+            art:SetTexture(texture)
+            local colored = quality and quality >= 2
+            if ring.SetDesaturated then ring:SetDesaturated(colored or false) end
+            if colored then
+                local c = A.quality(quality)
+                ring:SetVertexColor(c[1], c[2], c[3], 1)
+            else
+                ring:SetVertexColor(1, 1, 1, 1)
+            end
+        elseif showEmpty then
+            if ring.SetDesaturated then ring:SetDesaturated(false) end
+            ring:SetVertexColor(A.GOLD[1], A.GOLD[2], A.GOLD[3], 0.45)
+        end
+    end
+    return icon
+end
+
+-- Calm dark translucent column panel replacing stretched horizontal ink strokes, with an optional inner gold edge.
+function A.panel(parent, x, y, width, height, edgeSide, alpha)
+    local a = alpha or 0.52
+    local bg = parent:CreateTexture(nil, "BACKGROUND", nil, -4)
+    bg:SetTexture("Interface\\Buttons\\WHITE8x8")
+    A.place(bg, parent, x, y, width, height)
+    bg:SetGradient("VERTICAL",
+        CreateColor(0.025, 0.023, 0.026, math.min(0.88, a + 0.14)),
+        CreateColor(0.032, 0.03, 0.034, a))
+    if edgeSide then
+        local line = parent:CreateTexture(nil, "BACKGROUND", nil, -3)
+        line:SetColorTexture(0.91, 0.76, 0.38, 0.22)
+        line:SetWidth(1)
+        if edgeSide == "RIGHT" then
+            line:SetPoint("TOPRIGHT", bg, "TOPRIGHT", 0, -4)
+            line:SetPoint("BOTTOMRIGHT", bg, "BOTTOMRIGHT", 0, 4)
+        elseif edgeSide == "LEFT" then
+            line:SetPoint("TOPLEFT", bg, "TOPLEFT", 0, -4)
+            line:SetPoint("BOTTOMLEFT", bg, "BOTTOMLEFT", 0, 4)
+        end
+    end
+    return bg
+end
+
 ---------------------------------------------------------------------------
 -- Small shared things
 ---------------------------------------------------------------------------
@@ -282,9 +361,43 @@ function A.wheel(parent, x, y, width, height, move)
     return area
 end
 
+-- Anchored cleanly beside our auction window (never jumping across wide rows or flipping when comparison tooltips open).
+local function tipAnchor()
+    local win = A.window
+    if not (win and win:IsShown() and UIParent and UIParent.GetRight) then return nil end
+    local uScale = UIParent.GetEffectiveScale and UIParent:GetEffectiveScale() or 1
+    local wScale = win.GetEffectiveScale and win:GetEffectiveScale() or uScale
+    if uScale == 0 then uScale = 1 end
+    local uiRight = UIParent:GetRight() or 0
+    local winLeft = (win:GetLeft() or 0) * wScale / uScale
+    local winRight = (win:GetRight() or 0) * wScale / uScale
+    local rightLimit = uiRight
+    local bags = _G.MonraBagFrame
+    if bags and bags:IsShown() and bags.GetLeft then
+        local bScale = bags.GetEffectiveScale and bags:GetEffectiveScale() or uScale
+        local bLeft = (bags:GetLeft() or 0) * bScale / uScale
+        if bLeft > winLeft then rightLimit = math.min(rightLimit, bLeft) end
+    end
+    if rightLimit - winRight >= 300 then
+        return "TOPLEFT", win, "TOPRIGHT", 6, -64
+    elseif winLeft >= 300 then
+        return "TOPRIGHT", win, "TOPLEFT", -6, -64
+    end
+    return nil
+end
+
 function A.tooltip(owner, itemKey, link)
     if not GameTooltip or not (itemKey or link) then return end
-    GameTooltip:SetOwner(owner, "ANCHOR_RIGHT")
+    local point, rel, relPoint, x, y = tipAnchor()
+    if point then
+        GameTooltip:SetOwner(owner, "ANCHOR_NONE")
+        GameTooltip:ClearAllPoints()
+        GameTooltip:SetPoint(point, rel, relPoint, x, y)
+    elseif GameTooltip_SetDefaultAnchor then
+        GameTooltip_SetDefaultAnchor(GameTooltip, owner)
+    else
+        GameTooltip:SetOwner(owner, "ANCHOR_RIGHT")
+    end
     local ok
     if link then
         ok = pcall(GameTooltip.SetHyperlink, GameTooltip, link)
