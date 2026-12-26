@@ -180,7 +180,8 @@ end
 
 -- sizes: optional { width = { get, set }, height = { get, set } } in the screen's units, for the edit mode, and
 -- stick(frame): where it sits until the player places it, for a block that hangs on another; scale = true: the
--- player can make the whole block smaller or bigger
+-- player can make the whole block smaller or bigger; actions: the block's own on / off buttons in the edit mode;
+-- grip: it is also resized by dragging its corner there
 function UI.Movable(frame, key, label, x, y, sizes)
     local mover = { frame = frame, key = key, label = label, x = x, y = y, stick = sizes and sizes.stick }
     movers[#movers + 1] = mover
@@ -210,6 +211,7 @@ function UI.Movable(frame, key, label, x, y, sizes)
         shown = function() return shown(mover) end,
         settings = function() UI.OpenSettings() end,
         width = sizes and sizes.width, height = sizes and sizes.height, scale = mover.size,
+        actions = sizes and sizes.actions, grip = sizes and sizes.grip,
     })
 end
 

@@ -130,6 +130,13 @@ local PAGES = {
         switch("Stay lit in combat", "wakeCombat"),
         switch("Arrow to the newest line on the panel", "scrollOnPanel"),
         switch("Tabs inside the panel", "tabsInside"),
+        { label = "Size (drag the corner in Edit UI)",
+            text = function() return ("%d x %d"):format(ChatFrame1:GetWidth(), ChatFrame1:GetHeight()) end,
+            click = function(mouse)
+                if mouse == "RightButton" then return Chat.ResetSize() end
+                if MonraHub and MonraHub.frame then MonraHub.frame:Hide() end
+                UI.SetUnlocked(true)
+            end },
         { label = "Main window locked in place",
             text = function() return onOff(ChatFrame1.isLocked) end,
             click = function() if FCF_SetLocked then FCF_SetLocked(ChatFrame1, not ChatFrame1.isLocked) end end },

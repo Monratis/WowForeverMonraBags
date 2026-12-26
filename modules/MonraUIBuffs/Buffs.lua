@@ -1,6 +1,7 @@
--- Missing buffs, for every class that has one: out of combat a Monra UI frame whose player lacks a buff of ours, one
--- we could cast on them now, shows its picture and the plain left click casts it. A fight gives the click back its
--- own job before the frames lock. Works with the unit frames, the raid frames or both; the healer is not needed.
+-- Missing buffs, for every class that has one: out of combat a group or tank frame whose player lacks a buff of ours,
+-- one we could cast on them now, shows its picture and the plain left click casts it. A fight gives the click back its
+-- own job before the frames lock. The player, target, focus and pet frames are left alone: the player's buffs are
+-- already by the map. The healer is not needed.
 local F = MonraUI
 local UI = F.UI
 local Buffs = {}
@@ -316,10 +317,6 @@ local offered, marks = {}, {}
 local selfBar
 
 local function eachFrame(fn)
-    for _, unit in ipairs({ "player", "target", "focus", "pet" }) do
-        local f = _G["MonraUI_" .. unit]
-        if f then fn(f) end
-    end
     local group = UI.GroupButtons
     for _, f in ipairs(group and group.party or {}) do fn(f) end
     for _, f in ipairs(group and group.raid or {}) do fn(f) end
@@ -330,6 +327,16 @@ local function setAttr(f, key, val)
     if f:GetAttribute(key) ~= val then f:SetAttribute(key, val) end
 end
 
+-- A missing buff never lies over a frame's bars and name: it stands beside the frame, and left of the first tank, whose
+-- right side is the second one's. A raid's small buttons leave no room beside them: there it is a speck in the lower
+-- corner.
+local function sideOf(f)
+    if f:GetWidth() < 120 then return nil end
+    return f == _G.MonraUI_Tank1 and "LEFT" or "RIGHT"
+end
+
+local RAID_ICON = 10
+
 local function mark(f, spell)
     local icon = marks[f]
     if not icon then
@@ -339,11 +346,23 @@ local function mark(f, spell)
         holder:SetAllPoints()
         holder:SetFrameLevel(f:GetFrameLevel() + 8)
         icon = holder:CreateTexture(nil, "OVERLAY")
-        icon:SetSize(18, 18)
-        -- a frame with a health text keeps it readable
-        icon:SetPoint("RIGHT", f.percent and f.percent:IsShown() and -48 or -3, 0)
         icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
         marks[f] = icon
+    end
+    local side = sideOf(f)
+    if icon.lastSide ~= (side or "corner") then
+        icon.lastSide = side or "corner"
+        icon:ClearAllPoints()
+        if side == "LEFT" then
+            icon:SetSize(18, 18)
+            icon:SetPoint("RIGHT", f, "LEFT", -4, 0)
+        elseif side then
+            icon:SetSize(18, 18)
+            icon:SetPoint("LEFT", f, "RIGHT", 4, 0)
+        else
+            icon:SetSize(RAID_ICON, RAID_ICON)
+            icon:SetPoint("BOTTOMRIGHT", -1, 1)
+        end
     end
     if icon.lastSpell == spell then return end
     icon.lastSpell = spell
@@ -390,13 +409,14 @@ local function picks(f, list)
         icons = {}
         pickers[f] = icons
     end
-    -- party and tank frames have free room beside them; the unit and raid frames take the icons inside
     local own = f == selfBar
-    local outside = own or (not f.percent and f:GetWidth() >= 120)
-    local size = own and 30 or f:GetWidth() < 120 and 16 or math.min(22, f:GetHeight() - 4)
+    local side = not own and sideOf(f)
+    local padStyle = MonraGamepad and MonraGamepad.IsGamepadStyle()
+    -- under a controller each icon wears its button's picture: the raid's speck would be lost under it
+    local corner = padStyle and 14 or RAID_ICON
+    local size = own and 30 or side and math.max(14, math.min(22, f:GetHeight() - 4)) or corner
     local unit = f:GetAttribute("unit")
     local count = list and #list or 0
-    local padStyle = MonraGamepad and MonraGamepad.IsGamepadStyle()
     for i = 1, math.max(#icons, count) do
         local spell, b = list and list[i], icons[i]
         if spell and not b then
@@ -421,19 +441,18 @@ local function picks(f, list)
                     b.lastSize = size
                     b:SetSize(size, size)
                 end
-                local right = (not own and not outside and f.percent and f.percent:IsShown()) and -48 or -3
-                local pointKey = own and ("o:" .. i .. ":" .. size)
-                    or outside and ("x:" .. i .. ":" .. size)
-                    or ("i:" .. right .. ":" .. count .. ":" .. i .. ":" .. size)
+                local pointKey = (own and "o" or side or "c") .. ":" .. count .. ":" .. i .. ":" .. size
                 if b.lastPointKey ~= pointKey then
                     b.lastPointKey = pointKey
                     b:ClearAllPoints()
                     if own then
                         b:SetPoint("LEFT", f, "LEFT", (i - 1) * (size + 2), 0)
-                    elseif outside then
+                    elseif side == "LEFT" then
+                        b:SetPoint("RIGHT", f, "LEFT", -4 - (count - i) * (size + 2), 0)
+                    elseif side then
                         b:SetPoint("LEFT", f, "RIGHT", 4 + (i - 1) * (size + 2), 0)
                     else
-                        b:SetPoint("RIGHT", f, "RIGHT", right - (count - i) * (size + 2), 0)
+                        b:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -1 - (count - i) * (size + 1), 1)
                     end
                 end
                 setAttr(b, "spell", spell)
@@ -466,7 +485,9 @@ function Buffs.Refresh(combat)
     if not built or InCombatLockdown() then return end
     local known = not combat and Buffs.Known() or nil
     if known and not canOffer(known) then known = nil end -- the frames are still given back below
-    local covered = false
+    -- the player's own frame counts as showing them: the small bar is only for those who have no such frame
+    local own = _G.MonraUI_player
+    local covered = own ~= nil and own:IsVisible() or false
     wipe(unitResults)
     eachFrame(function(f)
         if not f:IsVisible() then

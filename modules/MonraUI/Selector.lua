@@ -208,9 +208,10 @@ function Selector.Refresh()
         if f:GetAttribute("unit") then list[#list + 1] = f end
     end
     local group = UI.GroupButtons
-    for _, f in ipairs(group and (IsInRaid() and group.raid or group.party) or {}) do list[#list + 1] = f end
+    for _, f in ipairs(group and (users.healer or IsInGroup()) and (IsInRaid() and group.raid or group.party) or {}) do list[#list + 1] = f end
     if not IsInGroup() or not group then
-        for _, unit in ipairs({ "player", "target", "focus", "pet" }) do
+        -- the unit frames offer no buffs: only the healer's spells are cast on them
+        for _, unit in ipairs(users.healer and { "player", "target", "focus", "pet" } or {}) do
             list[#list + 1] = _G["MonraUI_" .. unit]
         end
         if not _G.MonraUI_player then list[#list + 1] = _G.MonraUI_SelfBuffs end
@@ -256,7 +257,7 @@ function bind()
     if InCombatLockdown() and not fighting then return end
     ClearOverrideBindings(holder)
     -- buffs alone have nothing to do in a fight: the button stays the game's then
-    if not users.healer and fighting then return end
+    if not users.healer and (fighting or #list == 0) then return end
     local pad = Selector.DB()
     if pad.hold and MonraGamepad and MonraGamepad.IsGamepadStyle() then
         for _, prefix in ipairs(PREFIX) do

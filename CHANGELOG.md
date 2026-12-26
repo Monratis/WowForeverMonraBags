@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.1.95
+
+- Action bars, the pet bar and the stance bar can be rotated and put in reverse order (Edit UI, or the Action bars page).
+- The chat can be resized: drag its corner in Edit UI, or use the D-pad with a controller (needs the newest Monra - Libraries). A size set this way replaces the game's own; right click "Size" in the chat options to go back.
+- Missing-buff icons no longer cover the player, target, focus and pet frames; party, tank and raid frames keep them, out of the way of their bars.
+
 ## 0.2.1.94
 
 - Fewer blocked actions: the game's popups are closed for you only when no other popup is up.

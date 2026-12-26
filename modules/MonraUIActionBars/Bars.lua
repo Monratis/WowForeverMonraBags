@@ -229,12 +229,61 @@ local function barDB(n)
     end
     return set
 end
-Bars.Settings = barDB
+
+-- the pet and stance bars: only which way they run
+local smallHeaders = {}
+local function smallDB(key)
+    local db = UI.DB()
+    db.smallBars = db.smallBars or {}
+    db.smallBars[key] = db.smallBars[key] or {}
+    return db.smallBars[key]
+end
+
+function Bars.Settings(n)
+    if type(n) == "number" then return barDB(n) end
+    return smallDB(n)
+end
 
 local bindKeys -- below
 local pendingApply = {}
 
+-- Button i (from 1) of `count` shown, `row` in a row: turned, the rows become columns; reversed, the last one is first.
+local function spot(set, i, count, row)
+    local k = i - 1
+    if set.reverse and i <= count then k = count - i end
+    local column, line = k % row, math.floor(k / row)
+    if set.vertical then return line, column end
+    return column, line
+end
+
+local SMALL, STEP = 30, 33
+
+local function applySmall(key)
+    local header, set = smallHeaders[key], smallDB(key)
+    local total = #header.buttons
+    -- the stance bar holds only as many as there are forms: a reversed one must not start with holes
+    local forms = key == "stance" and GetNumShapeshiftForms() or 0
+    local count = forms > 0 and math.min(forms, total) or total
+    local long = total * STEP - 3
+    header:SetSize(set.vertical and SMALL or long, set.vertical and long or SMALL)
+    for i, b in ipairs(header.buttons) do
+        local column, line = spot(set, i, count, total)
+        b:ClearAllPoints()
+        b:SetPoint("TOPLEFT", column * STEP, -line * STEP)
+    end
+end
+
 function Bars.Apply(n)
+    if smallHeaders[n] then
+        if InCombatLockdown() then
+            pendingApply[n] = true
+            return
+        end
+        pendingApply[n] = nil
+        applySmall(n)
+        if MonraEditMode then MonraEditMode.Follow("MonraUI:" .. n .. "bar") end
+        return
+    end
     local header = actionHeaders[n]
     if not header then return end
     if InCombatLockdown() then
@@ -246,21 +295,27 @@ function Bars.Apply(n)
     local count, size = set.buttons, set.size
     local row = math.min(set.row, count)
     local rows = math.ceil(count / row)
-    header:SetSize(row * (size + GAP) - GAP, rows * (size + GAP) - GAP)
+    local across, down = row, rows
+    if set.vertical then across, down = rows, row end
+    header:SetSize(across * (size + GAP) - GAP, down * (size + GAP) - GAP)
     for i, b in ipairs(header.buttons) do
         b:SetSize(size, size)
         b:ClearAllPoints()
-        b:SetPoint("TOPLEFT", (i - 1) % row * (size + GAP), -math.floor((i - 1) / row) * (size + GAP))
+        local column, line = spot(set, i, count, row)
+        b:SetPoint("TOPLEFT", column * (size + GAP), -line * (size + GAP))
         b:SetShown(i <= count)
     end
     header:SetShown(set.shown)
     if MonraEditMode then MonraEditMode.Follow("MonraUI:MonraUI_Bar" .. n) end
 end
 
--- what: "on", "off", "buttons", "row" or "size". Returns false for a value out of range.
+-- what: "vertical" or "reverse" (any bar), "on", "off", "buttons", "row" or "size" (the eight action bars).
+-- Returns false for a value out of range.
 function Bars.Set(n, what, value)
-    local set = barDB(n)
-    if what == "on" or what == "off" then
+    local set = Bars.Settings(n)
+    if what == "vertical" or what == "reverse" then
+        set[what] = value and true or nil
+    elseif what == "on" or what == "off" then
         set.shown = what == "on"
     else
         local low, high = 1, 12
@@ -275,6 +330,16 @@ function Bars.Set(n, what, value)
 end
 
 local headers = {}
+
+-- the edit mode's Turn and Reverse buttons for one bar
+local function turns(n)
+    local function toggle(what, text, key)
+        return { text = text, key = key,
+            get = function() return Bars.Settings(n)[what] or false end,
+            set = function(value) Bars.Set(n, what, value) end }
+    end
+    return { toggle("vertical", "Rotate", "R"), toggle("reverse", "Reverse order", "F") }
+end
 
 function bindKeys()
     if InCombatLockdown() then return end
@@ -304,7 +369,9 @@ local function sizeOf(header, n, wide)
         set = function(value)
             local set = barDB(n)
             local row = math.min(set.row, set.buttons)
-            local across = wide and row or math.ceil(set.buttons / row)
+            local along = wide
+            if set.vertical then along = not wide end
+            local across = along and row or math.ceil(set.buttons / row)
             local size = math.floor((value / header:GetScale() + GAP) / across - GAP + 0.5)
             Bars.Set(n, "size", math.max(20, math.min(64, size)))
         end,
@@ -320,9 +387,10 @@ local function actionBar(n)
     end
     actionHeaders[n] = header
     headers[#headers + 1] = header
+    header:SetClampedToScreen(true) -- a turned bar near an edge must not stick out past it
     Bars.Apply(n)
     UI.Movable(header, "MonraUI_Bar" .. n, "Bar " .. n, spec.x, spec.y,
-        { width = sizeOf(header, n, true), height = sizeOf(header, n, false) })
+        { width = sizeOf(header, n, true), height = sizeOf(header, n, false), actions = turns(n) })
     return header
 end
 
@@ -363,7 +431,12 @@ local function updatePet()
     end
 end
 
+local stanceForms
 local function updateStance()
+    if not InCombatLockdown() and stanceForms ~= GetNumShapeshiftForms() and smallHeaders.stance then
+        stanceForms = GetNumShapeshiftForms()
+        applySmall("stance")
+    end
     for i, b in ipairs(stance) do
         local texture, active, castable, spell = GetShapeshiftFormInfo(i)
         if not InCombatLockdown() then
@@ -377,17 +450,15 @@ local function updateStance()
     end
 end
 
-local function smallBar(name, list, kind, count, command)
+local function smallBar(key, name, list, kind, count, command)
     local header = bar(name, count)
-    header:SetSize(count * 33 - 3, 30)
     for i = 1, count do
         local b = CreateFrame("Button", name .. "Button" .. i, header, "SecureActionButtonTemplate")
-        Bars.Dress(b, 30)
+        Bars.Dress(b, SMALL)
         lively(b)
         b:RegisterForClicks("AnyUp", "AnyDown")
         b:SetAttribute("type", kind)
         if kind == "pet" then b:SetAttribute("action", i) end
-        b:SetPoint("LEFT", (i - 1) * 33, 0)
         b.command = command .. i
         b:SetScript("OnEnter", function(self)
             GameTooltip_SetDefaultAnchor(GameTooltip, self)
@@ -397,6 +468,10 @@ local function smallBar(name, list, kind, count, command)
         b:SetScript("OnLeave", function() GameTooltip:Hide() end)
         header.buttons[i], list[i] = b, b
     end
+    smallHeaders[key] = header
+    -- the stance header is as long as seven forms: clamping it would push a shorter bar in from the edge
+    if key ~= "stance" then header:SetClampedToScreen(true) end
+    applySmall(key)
     headers[#headers + 1] = header
     return header
 end
@@ -552,12 +627,12 @@ function Bars.Create()
     pageMain(actionHeaders[1])
     UI.CreateXP()
 
-    local petBar = smallBar("MonraUI_Pet", pet, "pet", 10, "BONUSACTIONBUTTON")
-    UI.Movable(petBar, "petbar", "Pet bar", 90, -331)
+    local petBar = smallBar("pet", "MonraUI_Pet", pet, "pet", 10, "BONUSACTIONBUTTON")
+    UI.Movable(petBar, "petbar", "Pet bar", 90, -331, { actions = turns("pet") })
     RegisterStateDriver(petBar, "visibility", "[@pet,exists] show; hide")
-    local stanceBar = smallBar("MonraUI_Stance", stance, "spell", 7, "SHAPESHIFTBUTTON")
+    local stanceBar = smallBar("stance", "MonraUI_Stance", stance, "spell", 7, "SHAPESHIFTBUTTON")
     -- beside the pet bar, not over it: both can show at once
-    UI.Movable(stanceBar, "stancebar", "Stances", -200, -333)
+    UI.Movable(stanceBar, "stancebar", "Stances", -200, -333, { actions = turns("stance") })
 
     bindKeys()
     updatePet()

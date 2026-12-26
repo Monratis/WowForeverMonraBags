@@ -3,7 +3,7 @@
 ## Category: Monra Addons
 ## Group: MonraUI
 ## Notes: Party and raid frames.
-## Version: 0.2.1.94
+## Version: 0.2.1.95
 ## Author: Monratis
 ## X-License: MIT
 ## LoadOnDemand: 1

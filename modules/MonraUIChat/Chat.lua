@@ -699,6 +699,26 @@ end
 -- The chat in the Monra edit mode. The game's window stays where the game put it until the player drags it; then it
 -- hangs on a block of ours, which is what the edit mode moves.
 ---------------------------------------------------------------------------
+local WIDTHS, HEIGHTS = { 240, 900 }, { 80, 600 }
+
+-- The size the player gave the chat, kept by us with the game's own beside it: the game lays its window out again
+-- at every login and screen change, and ours is put back over that.
+local function resize(chat, w, h)
+    local db = UI.DB()
+    local kept = db.chatSize
+    local ownW, ownH = kept and kept.ownW or chat:GetWidth(), kept and kept.ownH or chat:GetHeight()
+    w = math.floor(math.max(WIDTHS[1], math.min(WIDTHS[2], w)) + 0.5)
+    h = math.floor(math.max(HEIGHTS[1], math.min(HEIGHTS[2], h)) + 0.5)
+    local own = math.abs(w - ownW) < 1 and math.abs(h - ownH) < 1
+    db.chatSize = not own and { w = w, h = h, ownW = ownW, ownH = ownH } or nil
+    chat:SetSize(own and ownW or w, own and ownH or h)
+end
+
+function Chat.ResetSize()
+    local kept = UI.DB().chatSize
+    if kept and _G.ChatFrame1 then resize(_G.ChatFrame1, kept.ownW, kept.ownH) end
+end
+
 local function movable()
     local chat = _G.ChatFrame1
     if not chat or _G.MonraUI_ChatBlock then return end
@@ -712,6 +732,10 @@ local function movable()
             local cs = chat:GetEffectiveScale()
             local bs = block:GetEffectiveScale()
             if not cs or cs <= 0 or not bs or bs <= 0 then return end
+            local kept = UI.DB().chatSize
+            if kept and (math.abs(chat:GetWidth() - kept.w) > 0.5 or math.abs(chat:GetHeight() - kept.h) > 0.5) then
+                chat:SetSize(kept.w, kept.h)
+            end
             local k = cs / bs
             local w, h = chat:GetWidth() * k, chat:GetHeight() * k
             if math.abs((block:GetWidth() or 0) - w) > 0.1 or math.abs((block:GetHeight() or 0) - h) > 0.1 then
@@ -750,7 +774,20 @@ local function movable()
         if not ok then geterrorhandler()(err) end
     end
 
-    UI.Movable(block, "chat", "Chat", 0, 0)
+    -- the edit mode's sizes are in the screen's units, the chat's in its own
+    local function side(wide)
+        return {
+            step = 20, -- the edit mode's buttons, keys and D-pad
+            -- (the block is scaled down on a low screen)
+            get = function() return (wide and block:GetWidth() or block:GetHeight()) * block:GetScale() end,
+            set = function(value)
+                local k = chat:GetEffectiveScale() / UIParent:GetEffectiveScale()
+                resize(chat, wide and value / k or chat:GetWidth(), wide and chat:GetHeight() or value / k)
+                follow()
+            end,
+        }
+    end
+    UI.Movable(block, "chat", "Chat", 0, 0, { width = side(true), height = side(false), grip = true })
     -- the mover has put the block somewhere (a drag, a reset, a new screen size)
     hooksecurefunc(block, "SetPoint", follow)
     -- and the game puts its window back when it lays the screen out again

@@ -68,12 +68,12 @@ cast the healer's spells; out of combat a unit that is missing buffs gets those 
 its icons. With only the buffs on, the hold button is given back to the game during a fight.
 
 ## Buffs
-A module of its own for every class with a buff; needs no healer. Out of combat, a unit frame (player, target, focus,
-pet), group or tank frame whose player lacks a buff the class has, knows, can use and reach shows its icon and the
-plain left click casts it. A paladin: for warriors, hunters, druids, shamans and paladins, who may want different
+A module of its own for every class with a buff; needs no healer. Out of combat, a group or tank frame whose player lacks a buff the class has, knows, can use and reach shows its icon and the
+plain left click casts it, with the icon beside the frame (a speck in the corner of a raid button). The player,
+target, focus and pet frames show none: the player's buffs are by the map. A paladin: for warriors, hunters, druids, shamans and paladins, who may want different
 blessings, the frame shows each missing one as an icon and the player clicks it; rogues and casters get the obvious one
 on the left click. Only the paladin's own blessing counts as already there. The click's own job comes back as combat starts. Self buffs only on the player. Thorns goes to the player and to tanks unless switched off. One-of-a-kind self buffs (mage and warlock
-armor, hunter aspects) show every known variant to pick from. Aspects are off by default: hunters swap them all the time. When no Monra UI frame shows the player, their own
+armor, hunter aspects) show every known variant to pick from. Aspects are off by default: hunters swap them all the time. When neither the player frame nor a group frame shows the player, their own
 missing buffs are a small movable bar (`MonraUI_SelfBuffs`). With several missing, the left
 click gives the first and each has an icon. Switches on
 the "Buffs" page (`db.buffSettings`).

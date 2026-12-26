@@ -38,21 +38,33 @@ UI.HubPage(function(api, parent)
     local C = UI.HubControls(api, page)
     local list = {}
     for n = 1, Bars.COUNT do list[n] = { n, "Bar " .. n } end
+    list[#list + 1] = { "pet", "Pet bar" }
+    list[#list + 1] = { "stance", "Stances" }
 
     local function set(what, value)
         if InCombatLockdown() then return UI.Say("Not in combat.") end
         Bars.Set(picked, what, value)
     end
-    C.choice("bar", "Which bar", list, function() return picked end, function(n) picked = n end)
-    C.check("bar_shown", "Shown", function() return Bars.Settings(picked).shown and true or false end,
-        function(on) set(on and "on" or "off") end)
+    -- (a dropdown of one value type: the numbers go through it as text)
+    for _, entry in ipairs(list) do entry[1] = tostring(entry[1]) end
+    C.choice("bar", "Which bar", list, function() return tostring(picked) end,
+        function(value) picked = tonumber(value) or value end)
+    -- the pet and stance bars show by themselves, and have one size: only turning and reversing apply to them
+    C.check("bar_shown", "Shown",
+        function() return type(picked) ~= "number" or Bars.Settings(picked).shown and true or false end,
+        function(on) if type(picked) == "number" then set(on and "on" or "off") end end)
     for _, info in ipairs({ { "buttons", "Buttons", 1, 12, 1 }, { "row", "In a row", 1, 12, 1 },
         { "size", "Size", 20, 64, 2 } }) do
         local what = info[1]
         C.number("bar_" .. what, info[2], info[3], info[4], info[5],
-            function() return Bars.Settings(picked)[what] end,
+            function() return Bars.Settings(picked)[what] or info[3] end,
             function(value) set(what, value) end)
     end
+    C.check("bar_vertical", "Rotated (rows become columns)",
+        function() return Bars.Settings(picked).vertical or false end,
+        function(on) set("vertical", on) end, "Also a button in Edit UI, with the bar picked.")
+    C.check("bar_reverse", "Reverse order", function() return Bars.Settings(picked).reverse or false end,
+        function(on) set("reverse", on) end, "The last button stands first.")
     C.check("pad", "Gamepad cross bar", function() return UI.DB().pad and true or false end,
         function(on) UI.Command("pad " .. (on and "on" or "off")) end, "Takes a reload.")
     layout:AddInitializer(api.CreateSettingsButtonInitializer("Keyboard skills to the gamepad", "Open", function()
