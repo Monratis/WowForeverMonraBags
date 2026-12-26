@@ -1,7 +1,7 @@
 -- New look: the group finder (Looking For Group, LFGParentFrame) and its three pages: listing, browsing and the who list.
--- A painted window after Guild Wars 2: a header standing above it with the eye in a ring, the side tabs on a strip
--- down its left edge, and the categories as framed paintings. Drawn with our own media and the game's art.
--- The common dressing (MonraUI/Skin.lua) takes the frames' metal and the red buttons; this file takes the rest.
+-- Painted like the game menu: a torn canvas, the title on a stroke of gold with the eye in a ring, the three pages as
+-- strokes under it, categories as paintings on ink and every group on a stroke of its own. The game's frames stay the
+-- game's: they are only moved, resized and dressed. The common dressing (MonraUI/Skin.lua) takes the small controls.
 local UI = MonraUI.UI
 local STYLE, Skin = UI.STYLE, UI.Skin
 
@@ -10,8 +10,13 @@ local made = setmetatable({}, { __mode = "k" }) -- the game's region or frame ->
 local MEDIA = "Interface\\AddOns\\MonraUI\\media\\"
 local GOLD = { 0.89, 0.75, 0.47 }
 local CREAM = { 1, 0.945, 0.82 }
--- how far the strip of tabs stands out to the left, and the header above the window
-local STRIP, RISE, HEAD = 48, 38, 64
+local MUTED = { 0.63, 0.6, 0.53 }
+-- how far the canvas stands above the window (the title), and the ring of the eye to its left
+local RISE, SIDE = 92, 16
+-- GW2 UI's lettering when it is installed (never shipped with us), else the game's
+local HEADLINE = { "Interface\\AddOns\\GW2_UI\\fonts\\headlines.ttf", "Fonts\\MORPHEUS.TTF" }
+local BODY = { "Interface\\AddOns\\GW2_UI\\fonts\\menomonia.ttf" }
+local OTHER_SCRIPTS = { ruRU = true, koKR = true, zhCN = true, zhTW = true }
 
 local function mine(...)
     for i = 1, select("#", ...) do UI.Skin.Ours[select(i, ...)] = true end
@@ -46,13 +51,6 @@ local function buttonInk(frame, depth)
 end
 
 ---------------------------------------------------------------------------
--- The side tabs down the right edge: a flat plate each, the picked one lit and lined in the trim colour
----------------------------------------------------------------------------
-local function sideTab(tab)
-    if tab and tab.SelectedTexture and tab.Icon then Skin.SideTab(tab) end
-end
-
----------------------------------------------------------------------------
 -- The header and insets of a page: the portrait frame's stone and gold bars go, the list sits on a flat panel
 ---------------------------------------------------------------------------
 local BART = { "NineSlice", "Bg", "BackgroundArt", "TopTileStreaks", "PortraitContainer", "BarTop", "BarMiddle", "Border", "CustomBG" }
@@ -60,7 +58,6 @@ local BART = { "NineSlice", "Bg", "BackgroundArt", "TopTileStreaks", "PortraitCo
 local function insetOf(inset)
     if not inset then return end
     for _, key in ipairs({ "CustomBG", "Border", "Bg", "NineSlice" }) do clear(inset[key]) end
-    Skin.Plate(inset, STYLE.field, 0.6, nil, STYLE.trim, 0.25)
 end
 
 local function page(frame)
@@ -72,134 +69,6 @@ local function page(frame)
     if frame.CloseButton then Skin.Close(frame.CloseButton) end
 end
 
--- a band of our own under a game region (its picture stays off): the header of a page
-local function band(region, color)
-    if not region or not region.GetParent then return end
-    local ours = made[region]
-    if not ours then
-        ours = { bg = region:GetParent():CreateTexture(nil, "BACKGROUND", nil, -7) }
-        made[region] = ours
-        ours.bg:SetAllPoints(region)
-    end
-    UI.Paint(ours.bg, color)
-    for _, child in ipairs({ region:GetRegions() }) do clear(child) end
-end
-
--- the activity categories (Dungeons, Quests and zones ...): the game's own painting, framed, the name on it. The
--- button takes its size from the game's art, so that art only turns see-through and nothing of it is moved.
-local function category(button)
-    local art = button.Icon
-    local ours = made[button]
-    if not ours then
-        ours = { panel = button:CreateTexture(nil, "BACKGROUND", nil, -6), edges = {} }
-        made[button] = ours
-        ours.panel:SetAllPoints(art)
-        ours.hover = button:CreateTexture(nil, "HIGHLIGHT")
-        ours.hover:SetTexture(MEDIA .. "stroke.tga")
-        ours.hover:SetVertexColor(GOLD[1], GOLD[2], GOLD[3], 0.35)
-        ours.hover:SetAllPoints(art)
-        for i = 1, 4 do
-            ours.edges[i] = button:CreateTexture(nil, "OVERLAY")
-            ours.edges[i]:SetColorTexture(0.6, 0.6, 0.6, 0.8)
-        end
-        local top, bottom, left, right = ours.edges[1], ours.edges[2], ours.edges[3], ours.edges[4]
-        top:SetPoint("TOPLEFT", art) top:SetPoint("TOPRIGHT", art) top:SetHeight(1)
-        bottom:SetPoint("BOTTOMLEFT", art) bottom:SetPoint("BOTTOMRIGHT", art) bottom:SetHeight(1)
-        left:SetPoint("TOPLEFT", art) left:SetPoint("BOTTOMLEFT", art) left:SetWidth(1)
-        right:SetPoint("TOPRIGHT", art) right:SetPoint("BOTTOMRIGHT", art) right:SetWidth(1)
-        mine(ours.panel, ours.hover, top, bottom, left, right)
-    end
-    UI.Paint(ours.panel, STYLE.panel)
-    clear(button.Cover)
-    clear(button.HighlightTexture)
-    clear(button.GetPushedTexture and button:GetPushedTexture())
-    -- a category that cannot be picked now: its painting goes grey
-    local on = not button.IsEnabled or button:IsEnabled()
-    if art.SetDesaturated then art:SetDesaturated(not on) end
-    art:SetAlpha(on and 1 or 0.5)
-    if button.Label then UI.Color(button.Label, on and CREAM or STYLE.dim) end
-end
-
-local function categories(frame, depth)
-    if not frame or depth < 0 then return end
-    for _, child in ipairs({ frame:GetChildren() }) do
-        if not (child.IsForbidden and child:IsForbidden()) then
-            if child.Cover and child.Label and child.Icon then category(child) end
-            categories(child, depth - 1)
-        end
-    end
-end
-
--- a separator of the game (a glowing scroll line): its picture goes, a 1 px line of the trim colour stays in its place
-local function rule(region)
-    if not region or not region.GetParent then return end
-    clear(region)
-    local ours = made[region]
-    if not ours then
-        ours = region:GetParent():CreateTexture(nil, "ARTWORK")
-        made[region] = ours
-        ours:SetPoint("LEFT", region, "LEFT")
-        ours:SetPoint("RIGHT", region, "RIGHT")
-        ours:SetHeight(1)
-    end
-    UI.Paint(ours, STYLE.trim, 0.5)
-end
-
----------------------------------------------------------------------------
--- The rows of a list (activities to pick, search results): a flat row, the selection in the trim colour
----------------------------------------------------------------------------
-local function rowBackground(row)
-    local ours = made[row]
-    if not ours then
-        ours = { bg = row:CreateTexture(nil, "BACKGROUND", nil, -6) }
-        made[row] = ours
-        -- a hairline under the row, no box round it (docs/ART_DIRECTION.md)
-        ours.bg:SetPoint("BOTTOMLEFT", 6, 0)
-        ours.bg:SetPoint("BOTTOMRIGHT", -6, 0)
-        ours.bg:SetHeight(1)
-        mine(ours.bg)
-    end
-    ours.bg:SetColorTexture(1, 1, 1, 0.07)
-    return ours
-end
-
-local function row(child)
-    if not isType(child, "Frame") and not isType(child, "Button") then return end
-    local ours = rowBackground(child)
-    clear(child.ResultBG)
-    clear(child.Background)
-    local hover = child.Highlight or (child.GetHighlightTexture and child:GetHighlightTexture())
-    if hover and hover.SetColorTexture then UI.Paint(hover, STYLE.panelHi, 0.6) end
-    local selected = child.Selected
-    if selected and selected.SetVertexColor then UI.Tint(selected, STYLE.trim, 1) end
-    -- the group's heading (its font is the header of the list) is gold; the activities under it are body text
-    local name = child.NameButton and child.NameButton.Name
-    if name and name.SetTextColor then
-        local font = name.GetFontObject and name:GetFontObject()
-        if font and font == _G.LFGActivityHeader then
-            UI.Color(name, STYLE.heading)
-        elseif font and font == _G.LFGActivityEntryTrivial then
-            UI.Color(name, STYLE.dim)
-        else
-            UI.Color(name, STYLE.text)
-        end
-    elseif child.Name then
-        ink(child.Name)
-    end
-    if child.Level then ink(child.Level) end
-    UI.Skin.Band(child)
-    if ours then ours.bg:SetShown(child:IsShown() and true or false) end
-end
-
-local function rows(box)
-    if not (box and box.ScrollTarget) then return end
-    for _, child in ipairs({ box.ScrollTarget:GetChildren() }) do
-        -- a forbidden row is not ours to touch, not even to ask whether it shows
-        if not (child.IsForbidden and child:IsForbidden()) and child:IsShown() then
-            row(child)
-        end
-    end
-end
 
 ---------------------------------------------------------------------------
 -- Where it stands. The game docks it at the side of the screen and again whenever another window opens: it goes to the
@@ -237,7 +106,7 @@ end
 local function drop(frame)
     if not dragging then return end
     dragging = false
-    if InCombatLockdown() then return end
+    if InCombatLockdown() and frame:IsProtected() then return end
     frame:StopMovingOrSizing()
     frame:SetUserPlaced(false) -- the place is kept by us, not by the game's layout file
     local left, top = frame:GetLeft(), frame:GetTop()
@@ -247,16 +116,72 @@ local function drop(frame)
     end
 end
 
+
+
+local function locked(f)
+    return InCombatLockdown() and f:IsProtected()
+end
+
+local function face(text, size, list, color)
+    if not text or not text.SetFont then return end
+    local set = false
+    if not OTHER_SCRIPTS[GetLocale()] then
+        for _, file in ipairs(list) do
+            local ok, done = pcall(text.SetFont, text, file, size, "")
+            if ok and done ~= false then set = true break end
+        end
+    end
+    if not set then text:SetFont(STANDARD_TEXT_FONT, size, "") end
+    text:SetShadowColor(0, 0, 0, 0.9)
+    text:SetShadowOffset(1, -1)
+    if color then text:SetTextColor(color[1], color[2], color[3]) end
+end
+
+local function piece(frame, layer, sub, file, r, g, b, a)
+    local t = frame:CreateTexture(nil, layer, nil, sub)
+    if file then
+        t:SetTexture(MEDIA .. file)
+        t:SetVertexColor(r or 1, g or 1, b or 1, a or 1)
+    else
+        t:SetColorTexture(r, g, b, a)
+    end
+    mine(t)
+    return t
+end
+
+local function words(parent, size, list, color, justify)
+    local text = parent:CreateFontString(nil, "OVERLAY")
+    face(text, size, list, color)
+    text:SetJustifyH(justify or "CENTER")
+    text:SetWordWrap(false)
+    mine(text)
+    return text
+end
+
+local function at(region, point, to, x, y)
+    region:ClearAllPoints()
+    region:SetPoint(point, to, point, x, y)
+end
+
+-- from the window's top left corner to the middle of the region
+local function centre(region, to, x, y)
+    region:ClearAllPoints()
+    region:SetPoint("CENTER", to, "TOPLEFT", x, y)
+end
+
+---------------------------------------------------------------------------
+-- The canvas, the title with its eye, and the handle it is dragged by
+---------------------------------------------------------------------------
 local function handle(frame)
     local bar = CreateFrame("Button", nil, frame)
-    bar:SetPoint("TOPLEFT", -STRIP, RISE)
-    bar:SetPoint("TOPRIGHT", -44, RISE) -- the close button stays free
-    bar:SetHeight(HEAD - 6)
-    bar:SetFrameLevel(frame:GetFrameLevel() + 1) -- under the eye and whatever sits on the header
+    bar:SetPoint("TOPLEFT", 0, RISE)
+    bar:SetPoint("TOPRIGHT", -48, RISE) -- the close button stays free
+    bar:SetHeight(RISE - 12)
+    bar:SetFrameLevel(frame:GetFrameLevel() + 1) -- under the eye
     bar:RegisterForDrag("LeftButton")
     bar:RegisterForClicks("RightButtonUp")
     bar:SetScript("OnDragStart", function()
-        if InCombatLockdown() then return end
+        if locked(frame) then return end
         dragging = true
         frame:SetMovable(true)
         frame:StartMoving()
@@ -267,21 +192,7 @@ local function handle(frame)
         UI.DB().lfgAt = nil
         place(frame, true)
     end)
-end
-
----------------------------------------------------------------------------
--- The window's ground, the header above it and the strip of the side tabs
----------------------------------------------------------------------------
-local function piece(frame, layer, sub, file, r, g, b, a)
-    local t = frame:CreateTexture(nil, layer, nil, sub)
-    if file then
-        t:SetTexture(MEDIA .. file)
-        t:SetVertexColor(r, g, b, a)
-    else
-        t:SetColorTexture(r, g, b, a)
-    end
-    mine(t)
-    return t
+    return bar
 end
 
 local function chrome(frame)
@@ -290,91 +201,851 @@ local function chrome(frame)
     ours = {}
     made[frame] = ours
 
-    local ground = piece(frame, "BACKGROUND", -5, nil, 0.05, 0.05, 0.06, 0.98)
-    ground:SetAllPoints()
-    piece(frame, "BACKGROUND", -4, "paint.tga", 0.45, 0.36, 0.25, 0.22):SetAllPoints(ground)
-
-    local strip = piece(frame, "BACKGROUND", -4, nil, 0.04, 0.04, 0.045, 0.97)
-    strip:SetWidth(STRIP)
-    strip:SetPoint("TOPRIGHT", frame, "TOPLEFT", 0, RISE - HEAD)
-    strip:SetPoint("BOTTOMRIGHT", frame, "BOTTOMLEFT")
-
-    local head = piece(frame, "ARTWORK", -3, nil, 0.07, 0.06, 0.06, 1)
-    head:SetPoint("TOPLEFT", -STRIP, RISE)
-    head:SetPoint("TOPRIGHT", 0, RISE)
-    head:SetHeight(HEAD)
-    piece(frame, "ARTWORK", -2, "paint.tga", 0.6, 0.45, 0.25, 0.7):SetAllPoints(head)
-    local line = piece(frame, "ARTWORK", -1, nil, GOLD[1], GOLD[2], GOLD[3], 0.6)
-    line:SetPoint("BOTTOMLEFT", head)
-    line:SetPoint("BOTTOMRIGHT", head)
+    local canvas = piece(frame, "BACKGROUND", -8, "canvas.tga")
+    canvas:SetPoint("TOPLEFT", 0, RISE)
+    canvas:SetPoint("BOTTOMRIGHT")
+    local warm = piece(frame, "BACKGROUND", -5, "paint.tga", 0.67, 0.55, 0.37, 0.12)
+    warm:SetPoint("TOPLEFT", 0, RISE)
+    warm:SetPoint("BOTTOMRIGHT")
+    local wash = piece(frame, "BACKGROUND", -4, "wash.tga", 1, 0.84, 0.59, 0.95)
+    wash:SetPoint("TOPLEFT", 5, 87)
+    wash:SetPoint("TOPRIGHT", -32, 87)
+    wash:SetHeight(75)
+    local line = piece(frame, "BACKGROUND", -3, nil, GOLD[1], GOLD[2], GOLD[3], 0.6)
+    line:SetPoint("TOPLEFT", 24, 15)
+    line:SetPoint("TOPRIGHT", -24, 15)
     line:SetHeight(1)
 
-    local ring = frame:CreateTexture(nil, "ARTWORK", nil, 2)
-    ring:SetTexture(MEDIA .. "ring.tga")
-    ring:SetVertexColor(GOLD[1], GOLD[2], GOLD[3], 1)
-    ring:SetSize(84, 84)
-    ring:SetPoint("CENTER", head, "LEFT", 21, 0)
+    local ring = piece(frame, "ARTWORK", 2, "ring.tga")
+    ring:SetSize(89, 89)
+    ring:SetPoint("CENTER", frame, "TOPLEFT", 29, 62)
     ours.ring = ring
-    -- the game draws the resting eye as one picture with its corner frame, which is off: an eye of the game's own here,
-    -- under the animation that plays while the group is listed
+    -- the game draws the resting eye as one picture with its corner frame, which is off: an eye of the game's own
+    -- here, under the animation that plays while the group is listed
     local eye = frame:CreateTexture(nil, "ARTWORK", nil, 1)
     eye:SetAtlas("groupfinder-eye-single")
-    eye:SetSize(46, 46)
+    eye:SetSize(56, 56)
     eye:SetPoint("CENTER", ring)
     mine(eye)
 
-    local title = frame:CreateFontString(nil, "OVERLAY")
-    title:SetFont(STANDARD_TEXT_FONT, 22, "")
-    title:SetShadowOffset(1, -1)
-    title:SetTextColor(CREAM[1], CREAM[2], CREAM[3])
-    title:SetPoint("LEFT", head, "LEFT", 70, 0)
-    title:SetText(_G.LFG_TITLE or _G.LOOKING_FOR_GROUP or "Looking For Group")
-    mine(ring, title)
+    local title = words(frame, 30, HEADLINE, CREAM, "LEFT")
+    title:SetPoint("LEFT", frame, "TOPLEFT", 84, 51)
+    local english = GetLocale() == "enUS" or GetLocale() == "enGB"
+    title:SetText(not english and _G.LFG_TITLE or "Group Finder")
 
-    -- the strip and the header stand outside the window: keep them on the screen
     frame:SetClampedToScreen(true)
-    frame:SetClampRectInsets(-STRIP, 0, RISE, 0)
-    handle(frame)
+    frame:SetClampRectInsets(-SIDE, 0, RISE, 0)
+    ours.handle = handle(frame)
     return ours
 end
 
--- The game hangs each side tab under the one before it (another addon's tab too), so moving the first moves them all.
--- The eye, which the game keeps in the corner and which answers clicks, goes into the header's ring.
-local function arrange(frame, ours)
-    if InCombatLockdown() then return end
-    place(frame)
-    local first = frame.ListingTab
-    if first and ours.listingTab ~= first then
-        ours.listingTab = first
-        first:ClearAllPoints()
-        first:SetPoint("TOPRIGHT", frame, "TOPLEFT", -1, -48)
+---------------------------------------------------------------------------
+-- The three pages: the game's side tabs, laid in a row under the title, a word on a stroke each
+---------------------------------------------------------------------------
+local TABS = {
+    { key = "ListingTab", x = 84, text = function() return _G.LFG_LIST_GROUP or _G.LIST_GROUP or "List Group" end },
+    { key = "BrowsingTab", x = 229, text = function() return _G.BROWSE or "Browse" end },
+    { key = "WhoListingTab", x = 374, text = function() return _G.WHO or "Who" end },
+}
+
+local function paintTab(tab)
+    local ours = made[tab]
+    if not ours then return end
+    local picked = tab.SelectedTexture and tab.SelectedTexture:IsShown() and true or false
+    ours.ink:SetShown(not picked)
+    ours.stroke:SetShown(picked)
+    local c = picked and CREAM or MUTED
+    ours.text:SetTextColor(c[1], c[2], c[3])
+end
+
+local function pageTab(frame, info)
+    local tab = frame[info.key]
+    if not tab or not tab.SelectedTexture then return end
+    local ours = made[tab]
+    if not ours then
+        ours = {}
+        made[tab] = ours
+        ours.ink = piece(tab, "BACKGROUND", -6, "ink.tga", 1, 1, 1, 0.85)
+        ours.ink:SetPoint("LEFT")
+        ours.ink:SetPoint("RIGHT")
+        ours.ink:SetHeight(36)
+        ours.stroke = piece(tab, "BACKGROUND", -5, "stroke.tga", 0.9, 0.65, 0.24, 0.6)
+        ours.stroke:SetPoint("LEFT")
+        ours.stroke:SetPoint("RIGHT")
+        ours.stroke:SetHeight(38)
+        ours.text = words(tab, 16, BODY, MUTED)
+        ours.text:SetPoint("CENTER")
+        ours.text:SetText(info.text())
+        for _, key in ipairs({ "Show", "Hide", "SetShown" }) do
+            hooksecurefunc(tab.SelectedTexture, key, function() paintTab(tab) end)
+        end
     end
-    local eye = _G.LFGParentFramePortrait
-    if eye and ours.eyeFrame ~= eye then
-        ours.eyeFrame = eye
-        eye:ClearAllPoints()
-        eye:SetPoint("CENTER", ours.ring, "CENTER")
+    -- the game's picture of a side tab goes; whether a page is the open one is still told by its SelectedTexture
+    for _, key in ipairs({ "Background", "Icon", "TabGlow", "SelectedTexture", "Mask" }) do
+        local region = tab[key]
+        if region and region.SetAlpha and key ~= "Mask" then region:SetAlpha(0) end
+    end
+    local hover = tab.HighlightTexture
+    if hover then
+        hover:SetColorTexture(1, 1, 1, 0.05)
+        hover:ClearAllPoints()
+        hover:SetPoint("TOPLEFT", 12, -8)
+        hover:SetPoint("BOTTOMRIGHT", -12, 8)
+    end
+    if not locked(tab) then
+        tab:SetSize(145, 41)
+        centre(tab, frame, info.x, -14)
+    end
+    paintTab(tab)
+end
+
+---------------------------------------------------------------------------
+-- Our button art on one of the game's buttons
+---------------------------------------------------------------------------
+local buttonFonts = {}
+local function buttonFont(name, color)
+    local font = buttonFonts[name]
+    if not font then
+        font = CreateFont("MonraUIGroupFinder" .. name)
+        face(font, 16, BODY, color)
+        buttonFonts[name] = font
+    end
+    return font
+end
+
+local function button(b, x, y, width, height, point, main)
+    if not b then return end
+    local ours = made[b]
+    if not ours then
+        ours = { art = piece(b, "ARTWORK", -8, "button.tga") }
+        ours.art:SetAllPoints()
+        ours.hover = piece(b, "HIGHLIGHT", 0, nil, GOLD[1], GOLD[2], GOLD[3], 0.1)
+        ours.hover:SetPoint("TOPLEFT", 3, -3)
+        ours.hover:SetPoint("BOTTOMRIGHT", -3, 3)
+        made[b] = ours
+    end
+    -- what else would show on it: the game's three slices and our common box
+    for _, key in ipairs({ "Left", "Middle", "Right", "Center" }) do clear(b[key]) end
+    local on = not b.IsEnabled or b:IsEnabled()
+    ours.art:SetTexture(MEDIA .. (on and (main and "buttonmain" or "button") or "buttonoff") .. ".tga")
+    local text = b.GetFontString and b:GetFontString()
+    if text then
+        local normal = buttonFont(main and "Main" or "Plain", main and CREAM or GOLD)
+        b:SetNormalFontObject(normal)
+        b:SetHighlightFontObject(normal)
+        b:SetDisabledFontObject(buttonFont("Off", MUTED))
+        local c = on and (main and CREAM or GOLD) or MUTED
+        text:SetTextColor(c[1], c[2], c[3])
+        text:SetWidth(0) -- the game sizes it for its own letters: ours would be cut
+    end
+    if point and not locked(b) then
+        b:SetSize(width, height)
+        at(b, point, b:GetParent(), x, y)
     end
 end
 
--- the group's comment: the game's input box border goes, a flat sunken field in its place
-local function comment(box)
-    if not box then return end
-    for _, region in ipairs({ box:GetRegions() }) do
-        if isType(region, "Texture") then clear(region) end
+---------------------------------------------------------------------------
+-- The categories: the game's painting with a torn edge on a stroke of ink, gold behind the one pointed at
+---------------------------------------------------------------------------
+local function category(button, index, frame)
+    local art = button.Icon
+    local ours = made[button]
+    if not ours then
+        ours = {}
+        made[button] = ours
+        ours.glow = piece(button, "BACKGROUND", -8, "stroke.tga", 0.96, 0.71, 0.24, 0.38)
+        ours.glow:SetPoint("TOPLEFT", art, -44, 17)
+        ours.glow:SetPoint("BOTTOMRIGHT", art, 44, -18)
+        ours.glow:Hide()
+        ours.ink = piece(button, "BACKGROUND", -7, "ink.tga", 1, 1, 1, 0.95)
+        ours.ink:SetPoint("TOPLEFT", art, -26, 9)
+        ours.ink:SetPoint("BOTTOMRIGHT", art, 27, -11)
+        if button.CreateMaskTexture and art.AddMaskTexture then
+            local mask = button:CreateMaskTexture()
+            mask:SetTexture(MEDIA .. "ink.tga", "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+            mask:SetPoint("TOPLEFT", art, -14, 7)
+            mask:SetPoint("BOTTOMRIGHT", art, 14, -7)
+            art:AddMaskTexture(mask)
+            mine(mask)
+        end
+        ours.under = piece(button, "HIGHLIGHT", 0, "stroke.tga", GOLD[1], GOLD[2], GOLD[3], 0.55)
+        ours.under:SetPoint("BOTTOMLEFT", art, 6, -3)
+        ours.under:SetPoint("BOTTOMRIGHT", art, -6, -3)
+        ours.under:SetHeight(10)
+        button:HookScript("OnEnter", function() ours.glow:SetShown(button:IsEnabled() and true or false) end)
+        button:HookScript("OnLeave", function() ours.glow:Hide() end)
+        button:HookScript("OnHide", function() ours.glow:Hide() end)
     end
-    Skin.Plate(box, STYLE.field, 0.9, -5, STYLE.trim, 0.35)
+    clear(button.Cover)
+    clear(button.HighlightTexture)
+    clear(button.GetPushedTexture and button:GetPushedTexture())
+    ours.index = index
+    if not ours.stand then
+        -- the game anchors the buttons again as it lays the page out: back in the same instant
+        local busy
+        function ours.stand()
+            if busy or locked(button) then return end
+            busy = true
+            button:SetSize(362, 55)
+            button:ClearAllPoints()
+            button:SetPoint("TOPLEFT", frame, "TOPLEFT", 48, -156 - (ours.index - 1) * 75)
+            art:ClearAllPoints()
+            art:SetPoint("TOPLEFT", button, "TOPLEFT")
+            art:SetSize(362, 55)
+            busy = false
+        end
+        hooksecurefunc(button, "SetPoint", ours.stand)
+        -- the game may lay the button out larger than its art: only the painting answers the pointer
+        button:HookScript("OnSizeChanged", function(self, w, h)
+            if locked(self) or UI.Secret(w) or UI.Secret(h) or not (w and h) then return end
+            self:SetHitRectInsets(0, math.max(0, w - 362), 0, math.max(0, h - 55))
+        end)
+    end
+    ours.stand()
+    -- a category that cannot be picked now: its painting goes grey
+    local on = not button.IsEnabled or button:IsEnabled()
+    if art.SetDesaturated then art:SetDesaturated(not on) end
+    art:SetAlpha(on and 0.85 or 0.4)
+    local label = button.Label
+    if label then
+        face(label, 22, HEADLINE, on and CREAM or MUTED)
+        label:SetWidth(0)
+        label:ClearAllPoints()
+        label:SetPoint("LEFT", art, "LEFT", 27, 0)
+    end
+end
+
+local function categories(view, frame)
+    if not view then return end
+    local list = {}
+    local function find(parent, depth)
+        for _, child in ipairs({ parent:GetChildren() }) do
+            if not (child.IsForbidden and child:IsForbidden()) then
+                if child.Cover and child.Label and child.Icon then
+                    if child:IsShown() then list[#list + 1] = child end
+                elseif depth > 0 then
+                    find(child, depth - 1)
+                end
+            end
+        end
+    end
+    find(view, 2)
+    for i, b in ipairs(list) do category(b, i, frame) end
+end
+
+---------------------------------------------------------------------------
+-- The roles: the icon alone, lit when it is picked, its name under it. The check box under it stays where the game has
+-- it, only unseen: a click on it or on the icon picks the role as before.
+---------------------------------------------------------------------------
+local ROLES = { { "Tank", "TANK", "Tank" }, { "Healer", "HEALER", "Healer" }, { "DPS", "DAMAGER", "Damage" } }
+
+local function paintRole(b)
+    local ours = made[b]
+    if not ours then return end
+    local picked = b.CheckButton and b.CheckButton:GetChecked() and true or false
+    local icon = b.GetNormalTexture and b:GetNormalTexture()
+    for _, region in ipairs({ icon or false, b.Background or false }) do
+        if region then
+            region:SetDesaturated(not picked)
+            region:SetAlpha(picked and 1 or 0.45)
+        end
+    end
+    ours.glow:SetShown(picked)
+    local c = picked and CREAM or MUTED
+    ours.text:SetTextColor(c[1], c[2], c[3])
+end
+
+local function roles(listing, frame)
+    local solo = listing.SoloRoleButtons
+    if solo then
+        for i, info in ipairs(ROLES) do
+            local b = solo[info[1]]
+            if b and b.CheckButton then
+                local ours = made[b]
+                if not ours then
+                    ours = { glow = piece(b, "BACKGROUND", -8, "glow.tga", 0.94, 0.7, 0.27, 0.8) }
+                    made[b] = ours
+                    ours.glow:SetPoint("TOPLEFT", -18, 18)
+                    ours.glow:SetPoint("BOTTOMRIGHT", 18, -18)
+                    ours.text = words(b, 14, BODY, MUTED)
+                    ours.text:SetPoint("TOP", b, "BOTTOM", 0, -5)
+                    ours.text:SetText(_G[info[2]] or info[3])
+                    hooksecurefunc(b.CheckButton, "SetChecked", function() paintRole(b) end)
+                    b.CheckButton:HookScript("OnClick", function() paintRole(b) end)
+                    b:HookScript("OnClick", function() paintRole(b) end)
+                end
+                b.CheckButton:SetAlpha(0)
+                if not locked(b) then
+                    b:ClearAllPoints()
+                    b:SetPoint("TOPLEFT", frame, "TOPLEFT", 36 + (i - 1) * 87, -48)
+                end
+                paintRole(b)
+            end
+        end
+    end
+    local group = listing.GroupRoleButtons
+    if group and not locked(group) then
+        group:ClearAllPoints()
+        group:SetPoint("TOPLEFT", frame, "TOPLEFT", 322, -37)
+        -- the assigned role hangs to the right in the game, outside our canvas: left of the role check instead
+        local icon, poll = group.RoleIcon, group.RolePollButton
+        if icon and poll then
+            icon:SetScale(0.75)
+            icon:ClearAllPoints()
+            icon:SetPoint("TOPRIGHT", poll, "TOPLEFT", -12, 8)
+        end
+    end
+    local newcomer = listing.NewPlayerFriendlyButton
+    if newcomer and not locked(newcomer) then
+        newcomer:SetScale(0.8)
+        newcomer:ClearAllPoints()
+        -- in a group the role check takes the right side
+        if group and group:IsShown() then
+            newcomer:SetPoint("TOPLEFT", frame, "TOPLEFT", 36, -52)
+        else
+            newcomer:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -34, -52)
+        end
+    end
+end
+
+---------------------------------------------------------------------------
+-- A group found: the place in large letters, who leads it under it, and how many of each role it has
+---------------------------------------------------------------------------
+local ROLE_ICONS = { { "TANK", "tank", "tank", -114 }, { "HEALER", "heal", "healer", -72 },
+    { "DAMAGER", "dps", "dps", -30 } } -- key of the counts, atlas, key of a lone player's roles, place from the right
+
+local function call(fn, ...)
+    if not fn then return nil end
+    local result = fn(...)
+    if UI.Secret(result) then return nil end
+    return result
+end
+
+-- What our three icons say: the numbers of a group, or the roles a lone player offers. Only in place of the game's own
+-- display of the same, and only when the game lets it be read; else the game's stays.
+local function roleData(row, id)
+    local data = row.DataDisplay
+    if UI.Secret(id) or not id or not C_LFGList then return end
+    if data.RoleCount and data.RoleCount:IsShown() then
+        local counts = call(C_LFGList.GetSearchResultMemberCounts, id)
+        if not counts then return end
+        local values = {}
+        for i, info in ipairs(ROLE_ICONS) do
+            local n = counts[info[1]]
+            if UI.Secret(n) or type(n) ~= "number" then return end
+            values[i] = n
+        end
+        return values, true, data.RoleCount
+    end
+    if data.Solo and data.Solo:IsShown() then
+        local player = call(C_LFGList.GetSearchResultPlayerInfo, id, 1)
+        local roles = player and player.lfgRoles
+        if UI.Secret(roles) or type(roles) ~= "table" then return end
+        local values = {}
+        for i, info in ipairs(ROLE_ICONS) do
+            local on = roles[info[3]]
+            if UI.Secret(on) then return end
+            values[i] = on and 1 or 0
+        end
+        return values, false, data.Solo
+    end
+end
+
+local function tally(row, ours, id, picked, gone)
+    local data = row.DataDisplay
+    local values, numbered, replaced = roleData(row, id)
+    -- the display itself stays: the delist button, the comment and the class pictures are its children
+    data:SetAlpha(1)
+    if data.RoleCount then data.RoleCount:SetAlpha(replaced == data.RoleCount and 0 or 1) end
+    if data.Solo then data.Solo:SetAlpha(replaced == data.Solo and 0 or 1) end
+    if data.Comment then face(data.Comment, 12, BODY, MUTED) end
+    if values and not ours.counts then
+        ours.counts = {}
+        for i, info in ipairs(ROLE_ICONS) do
+            local icon = row:CreateTexture(nil, "ARTWORK")
+            icon:SetAtlas("groupfinder-icon-role-large-" .. info[2])
+            icon:SetSize(22, 22)
+            mine(icon)
+            ours.counts[i] = { icon = icon, number = words(row, 14, BODY, CREAM, "LEFT") }
+            ours.counts[i].number:SetPoint("LEFT", icon, "RIGHT", 3, 0)
+        end
+    end
+    if not ours.counts then return end
+    -- on the player's own listing the delist button stands at the right end: the icons make room
+    local shift = data.DelistButton and data.DelistButton:IsShown() and -30 or 0
+    for i, info in ipairs(ROLE_ICONS) do
+        local c = ours.counts[i]
+        c.icon:SetShown(values ~= nil)
+        c.number:SetShown(values ~= nil and numbered)
+        if values then
+            local none = values[i] == 0
+            c.icon:ClearAllPoints()
+            c.icon:SetPoint("CENTER", row, "RIGHT", info[4] + shift, 0)
+            c.icon:SetDesaturated(none or gone)
+            c.icon:SetAlpha((none or gone) and 0.4 or 1)
+            c.number:SetText(values[i])
+            local colour = (gone or (none and not picked)) and MUTED or CREAM
+            c.number:SetTextColor(colour[1], colour[2], colour[3])
+        end
+    end
+end
+
+-- gold under the picked row and the one pointed at, under the words and the icons
+local function glow(region, alpha)
+    if not region then return end
+    region:SetTexture(MEDIA .. "stroke.tga")
+    region:SetTexCoord(0, 1, 0, 1)
+    region:SetBlendMode("BLEND")
+    -- a highlight of the HIGHLIGHT layer shows by being there: it keeps its layer and only turns faint
+    if region:GetDrawLayer() ~= "HIGHLIGHT" then region:SetDrawLayer("BACKGROUND", -5) else alpha = alpha / 2 end
+    region:SetVertexColor(0.86, 0.61, 0.2, alpha)
+    region:ClearAllPoints()
+    region:SetPoint("TOPLEFT", -10, 4)
+    region:SetPoint("BOTTOMRIGHT", 10, -4)
+end
+
+local function entry(row)
+    if not row or (row.IsForbidden and row:IsForbidden()) then return end
+    local activity, name = row.ActivityName, row.Name
+    if not (activity and name and row.DataDisplay) then return end
+    Skin.NoBand(row)
+    local ours = made[row]
+    if not ours then
+        ours = {}
+        made[row] = ours
+        ours.ink = piece(row, "BACKGROUND", -7, "ink.tga", 1, 1, 1, 0.92)
+        ours.ink:SetPoint("TOPLEFT", 0, -3)
+        ours.ink:SetPoint("BOTTOMRIGHT", 0, 3)
+        ours.title = words(row, 18, HEADLINE, CREAM, "LEFT")
+        ours.title:SetWidth(240)
+        ours.leader = words(row, 13, BODY, CREAM, "LEFT")
+        ours.level = words(row, 13, BODY, MUTED, "LEFT")
+        ours.level:SetPoint("LEFT", ours.leader, "RIGHT", 8, 0)
+    end
+    -- the player's own listing has a lower row than a found group
+    local height = row:GetHeight()
+    local low = not UI.Secret(height) and height and height < 60
+    ours.title:ClearAllPoints()
+    ours.title:SetPoint("LEFT", row, "TOPLEFT", 28, low and -17 or -24)
+    ours.leader:ClearAllPoints()
+    ours.leader:SetPoint("LEFT", row, "TOPLEFT", 28, low and -37 or -48)
+    -- the game's own lettering and pictures stay where they are, unseen: it goes on writing into them
+    for _, key in ipairs({ "ResultBG", "ActivityName", "Name", "Level", "ClassIcon", "PartyIcon",
+        "NewPlayerFriendlyIcon", "PlaystyleLabel" }) do
+        clear(row[key])
+    end
+    glow(row.Selected, 0.3)
+    glow(row.Highlight, 0.2)
+    local picked = row.Selected and row.Selected:IsShown() and true or false
+    local gone = not UI.Secret(row.isDelisted) and row.isDelisted and true or false
+
+    ours.title:SetText(activity:GetText())
+    local colour = gone and MUTED or CREAM
+    -- a group that matches the player's own listing: the game writes its place in blue
+    local r, g, b = activity:GetTextColor()
+    if not gone and not (UI.Secret(r) or UI.Secret(g) or UI.Secret(b)) and r and b > r + 0.2 then
+        ours.title:SetTextColor(r, g, b)
+    else
+        ours.title:SetTextColor(colour[1], colour[2], colour[3])
+    end
+    ours.leader:SetText(name:GetText())
+    ours.leader:SetTextColor(colour[1], colour[2], colour[3])
+
+    local line = ""
+    local id = row.resultID
+    local info = not UI.Secret(id) and id and C_LFGList and call(C_LFGList.GetSearchResultLeaderInfo, id)
+    if info then
+        local class = info.classFilename
+        local tint = not gone and not UI.Secret(class) and class and RAID_CLASS_COLORS and RAID_CLASS_COLORS[class]
+        if tint then ours.leader:SetTextColor(tint.r, tint.g, tint.b) end
+        local level, className = info.level, info.className
+        if not (UI.Secret(level) or UI.Secret(className)) and level and className then
+            line = level .. " " .. className
+        end
+    end
+    local style = row.PlaystyleLabel and row.PlaystyleLabel:GetText()
+    if not UI.Secret(style) and style and style ~= "" then
+        line = line == "" and style or line .. "  " .. style
+    end
+    ours.level:SetText(line)
+    local lit = picked and CREAM or MUTED
+    ours.level:SetTextColor(lit[1], lit[2], lit[3])
+    if row.DiscordIcon then
+        row.DiscordIcon:ClearAllPoints()
+        row.DiscordIcon:SetPoint("LEFT", ours.level, "RIGHT", 6, 0)
+    end
+    tally(row, ours, id, picked, gone)
+end
+
+local function entries(box)
+    if not (box and box.ScrollTarget) then return end
+    for _, child in ipairs({ box.ScrollTarget:GetChildren() }) do
+        if not (child.IsForbidden and child:IsForbidden()) and child:IsShown() then
+            if child.CategoryLabel then
+                Skin.NoBand(child)
+                clear(child.ResultBG)
+                clear(child.Highlight)
+                face(child.CategoryLabel, 14, BODY, GOLD)
+            else
+                UI.Try(entry, child)
+            end
+        end
+    end
+end
+
+-- a dropdown on a stroke of ink
+local function dropdown(b, x, width, y)
+    if not b then return end
+    local ours = made[b]
+    if not ours then
+        ours = piece(b, "BACKGROUND", 1, "ink.tga", 1, 1, 1, 0.95)
+        ours:SetPoint("TOPLEFT", -12, 8)
+        ours:SetPoint("BOTTOMRIGHT", 8, -8)
+        made[b] = ours
+    end
+    clear(b.Background)
+    face(b.Text, 14, BODY, CREAM)
+    if not locked(b) then
+        b:SetWidth(width)
+        if y then at(b, "TOPLEFT", b:GetParent(), x, y) end
+    end
+end
+
+---------------------------------------------------------------------------
+-- Who: searched on a stroke of ink, every player on their own, the name in the class colour
+---------------------------------------------------------------------------
+local function player(row)
+    Skin.NoBand(row)
+    local ours = made[row]
+    if not ours then
+        ours = {}
+        made[row] = ours
+        ours.ink = piece(row, "BACKGROUND", -6, "ink.tga", 1, 1, 1, 1)
+        ours.ink:SetPoint("TOPLEFT", -8, -4)
+        ours.ink:SetPoint("BOTTOMRIGHT", 4, 3)
+        ours.picked = piece(row, "BACKGROUND", -5, "stroke.tga", 0.9, 0.65, 0.24, 0.38)
+        ours.picked:SetPoint("TOPLEFT", -10, 4)
+        ours.picked:SetPoint("BOTTOMRIGHT", 0, -4)
+        ours.hover = piece(row, "HIGHLIGHT", 0, "stroke.tga", GOLD[1], GOLD[2], GOLD[3], 0.12)
+        ours.hover:SetAllPoints()
+        -- a gold hairline parts one player from the next: the ink alone runs together
+        ours.line = piece(row, "BACKGROUND", -4, nil, GOLD[1], GOLD[2], GOLD[3], 0.28)
+        ours.line:SetPoint("BOTTOMLEFT", 6, 1)
+        ours.line:SetPoint("BOTTOMRIGHT", -10, 1)
+        ours.line:SetHeight(1)
+    end
+    clear(row.Background)
+    local own = row.GetHighlightTexture and row:GetHighlightTexture()
+    if own and own ~= ours.hover then own:SetAlpha(0) end
+    local picked = row.Selected and row.Selected:IsShown() and true or false
+    if row.Selected then row.Selected:SetAlpha(0) end
+    ours.picked:SetShown(picked)
+    if row.Name then
+        face(row.Name, 17, HEADLINE, CREAM)
+        -- the class text carries the class colour already: the name takes it
+        if row.Class and row.Class.GetTextColor then
+            local r, g, b = row.Class:GetTextColor()
+            if not UI.Secret(r) and r then row.Name:SetTextColor(r, g, b) end
+        end
+    end
+    if row.Level then face(row.Level, 13, BODY, CREAM) end
+    if row.Race then face(row.Race, 13, BODY, CREAM) end
+    if row.Class then face(row.Class, 13, BODY) end
+    if row.Variable then face(row.Variable, 12, BODY, picked and CREAM or MUTED) end
+    if row.GuildName then face(row.GuildName, 12, BODY, picked and CREAM or GOLD) end
+    -- three lines inside the row's own height: the game's chain hangs them lower with these letters
+    if not locked(row) then
+        if row.Name then
+            at(row.Name, "TOPLEFT", row, 10, -8)
+            row.Name:SetWidth(0) -- sized for the game's letters, ours would be cut
+        end
+        if row.Level then at(row.Level, "TOPLEFT", row, 10, -29) end
+        if row.Variable then at(row.Variable, "TOPLEFT", row, 10, -46) end
+    end
+    local invite = row.InviteButton
+    if invite then
+        for _, key in ipairs({ "Icon" }) do clear(invite[key]) end
+        for _, get in ipairs({ "GetNormalTexture", "GetPushedTexture", "GetHighlightTexture", "GetDisabledTexture" }) do
+            local t = invite[get] and invite[get](invite)
+            if t then t:SetAlpha(0) end
+        end
+        invite:SetNormalFontObject(buttonFont("Main", CREAM))
+        if not (invite.GetText and invite:GetText()) then invite:SetText(_G.INVITE or "Invite") end
+        button(invite, nil, nil, nil, nil, nil, true)
+        if not locked(invite) then invite:SetSize(66, 30) end
+    end
+end
+
+local function whoPage(who, frame)
+    if not who then return end
+    for _, key in ipairs({ "BackgroundArt", "insideFrame", "BarTop", "BarMiddle", "headerBackground" }) do clear(who[key]) end
+    local search = who.EditBox
+    if search then
+        local ours = made[search]
+        if not ours then
+            ours = piece(search, "BACKGROUND", -6, "popup.tga")
+            ours:SetPoint("TOPLEFT", -12, -2)
+            ours:SetPoint("BOTTOMRIGHT", 4, 2)
+            made[search] = ours
+        end
+        for _, key in ipairs({ "Left", "Middle", "Right" }) do clear(search[key]) end
+        if search.Instructions then face(search.Instructions, 12, BODY, MUTED) end
+    end
+    local go = who.WhoSearch
+    if go then
+        local ours = made[go]
+        if not ours then
+            ours = piece(go, "ARTWORK", -8, "buttonmain.tga")
+            ours:SetAllPoints()
+            made[go] = ours
+        end
+        for _, get in ipairs({ "GetNormalTexture", "GetPushedTexture" }) do
+            local t = go[get] and go[get](go)
+            if t then t:SetAlpha(0) end
+        end
+        if go.Icon then go.Icon:SetVertexColor(1, 0.86, 0.5) end
+    end
+    local filter = who.FilterDropdown
+    if filter then
+        local ours = made[filter]
+        if not ours then
+            ours = piece(filter, "BACKGROUND", 1, "button.tga")
+            ours:SetPoint("TOPLEFT", -4, 6)
+            ours:SetPoint("BOTTOMRIGHT", 4, -6)
+            made[filter] = ours
+        end
+        -- the common box round it goes too: the button art is its box
+        for _, region in ipairs({ filter:GetRegions() }) do
+            if region ~= ours and isType(region, "Texture") then region:SetAlpha(0) end
+        end
+        if filter.Text then face(filter.Text, 14, BODY, GOLD) end
+    end
+    local box = who.ScrollBox
+    if box and box.ScrollTarget then
+        for _, child in ipairs({ box.ScrollTarget:GetChildren() }) do
+            if not (child.IsForbidden and child:IsForbidden()) and child:IsShown() then UI.Try(player, child) end
+        end
+    end
+end
+
+local function browse(frame)
+    if not frame then return end
+    for _, key in ipairs({ "BarTop", "BarMiddle", "Bg", "BackgroundArt" }) do clear(frame[key]) end
+    dropdown(frame.CategoryDropdown, 32, 130, -44)
+    local activity = frame.ActivityDropdown
+    if activity then
+        dropdown(activity, 0, 170)
+        if not locked(activity) then
+            activity:ClearAllPoints()
+            activity:SetPoint("LEFT", frame.CategoryDropdown, "RIGHT", 24, 0)
+        end
+    end
+    local refresh = frame.RefreshButton
+    if refresh then
+        for _, get in ipairs({ "GetNormalTexture", "GetPushedTexture", "GetDisabledTexture", "GetHighlightTexture" }) do
+            clear(refresh[get] and refresh[get](refresh))
+        end
+        button(refresh)
+        if not locked(refresh) then
+            refresh:SetSize(55, 36)
+            at(refresh, "TOPRIGHT", frame, -28, -39)
+        end
+    end
+    if frame.OptionsButton and not locked(frame.OptionsButton) then
+        at(frame.OptionsButton, "TOPRIGHT", frame, -58, 62)
+    end
+    if frame.ScrollBox and not locked(frame.ScrollBox) then
+        at(frame.ScrollBox, "TOPLEFT", frame, 14, -86)
+        frame.ScrollBox:SetSize(429, 388)
+    end
+    button(frame.GroupInviteButton, 31, 25, 133, 36, "BOTTOMLEFT", false)
+    button(frame.SendMessageButton, -31, 25, 157, 36, "BOTTOMRIGHT", true)
+    entries(frame.ScrollBox)
+end
+
+---------------------------------------------------------------------------
+-- Picking the places (after a category): each on a stroke of ink, the group's name on gold, round marks to tick
+---------------------------------------------------------------------------
+-- a check box as a gold ring with the game's own tick in it
+local function mark(check, size)
+    if not check or not check.GetRegions then return end
+    local ring = made[check]
+    if not ring then
+        ring = piece(check, "BACKGROUND", -5, "ring.tga", GOLD[1], GOLD[2], GOLD[3], 0.85)
+        ring:SetPoint("CENTER")
+        ring:SetSize(size, size)
+        made[check] = ring
+    end
+    local tick = check.GetCheckedTexture and check:GetCheckedTexture()
+    local partly = check.GetDisabledCheckedTexture and check:GetDisabledCheckedTexture()
+    -- the game's box and the common one go, the common tick with them; the game's ticks stay
+    for _, region in ipairs({ check:GetRegions() }) do
+        if region ~= ring and region ~= tick and region ~= partly and isType(region, "Texture") then region:SetAlpha(0) end
+    end
+    if tick then
+        tick:SetAlpha(1)
+        tick:SetVertexColor(1, 0.86, 0.5)
+    end
+    if partly then partly:SetAlpha(1) end
+end
+
+local HARD = { 1, 0.5, 0.25 }
+
+local function choice(row)
+    if not row or (row.IsForbidden and row:IsForbidden()) then return end
+    local check, button = row.CheckButton, row.NameButton
+    if not (check and button and button.Name) then return end
+    Skin.NoBand(row)
+    local ours = made[row]
+    if not ours then
+        ours = {}
+        made[row] = ours
+        ours.ink = piece(row, "BACKGROUND", -6, "ink.tga", 1, 1, 1, 1)
+        ours.ink:SetPoint("TOPLEFT", -4, 1)
+        ours.ink:SetPoint("BOTTOMRIGHT", 4, -1)
+        ours.head = piece(row, "BACKGROUND", -5, "stroke.tga", 0.9, 0.65, 0.24, 0.4)
+        ours.head:SetPoint("TOPLEFT", 26, 3)
+        ours.head:SetPoint("BOTTOMRIGHT", -150, -3)
+        ours.hover = piece(row, "BACKGROUND", -4, "stroke.tga", GOLD[1], GOLD[2], GOLD[3], 0.14)
+        ours.hover:SetAllPoints()
+        ours.hover:Hide()
+        for _, part in ipairs({ button, check }) do
+            part:HookScript("OnEnter", function() ours.hover:Show() end)
+            part:HookScript("OnLeave", function() ours.hover:Hide() end)
+            part:HookScript("OnHide", function() ours.hover:Hide() end)
+        end
+    end
+    -- a group of places (its own font in the game) heads the ones under it
+    local name = button.Name
+    local font = name.GetFontObject and name:GetFontObject()
+    -- the game's font says what a row is; ours replaces it, so what it was is kept until the game sets one again
+    if font and font == _G.LFGActivityHeader then ours.kind = "heading"
+    elseif font and font == _G.LFGActivityEntryTrivial then ours.kind = "trivial"
+    elseif font and font == _G.LFGActivityEntryDifficult then ours.kind = "difficult"
+    elseif font then ours.kind = nil end
+    local heading = ours.kind == "heading"
+    ours.head:SetShown(heading)
+    local hard = ours.kind == "difficult" and HARD
+    local color = hard or ours.kind == "trivial" and MUTED or CREAM
+    face(name, heading and 16 or 14, heading and HEADLINE or BODY, color)
+    name:SetWidth(0)
+    local wide = name:GetWidth()
+    if not UI.Secret(wide) and wide and wide > 0 then button:SetWidth(wide) end
+    if row.Level then face(row.Level, 13, BODY, hard or MUTED) end
+    mark(check, 18)
+end
+
+local function choices(box)
+    if not (box and box.ScrollTarget) then return end
+    for _, child in ipairs({ box.ScrollTarget:GetChildren() }) do
+        if not (child.IsForbidden and child:IsForbidden()) and child:IsShown() then UI.Try(choice, child) end
+    end
+end
+
+-- the page from top to bottom: how you play and which levels, the places, the comment, voice chat
+local function activityPage(view, frame)
+    if not view or not view:IsShown() then return end
+    clear(view.BarTop)
+    clear(view.BarMiddle)
+    local style = view.PlayStyleDropdown
+    if style then
+        dropdown(style, 34, 200)
+        if not locked(style) then
+            style:ClearAllPoints()
+            style:SetPoint("TOPLEFT", frame, "TOPLEFT", 34, -142)
+        end
+    end
+    local levels = view.LevelRangesCheckbox
+    if levels then
+        if not locked(levels) then
+            levels:ClearAllPoints()
+            levels:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -30, -139)
+        end
+        if levels.Text then face(levels.Text, 13, BODY, GOLD) end
+        mark(levels.Checkbox, 18)
+    end
+    local box = view.ScrollBox
+    if box then
+        if not locked(box) then
+            box:ClearAllPoints()
+            box:SetPoint("TOPLEFT", frame, "TOPLEFT", 14, -176)
+            box:SetSize(view.ScrollBar and view.ScrollBar:IsShown() and 400 or 430, 214)
+        end
+        choices(box)
+    end
+    local field = view.Comment
+    if field then
+        local ours = made[field]
+        if not ours then
+            ours = piece(field, "BACKGROUND", -6, "popup.tga")
+            ours:SetPoint("TOPLEFT", -12, 8)
+            ours:SetPoint("BOTTOMRIGHT", 12, -8)
+            made[field] = ours
+        end
+        for _, region in ipairs({ field:GetRegions() }) do
+            if region ~= ours and isType(region, "Texture") then region:SetAlpha(0) end
+        end
+        local alone = box and not box:IsShown()
+        if not locked(field) then
+            field:ClearAllPoints()
+            field:SetPoint("TOPLEFT", frame, "TOPLEFT", 34, alone and -196 or -402)
+            field:SetSize(390, alone and 150 or 42)
+        end
+        local hint = field.EditBox and field.EditBox.Instructions
+        if hint then face(hint, 12, BODY, MUTED) end
+    end
+    local voice = view.VoiceChatDropdown
+    if voice then
+        dropdown(voice, 190, 200)
+        if not locked(voice) then
+            voice:ClearAllPoints()
+            voice:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -40, -456)
+        end
+    end
+    if view.VoiceChatLabel and voice then
+        face(view.VoiceChatLabel, 13, BODY, GOLD)
+        view.VoiceChatLabel:SetWidth(0)
+        view.VoiceChatLabel:ClearAllPoints()
+        view.VoiceChatLabel:SetPoint("RIGHT", voice, "LEFT", -16, 0)
+    end
 end
 
 ---------------------------------------------------------------------------
 -- The window itself
 ---------------------------------------------------------------------------
+-- the close button's letter: a thin gold cross in place of the common grey one
+local function cross(b)
+    if made[b] then return end
+    for _, region in ipairs({ b:GetRegions() }) do
+        if isType(region, "FontString") then region:SetAlpha(0) end
+    end
+    made[b] = words(b, 26, BODY, GOLD)
+    made[b]:SetPoint("CENTER")
+    made[b]:SetText("\195\151")
+end
+
 local PAGE_NAMES = { "LFGListingFrame", "LFGBrowseFrame", "LFGWhoListFrame" }
 
 local function dress(frame)
     if not frame then return end
-    Skin.Close(frame.CloseButton or _G.LFGParentFrameCloseButton)
-    arrange(frame, chrome(frame))
+    local ours = chrome(frame)
+    place(frame)
+    ours.handle:SetShown(not (MonraGamepad and MonraGamepad.IsGamepadStyle()))
+    local close = frame.CloseButton or _G.LFGParentFrameCloseButton
+    if close then
+        Skin.Close(close)
+        cross(close)
+        if not locked(close) then centre(close, frame, 431, 73) end
+    end
+    local eye = _G.LFGParentFramePortrait
+    if eye then
+        clear(eye.texture) -- the gold ring of the portrait off, the eye stays
+        if not locked(eye) then
+            eye:ClearAllPoints()
+            eye:SetPoint("CENTER", ours.ring, "CENTER")
+        end
+    end
+    for _, info in ipairs(TABS) do pageTab(frame, info) end
     -- the header names the window: the pages' own titles go
     for _, name in ipairs(PAGE_NAMES) do
         local p = _G[name]
@@ -382,44 +1053,25 @@ local function dress(frame)
             clear(p.TitleContainer)
             clear(p.TitleText)
         end
+        page(p)
     end
-    sideTab(frame.ListingTab)
-    sideTab(frame.BrowsingTab)
-    sideTab(frame.WhoListingTab)
-    -- the eye of the portrait: its gold ring (groupfinder-eye-frame) off, the eye stays
-    local eye = _G.LFGParentFramePortrait
-    if eye then clear(eye.texture) end
-    -- the header band over the role buttons: our own flat panel, the game's picture off
-    band(_G.LFGListingFrame and _G.LFGListingFrame.RolesSection, STYLE.bar)
-    page(_G.LFGListingFrame)
-    page(_G.LFGBrowseFrame)
-    page(_G.LFGWhoListFrame)
-    categories(_G.LFGListingFrame, 3)
-    local activities = _G.LFGListingFrame and _G.LFGListingFrame.ActivityView
-    if activities then
-        rule(activities.BarTop)
-        rule(activities.BarMiddle)
-        comment(activities.Comment)
-    end
-    rows(activities and activities.ScrollBox)
-    rows(_G.LFGBrowseFrame and _G.LFGBrowseFrame.ScrollBox)
-    -- the who list: the stone header, the gold corners of its inset and the list art off; its buttons flat
-    local who = _G.LFGWhoListFrame
-    if who then
-        clear(who.BackgroundArt)
-        clear(who.insideFrame)
-        clear(who.BarTop)
-        clear(who.BarMiddle)
-        clear(who.headerBackground)
-        if who.WhoSearch then Skin.PlainButton(who.WhoSearch) end
-        if who.FilterDropdown then Skin.Plate(who.FilterDropdown, STYLE.field) end
-        rows(who.ScrollBox)
-        for _, child in ipairs(who.ScrollBox and who.ScrollBox.ScrollTarget and { who.ScrollBox.ScrollTarget:GetChildren() } or {}) do
-            if not (child.IsForbidden and child:IsForbidden()) and child.InviteButton then
-                Skin.PlainButton(child.InviteButton)
-            end
+    local listing = _G.LFGListingFrame
+    if listing then
+        if listing.RolesSection then
+            for _, region in ipairs({ listing.RolesSection:GetRegions() }) do clear(region) end
         end
+        roles(listing, frame)
+        categories(listing.CategoryView, frame)
+        -- with the activities open the game's voice chat line stands just above: the buttons go lower
+        local low = listing.ActivityView and listing.ActivityView:IsShown() and 12 or 25
+        button(listing.BackButton, 31, low, 133, 36, "BOTTOMLEFT", false)
+        button(listing.PostButton, -31, low, 133, 36, "BOTTOMRIGHT", true)
+        local poll = listing.GroupRoleButtons and listing.GroupRoleButtons.RolePollButton
+        button(poll)
+        activityPage(listing.ActivityView, frame)
     end
+    browse(_G.LFGBrowseFrame)
+    whoPage(_G.LFGWhoListFrame, frame)
     buttonInk(frame, 4)
 end
 
@@ -433,8 +1085,25 @@ end
 
 UI.Module("skinsocial", function()
     Skin.When("LFGParentFrame", function() keepPlace(LFGParentFrame) end)
-    UI.Skin.Window("LFGParentFrame", { tabs = true,
+    -- the game redraws a row whenever its group changes: dressed again in the same instant
+    Skin.When("LFGBrowseFrame", function()
+        if _G.LFGBrowseSearchEntry_Update then
+            hooksecurefunc("LFGBrowseSearchEntry_Update", function(row) UI.Try(entry, row) end)
+        end
+        if _G.LFGBrowseSearchEntry_SetSelection then
+            hooksecurefunc("LFGBrowseSearchEntry_SetSelection", function(row) UI.Try(entry, row) end)
+        end
+    end)
+    Skin.When("LFGListingFrame", function()
+        for _, name in ipairs({ "LFGListingActivityView_InitActivityButton",
+            "LFGListingActivityView_InitActivityGroupButton" }) do
+            if _G[name] then hooksecurefunc(name, function(row) UI.Try(choice, row) end) end
+        end
+    end)
+    -- pane: no box or title of the common kind, this file draws the window; the tabs are ours to dress
+    UI.Skin.Window("LFGParentFrame", { pane = true, shared = { "ListingTab", "BrowsingTab", "WhoListingTab" },
         primary = { "LFGListingFrame.PostButton", "LFGBrowseFrame.SendMessageButton" },
-        hide = { "groupfinder-background", "groupfinder-stat-stonebg", "groupfinder-scrollline", "common-insideframe", "374155" } })
+        hide = { "groupfinder-background", "groupfinder-stat-stonebg", "groupfinder-scrollline", "common-insideframe", "374155",
+            "common-dropdown-textholder" } })
     UI.Skin.Frame("LFGParentFrame", dress)
 end)

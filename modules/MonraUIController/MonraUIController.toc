@@ -3,7 +3,7 @@
 ## Category: Monra Addons
 ## Group: MonraUI
 ## Notes: The game's Gamepad UI follows what you play with: controller, or keyboard.
-## Version: 0.2.1.83
+## Version: 0.2.1.84
 ## Author: Monratis
 ## X-License: MIT
 ## LoadOnDemand: 1

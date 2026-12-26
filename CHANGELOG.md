@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.1.84
+
+- Group finder (New look: friends, guild and communities) repainted like the game menu: a torn canvas, the title on a stroke of gold, the three pages as tabs under it.
+- Group finder: the categories are paintings on strokes of ink, and the roles are lit when picked.
+- Group finder, picking dungeons and other places: each on its own stroke of ink, round gold marks to tick, the comment and voice chat in the same style.
+- Group finder, browsing: every group on its own stroke with the place in large letters, the leader in the class colour and how many tanks, healers and damage dealers it has.
+- Group finder, Who: every player on their own stroke, the name in the class colour, a plain Invite button.
+
 ## 0.2.1.83
 
 - Game menu (Esc) in a new painted look: a torn canvas, the title on a stroke of gold, every entry on a stroke of ink, gold under the one you point at.
