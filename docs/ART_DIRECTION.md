@@ -113,3 +113,12 @@ window must look right without them.
   over the one left out.
 - Rejected: a window with near-square corners. The group finder has its own canvas (`canvas_wide.tga`), round and
   worn at the rim, reaching past the window so that nothing written lies on the rim. Height at most 75% of the screen.
+
+## Auction house (mockups in `D:\ai\visuals\auction-house`, 2026-12-26)
+
+- Rejected buttons: the bevelled `button.tga` plates, torn brush-stroke plates, bare words with a stroke under the main action, flat plates, pale GW2 UI plates with dark lettering.
+- Accepted direction (`v5.py`): thin rounded outline on a dark translucent ground, soft gold light from the left on the main action. The user requires readable text on hover: the light stays at the left edge and ends before the word, a brighter 2 px outline and white lettering mark the button.
+- The user wants room for more, other add-ons' pages included.
+- Layout: the user chose A, the three columns (`all_screens.py`). Page names as bare words on the paint were rejected (they do not look clickable); proposal in `tabs.py`, awaiting a verdict: outlined tabs standing on the header rule, the open one taller and lit from below.
+
+Built in 0.2.1.90 (`modules/MonraUITrade/Auction*.lua`): layout A with these buttons and tabs. Differences from the mockups that came from reading it in the game renderer: lettering has a soft shadow instead of an outline (the outline ran the letters together), quality colours are lifted towards white, and a "Game window" link stands above the tabs for other addons.

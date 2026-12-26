@@ -18,6 +18,26 @@ ns.Slots = Slots
 local ADDON_MEDIA = "Interface\\AddOns\\MonraUIBags\\media\\"
 local TEX_SLOT_BG    = ADDON_MEDIA .. "slot-bg"
 local TEX_TOTEM_RUNE = ADDON_MEDIA .. "totem-rune-border"
+-- A window that wants only some of the bags' items (the auction house's sell page) hands in keep(bag, slot):
+-- what it turns down is greyed. Live bags only, never the bank.
+local _keep
+
+local function FilteredOut(m)
+    if not (_keep and m.bag and m.slot) or m.isReadOnly or m.isBank then return false end
+    return _keep(m.bag, m.slot) == false
+end
+
+function Slots.SetFilter(keep)
+    if _keep == keep then return false end
+    _keep = keep
+    return true
+end
+
+function Slots.Alpha(m)
+    if FilteredOut(m) then return 0.3 end
+    return m.matchesSearch == false and 0.22 or 1
+end
+
 -- How much color junk icons lose.
 local JUNK_DESATURATION = 0.70
 
@@ -1196,7 +1216,7 @@ function Slots.UpdateItemSlot(btn, data, opts)
     -- is what made both stutter.
     if opts.relayout and m.paintedBag == bag and m.paintedSlot == slot then
         m.isJunk = m.paintedJunk
-        btn:SetAlpha(opts.matchesSearch == false and 0.22 or 1)
+        btn:SetAlpha(Slots.Alpha(m))
         return
     end
 
@@ -1240,6 +1260,8 @@ function Slots.UpdateItemSlot(btn, data, opts)
         local locked = (not isReadOnly) and not IsSecret(info.isLocked) and info.isLocked
         local amount = 0
         if locked then
+            amount = 1
+        elseif FilteredOut(m) then
             amount = 1
         elseif desatJunk then
             amount = JUNK_DESATURATION
@@ -1433,7 +1455,7 @@ function Slots.UpdateItemSlot(btn, data, opts)
     end
 
     -- Search dim, select highlight, suggested junk & dungeon/raid trade glow
-    btn:SetAlpha(opts.matchesSearch == false and 0.22 or 1)
+    btn:SetAlpha(Slots.Alpha(m))
     if opts.highlight == true then
         local hr, hg, hb = Theme.Accent()
         ov.selectHl:SetColorTexture(hr, hg, hb, 0.26)
@@ -1460,6 +1482,8 @@ local function ApplyLockDesaturation(btn, m)
     end
     local amount = 0
     if not IsSecret(info.isLocked) and info.isLocked then
+        amount = 1
+    elseif FilteredOut(m) then
         amount = 1
     elseif isJunk then
         amount = JUNK_DESATURATION
@@ -1594,7 +1618,7 @@ function Slots.UpdateButtonCombatState(btn)
             end
             return
         end
-        btn:SetAlpha(m.matchesSearch == false and 0.22 or 1)
+        btn:SetAlpha(Slots.Alpha(m))
         if m.overlay then
             local countStr = Slots.FormatStackCount(info.stackCount or 1, m.data._recentGained)
             if countStr ~= "" then

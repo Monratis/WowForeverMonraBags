@@ -146,6 +146,18 @@ _G.MonraBagSystemAPI = {
         for id, count in pairs(counts) do copy[id] = count end
         return copy
     end,
+    -- Our bag window beside another window, with everything keep(bag, slot) turns down greyed; nil ends it.
+    -- False when the bag window is not ours to show (another bag addon, the Gamepad UI style).
+    ShowBags = function(keep)
+        if not (ns.BagWindow and ns.BagWindow.Show) or ns.BagWindow.YieldsWindow() then return false end
+        ns.Slots.SetFilter(keep)
+        ns.BagWindow.Show()
+        ns.BagWindow.Refresh()
+        return true, ns.BagWindow.GetFrame()
+    end,
+    ClearBagFilter = function()
+        if ns.Slots.SetFilter(nil) then ns.BagWindow.RefreshIfShown() end
+    end,
     ToggleBags = function()
         if ns.BagWindow and ns.BagWindow.Toggle then ns.BagWindow.Toggle() end
     end,

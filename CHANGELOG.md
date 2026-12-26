@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.1.90
+
+- New auction house window (New look: trading windows): categories and filters on the left, what is on sale in the middle, the picked item with its offers on the right. Buying, bidding and cancelling always ask first.
+- Sell page: our bag window opens beside it and greys everything that cannot be auctioned.
+- My auctions and My bids on one page.
+- Other addons keep their place: their tabs (Auctionator, Quest Tracker Pro) stand in the header and open the game's auction window, "Game window" leads there too, and "Monra view" brings you back.
+- With a controller on, the game's auction window stays as before.
+
 ## 0.2.1.89
 
 - Group finder, other layers: no more short stutter when the recent chat lines are sent to a player who just logged in, and a little less work passing them on.
