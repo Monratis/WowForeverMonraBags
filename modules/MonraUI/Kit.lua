@@ -671,6 +671,19 @@ function Kit.Dismiss(frame)
     return true
 end
 
+-- Closes one of the game's popups, only where that is safe: with the pad the player answers it (hiding it from here
+-- taints the pad's bindings), and with another popup up, shifting the game's list of them taints what it reads on
+-- Esc. Alone, the game starts the list afresh.
+function Kit.HidePopup(which)
+    if not StaticPopup_Hide or (MonraGamepad and MonraGamepad.IsGamepadStyle()) then return end
+    if StaticPopup_ForEachShownDialog then
+        local shown = 0
+        StaticPopup_ForEachShownDialog(function() shown = shown + 1 end)
+        if shown > 1 then return end
+    end
+    StaticPopup_Hide(which)
+end
+
 -- A micro menu button opens ours: a button of our own lies over it, so the game's function is never called and there
 -- is nothing of the game's to close again, in a fight too. The game's tooltip still shows.
 function Kit.Cover(name, open)

@@ -296,11 +296,8 @@ UI.Module("skintrade", function()
         onX = takeAll,
         onHide = function()
             if not window._closing then CloseLoot() end
-            -- (with the pad the player answers it: hiding it from here would taint the pad's bindings)
-            if StaticPopup_Hide and not (MonraGamepad and MonraGamepad.IsGamepadStyle()) then
-                StaticPopup_Hide("LOOT_BIND")
-                StaticPopup_Hide("CONFIRM_LOOT_DISTRIBUTION")
-            end
+            Kit.HidePopup("LOOT_BIND")
+            Kit.HidePopup("CONFIRM_LOOT_DISTRIBUTION")
         end })
     window.rows = {}
     window.slots = {}

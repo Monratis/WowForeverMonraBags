@@ -101,6 +101,7 @@ local UI = {
     Module = function(_, fn) attach = fn end,
     Skin = { When = function(_, fn) fn() end },
     DB = function() return {} end,
+    Kit = { HidePopup = function() end },
 }
 env.MonraUI = { UI = UI }
 

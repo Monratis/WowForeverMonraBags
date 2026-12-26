@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.1.94
+
+- Fewer blocked actions: the game's popups are closed for you only when no other popup is up.
+- Opening a profession in a fight now says so instead of causing a blocked action.
+
 ## 0.2.1.93
 
 - Fewer blocked actions: questions are in windows of our own (needs the newest Monra - Libraries), and the game's map and panels are no longer opened or closed where that broke things.

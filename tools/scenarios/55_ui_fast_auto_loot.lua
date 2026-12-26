@@ -44,7 +44,7 @@ env.MonraUI = { UI = {
     Module = function(_, fn) module = fn end,
     Movable = function() end,
     HideGameFrame = function() end,
-    Kit = { Small = function() return window end, Text = function() return widget() end,
+    Kit = { HidePopup = function() end, Small = function() return window end, Text = function() return widget() end,
         Tex = function() return widget() end, Button = function() return widget() end, TEXT = { 1, 1, 1 }, MUTED = { 1, 1, 1 } },
 } }
 sim.load("modules/MonraUITrade/LootWindow.lua", env)

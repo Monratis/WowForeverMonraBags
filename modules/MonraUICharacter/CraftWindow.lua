@@ -125,6 +125,7 @@ local recipes = {
         end)
         button(X + 390, 176, "Game window", function()
             if not gameProfessions then return end
+            if InCombatLockdown() then return Kit.Say(ERR_NOT_IN_COMBAT or "Not in combat.") end
             useGameProfessions = true
             leave(craft) -- the profession stays open for the game's window
             pcall(gameProfessions)
@@ -270,11 +271,14 @@ UI.Module("skinchar", function()
     if ShowProfessionsFrame and C_TradeSkillUI then
         local original = ShowProfessionsFrame
         gameProfessions = original
-        -- ProfessionsFrame:Hide() triggers OnHide -> CloseTradeSkill, so pass through only when requested or in combat
+        -- ProfessionsFrame:Hide() triggers OnHide -> CloseTradeSkill, so pass through only when requested. Not in a
+        -- fight: the game's function called from here would be blocked and blamed on us.
         ShowProfessionsFrame = function(...)
-            if useGameProfessions or InCombatLockdown() then
-                return original(...)
+            if InCombatLockdown() then
+                C_TradeSkillUI.CloseTradeSkill()
+                return Kit.Say(ERR_NOT_IN_COMBAT or "Not in combat.")
             end
+            if useGameProfessions then return original(...) end
             open(craft, "craft")
         end
     end

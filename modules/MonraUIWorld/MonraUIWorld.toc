@@ -3,7 +3,7 @@
 ## Category: Monra Addons
 ## Group: MonraUI
 ## Notes: New look: conversations, quests, map and quest log, flight map and books.
-## Version: 0.2.1.92
+## Version: 0.2.1.94
 ## Author: Monratis
 ## X-License: MIT
 ## LoadOnDemand: 1

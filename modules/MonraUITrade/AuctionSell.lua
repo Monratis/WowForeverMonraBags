@@ -484,10 +484,7 @@ function page.close()
     -- a warning still asking about a post of ours goes with the page
     if pending then
         pending = nil
-        -- (with the pad the player answers it: hiding it from here would taint the pad's bindings)
-        if StaticPopup_Hide and not (MonraGamepad and MonraGamepad.IsGamepadStyle()) then
-            StaticPopup_Hide("AUCTION_HOUSE_POST_WARNING")
-        end
+        UI.Kit.HidePopup("AUCTION_HOUSE_POST_WARNING")
     end
     local api = _G.MonraBagSystemAPI
     if api and api.ClearBagFilter then api.ClearBagFilter() end
