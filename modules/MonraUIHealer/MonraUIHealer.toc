@@ -3,7 +3,7 @@
 ## Category: Monra Addons
 ## Group: MonraUI
 ## Notes: Click casting on the group frames, a tank frame first and healing with a controller.
-## Version: 0.2.1.85
+## Version: 0.2.1.86
 ## Author: Monratis
 ## X-License: MIT
 ## LoadOnDemand: 1

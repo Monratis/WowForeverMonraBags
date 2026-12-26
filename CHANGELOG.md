@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.1.86
+
+- Group finder window: smaller (at most three quarters of the screen's height), with round, brush-worn edges.
+
 ## 0.2.1.85
 
 - New large Group Finder window (New look), opened by the group finder key; /mgf opens it too. "List my group" and "Who" still lead to the game's own pages.

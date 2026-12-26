@@ -671,8 +671,10 @@ local function build()
     window:Hide()
     table.insert(UISpecialFrames, "MonraFinderFrame") -- Escape closes it
 
-    local canvas = piece(window, "BACKGROUND", -8, "canvas.tga")
-    canvas:SetAllPoints()
+    -- the paint reaches past the window: its worn, round rim lies outside what is written
+    local canvas = piece(window, "BACKGROUND", -8, "canvas_wide.tga")
+    canvas:SetPoint("TOPLEFT", -22, 16)
+    canvas:SetPoint("BOTTOMRIGHT", 22, -16)
     local wash = piece(window, "BACKGROUND", -7, "stroke.tga", 0.9, 0.65, 0.24, 0.55)
     wash:SetPoint("TOPLEFT", 30, -10)
     wash:SetSize(430, 56)
@@ -846,7 +848,7 @@ local function build()
     window:SetScript("OnShow", function(self)
         -- smaller on a screen the full size would not fit
         local w, h = UIParent:GetWidth(), UIParent:GetHeight()
-        if w and h and w > 0 and h > 0 then self:SetScale(math.min(1, w * 0.96 / 1200, h * 0.92 / 710)) end
+        if w and h and w > 0 and h > 0 then self:SetScale(math.min(1, w * 0.96 / 1200, h * 0.75 / 710)) end
         for _, event in ipairs({ "LFG_LIST_SEARCH_RESULTS_RECEIVED", "LFG_LIST_SEARCH_FAILED",
             "LFG_LIST_SEARCH_RESULT_UPDATED", "LFG_LIST_AVAILABILITY_UPDATE", "LFG_LIST_ACTIVE_ENTRY_UPDATE",
             "LFG_LIST_ROLE_UPDATE", "PLAYER_ROLES_ASSIGNED", "GROUP_ROSTER_UPDATE", "PLAYER_REGEN_DISABLED",

@@ -111,3 +111,5 @@ window must look right without them.
 - Rejected: exclusions on a separate page, and flat black / red boxes as the cells of a table. Accepted direction:
   the roles-and-classes table in the left column, role icons straight on the paint, a brushed red cross (`ban.tga`)
   over the one left out.
+- Rejected: a window with near-square corners. The group finder has its own canvas (`canvas_wide.tga`), round and
+  worn at the rim, reaching past the window so that nothing written lies on the rim. Height at most 75% of the screen.
