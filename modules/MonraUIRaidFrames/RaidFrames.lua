@@ -2,13 +2,15 @@
 local F = MonraUI
 local UI = F.UI
 local Frames = UI.Frames
-local unitButton, portrait = Frames.unitButton, Frames.portrait
+local unitButton = Frames.unitButton
 
 ---------------------------------------------------------------------------
 -- Party (a fixed column) and raid (the game's secure group header, sorted by group)
 ---------------------------------------------------------------------------
 local PARTY = { "player", "party1", "party2", "party3", "party4" }
 local PW, PH = 150, 44
+-- a raid button is small: forty of them must not cover the fight
+local RW, RH, GAP = 64, 24, 1
 
 local function createGroup()
     -- others (the healer module) work on these buttons
@@ -18,8 +20,7 @@ local function createGroup()
     for i, unit in ipairs(PARTY) do
         local f = unitButton("MonraUI_Party" .. i, party, unit, PW, PH)
         f:SetPoint("TOP", 0, -(i - 1) * (PH + 3))
-        Frames.Dress(f, { power = 6, center = true, fades = true, plate = true })
-        portrait(f)
+        Frames.Dress(f, { power = 6, center = true, fades = true, plate = true, classNames = true, role = true })
         RegisterUnitWatch(f)
         group.party[i] = f
     end
@@ -30,13 +31,13 @@ local function createGroup()
     for key, value in pairs({
         showRaid = true, template = "SecureUnitButtonTemplate", groupBy = "GROUP",
         groupingOrder = "1,2,3,4,5,6,7,8", maxColumns = 8, unitsPerColumn = 5, columnAnchorPoint = "LEFT",
-        point = "TOP", yOffset = -2, columnSpacing = 2,
-        initialConfigFunction = [[
-            self:SetWidth(84)
-            self:SetHeight(36)
+        point = "TOP", yOffset = -GAP, columnSpacing = GAP,
+        initialConfigFunction = ([[
+            self:SetWidth(%d)
+            self:SetHeight(%d)
             self:SetAttribute("type1", "target")
             self:SetAttribute("*type2", "togglemenu")
-        ]],
+        ]]):format(RW, RH),
     }) do
         raid:SetAttribute(key, value)
     end
@@ -55,12 +56,12 @@ local function createGroup()
                 GameTooltip:Show()
             end)
             f:SetScript("OnLeave", function() GameTooltip:Hide() end)
-            Frames.Dress(f, { power = 4, center = true, fades = true, font = 11 })
+            Frames.Dress(f, { power = 2, center = true, fades = true, font = 10, classNames = true })
             group.raid[i] = f
         end
     end
     local holder = CreateFrame("Frame", "MonraUI_RaidPlace", UIParent)
-    holder:SetSize(8 * 86 - 2, 5 * 38 - 2)
+    holder:SetSize(8 * (RW + GAP) - GAP, 5 * (RH + GAP) - GAP)
     UI.Movable(holder, "raid", "Raid", -620, 100)
     raid:SetPoint("TOPLEFT", holder, "TOPLEFT")
     local pendingScale = false

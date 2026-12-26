@@ -1568,8 +1568,7 @@ local function DrawPicture(f, view)
 end
 
 -- A still copy of the bag window in `parent`, scaled to `width`, showing the player's bags. opts: view (a
--- Data.VIEW_*), plain (OneBag without its sections), theme (a theme to keep; nil follows the current one),
--- maxHeight (the picture shrinks to stay under it).
+-- Data.VIEW_*), plain (OneBag without its sections), maxHeight (the picture shrinks to stay under it).
 -- Returns the frame and its height as seen by `parent`.
 function BagWindow.Picture(parent, width, opts)
     local f = CreateFrame("Frame", nil, parent)
@@ -1587,13 +1586,7 @@ function BagWindow.Picture(parent, width, opts)
     _picture = true
 
     local w, h
-    local function Draw() w, h = DrawPicture(f, opts.view) end
-    local ok, err
-    if opts.theme then
-        ok, err = pcall(Theme.Frozen, opts.theme, Draw)
-    else
-        ok, err = pcall(Draw)
-    end
+    local ok, err = pcall(function() w, h = DrawPicture(f, opts.view) end)
 
     _picture = false
     if ns.db then ns.db.oneBagPlain = plainWas end

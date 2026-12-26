@@ -1,5 +1,5 @@
--- Monra UI effects and resources: what is redrawn on aura and power events and while times count down, and that
--- icons still move, hide and change target at once.
+-- Monra UI effects and resources: what the game's aura containers are told to show, and what is redrawn on aura and
+-- power events.
 local Modules = require("modules")
 local blank, environment, load = Modules.blank, Modules.environment, Modules.load
 
@@ -44,102 +44,106 @@ local function clear(calls) for k in pairs(calls) do calls[k] = nil end end
 
 local work = {}
 
--- One list of effects ------------------------------------------------------
+-- One list of effects: the game's aura containers, as they were told to show ----
+local function containers(widget)
+    local made = {}
+    local function container()
+        local c = widget()
+        c.groups, c.updates = {}, 0
+        function c:AddAuraGroup(key, filter, options)
+            self.groups[key] = { filter = filter, enabled = true, options = options }
+        end
+        function c:SetAuraGroupFilterString(key, filter) self.groups[key].filter = filter end
+        function c:SetAuraGroupEnabled(key, on) self.groups[key].enabled = on end
+        function c:SetUnit(unit) self.unit = unit end
+        function c:SetEnabled(on) self.enabled = on end
+        function c:UpdateAllAuras() self.updates = self.updates + 1 end
+        made[#made + 1] = c
+        return c
+    end
+    return made, function(kind) if kind == "AuraContainer" then return container() end return widget() end
+end
+
+local function listGlobals(world)
+    world.globals.AuraContainerSortMethod = { ImportantOnly = 1 }
+    world.globals.AnchorUtil = { FlowDirection = { Right = 1, Up = 2 } }
+end
+
 do
     local world = game()
-    local widget, calls = Modules.widgets()
-    local SECRET = {}
-    local UI = blank({
-        Secret = function(v) return v == SECRET end,
-        Try = function(fn, ...) fn(...) return true end,
+    local widget = Modules.widgets()
+    local made, create = containers(widget)
+    local UI = blank({ Try = function(fn, ...) fn(...) return true end,
+        Secret = function() return false end,
         Border = function() return { widget(), widget(), widget(), widget() } end,
         Font = widget,
     })
     world.globals.MonraUI = { UI = UI }
-    world.globals.CreateFrame = function() return widget() end
+    world.globals.CreateFrame = create
+    listGlobals(world)
     load("modules/MonraUI/Auras.lua", environment(world.globals))
 
-    local parent = widget()
-    local list = UI.Auras.List(parent, 20, 132)
-    world.set("HARMFUL|PLAYER|INCLUDE_NAME_PLATE_ONLY", 3)
-    world.set("HELPFUL|INCLUDE_NAME_PLATE_ONLY", 2)
-    list:Refresh("target")
-
-    clear(calls)
-    for _ = 1, 600 do
-        if list.scripts.OnUpdate then list.scripts.OnUpdate(list, FRAME) end
-    end
-    work.texts = sum(calls, "SetFormattedText")
-
-    clear(calls)
-    for _ = 1, 100 do list:Refresh("target") end
-    work.points = sum(calls, "ClearAllPoints", "SetPoint")
-    work.colours = sum(calls, "SetColorTexture")
-
-    local mine, buffs = list.icons.mine, list.icons.buffs
-    assert(mine[3].point[2] == 44 and buffs[2].point[2] == -17, "the icons stand in a row from both ends")
-
-    -- counts change: every group is placed again, the surplus is hidden
-    world.set("HARMFUL|PLAYER|INCLUDE_NAME_PLATE_ONLY", 1)
-    world.set("HARMFUL|CROWD_CONTROL|INCLUDE_NAME_PLATE_ONLY", 2)
-    list:Refresh("target")
-    local control = list.icons.cc
-    assert(mine[1].shown and not mine[2].shown and not mine[3].shown, "surplus icons hide")
-    assert(control[1].point and control[2].point and control[1].point[4] == -control[2].point[4],
-        "new icons are placed, around the middle")
-    assert(control[1].point[5] == 24, "over the row below")
-    world.set("HARMFUL|PLAYER|INCLUDE_NAME_PLATE_ONLY", 0)
-    world.set("HELPFUL|INCLUDE_NAME_PLATE_ONLY", 0)
-    list:Refresh("target")
-    assert(control[1].point[5] == 0, "with that row empty the crowd control comes down")
-
-    -- the preview's made-up effects, then real ones again
-    list:Sample({ mine = { { 1, "3" }, { 2, "4" } } })
-    assert(mine[2].shown and mine[2].point and not control[1].shown, "made-up effects are placed")
-    list:Refresh("target")
-    assert(not mine[1].shown and not mine[2].shown and control[1].shown, "and go again")
-
-    -- new sizes make new icons, which must be placed although the counts are the same
-    UI.Auras.Resize(list, 24, 132)
-    list:Refresh("target")
-    assert(list.icons.cc[1].point and list.icons.cc[1].sized[1] == 33, "placed again after a resize")
-
-    -- all effects end: nothing shown, nothing counted down
-    world.auras = {}
-    list:Refresh("target")
-    assert(not list.icons.cc[1].shown and not list.scripts.OnUpdate, "ended effects hide and stop the clock")
-
-    -- a friend's plate asks for nothing at each aura event
+    local list = UI.Auras.List(widget(), 20, 132)
     list:Refresh(nil)
-    clear(calls)
-    for _ = 1, 100 do list:Refresh(nil) end
-    work.empty = sum(calls, "ClearAllPoints", "SetPoint", "SetSize")
-
-    -- a width the game hides goes to the widget unread
-    parent.GetWidth = function() return SECRET end
-    local wide = UI.Auras.List(parent, 26)
-    function wide:GetParent() return parent end
-    world.set("HELPFUL|INCLUDE_NAME_PLATE_ONLY", 1)
-    wide:Refresh("target")
-    wide:Refresh("target")
-    assert(wide.sized[1] == SECRET and wide.icons.buffs[1].point, "a hidden width is not compared")
-
-    -- C_UnitAuras.GetUnitAuras (used by Blizzard in WoW Forever 16001) is preferred when present
-    world.globals.C_UnitAuras.GetUnitAuras = function(_, filter)
-        if filter == "HARMFUL|PLAYER|INCLUDE_NAME_PLATE_ONLY" then
-            return { { auraInstanceID = 999, icon = 77, duration = 18 } }
-        end
-        return {}
-    end
+    assert(#made == 0, "a list with nothing to show asks for no containers")
     list:Refresh("target")
-    assert(list.icons.mine[1].shown, "GetUnitAuras shows player debuffs")
-    world.globals.C_UnitAuras.GetUnitAuras = nil
+    local row, top = made[1], made[2]
+    assert(row.unit == "target" and row.enabled and top.enabled and row.updates == 1, "both follow the unit")
+    assert(row.groups.mine.filter == "HARMFUL|PLAYER|INCLUDE_NAME_PLATE_ONLY|!CROWD_CONTROL"
+        and row.groups.mine.enabled, "the player's own effects, shown unless switched off")
+    assert(row.groups.purge.enabled and top.groups.cc.enabled, "removable buffs and crowd control too")
+
+    -- the button is dressed as the game makes it, with an icon, a swipe, seconds and stacks
+    local button, got = widget(), {}
+    for _, part in ipairs({ "SetIcon", "SetDurationCooldown", "SetDurationText", "SetApplicationCount" }) do
+        button[part] = function(_, region) got[part] = region end
+    end
+    row.groups.mine.options.initializeFrame(button)
+    assert(got.SetIcon and got.SetDurationCooldown and got.SetDurationText and got.SetApplicationCount,
+        "the game is handed every part")
+    assert(button.sized[1] == 20, "the player's own at the chosen size")
+    assert(not row.groups.mine.options.candidateFilters, "the target frame shows all of the player's own")
+
+    local plate = UI.Auras.List(widget(), 20, 132)
+    plate.personal = true
+    UI.Auras.Prepare(plate)
+    assert(#made == 4 and not made[3].enabled and not made[3].unit, "made ahead, at rest")
+    assert(made[3].groups.mine.options.candidateFilters.nameplateShowPersonal,
+        "a plate shows what the game counts as the player's own there")
+
+    list:Refresh("target", { debuffs = true, buffs = false, cc = false, dispel = true })
+    assert(row.groups.mine.filter == "HARMFUL|PLAYER|INCLUDE_NAME_PLATE_ONLY", "control stays among them")
+    assert(not row.groups.buffs.enabled and not row.groups.purge.enabled and not top.groups.cc.enabled,
+        "switched-off groups")
+
+    list:Refresh(nil)
+    assert(not row.enabled and not top.enabled, "nothing to show: the containers rest")
+
+    -- the preview's made-up effects stand in a row, crowd control above
+    list:Sample({ mine = { { 1, "3" }, { 2, "4" } }, cc = { { 3, "5" } } })
+    local mine = list.icons.mine
+    assert(mine[2].shown and mine[2].point[2] == 22 and list.icons.cc[1].point[5] == 24, "made-up effects are placed")
+    list:Refresh("target")
+    assert(not mine[1].shown and #made == 4 and row.enabled, "the live ones take over again")
+
+    -- a new size: dressed buttons keep theirs, so the containers are made again
+    local waiting = {}
+    C_Timer = { After = function(_, fn) waiting[#waiting + 1] = fn end }
+    UI.Auras.Resize(list, 24, 132)
+    assert(#made == 4, "the live ones wait for the size to rest")
+    UI.Auras.Resize(list, 26, 132)
+    UI.Auras.Resize(list, 24, 132)
+    for _, fn in ipairs(waiting) do fn() end
+    list:Refresh("target")
+    assert(#made == 6 and not row.enabled, "new containers for a new size")
 end
 
 -- The unit frames ----------------------------------------------------------
 local function frames(class)
     local world = game()
     local widget, _, made = Modules.widgets()
+    local lists, create = containers(widget)
+    listGlobals(world)
     local db = {}
     local start
     local Frames = blank({
@@ -161,8 +165,8 @@ local function frames(class)
     })
     local g = world.globals
     g.MonraUI = { UI = UI }
-    g.CreateFrame = function(_, _, parent)
-        local w = widget()
+    g.CreateFrame = function(kind, _, parent)
+        local w = create(kind)
         function w:GetParent() return parent end
         return w
     end
@@ -189,6 +193,7 @@ local function frames(class)
     end
     for _, w in ipairs(made) do
         if rawget(w, "Sample") then world.list = w end
+        world.containers = lists
         if w.filter then world.row = w end
         if w.mana then world.block = w end
     end
@@ -208,22 +213,12 @@ do
     work.row = world.asked
     assert(row.icons[2].shown, "the row is drawn at the frame's end")
 
-    world.set("HARMFUL|PLAYER|INCLUDE_NAME_PLATE_ONLY", 2)
-    world.set("HARMFUL", 0)
-    world.asked = 0
-    for _ = 1, 5 do world.fire(list, "UNIT_AURA") end
-    world.frame()
-    work.list = world.asked
-    assert(list.icons.mine[2].shown, "the target's effects are drawn at the frame's end")
-
-    -- a new target: at once, and nothing left over for the frame's end
-    world.set("HARMFUL|PLAYER|INCLUDE_NAME_PLATE_ONLY", 0)
-    world.fire(list, "UNIT_AURA")
+    local row2 = world.containers[1]
+    assert(row2.unit == "target" and row2.enabled and not list.events.UNIT_AURA,
+        "the target's effects are the game's to follow")
+    local before = row2.updates
     world.fire(list, "PLAYER_TARGET_CHANGED")
-    assert(not list.icons.mine[1].shown and not list.icons.mine[2].shown, "the old target's effects are gone at once")
-    world.asked = 0
-    world.frame()
-    assert(world.asked == 0, "no second redraw")
+    assert(row2.updates == before + 1, "a new target is shown at once")
 
     assert(not world.block.events.UNIT_POWER_FREQUENT and not world.block.events.UNIT_POWER_UPDATE,
         "a mage is never told about power here")
@@ -251,9 +246,5 @@ do
     assert(not block.events.UNIT_POWER_FREQUENT and not block.mana.shown, "and no longer after the form")
 end
 
-print(("texts in 10 s: %d, points in 100 refreshes: %d, colours: %d, empty list: %d"):format(
-    work.texts, work.points, work.colours, work.empty))
-print(("aura reads for 5 events: row %d, target %d; power redraws for 10 changes: %d"):format(
-    work.row, work.list, work.power))
-assert(work.texts <= 260 and work.points == 0 and work.colours == 0 and work.empty == 0, "redraw work")
+print(("aura reads for 5 events: row %d; power redraws for 10 changes: %d"):format(work.row, work.power))
 assert(work.power == 10, "one redraw for the two events of a change")

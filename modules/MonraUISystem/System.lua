@@ -2,7 +2,6 @@
 local UI = MonraUI.UI
 
 UI.Module("skinsystem", function()
-    UI.Skin.Frame("GameMenuFrame", "menu")
     for _, name in ipairs({ "GameTooltip", "ItemRefTooltip", "ShoppingTooltip1", "ShoppingTooltip2",
         "ItemRefShoppingTooltip1", "ItemRefShoppingTooltip2" }) do
         UI.Skin.Frame(name, "tooltip")

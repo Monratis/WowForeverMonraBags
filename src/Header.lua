@@ -574,8 +574,7 @@ local function CreateCrests(hdr, parent, title, closeBtn)
             self:UpdateEmblems()
         end
     end
-    -- A still picture of the window in another theme keeps its crests as they were drawn.
-    if not Theme.IsFrozen() then _crestHeaders[#_crestHeaders + 1] = hdr end
+    _crestHeaders[#_crestHeaders + 1] = hdr
     EnsureCrestEvents()
     hdr:UpdateEmblems()
 end

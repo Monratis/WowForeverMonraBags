@@ -3,7 +3,7 @@
 ## Category: Monra Addons
 ## Group: MonraUI
 ## Notes: The game's mail windows in Monra UI's look, and the mail helpers: your characters and friends to pick as recipients, letters picked and returned together, attaching from the bags, forwarding and copying a letter.
-## Version: 0.2.1.82
+## Version: 0.2.1.83
 ## Author: Monratis
 ## X-License: MIT
 ## LoadOnDemand: 1

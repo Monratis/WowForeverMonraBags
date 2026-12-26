@@ -3,12 +3,11 @@
 ## Category: Monra Addons
 ## Group: MonraUI
 ## Notes: New look: conversations, quests, map and quest log, flight map and books.
-## Version: 0.2.1.82
+## Version: 0.2.1.83
 ## Author: Monratis
 ## X-License: MIT
 ## LoadOnDemand: 1
 ## Dependencies: MonraUI
-## OptionalDeps: QuestTrackerPro, QuestieDB, OpenMap
 ## IconTexture: Interface/AddOns/MonraUIBags/icon.tga
 
 World.lua

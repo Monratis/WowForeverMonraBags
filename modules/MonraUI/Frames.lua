@@ -6,7 +6,8 @@ local Frames = {}
 UI.Frames = Frames
 
 local UNIT_EVENTS = { "UNIT_HEALTH", "UNIT_MAXHEALTH", "UNIT_POWER_UPDATE", "UNIT_MAXPOWER", "UNIT_DISPLAYPOWER",
-    "UNIT_NAME_UPDATE", "UNIT_CONNECTION", "UNIT_FACTION", "UNIT_LEVEL", "UNIT_ABSORB_AMOUNT_CHANGED" }
+    "UNIT_NAME_UPDATE", "UNIT_CONNECTION", "UNIT_FACTION", "UNIT_LEVEL", "UNIT_ABSORB_AMOUNT_CHANGED",
+    "UNIT_HEAL_PREDICTION", "UNIT_HEAL_ABSORB_AMOUNT_CHANGED" }
 
 local frames = {}
 Frames.frames = frames
@@ -281,6 +282,44 @@ local function setHealthText(text, unit, mode, maxHp)
     setPercent(text, unit, maxHp)
 end
 
+-- Healing on its way lies after the health, healing that will be swallowed eats into it from the same edge.
+-- The amounts may be secret: they only go into bars, which hang on the health's own fill.
+local function prediction(health)
+    local fill = health:GetStatusBarTexture()
+    local clip = CreateFrame("Frame", nil, health)
+    clip:SetAllPoints()
+    clip:SetClipsChildren(true)
+    clip:SetFrameLevel(health:GetFrameLevel() + 1)
+    local function piece(point, reverse, r, g, b, a)
+        local p = Frames.bar(clip)
+        p.bg:Hide()
+        p:SetPoint("TOP" .. point, fill, "TOPRIGHT")
+        p:SetPoint("BOTTOM" .. point, fill, "BOTTOMRIGHT")
+        p:SetReverseFill(reverse)
+        p:SetStatusBarColor(r, g, b, a)
+        p:SetValue(0)
+        return p
+    end
+    return { clip = clip, heal = piece("LEFT", false, 0.45, 1.00, 0.60, 0.55),
+        eaten = piece("RIGHT", true, 0.45, 0.02, 0.12, 0.85) }
+end
+Frames.Prediction = prediction
+
+function Frames.Predict(p, health, unit, maxHp)
+    local width = math.max(health:GetWidth(), 1)
+    for _, piece in ipairs({ p.heal, p.eaten }) do
+        piece:SetWidth(width)
+        piece:SetMinMaxValues(0, maxHp)
+    end
+    -- these may be secret: only asked whether they are there, never tested for truth
+    local heal = UnitGetIncomingHeals and UnitGetIncomingHeals(unit)
+    if type(heal) == "nil" then heal = 0 end
+    local eaten = UnitGetTotalHealAbsorbs and UnitGetTotalHealAbsorbs(unit)
+    if type(eaten) == "nil" then eaten = 0 end
+    p.heal:SetValue(heal)
+    p.eaten:SetValue(eaten)
+end
+
 local function updateHealth(f)
     local unit = f.unit
     if not unit or not UnitExists(unit) then return end
@@ -292,6 +331,7 @@ local function updateHealth(f)
         f.shield:SetMinMaxValues(0, maxHp)
         f.shield:SetValue(UnitGetTotalAbsorbs(unit))
     end
+    if f.prediction then Frames.Predict(f.prediction, f.health, unit, maxHp) end
     if f.percent then
         local dead, connected = UnitIsDeadOrGhost(unit), UnitIsConnected(unit)
         if not UI.Secret(connected) and not connected then
@@ -321,21 +361,15 @@ end
 
 local BADGE_TEXT = { 0.96, 0.87, 0.67 }
 
--- Difficulty (con) color for attackable targets so the player sees danger at a glance.
+-- The level of an attackable unit in its difficulty colour; the player, the pet and friends keep the badge's own.
 local function levelColor(unit, level)
-    if not unit or unit == "player" or unit == "pet" then
-        return BADGE_TEXT[1], BADGE_TEXT[2], BADGE_TEXT[3], false
-    end
-    local canAttack = UnitCanAttack and UnitCanAttack("player", unit)
-    if UI.Secret(canAttack) or not canAttack then
-        return BADGE_TEXT[1], BADGE_TEXT[2], BADGE_TEXT[3], false
-    end
-    if level < 0 then return 1, 0.15, 0.15, true end
-    local c = GetQuestDifficultyColor and GetQuestDifficultyColor(level)
-    if c and c.r then
-        -- slightly brighten pure trivial grey so it stays readable on the dark badge
-        if c.r == c.g and c.g == c.b and c.r < 0.62 then return 0.62, 0.62, 0.62, true end
-        return c.r, c.g, c.b, true
+    if unit and unit ~= "player" and unit ~= "pet" then
+        local r, g, b, con = UI.LevelColor(unit, level)
+        if con then
+            -- the game's trivial grey is hard to read on the dark badge
+            if r == g and g == b and r < 0.62 then return 0.62, 0.62, 0.62, true end
+            return r, g, b, true
+        end
     end
     return BADGE_TEXT[1], BADGE_TEXT[2], BADGE_TEXT[3], false
 end
@@ -343,6 +377,31 @@ end
 local function colorHex(r, g, b)
     local function ch(v) return math.floor(math.max(0, math.min(1, v)) * 255 + 0.5) end
     return ("%02x%02x%02x"):format(ch(r), ch(g), ch(b))
+end
+
+-- a group member's name in the colour of their class. The raid's names lie on a bar which is in that colour
+-- already, so they stay white (with dark bars the name carries the colour, painted with the health).
+local function className(f, unit)
+    if not f.plated then
+        if not Frames.Look().dark then f.name:SetTextColor(0.96, 0.96, 0.96) end
+        return
+    end
+    local _, class = UnitClass(unit)
+    local c = not UI.Secret(class) and class and RAID_CLASS_COLORS and RAID_CLASS_COLORS[class]
+    if c then f.name:SetTextColor(c.r, c.g, c.b) end
+end
+
+-- what a group member is there for, in the game's own role pictures
+local ROLES = { TANK = { 0, 19, 22, 41 }, HEALER = { 20, 39, 1, 20 }, DAMAGER = { 20, 39, 22, 41 } }
+
+local function updateRole(f)
+    local role = UnitGroupRolesAssigned and UnitGroupRolesAssigned(f.unit)
+    if UI.Secret(role) then role = nil end
+    -- a group made by hand may give no roles: a tank still shows by what is on them
+    if not ROLES[role] and UI.Aggro.IsTank(f.unit) then role = "TANK" end
+    local c = ROLES[role]
+    f.role:SetShown(c ~= nil)
+    if c then f.role:SetTexCoord(c[1] / 64, c[2] / 64, c[3] / 64, c[4] / 64) end
 end
 
 local function updateName(f)
@@ -365,7 +424,7 @@ local function updateName(f)
     if f.withLevel and not (badge and badge:IsShown()) then
         if type(name) == "nil" then
             f.name:SetText("")
-        elseif not known or UI.Secret(name) then
+        elseif not known then
             f.name:SetText(name)
         elseif con then
             f.name:SetFormattedText("|cff%s%s|r %s", colorHex(lr, lg, lb), levelText, name)
@@ -379,6 +438,8 @@ local function updateName(f)
     local r, g, b, reaction = unitColor(unit)
     paintHealth(f, r, g, b, reaction)
     if f.plated then f.name:SetTextColor(0.98, 0.86, 0.52) end
+    if f.classNames then className(f, unit) end
+    if f.role then updateRole(f) end
 end
 
 function Frames.Update(f)
@@ -407,7 +468,8 @@ end
 
 local function onEvent(self, event)
     if event == "UNIT_IN_RANGE_UPDATE" then return updateRange(self) end
-    if event == "UNIT_HEALTH" or event == "UNIT_MAXHEALTH" or event == "UNIT_ABSORB_AMOUNT_CHANGED" then
+    if event == "UNIT_HEALTH" or event == "UNIT_MAXHEALTH" or event == "UNIT_ABSORB_AMOUNT_CHANGED"
+        or event == "UNIT_HEAL_PREDICTION" or event == "UNIT_HEAL_ABSORB_AMOUNT_CHANGED" then
         return updateHealth(self)
     end
     if event == "UNIT_POWER_UPDATE" or event == "UNIT_MAXPOWER" then return updatePower(self) end
@@ -420,12 +482,15 @@ local function listen(f)
     f:UnregisterAllEvents()
     if not unit then return end
     for _, event in ipairs(UNIT_EVENTS) do pcall(f.RegisterUnitEvent, f, event, unit) end
+    -- the colour of another unit's level also changes with the player's own
+    if unit ~= "player" and unit ~= "pet" then pcall(f.RegisterUnitEvent, f, "UNIT_LEVEL", unit, "player") end
     if f.fades then pcall(f.RegisterUnitEvent, f, "UNIT_IN_RANGE_UPDATE", unit) end
     f:RegisterEvent("PLAYER_ENTERING_WORLD")
     if unit:find("target", 1, true) then f:RegisterEvent("PLAYER_TARGET_CHANGED") end
     if unit:find("focus", 1, true) then f:RegisterEvent("PLAYER_FOCUS_CHANGED") end
     if unit ~= "player" and unit ~= "pet" then f:RegisterEvent("PLAYER_LEVEL_UP") end
     f:RegisterEvent("GROUP_ROSTER_UPDATE")
+    if f.role then f:RegisterEvent("PLAYER_ROLES_ASSIGNED") end
     if unit == "pet" then pcall(f.RegisterUnitEvent, f, "UNIT_PET", "player") end
 end
 ---------------------------------------------------------------------------
@@ -461,7 +526,7 @@ Frames.nameRoom = nameRoom
 
 -- Draws our look on a secure unit button. opts: power (height), percent, level, font, center, fades.
 function Frames.Dress(f, opts)
-    f.withLevel, f.fades = opts.level, opts.fades
+    f.withLevel, f.fades, f.classNames = opts.level, opts.fades, opts.classNames
     local power = opts.power or 0
     f.plated = opts.plate
     local room = opts.plate and nameRoom(f:GetHeight()) or 0
@@ -484,6 +549,7 @@ function Frames.Dress(f, opts)
     f.shield:SetStatusBarColor(0.82, 0.95, 1, 0.70)
     f.shield:SetFrameLevel(f.health:GetFrameLevel() + 1)
     f.shield:SetValue(0)
+    f.prediction = prediction(f.health)
     if power > 0 then
         f.power = bar(f)
         f.power:SetPoint("BOTTOMLEFT", 1, 1)
@@ -499,12 +565,22 @@ function Frames.Dress(f, opts)
         f.percent = font(top, size + 1, "RIGHT")
         f.percent:SetPoint("RIGHT", -7, 0)
     end
-    if opts.plate then
+    if opts.plate and opts.role then
+        -- the role's picture, then the name beside it
+        f.role = top:CreateTexture(nil, "OVERLAY")
+        f.role:SetTexture("Interface\\LFGFrame\\UI-LFG-ICON-PORTRAITROLES")
+        f.role:SetSize(14, 14)
+        f.role:SetPoint("TOPLEFT", f, "TOPLEFT", 6, 2)
+        f.name:SetPoint("LEFT", f.role, "RIGHT", 4, 0)
+        f.name:SetPoint("RIGHT", f, "RIGHT", -8, 0)
+        f.name:SetJustifyH("LEFT")
+    elseif opts.plate then
         f.name:SetPoint("TOPLEFT", f, "TOPLEFT", 12, -2)
         f.name:SetPoint("TOPRIGHT", f, "TOPRIGHT", -8, -2)
     else
-        f.name:SetPoint("LEFT", 7, 0)
-        f.name:SetPoint("RIGHT", opts.percent and -52 or -4, 0)
+        local bare = opts.center and not opts.percent -- a small frame: the name gets all its width
+        f.name:SetPoint("LEFT", bare and 2 or 7, 0)
+        f.name:SetPoint("RIGHT", opts.percent and -52 or bare and -2 or -4, 0)
     end
 
     f:SetScript("OnEvent", onEvent)

@@ -76,6 +76,26 @@ function UI.Secret(value)
     return issecretvalue ~= nil and issecretvalue(value) or false
 end
 
+-- The colour of a unit's level, as this game's nameplates rank it: grey past what gives anything, green 3 or more
+-- levels under the player, yellow within 2, orange 3 or 4 over, red from 5 over and for "??" (level below 1).
+-- A unit that cannot be attacked is gold. Returns r, g, b and whether it is a difficulty colour; nothing while the
+-- game hides what is needed to tell.
+function UI.LevelColor(unit, level)
+    if level <= 0 then return 1, 0.1, 0.1, true end
+    local attackable = UnitCanAttack("player", unit)
+    if UI.Secret(attackable) then return nil end
+    if not attackable then return 1, 0.82, 0, false end
+    local mine = UnitEffectiveLevel("player")
+    if UI.Secret(mine) then return nil end
+    local diff, c = level - mine, nil
+    if diff < -C_QuestLog.GetTrivialRange() then c = TRIVIAL_DIFFICULTY_COLOR
+    elseif diff <= -3 then c = EASY_DIFFICULTY_COLOR
+    elseif diff <= 2 then c = FAIR_DIFFICULTY_COLOR
+    elseif diff <= 4 then c = DIFFICULT_DIFFICULTY_COLOR
+    else c = IMPOSSIBLE_DIFFICULTY_COLOR end
+    if c then return c.r, c.g, c.b, true end
+end
+
 -- Runs one part of a shared pass: its error is told once, and never stops the parts after it.
 local told = {}
 function UI.Try(fn, ...)

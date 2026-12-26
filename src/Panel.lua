@@ -403,13 +403,11 @@ local function ViewCards()
     return out
 end
 
-local function ThemeCards()
+-- A plain list: a picture is a whole drawn bag window, and one for each of the many themes stalled the page.
+local function ThemeChoices()
     local out = {}
     for _, id in ipairs(ns.THEME_ORDER) do
-        out[#out + 1] = { value = id, label = ns.ThemeName(id),
-            build = function(frame, width)
-                return BagPicture(frame, width, { view = "all", theme = id })
-            end }
+        out[#out + 1] = { value = id, label = ns.ThemeName(id) }
     end
     return out
 end
@@ -455,7 +453,7 @@ function Panel.Init(api)
     -- Only what players change in their first week; everything else is fixed to its best value.
     local b = PageBuilder(cat, layout)
     b.Picture("defaultBagView", "default_view", "default_view_tip", ViewCards, ViewAccess)
-    b.Picture("theme", "theme", "theme_tip", ThemeCards, ThemeAccess)
+    b.Dropdown("theme", "theme", "theme_tip", ThemeChoices, nil, ThemeAccess)
     b.Slider("bagScale", "bag_scale", "bag_scale_tip", 0.70, 1.40, 5)
     local function WindowRows(rows)
         rows.Checkbox("showFactionCrest", "show_faction_crest", "show_faction_crest_tip")

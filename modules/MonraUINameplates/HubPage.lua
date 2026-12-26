@@ -45,6 +45,19 @@ local function apply(changes)
     Plates.Apply()
 end
 
+-- the light round an enemy that is on you, in any colour: the game's picker
+local function pickAggroColour()
+    if not (ColorPickerFrame and ColorPickerFrame.SetupColorPickerAndShow) then return end
+    local was = Plates.Settings().aggroColour
+    local function take(r, g, b)
+        Plates.Settings().aggroColour = { r, g, b }
+        Plates.TintAggro()
+    end
+    ColorPickerFrame:SetupColorPickerAndShow({ r = was[1], g = was[2], b = was[3],
+        swatchFunc = function() take(ColorPickerFrame:GetColorRGB()) end,
+        cancelFunc = function() take(was[1], was[2], was[3]) end })
+end
+
 local ALL = {
     { "width", "Width", 80, 240, 4 }, { "height", "Height", 6, 32, 1 }, { "scale", "Scale (%)", 50, 200, 10, 100 },
     { "castHeight", "Cast bar height", 8, 24, 1 }, { "aura", "Debuff and buff size", 14, 36, 2 },
@@ -53,10 +66,10 @@ local ALL = {
         { "none", "Nothing" } },
     { "execute", "Finisher line at", { 0, "Off" }, { 20, "20%" }, { 25, "25%" }, { 35, "35%" } },
     { "name", "Name" }, { "level", "Level and elite sign" }, { "ink", "Ink stroke behind the bar" },
-    { "absorb", "Shield on the bar" }, { "marker", "Raid marker" }, { "cast", "Cast bar" },
+    { "absorb", "Shields and incoming healing on the bar" }, { "marker", "Raid marker" }, { "cast", "Cast bar" },
     { "castTarget", "Who a cast is aimed at" }, { "interrupter", "Who interrupted a cast" },
     { "debuffs", "Your debuffs" }, { "cc", "Crowd control, larger" }, { "buffs", "Enemy buffs" },
-    { "dispel", "Mark buffs you can remove" }, { "threatText", "Threat in words beside the plate" }, { "quest", "Quest progress" }, { "questColour", "Quest mobs in orange" },
+    { "dispel", "Mark buffs you can remove" }, { "threatText", "Who an enemy turned to, beside the plate" }, { "quest", "Quest progress" }, { "questColour", "Quest mobs in orange" },
     { "combo", "Combo points on the target" }, { "mobTarget", "Who the enemy is attacking" },
     { "class", "Enemy players in class colour" }, { "highlight", "Frame the target" }, { "focus", "Frame the focus" },
     { "mouseover", "Light up under the mouse" },
@@ -97,24 +110,8 @@ local function build(api, parent)
             card("large", "Large", "Easy to read", 110, function() return SIZES.large end),
         }))
 
-    local THREAT = {
-        { "off", "Off", "Colour by reaction", { threat = false, questColour = false } },
-        { "auto", "Automatic", "By role and stance", { threat = true, role = "auto" } },
-        { "tank", "I tank", "Blue: it is on you", { threat = true, role = "tank" } },
-        { "damage", "Damage or heal", "Purple: it is on you", { threat = true, role = "damage" } },
-    }
-    local cards = {}
-    for i, entry in ipairs(THREAT) do
-        cards[i] = card(entry[1], entry[2], entry[3], 110, function() return entry[4] end)
-    end
-    layout:AddInitializer(api.CreatePictureChoiceInitializer(
-        proxy("THREAT", "Threat colours (in a group or with a pet)", "auto",
-            function()
-                local set = Plates.Settings()
-                return set.threat and set.role or "off"
-            end,
-            function(value) apply(value == "off" and { threat = false } or { threat = true, role = value }) end),
-        cards))
+    layout:AddInitializer(api.CreateSettingsButtonInitializer("Threat light colour", "Pick colour",
+        pickAggroColour, "Damage and healers: full when the enemy is on you, weaker as you get close. Tanks: faint while held, bright when getting away."))
 
     -- one switch for several settings that belong together
     local function both(id, label, tip, keys)

@@ -94,9 +94,10 @@ do
         Secret = function() return false end,
         Try = function(fn, ...) fn(...) return true end,
         Border = edges,
-        Frames = blank({ plate = function() end, bar = function() local b = widget() b.bg = widget() return b end, font = widget, border = edges, Look = function() return { border = 1 } end }),
+        Frames = blank({ plate = function() end, bar = function() local b = widget() b.bg = widget() return b end, font = widget, border = edges, Prediction = function() return { clip = widget() } end, Predict = function() end, Look = function() return { border = 1 } end }),
         Auras = blank({ List = widget }),
         Dots = blank(),
+        Aggro = { IsTank = function() return false end, Colour = function() return { 1, 0, 0 } end },
     })
     local plate
     local env = environment({

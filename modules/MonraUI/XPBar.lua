@@ -126,15 +126,21 @@ function UI.CreateXP()
         GameTooltip_SetDefaultAnchor(GameTooltip, self)
         self:SetAlpha(1)
         local level = UnitLevel("player")
-        -- the light look has no badge: the level is said here
-        if not self.look.dress and not UI.Secret(level) and level then
-            GameTooltip:SetText(("Experience - level %d"):format(level))
-        else
-            GameTooltip:SetText("Experience")
+        if UI.Secret(level) then level = nil end
+        GameTooltip:SetText(level and ("Experience - level %d"):format(level) or "Experience")
+        -- shares only: nobody reads the raw numbers
+        local function line(label, share, r, g, blue)
+            GameTooltip:AddDoubleLine(label, ("%d%%"):format(share), r, g, blue, r, g, blue)
         end
-        GameTooltip:AddLine(("%d / %d"):format(math.floor(now), math.floor(max)), 1, 1, 1)
-        GameTooltip:AddLine(("%d to the next level"):format(math.floor(max - now)), 1, 1, 1)
-        if extra > 0 then GameTooltip:AddLine(("%d rested"):format(math.floor(extra)), 0.4, 0.65, 1) end
+        local done = math.floor(now / max * 100)
+        line("This level", done, 1, 1, 1)
+        line("To the next level", 100 - done, 1, 1, 1)
+        if extra > 0 then line("Rested", math.floor(extra / max * 100 + 0.5), 0.4, 0.65, 1) end
+        -- counted in levels: the game does not say what the later ones cost
+        local top = GetMaxPlayerLevel and GetMaxPlayerLevel()
+        if level and top and top > 1 and level < top then
+            line(("Levels to %d"):format(top), math.floor((level - 1 + now / max) / (top - 1) * 100), 0.62, 0.62, 0.66)
+        end
         GameTooltip:Show()
     end)
     frame:SetScript("OnLeave", function(self)

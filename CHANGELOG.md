@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.2.1.83
+
+- Game menu (Esc) in a new painted look: a torn canvas, the title on a stroke of gold, every entry on a stroke of ink, gold under the one you point at.
+- Raid frames are much more compact (forty take about half the screen space they did).
+- Party frames: the role (tank, healer, damage) as a picture before the name, and names sit a little higher.
+- Party frames: names in the colour of the class (raid frames too with dark health bars).
+- Party frames: the class picture beside each frame is gone.
+- Party and raid frames: a light on allies who have aggro and are not tanks, faint while they are about to pull (can be turned off).
+- Controller vibration when an enemy turns on you, with its strength; off until turned on, only with the Gamepad UI, in a group, not while tanking.
+- Nameplates: your aggro is a light round the plate instead of words and percents, in any colour you pick. Full light means the enemy is on you; it grows as damage and healers close on pulling. Tanks see held enemies only faintly lit, so the ones getting away stand out. A percent stays only where the game hides the number.
+- Unit frames, party, raid and nameplates with a bar: healing on its way shows after the health (light green), and healing that will be swallowed eats into it (dark red). Shields were there already.
+- Nameplates: quest progress sits on its own tab at the right end of the bar instead of over the health.
+- Bag settings open much faster: the theme is picked from a list instead of a drawn bag window for every theme.
+- Nameplates: aggro colours are always automatic, by your role and stance. The "Threat colours" choice (Off / Automatic / I tank / Damage or heal) is gone.
+- Nameplates: an enemy on you (damage and healers) is now cyan instead of purple, so it no longer blends with the purple part your DoTs will take.
+- Experience bar tooltip shows shares instead of raw numbers: this level, to the next one, rested and the levels to the highest one.
+- Loot window (New look: trading windows): with auto loot on, everything is taken at once and the window only opens for what is left (full bags, a roll, a bind question).
+- Nameplates and target frame: your debuffs and damage over time show as icons with their time again, also in a fight. The game no longer lets addons read them there, so its own aura display draws them, dressed like ours. On by default.
+- Target frame: with portraits off, the level stays next to the name also when the game hides the name.
+- Nameplates and unit frames: level colours follow the game's own nameplate rule (green from 3 levels under you, not from 5), friendly units on nameplates are gold, and the colours are redrawn when you level up.
+- Nameplates: the level moved off the health bar to stand before the name, crowd control shows beside the plate instead of on top of it, and the times on effect icons are larger (on the target frame too).
+
 ## 0.2.1.82
 
 - Unit frames: enemy level badges (and inline levels when portraits are off) now show quest difficulty (con) colors, including red for boss/skull (`??`) targets.

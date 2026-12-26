@@ -221,6 +221,16 @@ local function build(api)
         function() UI.ResetPlaces() end, "Every frame back where it started."))
     -- the unit frames and the action bars show it
     if UI.ModuleOn("units") or UI.ModuleOn("bars") then xpSetting(api, cat, layout) end
+    local C = UI.HubControls(api, cat)
+    C.check("aggroBuzz", "Controller vibrates when an enemy turns on you", UI.Aggro.BuzzOn, function(on)
+        UI.DB().aggroBuzz = on
+        if on then UI.Aggro.Buzz() end
+    end, "Only with the Gamepad UI, in a group, and not while you tank.")
+    C.number("aggroBuzzStrength", "Vibration strength (%)", 20, 100, 10, UI.Aggro.BuzzStrength, function(value)
+        UI.DB().aggroBuzzStrength = value
+        -- felt at once, to set it by hand
+        UI.Aggro.Buzz()
+    end)
     -- (on until switched off; kept in our settings also while the module is not loaded)
     local back = Settings.RegisterProxySetting(experimental, "MUI_padback", Settings.VarType.Boolean,
         "Automatic Gamepad UI: back with the keyboard", true,

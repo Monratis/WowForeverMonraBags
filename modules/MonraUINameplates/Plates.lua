@@ -10,8 +10,8 @@ local Auras = UI.Auras
 local DEFAULTS = {
     width = 132, height = 15, scale = 1, castHeight = 12, text = "percent", name = true, level = true, ink = true,
     cast = true, castTarget = true, debuffs = true, buffs = true, aura = 22, quest = true, combo = true, marker = true,
-    mobTarget = false, execute = 0, questColour = true, threat = true, threatText = true, role = "auto", highlight = true, fade = 0.65, class = true,
-    friends = "name", focus = true, mouseover = true, absorb = true, cc = true, dispel = true, interrupter = true,
+    mobTarget = false, execute = 0, questColour = true, threatText = true, highlight = true, fade = 0.65, class = true,
+    aggroColour = { 1, 0.02, 0.02 }, friends = "name", focus = true, mouseover = true, absorb = true, cc = true, dispel = true, interrupter = true,
 }
 
 -- asked many times for every event of every plate: the defaults are filled in once for each table
@@ -39,10 +39,12 @@ end
 local HOSTILE, NEUTRAL, FRIENDLY = { 0.86, 0.16, 0.10 }, { 0.95, 0.72, 0.10 }, { 0.45, 0.82, 0.08 }
 local TAPPED = { 0.45, 0.45, 0.48 }
 local QUEST = { 0.95, 0.45, 0.05 }
+local QUEST_TAB = 32
+local GLOW = "Interface\\AddOns\\MonraUI\\media\\glow.tga"
 -- what a threat status means depends on the job: a tank wants the mob, everybody else does not
 local THREAT = {
     tank = { [0] = { 1.00, 0.35, 0.05 }, [1] = { 1.00, 0.35, 0.05 }, [2] = { 0.95, 0.80, 0.20 }, [3] = { 0.20, 0.55, 0.95 } },
-    damage = { [1] = { 1.00, 0.50, 0.05 }, [2] = { 0.80, 0.22, 0.85 }, [3] = { 0.80, 0.22, 0.85 } },
+    damage = { [1] = { 1.00, 0.50, 0.05 }, [2] = { 0.00, 0.78, 0.86 }, [3] = { 0.00, 0.78, 0.86 } },
 }
 -- another tank has it: nothing to do
 local OFF_TANK = { 0.30, 0.62, 0.60 }
@@ -57,19 +59,11 @@ local roleNow
 local tanks = {} -- the group's other tanks, as unit tokens
 
 local function findRole()
-    if UnitHasEffectivelyTankAura and known(UnitHasEffectivelyTankAura("player")) then return "tank" end
-    if UnitGroupRolesAssigned and known(UnitGroupRolesAssigned("player")) == "TANK" then return "tank" end
-    local _, class = UnitClass("player")
-    local form = GetShapeshiftForm and known(GetShapeshiftForm()) or 0
-    -- a warrior in Defensive Stance, a druid as a bear
-    if class == "WARRIOR" and form == 2 then return "tank" end
-    if class == "DRUID" and UnitPowerType and known(select(2, UnitPowerType("player"))) == "RAGE" then return "tank" end
-    return "damage"
+    return UI.Aggro.IsTank("player") and "tank" or "damage"
 end
 
+-- always read from the character, never picked by hand: a stance change changes what the colours should say
 function Plates.Role()
-    local set = Plates.Settings().role
-    if set ~= "auto" then return set end
     roleNow = roleNow or findRole()
     return roleNow
 end
@@ -110,8 +104,8 @@ end
 
 -- what there is to say about threat ("held", "losing", "off", "lost", "aggro", "over", "safe", "hidden") and the
 -- colour it paints the bar, or nil where threat says nothing
-local function threatOf(unit, set)
-    if not (set.threat and UnitThreatSituation and threatMatters()) then return nil end
+local function threatOf(unit)
+    if not (UnitThreatSituation and threatMatters()) then return nil end
     if known(UnitIsPlayer(unit)) or not known(UnitCanAttack("player", unit)) then return nil end
     local status = UnitThreatSituation("player", unit)
     if UI.Secret(status) then return "hidden" end
@@ -176,11 +170,28 @@ function Plates.Create(parent, preview)
     f.absorb:SetStatusBarColor(0.82, 0.95, 1, 0.70)
     f.absorb:SetFrameLevel(f.health:GetFrameLevel() + 1)
     f.absorb:SetValue(0)
+    f.prediction = Frames.Prediction(f.health)
     local top = CreateFrame("Frame", nil, f)
     top:SetAllPoints()
     top:SetFrameLevel(f.health:GetFrameLevel() + 2)
     f.top = top
     f.edges = Frames.border(top)
+    -- an enemy on the player: a light round the plate, under the bar
+    local aggro = CreateFrame("Frame", nil, f)
+    aggro:SetFrameLevel(f.ink:GetFrameLevel())
+    aggro:SetPoint("TOPLEFT", -2, 2)
+    aggro:SetPoint("BOTTOMRIGHT", 2, -2)
+    local light = aggro:CreateTexture(nil, "BORDER")
+    light:SetTexture(GLOW)
+    light:SetBlendMode("ADD")
+    light:SetPoint("TOPLEFT", -28, 16)
+    light:SetPoint("BOTTOMRIGHT", 28, -16)
+    aggro.light, aggro.edges = light, UI.Border(aggro)
+    for i, edge in ipairs(aggro.edges) do
+        if i <= 2 then edge:SetHeight(2) else edge:SetWidth(2) end
+    end
+    aggro:Hide()
+    f.aggro = aggro
     -- the target's gold rim and arrows
     f.glow = CreateFrame("Frame", nil, f)
     f.glow:SetPoint("TOPLEFT", -2, 2)
@@ -214,18 +225,22 @@ function Plates.Create(parent, preview)
 
     f.name = Frames.font(top, 11, "CENTER")
     f.name:SetPoint("BOTTOM", f, "TOP", 0, 2)
-    f.level = Frames.font(top, 11, "LEFT")
-    f.level:SetPoint("LEFT", 3, 0)
     f.percent = Frames.font(top, 11, "RIGHT")
     f.percent:SetPoint("RIGHT", -3, 0)
-    -- the quest count sits inside the bar, on a dark patch, so it takes no room beside the plate
-    f.quest = Frames.font(top, 10, "CENTER")
+    -- the quest count has its own tab on the right end of the bar, so it never covers the health
+    local tab = CreateFrame("Frame", nil, top)
+    tab:SetPoint("TOPLEFT", f, "TOPRIGHT", 1, 0)
+    tab:SetPoint("BOTTOMLEFT", f, "BOTTOMRIGHT", 1, 0)
+    tab:SetWidth(QUEST_TAB)
+    local back = tab:CreateTexture(nil, "BACKGROUND")
+    back:SetAllPoints()
+    back:SetColorTexture(0.08, 0.06, 0.04, 0.95)
+    Frames.border(tab)
+    tab:Hide()
+    f.questTab = tab
+    f.quest = Frames.font(tab, 10, "CENTER")
+    f.quest:SetPoint("CENTER")
     f.quest:SetTextColor(1, 0.85, 0.25)
-    f.questBack = top:CreateTexture(nil, "BORDER")
-    f.questBack:SetPoint("TOPLEFT", f.quest, -4, 1)
-    f.questBack:SetPoint("BOTTOMRIGHT", f.quest, 4, -1)
-    f.questBack:SetColorTexture(0, 0, 0, 0.85)
-    f.questBack:Hide()
     -- threat in words, left of the bar past the target's arrow
     f.threat = Frames.font(top, 11, "RIGHT")
     f.threat:SetPoint("RIGHT", f, "LEFT", -18, 0)
@@ -268,14 +283,41 @@ function Plates.Create(parent, preview)
     cast:Hide()
     f.cast = cast
 
-    f.list = Auras.List(f, DEFAULTS.aura, DEFAULTS.width)
-    if not preview then UI.Dots.Attach(f) end
+    f.list = Auras.List(f, preview and DEFAULTS.aura or Plates.Settings().aura, DEFAULTS.width)
+    f.list.personal = true
+    -- where the crowd control starts: past the plate's right end and the target's arrow
+    f.beside = CreateFrame("Frame", nil, f)
+    f.beside:SetSize(1, 1)
+    f.beside:SetPoint("LEFT", f, "RIGHT", 20, 0)
+    f.list.beside = f.beside
+    if not preview then
+        Auras.Prepare(f.list)
+        UI.Dots.Attach(f)
+    end
     f.glow:Hide()
     f.marker:Hide()
     return f
 end
 
 local layoutVersion = 0
+
+local function tintAggro(f, c)
+    local light = f.aggro.light
+    local strength = light:GetAlpha()
+    light:SetVertexColor(c[1], c[2], c[3], 1)
+    light:SetAlpha(strength) -- its strength stays, whether or not the game keeps the two alphas in one
+    for _, edge in ipairs(f.aggro.edges) do edge:SetColorTexture(c[1] * 0.85, c[2] * 0.85, c[3] * 0.85, 1) end
+end
+
+-- the tab is part of the plate: the ink and the rims reach round it
+local function showQuest(f, shown)
+    f.questTab:SetShown(shown)
+    local edge = shown and f.questTab or f
+    for _, part in ipairs({ f.glow, f.focusRim, f.aggro }) do part:SetPoint("BOTTOMRIGHT", edge, "BOTTOMRIGHT", 2, -2) end
+    f.ink:SetPoint("BOTTOMRIGHT", edge, "BOTTOMRIGHT")
+    f.beside:ClearAllPoints()
+    f.beside:SetPoint("LEFT", f, "RIGHT", 20 + (shown and QUEST_TAB + 1 or 0), 0)
+end
 
 -- sizes and what is shown, after the player's choices
 function Plates.Layout(f, set)
@@ -289,13 +331,9 @@ function Plates.Layout(f, set)
         combo:SetPoint("BOTTOMLEFT", 1 + (i - 1) * (pip + 1), 1)
     end
     f.ink:SetShown(set.ink)
-    f.name:SetShown(set.name)
-    f.name:SetWidth(set.width + 40)
+    f.name:SetShown(set.name or set.level)
+    f.name:SetWidth(set.width + 60)
     f.percent:SetShown(set.text ~= "none")
-    -- health in two numbers is long: the quest count moves out of its way
-    f.quest:ClearAllPoints()
-    f.quest:SetPoint("CENTER", f, "CENTER", set.text == "both" and -14 or 0, 0)
-    f.level:SetShown(set.level)
     f.line:ClearAllPoints()
     f.line:SetPoint("TOP", f, "TOPLEFT", set.width * set.execute / 100, 0)
     f.line:SetPoint("BOTTOM", f, "BOTTOMLEFT", set.width * set.execute / 100, 0)
@@ -307,55 +345,60 @@ function Plates.Layout(f, set)
     cast:SetHeight(set.castHeight)
     cast.icon:SetSize(set.castHeight, set.castHeight)
     cast.shield:SetSize(set.castHeight + 4, set.castHeight + 6)
-    local above = set.name and 18 or 6
+    local above = (set.name or set.level) and 18 or 6
     Auras.Resize(f.list, set.aura, set.width)
     f.list:ClearAllPoints()
     f.list:SetPoint("BOTTOM", f, "TOP", 0, above)
     f.absorb:SetShown(set.absorb)
+    f.prediction.clip:SetShown(set.absorb)
+    tintAggro(f, set.aggroColour)
 end
 
 ---------------------------------------------------------------------------
 -- What a live plate shows
 ---------------------------------------------------------------------------
-local THREAT_WORDS = {
-    aggro = { "AGGRO", 1.00, 0.35, 0.95 },
-    lost = { "LOST", 1.00, 0.40, 0.10 },
-    losing = { "LOSING", 1.00, 0.85, 0.20 },
-    off = { "OFF", 0.45, 0.80, 0.78 },
-}
+-- How strong the light round a plate is: how much the enemy is the player's. Full, with the rim, is full aggro;
+-- it grows as a damage dealer or healer closes on pulling. A tank is the other way round: what they hold is only
+-- faintly lit, so the enemies getting away stand out.
+local HELD, LOSING = 0.3, 0.8
 
--- how close to pulling: the percent may be hidden in a fight, then it goes into the text unread
-local function sayPercent(text, unit, state)
-    local scaled = UnitDetailedThreatSituation and select(3, UnitDetailedThreatSituation("player", unit))
-    if type(scaled) == "nil" then return false end
-    text:SetFormattedText("%.0f%%", scaled)
-    local value = known(scaled)
-    if state == "over" then
-        text:SetTextColor(1, 0.55, 0.10)
-    elseif value and value >= 80 then
-        text:SetTextColor(1, 0.85, 0.20)
-    else
-        text:SetTextColor(0.80, 0.82, 0.86)
-    end
-    return true
+local function threatLight(state, scaled)
+    if state == "aggro" or state == "lost" then return 1 end
+    if state == "held" then return HELD end
+    if state == "losing" then return LOSING end
+    if state == "over" then return 0.75 end
+    if state == "safe" and scaled and scaled > 50 then return 0.15 + math.min(scaled - 50, 50) / 100 end
+    return 0
+end
+
+local function showLight(f, strength)
+    f.aggro:SetShown(strength > 0)
+    f.aggro.light:SetAlpha(strength)
+    for _, edge in ipairs(f.aggro.edges) do edge:SetShown(strength >= 1) end
 end
 
 local function sayThreat(f, state, set)
+    local scaled
+    if (state == "safe" or state == "over" or state == "hidden") and UnitDetailedThreatSituation then
+        scaled = select(3, UnitDetailedThreatSituation("player", f.unit))
+    end
+    local secret = UI.Secret(scaled)
+    showLight(f, threatLight(state, not secret and scaled or nil))
     local shown = false
-    local words = THREAT_WORDS[state]
-    if set.threatText and words then
+    if set.threatText and state == "lost" then
         -- a tank who lost an enemy reads whom it turned on, to take it off them
         local victim = f.unit .. "target"
-        local there = state == "lost" and UnitExists(victim)
+        local there = UnitExists(victim)
         if not UI.Secret(there) and there then
             f.threat:SetText(UnitName(victim))
-        else
-            f.threat:SetText(words[1])
+            f.threat:SetTextColor(1, 0.40, 0.10)
+            shown = true
         end
-        f.threat:SetTextColor(words[2], words[3], words[4])
+    elseif set.threatText and secret then
+        -- a percent the game hides cannot set a strength: it is written instead
+        f.threat:SetFormattedText("%.0f%%", scaled)
+        f.threat:SetTextColor(0.80, 0.82, 0.86)
         shown = true
-    elseif set.threatText and (state == "safe" or state == "over" or state == "hidden") then
-        shown = sayPercent(f.threat, f.unit, state)
     end
     f.threat:SetShown(shown)
     -- the raid marker stands further out while there are words
@@ -377,7 +420,7 @@ end
 
 local function updateColour(f)
     local set = Plates.Settings()
-    local state, threat = threatOf(f.unit, set)
+    local state, threat = threatOf(f.unit)
     f.threatState = state
     Frames.Brush(f.health, f.unit)
     paint(f, healthColour(f.unit, set, f.hasQuest, threat))
@@ -385,6 +428,7 @@ local function updateColour(f)
 end
 
 local function updateAbsorb(f)
+    Frames.Predict(f.prediction, f.health, f.unit, UnitHealthMax(f.unit))
     if not UnitGetTotalAbsorbs then return end
     f.absorb:SetMinMaxValues(0, UnitHealthMax(f.unit))
     f.absorb:SetValue(UnitGetTotalAbsorbs(f.unit))
@@ -414,15 +458,25 @@ end
 
 local CLASSIFICATION = { elite = "+", worldboss = " Boss", rare = " R", rareelite = " R+" }
 
+-- the line over the bar: the level in its difficulty colour, then the name, which may be secret
+local function writeTitle(f, set, name, level, r, g, b)
+    if type(name) == "nil" or not set.name then name = "" end
+    if not (level and set.level) then return f.name:SetText(name) end
+    f.name:SetFormattedText("|cff%02x%02x%02x%s|r  %s", math.floor(r * 255 + 0.5), math.floor(g * 255 + 0.5),
+        math.floor(b * 255 + 0.5), level, name)
+end
+
 local function updateName(f)
     local unit = f.unit
-    f.name:SetText(UnitName(unit))
+    -- a bare name is only the name
+    if f.nameOnly then return f.name:SetText(UnitName(unit)) end
+    local set = Plates.Settings()
     local level = known(UnitLevel(unit))
-    if not level then return f.level:SetText("") end
+    if not level then return writeTitle(f, set, UnitName(unit)) end
     local kind = known(UnitClassification(unit))
-    f.level:SetText((level < 0 and "??" or level) .. (CLASSIFICATION[kind] or ""))
-    local c = GetCreatureDifficultyColor and GetCreatureDifficultyColor(level < 0 and 999 or level)
-    if c then f.level:SetTextColor(c.r, c.g, c.b) end
+    local r, g, b = UI.LevelColor(unit, level)
+    if not r then r, g, b = 1, 0.82, 0 end
+    writeTitle(f, set, UnitName(unit), (level < 0 and "??" or level) .. (CLASSIFICATION[kind] or ""), r, g, b)
 end
 
 local function updateMarker(f)
@@ -463,7 +517,7 @@ local function updateQuest(f)
     local text = (set.quest or set.questColour) and not known(UnitIsPlayer(f.unit)) and questProgress(f.unit)
     f.hasQuest = text and true or false
     f.quest:SetText(text and set.quest and text or "")
-    f.questBack:SetShown(f.hasQuest and set.quest)
+    showQuest(f, f.hasQuest and set.quest)
 end
 
 -- whether our plate writes a quest count for this unit, so another addon need not mark it too
@@ -603,10 +657,11 @@ end
 ---------------------------------------------------------------------------
 local NAME_ONLY_EVENTS = { "UNIT_NAME_UPDATE", "UNIT_FACTION" }
 local UNIT_EVENTS = { "UNIT_HEALTH", "UNIT_MAXHEALTH", "UNIT_NAME_UPDATE", "UNIT_LEVEL", "UNIT_CLASSIFICATION_CHANGED",
-    "UNIT_FACTION", "UNIT_FLAGS", "UNIT_THREAT_SITUATION_UPDATE", "UNIT_THREAT_LIST_UPDATE", "UNIT_TARGET", "UNIT_AURA",
+    "UNIT_FACTION", "UNIT_FLAGS", "UNIT_THREAT_SITUATION_UPDATE", "UNIT_THREAT_LIST_UPDATE", "UNIT_TARGET",
     "UNIT_SPELLCAST_START", "UNIT_SPELLCAST_STOP", "UNIT_SPELLCAST_FAILED", "UNIT_SPELLCAST_INTERRUPTED",
     "UNIT_SPELLCAST_DELAYED", "UNIT_SPELLCAST_CHANNEL_START", "UNIT_SPELLCAST_CHANNEL_STOP",
-    "UNIT_SPELLCAST_CHANNEL_UPDATE", "UNIT_SPELLCAST_INTERRUPTIBLE", "UNIT_SPELLCAST_NOT_INTERRUPTIBLE", "UNIT_ABSORB_AMOUNT_CHANGED" }
+    "UNIT_SPELLCAST_CHANNEL_UPDATE", "UNIT_SPELLCAST_INTERRUPTIBLE", "UNIT_SPELLCAST_NOT_INTERRUPTIBLE", "UNIT_ABSORB_AMOUNT_CHANGED",
+    "UNIT_HEAL_PREDICTION", "UNIT_HEAL_ABSORB_AMOUNT_CHANGED" }
 
 local live = {} -- unit token -> our frame
 local ours = {} -- the game's plate -> our frame, kept for the plate's next unit
@@ -662,7 +717,6 @@ local function showParts(f)
     f.top:SetShown(true)
     for _, part in ipairs({ f.ink, f.list }) do part:SetShown(not bare) end
     f.percent:SetShown(not bare and Plates.Settings().text ~= "none")
-    f.level:SetShown(not bare and Plates.Settings().level)
     if bare then
         f.ink:Hide()
         f.cast:Hide()
@@ -671,7 +725,7 @@ local function showParts(f)
     else
         -- a plate reused from a bare name: Layout does not run again for it
         f.ink:SetShown(Plates.Settings().ink)
-        f.name:SetShown(Plates.Settings().name)
+        f.name:SetShown(Plates.Settings().name or Plates.Settings().level)
         f.line:SetShown(Plates.Settings().execute > 0)
     end
     -- the edge belongs to the text layer, which a bare name keeps; marked so a new look leaves it off
@@ -696,8 +750,9 @@ local function updateAll(f)
             if c then f.name:SetTextColor(c.r, c.g, c.b) end
         end
         f.quest:SetText("")
-        f.questBack:Hide()
         f.threat:Hide()
+        f.aggro:Hide()
+        showQuest(f, false)
         f.marker:SetPoint("RIGHT", f, "LEFT", -18, 0)
         f.threatState = nil
         f.mobTarget:Hide()
@@ -716,9 +771,9 @@ local function updateAll(f)
     if not f.nameOnly then updateCombo(f) end
 end
 
--- Health, auras and threat change many times in one frame of a big pull: each is redrawn once, at the frame's end
-local stale = { health = {}, absorb = {}, colour = {}, auras = {} }
-local redraw = { health = updateHealth, absorb = updateAbsorb, colour = updateColour, auras = updateAuras }
+-- Health and threat change many times in one frame of a big pull: each is redrawn once, at the frame's end
+local stale = { health = {}, absorb = {}, colour = {} }
+local redraw = { health = updateHealth, absorb = updateAbsorb, colour = updateColour }
 local flusher = CreateFrame("Frame")
 flusher:Hide()
 flusher:SetScript("OnUpdate", function(self)
@@ -758,8 +813,10 @@ local function onUnitEvent(f, event, _, _, _, by)
         later("health", f)
         return later("absorb", f)
     end
-    if event == "UNIT_ABSORB_AMOUNT_CHANGED" then return later("absorb", f) end
-    if event == "UNIT_AURA" then return later("auras", f) end
+    if event == "UNIT_ABSORB_AMOUNT_CHANGED" or event == "UNIT_HEAL_PREDICTION"
+        or event == "UNIT_HEAL_ABSORB_AMOUNT_CHANGED" then
+        return later("absorb", f)
+    end
     if event == "UNIT_SPELLCAST_INTERRUPTED"
         or (event == "UNIT_SPELLCAST_CHANNEL_STOP" and type(by) ~= "nil") then
         return interrupted(f, by)
@@ -775,7 +832,10 @@ local function onUnitEvent(f, event, _, _, _, by)
     if event == "UNIT_TARGET" then updateMobTarget(f) end
     -- turned friendly: not only another colour, a bare name. A plate that would go to the game stays ours: the
     -- game's frame was told to stop listening and only starts again with its next unit.
-    if event == "UNIT_FACTION" and plateKind(f.unit) == "name" then return Plates.Added(f.unit) end
+    if event == "UNIT_FACTION" then
+        if plateKind(f.unit) == "name" then return Plates.Added(f.unit) end
+        updateAuras(f)
+    end
     later("colour", f)
 end
 
@@ -811,6 +871,7 @@ function Plates.Removed(unit)
     if not f then return end
     live[unit] = nil
     f.unit = nil
+    f.list:Refresh(nil)
     f:UnregisterAllEvents()
     f:Hide()
     f.hover:Hide()
@@ -842,6 +903,15 @@ function Plates.Added(unit)
     if widgets and widgets.SetIgnoreParentAlpha then widgets:SetIgnoreParentAlpha(true) end
     f:Show()
     updateAll(f)
+end
+
+-- only the light's colour: the game's colour picker reports every move of the mouse
+function Plates.TintAggro()
+    local c = Plates.Settings().aggroColour
+    -- the spare ones too: a plate taken up again is not laid out anew for a colour
+    for _, f in pairs(ours) do
+        if f.aggro then tintAggro(f, c) end
+    end
 end
 
 -- the choices on every plate on screen
@@ -920,6 +990,9 @@ local function onEvent(_, event, unit)
         for _, f in pairs(live) do
             if f.isTarget and not f.nameOnly then updateCombo(f) end
         end
+    elseif event == "UNIT_LEVEL" then
+        -- the player's own level: every other level is ranked against it
+        for _, f in pairs(live) do updateName(f) end
     elseif event == "UNIT_AURA" then
         -- the player's own auras: a tank's stance or blessing put on or taken off
         local was = roleNow
@@ -944,6 +1017,7 @@ function Plates.Build()
         pcall(events.RegisterEvent, events, event)
     end
     events:RegisterUnitEvent("UNIT_AURA", "player")
+    events:RegisterUnitEvent("UNIT_LEVEL", "player")
     local _, class = UnitClass("player")
     if class == "ROGUE" or class == "DRUID" then
         events:RegisterUnitEvent("UNIT_POWER_UPDATE", "player")
@@ -973,24 +1047,20 @@ function Plates.Preview(parent)
         set = set or Plates.Settings()
         Plates.Layout(self, set)
         self:SetScale(math.min(set.scale, (room or 440) / ((widest or set.width) + 90)))
-        local threat = set.role == "tank" and THREAT.tank[3] or THREAT.damage[2]
-        paint(self, set.threat and threat or set.questColour and QUEST or HOSTILE)
+        local threat = Plates.Role() == "tank" and THREAT.tank[3] or THREAT.damage[2]
+        paint(self, threat)
         self.health:SetMinMaxValues(0, 100)
         self.health:SetValue(64)
         self.absorb:SetMinMaxValues(0, 100)
         self.absorb:SetValue(14)
-        self.name:SetText("Defias Pillager")
+        writeTitle(self, set, "Defias Pillager", "18+", 1, 0.82, 0)
         self.name:SetTextColor(0.98, 0.92, 0.75)
-        self.level:SetText("18+")
-        self.level:SetTextColor(1, 0.82, 0)
         self.percent:SetText(set.text == "value" and "812" or set.text == "both" and "812 | 64%" or "64%")
         self.quest:SetText(set.quest and "3/8" or "")
-        self.questBack:SetShown(set.quest)
-        local pulled = set.threat and set.role ~= "tank"
-        self.threat:SetShown(pulled and set.threatText)
-        self.threat:SetText(THREAT_WORDS.aggro[1])
-        self.threat:SetTextColor(THREAT_WORDS.aggro[2], THREAT_WORDS.aggro[3], THREAT_WORDS.aggro[4])
-        self.marker:SetPoint("RIGHT", pulled and set.threatText and self.threat or self, "LEFT", pulled and set.threatText and -4 or -18, 0)
+        self.aggro:Show()
+        showQuest(self, set.quest)
+        self.threat:Hide()
+        self.marker:SetPoint("RIGHT", self, "LEFT", -18, 0)
         self.mobTarget:SetShown(set.mobTarget)
         self.mobTarget:SetText(UnitName("player"))
         self.glow:SetShown(set.highlight)

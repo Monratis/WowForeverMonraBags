@@ -1,6 +1,6 @@
 local Wow = require("wow")
 
--- The hub's picture cards for the default view and the theme: every card draws and can be picked.
+-- The hub's picture cards for the default view: every card draws and can be picked.
 local c = Wow.new({ items = {} })
 c.load(".")
 assert(loadfile("../MonraLibraries/Libs/HubSettings.lua", "t", c.env))()
@@ -15,7 +15,8 @@ for _, page in ipairs(api.pages) do
     end
 end
 
-for id, count in pairs({ MONRABAG_defaultBagView = 4, MONRABAG_theme = 2 }) do
+assert(not found.MONRABAG_theme, "themes are a list: a drawn window for each would stall the page")
+for id, count in pairs({ MONRABAG_defaultBagView = 4 }) do
     local row = assert(found[id], id .. " is picked from pictures")
     assert(#row.choices == count, id .. " offers every choice")
     for _, choice in ipairs(row.choices) do

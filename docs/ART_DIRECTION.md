@@ -81,7 +81,22 @@ window must look right without them.
   `spaceRows()` does.
 - Register our textures in `UI.Skin.Ours`, or the common dressing strips them.
 
+## Game menu (accepted as a mockup 2026-12-26, "ink")
+
+- No frame and no boxes: torn canvas (`popup.tga`), title on `wash.tga`, each entry centred on a stroke of `ink.tga`, `stroke.tga` in gold under the one pointed at. Code: `modules/MonraUISystem/GameMenu.lua`.
+- The user chooses from rendered mockups made of the addon's own textures, and expects the game to match the chosen one 1:1.
+- Rejected for this menu: medallions with icons beside each entry, a canvas strip down the side of the screen.
+
 ## Still open
 
 - The quest list and quest page have not been accepted by the user in game yet.
 - OpenMap's stitched map did not show in the user's game; the cause is unknown.
+
+## Nameplates: aggro (accepted 2026-12-26)
+
+- Aggro is a light round the plate, never a word or a percent. Damage and healers: full light with a rim = the enemy is on the player, weaker = close to pulling. Tank: faint while held, bright when getting away. The player picks its colour.
+- Party and raid frames use the same light, inside the frame, on non-tanks only.
+- The role is always detected, never a setting.
+- Aggro colours must not look like the purple DoT piece on the bar.
+- Quest progress is a tab on the right end of the bar.
+- Aggro signals inform and never nag: nothing blinks or repeats, the vibration is one short tap, off by default.

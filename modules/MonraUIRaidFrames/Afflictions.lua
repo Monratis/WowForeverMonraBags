@@ -24,7 +24,7 @@ local function on() return UI.DB().afflictions ~= false end
 local function markOf(f)
     if f.affliction then return f.affliction end
     local mark = CreateFrame("Frame", nil, f)
-    local size = math.max(20, math.floor(f:GetHeight() * 0.7))
+    local size = math.max(16, math.floor(f:GetHeight() * 0.7))
     mark:SetSize(size, size)
     mark:SetPoint("CENTER")
     mark:SetFrameLevel(f:GetFrameLevel() + 7)
@@ -83,6 +83,8 @@ UI.HubPage(function(api, parent)
         UI.DB().afflictions = value
         updateAll()
     end, "A fear, stun or root on an ally, else a debuff your group can remove.")
+    C.check("groupAggro", "Light on allies with aggro", UI.GroupAggro.On, UI.GroupAggro.Set,
+        "For everybody but tanks. The colour is the one picked on the Nameplates page.")
     layout:AddInitializer(api.CreatePreviewInitializer("On a party frame", function(frame)
         local marks = {}
         for i, sample in ipairs({ { 1, 136071 }, { 4, 136016 } }) do

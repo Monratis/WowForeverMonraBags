@@ -1,5 +1,7 @@
 -- Our own loot window (with "New look: trading windows"): the icon with its quality colour, the name beside it, one
 -- press to take a thing or all of them. The game's loot frame is told to stay away.
+-- With auto loot on, everything is taken as soon as the game has the list, and the window only comes up for what
+-- could not be taken.
 local UI = MonraUI.UI
 local Kit = UI.Kit
 local text, tex = Kit.Text, Kit.Tex
@@ -7,7 +9,11 @@ local TEXT, MUTED = Kit.TEXT, Kit.MUTED
 
 local WIDTH, ROW, TOP, ROWS = 300, 42, -52, 10
 local FOOT = 44
+-- how long nothing has to leave the corpse before what is left is shown (longer than a slow connection's answer)
+local SETTLE = 0.6
 local window
+-- the loot that is open now: nil until the game says whether it is auto loot; the wait before the window shows
+local auto, waiting
 
 -- what the thing is, under its name: its kind and sort as the game names them
 local function kind(link)
@@ -188,7 +194,36 @@ local function takeAll()
     end
 end
 
+-- what a group rolls for or the loot master gives out is not ours to grab
+local function groupThreshold()
+    if not (IsInGroup() and C_PartyInfo and C_PartyInfo.GetLootMethod) then return end
+    local method, m = C_PartyInfo.GetLootMethod(), Enum.LootMethod
+    if method == m.Group or method == m.Needbeforegreed or method == m.Masterlooter then
+        return GetLootThreshold()
+    end
+end
+
+-- every slot in one go, without the game's pause between items
+local function sweep()
+    -- SpeedyAutoLoot does the same with its own settings
+    if C_AddOns.IsAddOnLoaded("SpeedyAutoLoot") then return end
+    local total = GetNumLootItems()
+    if UI.Secret(total) or type(total) ~= "number" then return end
+    local threshold = groupThreshold()
+    for slot = total, 1, -1 do
+        local _, _, _, _, quality, locked = GetLootSlotInfo(slot)
+        local rolled = threshold and not UI.Secret(quality) and quality and quality >= threshold
+        if not (UI.Secret(locked) or locked or rolled) then LootSlot(slot) end
+    end
+end
+
+local function stopWaiting()
+    if waiting then waiting:Cancel() end
+    waiting = nil
+end
+
 local function close()
+    stopWaiting()
     if not window then return end
     window._closing = true
     pcall(window.Hide, window)
@@ -237,6 +272,21 @@ local function open()
         end
     end
     if window.nav then window.nav.SetIndex(1) end
+end
+
+local function wait()
+    stopWaiting()
+    waiting = C_Timer.NewTimer(SETTLE, function()
+        waiting = nil
+        open()
+    end)
+end
+
+-- the window now, for what auto loot has to leave to the player
+local function stopAuto()
+    if not waiting then return end
+    stopWaiting()
+    open()
 end
 
 UI.Module("skintrade", function()
@@ -301,21 +351,39 @@ UI.Module("skintrade", function()
     UI.HideGameFrame("LootFrame", true)
 
     local events = CreateFrame("Frame")
-    for _, event in ipairs({ "LOOT_OPENED", "LOOT_SLOT_CLEARED", "LOOT_SLOT_CHANGED", "LOOT_CLOSED",
-        "UI_ERROR_MESSAGE" }) do
+    for _, event in ipairs({ "LOOT_READY", "LOOT_OPENED", "LOOT_SLOT_CLEARED", "LOOT_SLOT_CHANGED", "LOOT_CLOSED",
+        "LOOT_BIND_CONFIRM", "UI_ERROR_MESSAGE" }) do
         events:RegisterEvent(event)
     end
-    events:SetScript("OnEvent", function(_, event, _, message)
-        if event == "LOOT_OPENED" then
-            open()
-        elseif event == "LOOT_CLOSED" then
-            close()
-        elseif event == "UI_ERROR_MESSAGE" then
-            if window:IsShown() and not UI.Secret(message) and message and ERR_INV_FULL
-                and message == ERR_INV_FULL then
-                window.errText:SetText(ERR_INV_FULL)
-                window.errText:Show()
+    events:SetScript("OnEvent", function(_, event, first, message)
+        if event == "LOOT_READY" then
+            -- it can come several times for one corpse: only the first one counts
+            if auto == nil then
+                auto = not UI.Secret(first) and first and true or false
+                if auto then sweep() end
             end
+        elseif event == "LOOT_OPENED" then
+            if auto or not UI.Secret(first) and first then
+                wait()
+            else
+                open()
+            end
+        elseif event == "LOOT_CLOSED" then
+            auto = nil
+            close()
+        elseif event == "LOOT_BIND_CONFIRM" then
+            stopAuto()
+        elseif event == "UI_ERROR_MESSAGE" then
+            if not UI.Secret(message) and message and ERR_INV_FULL and message == ERR_INV_FULL then
+                stopAuto()
+                if window:IsShown() then
+                    window.errText:SetText(ERR_INV_FULL)
+                    window.errText:Show()
+                end
+            end
+        elseif waiting then
+            -- still being taken: wait on
+            wait()
         elseif window:IsShown() then
             if event == "LOOT_SLOT_CLEARED" and window.errText then
                 window.errText:Hide()

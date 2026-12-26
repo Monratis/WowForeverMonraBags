@@ -604,14 +604,10 @@ function Units.CreateSingles(pad)
             -- the target's effects, laid out as on its nameplate
             local list = UI.Auras.List(f, 26)
             list:SetPoint("BOTTOMLEFT", f, "TOPLEFT", 0, 6)
-            list:RegisterUnitEvent("UNIT_AURA", "target")
             list:RegisterEvent("PLAYER_TARGET_CHANGED")
             list:RegisterEvent("PLAYER_ENTERING_WORLD")
-            local function redraw(self) self:Refresh("target") end
-            list:SetScript("OnEvent", function(self, event)
-                if event == "UNIT_AURA" then return later(self, redraw) end
-                now(self, redraw)
-            end)
+            list:RegisterUnitEvent("UNIT_FACTION", "target")
+            list:SetScript("OnEvent", function(self) self:Refresh("target") end)
             list:Refresh("target")
         elseif spec.auras then
             -- debuffs nearest; the player's own buffs are already in the corner by the map
