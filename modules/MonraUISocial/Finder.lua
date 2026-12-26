@@ -17,10 +17,8 @@ local ROLES = { { "TANK", "tank", "tank", "Tank" }, { "HEALER", "heal", "healer"
 
 local PICKED = 0.05
 local window, category, chosen, shown, offset, picked
-local game -- (opens the game's own pages; set below)
 local listings, activities = {}, {}
 local searching, failed, updated = false, false, nil -- searching: when it was asked for
-local fighting = false -- (the game says so before InCombatLockdown does)
 local asks = {} -- leader -> when our "invite me" went to them
 local SEARCH_WAIT = 15 -- seconds after which an unanswered search is given up
 -- shared with the other Finder files; each adds its part to F.parts: build(window), refresh(), match(listing), show()
@@ -156,7 +154,10 @@ end
 -- the walk to the door for every listing that is not inside already; then the order: own, closest, newest
 local function order()
     for _, listing in ipairs(listings) do
-        if listing.distance ~= -1 then listing.walk = Zones.Walk(listing.area, listing.activity.mapID) end
+        -- no zone told: no walk (Walk without one answers for the player)
+        if listing.area and listing.distance ~= -1 then
+            listing.walk = Zones.Walk(listing.area, listing.activity.mapID)
+        end
     end
     local function far(l)
         if l.distance == -1 then return 0 end
@@ -543,8 +544,8 @@ local function drawDetail(listing)
     side.rest:SetText(#members > #side.members and ("+" .. (#members - #side.members) .. " more") or "")
     local own = listing and Zones.Walk(nil, listing.activity.mapID)
     side.you:SetText(own and ("You: " .. Zones.Minutes(own) .. " walk to the door") or "")
-    local note = listing and listing.comment
-    if note then side.note:SetText(note) else side.note:SetText("") end
+    side.note:SetText("")
+    if listing then side.note:SetText(listing.comment) end
     local what, label
     if listing then what, label = action(listing) end
     local sends = what == "ask" or what == "invite"
@@ -623,10 +624,6 @@ function refresh()
         status = status .. "  -  updated " .. math.floor(GetTime() - updated) .. " s ago"
     end
     window.status:SetText(status)
-    local listed = C_LFGList.HasActiveEntryInfo and C_LFGList.HasActiveEntryInfo()
-    local free = not (fighting or InCombatLockdown())
-    set(window.list, listed and "Edit my listing" or "List my group", free)
-    set(window.who, "Who", free)
     set(window.search, searching and "Searching..." or (updated and "Refresh" or "Search"), not searching)
     local ids = C_LFGList.GetAvailableCategories() or {}
     category = category or ids[1]
@@ -681,10 +678,10 @@ local function build()
     local title = words(window, 30, HEADLINE, CREAM)
     title:SetPoint("LEFT", window, "TOPLEFT", 84, -38)
     title:SetText("Group Finder")
-    window.list = push(window, 140, 28, false, function() game(1) end)
-    window.list:SetPoint("TOPRIGHT", -176, -24)
-    window.who = push(window, 92, 28, false, function() game(3) end)
-    window.who:SetPoint("TOPRIGHT", -72, -24)
+    -- the game's pages are only said where to find: opening them from here would taint the game's windows
+    local theirs = words(window, 11, BODY, MUTED, "RIGHT")
+    theirs:SetPoint("RIGHT", window, "TOPRIGHT", -72, -38)
+    theirs:SetText("List your group, Who: right-click the Group Finder button on the menu bar")
 
     local ring = piece(window, "ARTWORK", 2, "ring.tga")
     ring:SetSize(72, 72)
@@ -833,9 +830,6 @@ local function build()
             end
             return
         end
-        if event == "PLAYER_REGEN_DISABLED" or event == "PLAYER_REGEN_ENABLED" then
-            fighting = event == "PLAYER_REGEN_DISABLED"
-        end
         if event == "LFG_LIST_SEARCH_RESULTS_RECEIVED" then
             searching, failed, updated = false, false, GetTime()
             gather()
@@ -851,8 +845,7 @@ local function build()
         if w and h and w > 0 and h > 0 then self:SetScale(math.min(1, w * 0.96 / 1200, h * 0.75 / 710)) end
         for _, event in ipairs({ "LFG_LIST_SEARCH_RESULTS_RECEIVED", "LFG_LIST_SEARCH_FAILED",
             "LFG_LIST_SEARCH_RESULT_UPDATED", "LFG_LIST_AVAILABILITY_UPDATE", "LFG_LIST_ACTIVE_ENTRY_UPDATE",
-            "LFG_LIST_ROLE_UPDATE", "PLAYER_ROLES_ASSIGNED", "GROUP_ROSTER_UPDATE", "PLAYER_REGEN_DISABLED",
-            "PLAYER_REGEN_ENABLED" }) do
+            "LFG_LIST_ROLE_UPDATE", "PLAYER_ROLES_ASSIGNED", "GROUP_ROSTER_UPDATE" }) do
             self:RegisterEvent(event)
         end
         ticker = C_Timer.NewTicker(5, function()
@@ -868,7 +861,6 @@ local function build()
     window:SetScript("OnHide", function(self)
         self:UnregisterAllEvents()
         if ticker then ticker:Cancel() ticker = nil end
-        fighting = false
         searching = false -- (the answer would not be heard: the next search starts afresh)
     end)
 end
@@ -896,91 +888,30 @@ function F.chosen() chosen = chosen or {} return chosen end
 function F.setCategory(id) category = id end
 
 ---------------------------------------------------------------------------
--- Our window is the group finder: whatever opens the game's one (the key, the eye, the menu button) gets ours. The
--- game's pages stay a click away for what ours has not: listing a group and Who. In combat and with a gamepad the
--- game's window opens as it always did.
+-- Our window is the group finder: its key and the left click on its menu button open ours. The game's window is never
+-- shown or hidden from here (that taints its panels): a right click on the menu button, the minimap eye and the Who
+-- key reach it through the game's own code. With a gamepad the key and the button stay the game's.
 ---------------------------------------------------------------------------
-local theirs -- the game's window was asked for by name
-local intent -- what asked for the game's window just now: { toggle, who, activities }
-
--- the game's own calls tell what was meant; read by the redirect a moment later, then forgotten
-local function meant(key, value)
-    if not intent then
-        intent = {}
-        C_Timer.After(0, function() C_Timer.After(0, function() intent = nil end) end)
-    end
-    intent[key] = value
-end
-
-function game(tab)
-    if InCombatLockdown() then return end
-    if not _G.LFGParentFrame and C_AddOns and C_AddOns.LoadAddOn then
-        C_AddOns.LoadAddOn("Blizzard_GroupFinder_VanillaStyle")
-    end
-    if not _G.LFGParentFrame then return end
-    theirs = true
-    if window then window:Hide() end
-    if not _G.LFGParentFrame:IsShown() then ShowUIPanel(_G.LFGParentFrame) end
-    local click = _G["LFGParentFrameTab" .. tab .. "_OnClick"]
-    if click then click() end
-end
-UI.OpenGameFinder = game
-
--- the search the game was asked to show (a listing's "browse others"): the same places picked in ours
-local function pick(activities)
-    local first = activities[1] and activity(activities[1])
-    if not first then return end
-    chosen = chosen or {}
-    wipe(chosen)
-    for _, id in ipairs(activities) do chosen[id] = true end
-    category = first.category or category
-end
-
-local function redirect()
-    local parent = _G.LFGParentFrame
-    local asked = intent or {}
-    if theirs or asked.who or not parent:IsShown() or InCombatLockdown() then return end
-    if C_GamePad and C_GamePad.IsEnabled and C_GamePad.IsEnabled() then return end
-    HideUIPanel(parent)
-    if asked.activities then pick(asked.activities) end
-    -- (ours open already: the key that opened it closes it; anything else leaves it open)
-    open(not asked.toggle)
-    if asked.activities then F.regather() end
-end
-
-local function listen()
-    local function who() meant("who", true) end
-    if _G.ShowWhoPanel then hooksecurefunc("ShowWhoPanel", who) end
-    if _G.LFGWhoListFrame and _G.LFGWhoListFrame.UpdateWhoList then
-        hooksecurefunc(_G.LFGWhoListFrame, "UpdateWhoList", who)
-    end
-    if _G.LFGVanilla_ToggleFrame then
-        hooksecurefunc("LFGVanilla_ToggleFrame", function(tab)
-            if tab == 3 then who() else meant("toggle", true) end
-        end)
-    end
-    if _G.LFGVanilla_ShowFrame then
-        hooksecurefunc("LFGVanilla_ShowFrame", function(tab) if tab == 3 then who() end end)
-    end
-    if _G.LFGBrowseFrame.ShowSearchForActivities then
-        hooksecurefunc(_G.LFGBrowseFrame, "ShowSearchForActivities", function(_, activities)
-            if type(activities) == "table" then meant("activities", activities) end
-        end)
-    end
+local function padOff()
+    return not (C_GamePad and C_GamePad.IsEnabled and C_GamePad.IsEnabled())
 end
 
 UI.Module("skinsocial", function()
     SLASH_MONRAFINDER1 = "/mgf"
     SlashCmdList.MONRAFINDER = function() open() end
+    UI.Kit.Keys({ { "TOGGLEGROUPFINDER", "MonraFinderToggle", function() open() end, padOff } })
+    local over = UI.Kit.Cover("LFDMicroButton", function() open() end)
+    if over then
+        if over.SetPassThroughButtons then over:SetPassThroughButtons("RightButton") end
+        over:SetShown(padOff())
+        over:RegisterEvent("CVAR_UPDATE")
+        over:SetScript("OnEvent", function(self) self:SetShown(padOff()) end)
+    end
     UI.Skin.When("LFGBrowseFrame", function()
         if shown then return end
-        listen()
-        _G.LFGParentFrame:HookScript("OnShow", function() C_Timer.After(0, function() UI.Try(redirect) end) end)
-        _G.LFGParentFrame:HookScript("OnHide", function() theirs = false end)
-        shown = push(_G.LFGBrowseFrame, 96, 26, false, function()
-            if not InCombatLockdown() then HideUIPanel(_G.LFGParentFrame) end
-            open()
-        end)
+        -- their window asked for: ours steps aside
+        _G.LFGParentFrame:HookScript("OnShow", function() if window then window:Hide() end end)
+        shown = push(_G.LFGBrowseFrame, 96, 26, false, function() open(true) end)
         set(shown, "Large list", true)
         shown:SetPoint("TOPRIGHT", _G.LFGParentFrame, "TOPRIGHT", -84, 66)
     end)

@@ -1,0 +1,128 @@
+-- The large group finder: a leader whose zone the game does not tell is given no walk time (never the player's own),
+-- collecting a group asks the game about the group a few times per redraw, not once per listing, and the game's own
+-- window is never shown or hidden by the addon (that taints its panels).
+local sim = require("modules")
+local widget = sim.widgets()
+
+local asked, frames = 0, {}
+local results, areas = {}, {}
+for i = 1, 100 do results[i] = i end
+areas[1], areas[2] = "The Barrens", nil
+
+local env, module
+local keys, cover, gamepad, skinned = nil, widget(), false, nil
+env = sim.environment({
+    ShowUIPanel = function() error("ShowUIPanel taints") end,
+    HideUIPanel = function() error("HideUIPanel taints") end,
+    SetPassThroughButtons = nil,
+    C_GamePad = { IsEnabled = function() return gamepad end },
+    LFGBrowseFrame = widget(), LFGParentFrame = widget(),
+    CreateFrame = function(_, name)
+        local f = widget()
+        f.GetEffectiveScale = function() return 1 end
+        frames[#frames + 1] = f
+        if name then env[name] = f end
+        return f
+    end,
+    UIParent = widget(), UISpecialFrames = {}, GameTooltip = widget(), SlashCmdList = {},
+    InCombatLockdown = function() return false end,
+    GetTime = function() return 1000 end,
+    GetRealZoneText = function() return "Wailing Caverns" end,
+    CreateVector2D = function(x, y) return { x = x, y = y } end,
+    wipe = function(t) for k in pairs(t) do t[k] = nil end return t end,
+    hooksecurefunc = function() end,
+    C_Timer = { After = function() end, NewTicker = function() return { Cancel = function() end } end },
+    C_Map = {
+        GetMapInfo = function(id) return { name = id == 1413 and "The Barrens" or ("zone " .. id) } end,
+        GetWorldPosFromMapPos = function() return 1, { x = 0, y = 0 } end,
+        GetBestMapForUnit = function() return 1413 end,
+        GetPlayerMapPosition = function() return { x = 0.5, y = 0.5 } end,
+    },
+    QuestTrackerProAPI = { GetDungeonDoor = function() return 1, 700, 0 end },
+    C_ChatInfo = { InChatMessagingLockdown = function() return false end, SendChatMessage = function() end },
+    C_PartyInfo = { InviteUnit = function() end },
+    IsInGroup = function() return false end,
+    IsInRaid = function() return false end,
+    GetNumGroupMembers = function() return 0 end,
+    UnitIsGroupLeader = function() return true end,
+    UnitIsGroupAssistant = function() return false end,
+    UnitExists = function() return false end,
+    UnitName = function() asked = asked + 1 return "Me" end,
+    UnitClass = function() return "Warrior", "WARRIOR" end,
+    UnitLevel = function() return 20 end,
+    UnitIsUnit = function() return false end,
+    C_LFGListRoles = { GetRoles = function() return { tank = true } end },
+    C_LFGList = {
+        GetAvailableCategories = function() return { 1 } end,
+        GetLfgCategoryInfo = function() return { name = "Dungeons" } end,
+        GetAvailableActivities = function() return { 7 } end,
+        GetActivityInfoTable = function()
+            return { shortName = "Wailing Caverns", mapID = 43, maxNumPlayers = 5, categoryID = 1,
+                minLevelSuggestion = 17, maxLevelSuggestion = 24 }
+        end,
+        GetFilteredSearchResults = function() return #results, results end,
+        GetSearchResultInfo = function(id)
+            return { leaderName = "Player" .. id, numMembers = 1, activityIDs = { 7 }, age = id }
+        end,
+        -- lone healers: the group (the player, a tank) still misses one
+        GetSearchResultPlayerInfo = function(id)
+            return { name = "Player" .. id, classFilename = "PRIEST", areaName = areas[id], lfgRoles = { healer = true } }
+        end,
+        HasActiveEntryInfo = function() return true end,
+        GetActiveEntryInfo = function() return { activityIDs = { 7 } } end,
+    },
+})
+
+local saved = {}
+local white = { 1, 1, 1 }
+env.MonraUI = { UI = {
+    Secret = function() return false end,
+    Try = function(fn, ...) fn(...) return true end,
+    Module = function(_, fn) module = fn end,
+    Kit = { Keys = function(list) keys = list end, Cover = function() return cover end },
+    Skin = { When = function(_, fn) skinned = fn end },
+    DB = function() return saved end,
+    Asked = { listeners = {}, GREEN = white, Note = function() end, Since = function() end, Words = function() return "" end },
+    FinderArt = { piece = function() return widget() end, face = function() end, roleArt = function() end, MEDIA = "",
+        HEADLINE = {}, BODY = {}, GOLD = white, CREAM = white, MUTED = white },
+} }
+for _, file in ipairs({ "FinderZones", "Finder", "FinderFilters", "FinderMessages", "FinderLead" }) do
+    sim.load("modules/MonraUISocial/" .. file .. ".lua", env)
+end
+local UI = env.MonraUI.UI
+
+UI.OpenFinder()
+local window = env.MonraFinderFrame
+window.scripts.OnShow(window)
+
+local far = {}
+for _, listing in ipairs(UI.Finder.listings()) do far[listing.name] = listing end
+assert(far.Player1 and far.Player1.walk, "a known zone has a walk time")
+assert(far.Player2 and not far.Player2.walk, "an unknown zone has no walk time, got " .. tostring(far.Player2.walk))
+
+-- nobody to suggest is the dearest redraw: every listing is looked at
+env.C_LFGList.GetSearchResultPlayerInfo = function(id)
+    return { name = "Player" .. id, classFilename = "WARRIOR", areaName = areas[id], lfgRoles = { tank = true } }
+end
+UI.Finder.regather()
+asked = 0
+UI.Finder.refresh()
+print(("  one redraw with 100 listings asks the group's names %d times"):format(asked))
+assert(asked <= 40, "the group is read over and over in one redraw: " .. asked)
+
+-- the key and the menu button are ours, a gamepad keeps the game's
+local theirsHidden
+env.LFGParentFrame.HookScript = function(_, name, fn) if name == "OnShow" then theirsHidden = fn end end
+local right
+cover.SetPassThroughButtons = function(_, button) right = button end
+module()
+skinned()
+assert(keys and keys[1][1] == "TOGGLEGROUPFINDER" and keys[1][4](), "the group finder key opens ours")
+assert(right == "RightButton", "a right click goes on to the game's button")
+gamepad = true
+assert(not keys[1][4](), "with a gamepad the key stays the game's")
+cover.scripts.OnEvent(cover)
+assert(not cover.shown, "and so does the button")
+window.shown = true
+theirsHidden()
+assert(not window.shown, "their window opens: ours steps aside")

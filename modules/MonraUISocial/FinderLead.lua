@@ -128,8 +128,9 @@ local function missing()
 end
 F.missing = missing
 
-local function firstMissing(offered)
-    local open = missing()
+-- `open`: what missing() answered, asked once by whoever looks at many players
+local function firstMissing(offered, open)
+    open = open or missing()
     for _, info in ipairs(F.ROLES) do
         if open[info[1]] and (not offered or offered[info[1]]) then return info end
     end
@@ -139,14 +140,14 @@ end
 -- their class's that is missing. nil when it is taken already; second true when their class is left out of it.
 local SAID = { { "tank", "TANK" }, { "heal", "HEALER" }, { "dps", "DAMAGER" }, { "dmg", "DAMAGER" } }
 
-local function wanted(whisper)
+local function wanted(whisper, places)
     -- what their class is not wanted as is not offered, whatever they write; second: true when that alone rules out
     local function open(offered)
         local ok, out = {}, false
         for key in pairs(offered) do
             if F.banned(whisper.class, key) then out = true else ok[key] = true end
         end
-        return firstMissing(ok), out and next(ok) == nil
+        return firstMissing(ok, places), out and next(ok) == nil
     end
     -- every role their words name ("heal or dps"), else what they are listed with
     local text, named = whisper.text:lower(), {}
@@ -158,11 +159,11 @@ local function wanted(whisper)
     return open(F.offered[whisper.name] or F.CAN[whisper.class] or { DAMAGER = true })
 end
 
-local function inGroup(name)
-    for _, member in ipairs(group()) do
-        if member.name == name then return true end
-    end
-    return false
+-- the names of everybody in the group, as a set
+local function inGroup(members)
+    local names = {}
+    for _, member in ipairs(members) do names[member.name] = true end
+    return names
 end
 
 ---------------------------------------------------------------------------
@@ -199,11 +200,11 @@ local function inviteWith(candidate)
 end
 
 -- whom to invite next: somebody who wrote first, else the closest lone player offering what is missing
-local function nextUp()
+local function nextUp(here, open)
     for _, whisper in ipairs(whispers) do
         local name = whisper.name
-        if not (invitedLately(name) or skipped[name] or declined[name] or inGroup(name)) then
-            local info = wanted(whisper)
+        if not (invitedLately(name) or skipped[name] or declined[name] or here[name]) then
+            local info = wanted(whisper, open)
             if info then
                 return { name = name, class = whisper.class, role = info[4], why = "asked you" }
             end
@@ -212,8 +213,8 @@ local function nextUp()
     for _, listing in ipairs(F.listings()) do
         local name = listing.name
         if listing.solo and not listing.own
-            and not (invitedLately(name) or skipped[name] or declined[name] or inGroup(name)) then
-            local info = firstMissing(listing.solo)
+            and not (invitedLately(name) or skipped[name] or declined[name] or here[name]) then
+            local info = firstMissing(listing.solo, open)
             if info then
                 local why = listing.area and (listing.area .. ", " .. F.how(listing)) or "listed alone"
                 return { name = name, class = listing.class, role = info[4], why = why }
@@ -366,12 +367,13 @@ local function refresh(shown)
         F.paint(slot.text, member and F.classColor(member.class) or Art.MUTED)
     end
 
+    local here, open = inGroup(members), missing()
     local n = 0
     for _, whisper in ipairs(whispers) do
-        if n < WHISPERS and not inGroup(whisper.name) then
+        if n < WHISPERS and not here[whisper.name] then
             n = n + 1
             local entry = panel.whispers[n]
-            local info, out = wanted(whisper)
+            local info, out = wanted(whisper, open)
             entry.candidate = { name = whisper.name, role = info and info[4] }
             entry.name:SetText(whisper.name)
             F.paint(entry.name, F.classColor(whisper.class))
@@ -390,7 +392,7 @@ local function refresh(shown)
     end
     panel.none:SetShown(n == 0)
 
-    local candidate = may() and nextUp() or nil
+    local candidate = may() and nextUp(here, open) or nil
     panel.candidate = candidate
     local done = full()
     local convert = not done and not IsInRaid() and #members >= 5

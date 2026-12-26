@@ -632,6 +632,7 @@ function Kit.Small(opts)
     return window
 end
 
+-- an entry's fourth value, when given, says whether the key is ours right now (asked again as settings change)
 function Kit.Keys(keys)
     for _, entry in ipairs(keys) do
         local button = CreateFrame("Button", entry[2], UIParent)
@@ -645,14 +646,17 @@ function Kit.Keys(keys)
         if InCombatLockdown() then return end
         ClearOverrideBindings(owner)
         for _, entry in ipairs(keys) do
-            for _, key in ipairs({ GetBindingKey(entry[1]) }) do
-                SetOverrideBindingClick(owner, false, key, entry[2])
+            if not entry[4] or entry[4]() then
+                for _, key in ipairs({ GetBindingKey(entry[1]) }) do
+                    SetOverrideBindingClick(owner, false, key, entry[2])
+                end
             end
         end
     end
     owner:RegisterEvent("UPDATE_BINDINGS")
     owner:RegisterEvent("PLAYER_REGEN_ENABLED")
     owner:RegisterEvent("PLAYER_ENTERING_WORLD")
+    owner:RegisterEvent("CVAR_UPDATE")
     owner:SetScript("OnEvent", bind)
     bind()
 end
@@ -686,6 +690,7 @@ function Kit.Cover(name, open)
         local leave = under:GetScript("OnLeave")
         if leave then leave(under) end
     end)
+    return over
 end
 
 -- A text button of ours: a flat plate with a gold line under the words. :SetText
