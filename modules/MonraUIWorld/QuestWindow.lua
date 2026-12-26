@@ -1,12 +1,43 @@
 -- Our own quest log (with "New look: world windows"): the quests on the left, the picked one on the right. With
 -- Quest Buddy (QuestTrackerProAPI) it also leads to a quest and shows the route. The quest log key opens it; the
 -- world map stays the game's.
+-- our own question boxes (Monra - Libraries), never the game's StaticPopup: it taints the game's dialogs
+local Popup = MonraPopup or { Dialogs = {}, Show = function()
+    if DEFAULT_CHAT_FRAME then DEFAULT_CHAT_FRAME:AddMessage("Monra: please update Monra - Libraries.") end
+end }
 local UI = MonraUI.UI
 local Kit = UI.Kit
 local text, color, tex = Kit.Text, Kit.Color, Kit.Tex
 local GOLD, GOLD_TEXT, TEXT, MUTED = Kit.GOLD, Kit.GOLD_TEXT, Kit.TEXT, Kit.MUTED
 
 local ROWS, ROW_H = 20, 24
+
+-- The question in the game's words; it names the quest items that go with the quest.
+local function abandonText(info)
+    C_QuestLog.SetSelectedQuest(info.questID)
+    C_QuestLog.SetAbandonQuest()
+    local names = {}
+    for _, item in ipairs(C_QuestLog.GetAbandonQuestItems and C_QuestLog.GetAbandonQuestItems() or {}) do
+        local name = C_Item and C_Item.GetItemNameByID and C_Item.GetItemNameByID(item)
+        -- (an item not loaded yet is still named as going: never a silent loss)
+        names[#names + 1] = name or ("item " .. item)
+    end
+    if #names > 0 then
+        return (ABANDON_QUEST_CONFIRM_WITH_ITEMS or "Abandon \"%s\"?\n%s will be destroyed."):format(info.title,
+            table.concat(names, ", "))
+    end
+    return (ABANDON_QUEST_CONFIRM or "Abandon \"%s\"?"):format(info.title)
+end
+
+Popup.Dialogs.MONRAUI_ABANDON_QUEST = {
+    text = "%s", button1 = ABANDON_QUEST_ABBREV or "Abandon", button2 = CANCEL or "Cancel",
+    OnAccept = function(_, questID)
+        if InCombatLockdown() then return MonraUI.UI.Kit.Say(ERR_NOT_IN_COMBAT or "Not in combat.") end
+        C_QuestLog.SetSelectedQuest(questID)
+        C_QuestLog.SetAbandonQuest()
+        C_QuestLog.AbandonQuest()
+    end,
+}
 local DETAIL_X, DETAIL_W = 396, 496
 
 local window
@@ -184,16 +215,15 @@ local quests = {
             if QuestLogPushQuest and info.index then QuestLogPushQuest(info.index) end
         end)
         page.drop = action(4, function(info)
-            C_QuestLog.SetSelectedQuest(info.questID)
-            C_QuestLog.SetAbandonQuest()
-            StaticPopup_Show("ABANDON_QUEST", info.title)
+            Popup.Show("MONRAUI_ABANDON_QUEST", abandonText(info), nil, info.questID)
         end)
         page.map = action(5, function(info)
-            if InCombatLockdown() then return Kit.Say(ERR_NOT_IN_COMBAT or "Not in combat.") end
+            -- (the game's map is never opened from addon code: its pins and the gamepad get blocked after)
             local map = GetQuestUiMapID and GetQuestUiMapID(info.questID)
-            if map and map > 0 and OpenWorldMap then
+            local zone = map and map > 0 and C_Map.GetMapInfo and C_Map.GetMapInfo(map)
+            if zone and zone.name then
                 window:Hide()
-                OpenWorldMap(map)
+                Kit.Say("Open the world map (M): " .. zone.name .. ".")
             else
                 Kit.Say("The map does not know where this quest is.")
             end

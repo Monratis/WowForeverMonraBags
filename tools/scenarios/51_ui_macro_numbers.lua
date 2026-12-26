@@ -31,6 +31,7 @@ local env = environment({
     MonraUI = { UI = blank({ Kit = Kit, Module = function(_, fn) start = fn end }) },
     CreateFrame = function(kind) return kind == "EditBox" and box() or blank() end,
     StaticPopupDialogs = dialogs,
+    MonraPopup = { Dialogs = dialogs, Show = function() popup = {} return popup end },
     StaticPopup_Show = function() popup = {} return popup end,
     InCombatLockdown = function() return false end,
     MAX_ACCOUNT_MACROS = 120,

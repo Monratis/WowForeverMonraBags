@@ -3,6 +3,10 @@
 -- presets per class, can be reordered in a panel beside the window, and can be spent by themselves, in order, when
 -- a talent point is free. The rules are the game's (Forever grid): five points in a tree per row, one prerequisite
 -- that must be full, the points you have.
+-- our own question boxes (Monra - Libraries), never the game's StaticPopup: it taints the game's dialogs
+local Popup = MonraPopup or { Dialogs = {}, Show = function()
+    if DEFAULT_CHAT_FRAME then DEFAULT_CHAT_FRAME:AddMessage("Monra: please update Monra - Libraries.") end
+end }
 local UI = MonraUI.UI
 local Painted, L = UI.Painted, UI.TalentPlanText
 local MEDIA = "Interface\\AddOns\\MonraUI\\media\\"
@@ -1285,13 +1289,13 @@ local function showMenu(owner)
             end
             root:CreateDivider()
             root:CreateButton(L.TP_AUTO_ORDER, autoOrder)
-            root:CreateButton(L.TP_CLEAR, function() StaticPopup_Show("MONRAUI_TALENT_CLEAR") end)
+            root:CreateButton(L.TP_CLEAR, function() Popup.Show("MONRAUI_TALENT_CLEAR") end)
             root:CreateDivider()
-            root:CreateButton(L.TP_NEW, function() StaticPopup_Show("MONRAUI_TALENT_NEW") end)
-            root:CreateButton(L.TP_RENAME, function() StaticPopup_Show("MONRAUI_TALENT_RENAME") end)
+            root:CreateButton(L.TP_NEW, function() Popup.Show("MONRAUI_TALENT_NEW") end)
+            root:CreateButton(L.TP_RENAME, function() Popup.Show("MONRAUI_TALENT_RENAME") end)
             root:CreateButton(L.TP_DUPLICATE, function() P.Duplicate() end)
             root:CreateButton(L.TP_COPY_OTHER, function() P.CopyToOtherSpec() end)
-            if #b.list > 1 then root:CreateButton(L.TP_DELETE, function() StaticPopup_Show("MONRAUI_TALENT_DELETE") end) end
+            if #b.list > 1 then root:CreateButton(L.TP_DELETE, function() Popup.Show("MONRAUI_TALENT_DELETE") end) end
         end)
     else
         -- (no menus: a click goes to the next preset)
@@ -1589,14 +1593,14 @@ local function namePopup(text, accept, initial)
             parent:Hide()
         end }
 end
-StaticPopupDialogs["MONRAUI_TALENT_NEW"] = namePopup(L.TP_NEW_ASK, function(name)
+Popup.Dialogs["MONRAUI_TALENT_NEW"] = namePopup(L.TP_NEW_ASK, function(name)
     P.New(name ~= "" and name or nil)
 end)
-StaticPopupDialogs["MONRAUI_TALENT_RENAME"] = namePopup(L.TP_RENAME_ASK, function(name) P.Rename(name) end,
+Popup.Dialogs["MONRAUI_TALENT_RENAME"] = namePopup(L.TP_RENAME_ASK, function(name) P.Rename(name) end,
     function() return current().name end)
-StaticPopupDialogs["MONRAUI_TALENT_CLEAR"] = { text = L.TP_CLEAR_ASK, button1 = YES or "Yes", button2 = NO or "No",
+Popup.Dialogs["MONRAUI_TALENT_CLEAR"] = { text = L.TP_CLEAR_ASK, button1 = YES or "Yes", button2 = NO or "No",
     timeout = 0, whileDead = 1, hideOnEscape = 1, preferredIndex = 3, OnAccept = function() P.Clear() end }
-StaticPopupDialogs["MONRAUI_TALENT_DELETE"] = { text = L.TP_DELETE_ASK, button1 = YES or "Yes", button2 = NO or "No",
+Popup.Dialogs["MONRAUI_TALENT_DELETE"] = { text = L.TP_DELETE_ASK, button1 = YES or "Yes", button2 = NO or "No",
     timeout = 0, whileDead = 1, hideOnEscape = 1, preferredIndex = 3, OnAccept = function() P.Delete() end }
 
 -- The plans and switches set while the plan was part of Quest Buddy, taken over once.

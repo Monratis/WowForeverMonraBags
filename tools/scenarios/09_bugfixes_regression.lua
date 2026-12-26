@@ -19,16 +19,20 @@ local c = Wow.new({
         [50002] = { itemID = 50002, name = "BoE Helm", quality = 3, ilvl = 600, classID = 4, subClassID = 4, equipLoc = "INVTYPE_HEAD", sellPrice = 1000, bindText = "Binds when equipped" },
     },
 })
+-- Monra - Libraries' question boxes: here they go to the StaticPopup stand-in of the scenario
+do
+    local e = c.env
+    e.MonraPopup = { Dialogs = {}, Show = function(...) return e.StaticPopup_Show(...) end }
+end
 
 c.env.SecondsToTime = function(sec)
     return math.floor(sec / 60) .. "m"
 end
 
 local lastPopupKey
-c.env.StaticPopupDialogs = {}
 c.env.StaticPopup_Show = function(key)
     lastPopupKey = key
-    local dlg = c.env.StaticPopupDialogs[key]
+    local dlg = c.env.MonraPopup.Dialogs[key]
     assert(type(dlg) == "table" and type(dlg.text) == "string", "StaticPopupDialogs entry must be valid")
     local fakeBox = {
         _text = "",

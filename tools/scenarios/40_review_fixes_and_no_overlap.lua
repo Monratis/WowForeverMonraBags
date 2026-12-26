@@ -3,12 +3,16 @@ local Wow = require("wow")
 -- Scenario 40: guild bank tab buying / editing / money input, selection mode in combat, and the bank windows
 -- never covering the bag window.
 local c = Wow.new({ inGuild = true, money = 1000000 })
+-- Monra - Libraries' question boxes: here they go to the StaticPopup stand-in of the scenario
+do
+    local e = c.env
+    e.MonraPopup = { Dialogs = {}, Show = function(...) return e.StaticPopup_Show(...) end }
+end
 c.load(".")
 local ns, env = c.ns, c.env
 
 -- A confirmed popup says so.
-env.StaticPopupDialogs = {}
-env.StaticPopup_Show = function(key) env.StaticPopupDialogs[key].OnAccept() end
+env.StaticPopup_Show = function(key) env.MonraPopup.Dialogs[key].OnAccept() end
 local confirmed
 ns.ShowConfirmPopup({ message = "?", onConfirm = function(value) confirmed = value end })
 assert(confirmed == true, "Accept must reach onConfirm as true")

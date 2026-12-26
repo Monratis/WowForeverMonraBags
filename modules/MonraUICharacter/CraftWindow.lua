@@ -1,5 +1,9 @@
 -- Our own crafting window and pet stable (with "New look: character windows"). The game's professions window is one
 -- button away, for what ours does not do (enchanting a chosen item, recrafting, orders).
+-- our own question boxes (Monra - Libraries), never the game's StaticPopup: it taints the game's dialogs
+local Popup = MonraPopup or { Dialogs = {}, Show = function()
+    if DEFAULT_CHAT_FRAME then DEFAULT_CHAT_FRAME:AddMessage("Monra: please update Monra - Libraries.") end
+end }
 local UI = MonraUI.UI
 local Kit = UI.Kit
 local text, tex = Kit.Text, Kit.Tex
@@ -176,7 +180,7 @@ local recipes = {
 ---------------------------------------------------------------------------
 local function slots() return Constants and Constants.PetConsts and Constants.PetConsts.NUM_PET_SLOTS_HUNTER or 3 end
 
-StaticPopupDialogs.MONRAUI_STABLE_SLOT = {
+Popup.Dialogs.MONRAUI_STABLE_SLOT = {
     text = "Buy a stable slot for %s?", button1 = YES or "Yes", button2 = NO or "No",
     OnAccept = function() C_StableInfo.BuyStableSlot() end,
     timeout = 0, whileDead = true, hideOnEscape = true,
@@ -217,7 +221,7 @@ local pets = {
             if page.free then C_StableInfo.SetPetSlot(1, page.free) else Kit.Say("No free stable slot.") end
         end)
         page.buy = button(716, "Buy a slot", function()
-            StaticPopup_Show("MONRAUI_STABLE_SLOT", Kit.Coins(safeNum(C_StableInfo.GetNextStableSlotCost(), 0)))
+            Popup.Show("MONRAUI_STABLE_SLOT", Kit.Coins(safeNum(C_StableInfo.GetNextStableSlotCost(), 0)))
         end)
     end,
     refresh = function(page)

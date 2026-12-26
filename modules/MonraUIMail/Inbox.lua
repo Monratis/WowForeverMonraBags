@@ -1,6 +1,10 @@
 -- Inbox: a box in each letter's corner to pick several letters, Open selected and Return selected under the list,
 -- a chat line with the money collected, and the Y button of the controller for Open selected. The game's own
 -- Open all, shift-click and attachment buttons stay as they are; what they take is counted here too.
+-- our own question boxes (Monra - Libraries), never the game's StaticPopup: it taints the game's dialogs
+local Popup = MonraPopup or { Dialogs = {}, Show = function()
+    if DEFAULT_CHAT_FRAME then DEFAULT_CHAT_FRAME:AddMessage("Monra: please update Monra - Libraries.") end
+end }
 local UI = MonraUI.UI
 local ns = MonraUIMail
 local S = UI.STYLE
@@ -278,7 +282,7 @@ local function askReturn()
         local h = header(index)
         snapList[i] = { index = index, sender = h.sender, subject = h.subject }
     end
-    StaticPopup_Show("MONRAUI_MAIL_RETURN", #snapList, nil, { list = snapList, count = GetInboxNumItems() or 0 })
+    Popup.Show("MONRAUI_MAIL_RETURN", #snapList, nil, { list = snapList, count = GetInboxNumItems() or 0 })
 end
 
 -- the controller: Y opens the picked letters, as a secure press of ours (the game's cursor does the rest)
@@ -438,7 +442,7 @@ function I.Build()
     ns.Tip(I.returnBtn, "Return the picked letters", "Sends them back to their senders. Asks first. Without a pick: the open letter.")
     I.returnBtn:SetScript("OnClick", askReturn)
 
-    StaticPopupDialogs.MONRAUI_MAIL_RETURN = {
+    Popup.Dialogs.MONRAUI_MAIL_RETURN = {
         text = "Return %d letter(s) to their senders?",
         button1 = "Return",
         button2 = "Cancel",

@@ -1,5 +1,9 @@
 -- Our own friends, guild, who and group window (with "New look: social windows"). The social and guild keys open it;
 -- the guild's settings stay in the game's window, which the micro menu still opens.
+-- our own question boxes (Monra - Libraries), never the game's StaticPopup: it taints the game's dialogs
+local Popup = MonraPopup or { Dialogs = {}, Show = function()
+    if DEFAULT_CHAT_FRAME then DEFAULT_CHAT_FRAME:AddMessage("Monra: please update Monra - Libraries.") end
+end }
 local UI = MonraUI.UI
 local Kit = UI.Kit
 local text, color, tex = Kit.Text, Kit.Color, Kit.Tex
@@ -232,7 +236,7 @@ local function battleNetFriend(i)
         game = character and plain(game.gameAccountID) or nil }
 end
 
-StaticPopupDialogs.MONRAUI_ADD_FRIEND = {
+Popup.Dialogs.MONRAUI_ADD_FRIEND = {
     text = "Add a friend - name:", button1 = ACCEPT or "Accept", button2 = CANCEL or "Cancel", hasEditBox = true,
     OnAccept = function(self)
         local box = self.GetEditBox and self:GetEditBox() or self.editBox
@@ -251,7 +255,7 @@ StaticPopupDialogs.MONRAUI_ADD_FRIEND = {
     timeout = 0, whileDead = true, hideOnEscape = true,
 }
 
-StaticPopupDialogs.MONRAUI_REMOVE_FRIEND = {
+Popup.Dialogs.MONRAUI_REMOVE_FRIEND = {
     text = "Remove %s from your friends list?", button1 = ACCEPT or "Accept", button2 = CANCEL or "Cancel",
     OnAccept = function(_, data)
         if data and C_FriendList and C_FriendList.RemoveFriend then C_FriendList.RemoveFriend(data) end
@@ -290,9 +294,9 @@ local friends = {
             { "Whisper", whisper },
             { "Invite to group", invite },
             { "Remove friend", function(who)
-                if who and who.name then StaticPopup_Show("MONRAUI_REMOVE_FRIEND", who.name, nil, who.name) end
+                if who and who.name then Popup.Show("MONRAUI_REMOVE_FRIEND", who.name, nil, who.name) end
             end },
-            { "Add a friend", function() StaticPopup_Show("MONRAUI_ADD_FRIEND") end, true },
+            { "Add a friend", function() Popup.Show("MONRAUI_ADD_FRIEND") end, true },
             -- ignore list, Battle.net requests and the rest live only there
             { "Game's friends window", function() openGames(FriendsFrame) end, true },
         })

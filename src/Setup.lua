@@ -4,6 +4,10 @@
 -- at once to the bag window, which opens beside the guide. Closing it any way keeps what was chosen.
 -- Reopen with /eb setup.
 local _, ns = ...
+-- our own question boxes (Monra - Libraries), never the game's StaticPopup: it taints the game's dialogs
+local Popup = MonraPopup or { Dialogs = {}, Show = function()
+    if DEFAULT_CHAT_FRAME then DEFAULT_CHAT_FRAME:AddMessage("Monra: please update Monra - Libraries.") end
+end }
 
 local L = ns.L
 local Theme = ns.Theme
@@ -189,7 +193,6 @@ end
 ---------------------------------------------------------------------------
 -- The game cannot open a browser, so a link opens a box with the address selected for Ctrl+C.
 local function ShowLink(name, url)
-    if not (StaticPopupDialogs and StaticPopup_Show) then return end
     local function EditBoxOf(dialog)
         return dialog.editBox or (dialog.GetEditBox and dialog:GetEditBox())
     end
@@ -200,11 +203,11 @@ local function ShowLink(name, url)
         box:HighlightText()
         box:SetFocus()
     end
-    StaticPopupDialogs["MONRABAGSYSTEM_LINK"] = StaticPopupDialogs["MONRABAGSYSTEM_LINK"] or {
+    Popup.Dialogs["MONRABAGSYSTEM_LINK"] = Popup.Dialogs["MONRABAGSYSTEM_LINK"] or {
         text = "%s\n\n" .. L("su_comp_copy"),
         button1 = _G.CLOSE or _G.OKAY or "Close",
         hasEditBox = 1, editBoxWidth = 340, timeout = 0, whileDead = 1, hideOnEscape = 1,
-        OnShow = function(self) self.mbsFill(self) end,
+        OnShow = function(self) if self.mbsFill then self.mbsFill(self) end end,
         EditBoxOnTextChanged = function(box)
             local parent = box:GetParent()
             if parent.mbsUrl and box:GetText() ~= parent.mbsUrl then parent.mbsFill(parent) end
@@ -212,7 +215,7 @@ local function ShowLink(name, url)
         EditBoxOnEnterPressed = function(box) box:GetParent():Hide() end,
         EditBoxOnEscapePressed = function(box) box:GetParent():Hide() end,
     }
-    local dialog = StaticPopup_Show("MONRABAGSYSTEM_LINK", name)
+    local dialog = Popup.Show("MONRABAGSYSTEM_LINK", name)
     if not dialog then return end
     dialog.mbsUrl, dialog.mbsFill = url, Fill
     Fill(dialog)
@@ -483,10 +486,6 @@ end
 
 function Setup.Show()
     if not ns.db then return end
-    local panel = _G.SettingsPanel
-    if panel and panel:IsShown() and HideUIPanel and not InCombatLockdown() then
-        pcall(HideUIPanel, panel)
-    end
     if ns.BagWindow and ns.BagWindow.Show then ns.BagWindow.Show() end
     _win = _win or Build()
     Repaint(_win.body)

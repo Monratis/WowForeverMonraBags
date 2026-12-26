@@ -19,7 +19,10 @@ Chat.ICONS = {
         elseif ToggleGuildFrame then ToggleGuildFrame() end
     end },
     { key = "durability", label = "Durability of your gear",
-        click = function() if ToggleCharacter then ToggleCharacter("PaperDollFrame") end end },
+        click = function()
+            if UI.characterWindow then UI.characterWindow:Toggle("PaperDollFrame")
+            elseif ToggleCharacter then ToggleCharacter("PaperDollFrame") end
+        end },
     { key = "menu", label = "Chat menu", game = "ChatFrameMenuButton" },
     { key = "voice", label = "Channels and voice", game = "ChatFrameChannelButton" },
     { key = "settings", label = "Chat settings", click = function()

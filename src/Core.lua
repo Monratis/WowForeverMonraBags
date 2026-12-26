@@ -1,5 +1,9 @@
 -- MonraUIBags: defaults, client detection, WoW Forever bag helpers, borders, popups and window anchors.
 local ADDON, ns = ...
+-- our own question boxes (Monra - Libraries), never the game's StaticPopup: it taints the game's dialogs
+local Popup = MonraPopup or { Dialogs = {}, Show = function()
+    if DEFAULT_CHAT_FRAME then DEFAULT_CHAT_FRAME:AddMessage("Monra: please update Monra - Libraries.") end
+end }
 
 local L, CODES = ns.L, ns.CODES
 
@@ -475,8 +479,7 @@ local function RegisterEscapeClose(frame)
     UISpecialFrames[#UISpecialFrames + 1] = name
 end
 
--- Confirm / Input popups via StaticPopupDialogs (zero external dependencies)
-local popupSeq = 0
+-- Confirm / Input popups in our own boxes (Monra - Libraries)
 local function EditBoxOf(dialog)
     return dialog.editBox or (dialog.GetEditBox and dialog:GetEditBox())
 end
@@ -490,13 +493,9 @@ local function PopupOfEditBox(box)
 end
 
 local function ShowConfirmPopup(opts)
-    if not (StaticPopupDialogs and StaticPopup_Show and opts) then
-        if opts and opts.onConfirm then opts.onConfirm(false) end
-        return
-    end
-    popupSeq = popupSeq + 1
-    local key = "MBS_CONFIRM_" .. popupSeq
-    StaticPopupDialogs[key] = {
+    if not opts then return end
+    local key = "MBS_CONFIRM"
+    Popup.Dialogs[key] = {
         text = opts.message or "",
         button1 = opts.confirmText or ACCEPT or "Accept",
         button2 = opts.cancelText or CANCEL or "Cancel",
@@ -510,14 +509,13 @@ local function ShowConfirmPopup(opts)
             if opts.onCancel then opts.onCancel() end
         end,
     }
-    StaticPopup_Show(key)
+    Popup.Show(key)
 end
 
 local function ShowInputPopup(opts)
-    if not (StaticPopupDialogs and StaticPopup_Show and type(opts) == "table") then return end
-    popupSeq = popupSeq + 1
-    local key = "MBS_INPUT_" .. popupSeq
-    StaticPopupDialogs[key] = {
+    if type(opts) ~= "table" then return end
+    local key = "MBS_INPUT"
+    Popup.Dialogs[key] = {
         text = opts.message or "",
         button1 = opts.confirmText or ACCEPT or "Accept",
         button2 = opts.cancelText or CANCEL or "Cancel",
@@ -541,16 +539,18 @@ local function ShowInputPopup(opts)
             end
         end,
         EditBoxOnEnterPressed = function(box)
-            if opts.onConfirm then opts.onConfirm(box:GetText()) end
+            -- (closed first: the answer may ask the next question in this same box)
+            local typed = box:GetText()
             local dlg = PopupOfEditBox(box)
             if dlg and dlg.Hide then dlg:Hide() end
+            if opts.onConfirm then opts.onConfirm(typed) end
         end,
         EditBoxOnEscapePressed = function(box)
             local dlg = PopupOfEditBox(box)
             if dlg and dlg.Hide then dlg:Hide() end
         end,
     }
-    StaticPopup_Show(key)
+    Popup.Show(key)
 end
 
 local function CopyTableSafe(t)

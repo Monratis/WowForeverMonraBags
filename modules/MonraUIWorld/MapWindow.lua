@@ -316,10 +316,7 @@ local function buildDrag(chrome, map)
     bar:SetScript("OnHide", stopDrag)
     bar:SetScript("OnClick", function()
         UI.DB().mapAt = nil
-        if HideUIPanel and ShowUIPanel and not InCombatLockdown() then
-            HideUIPanel(map)
-            ShowUIPanel(map)
-        end
+        -- (the game puts it back the next time it opens: reopening it from here would taint it)
     end)
     return bar
 end

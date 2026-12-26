@@ -1,5 +1,9 @@
 -- Our own macro window (with "New look: character windows"): account and character macros on the left, the picked
 -- one's name and text on the right. Reached by the buttons under our windows; /macro still opens the game's.
+-- our own question boxes (Monra - Libraries), never the game's StaticPopup: it taints the game's dialogs
+local Popup = MonraPopup or { Dialogs = {}, Show = function()
+    if DEFAULT_CHAT_FRAME then DEFAULT_CHAT_FRAME:AddMessage("Monra: please update Monra - Libraries.") end
+end }
 local UI = MonraUI.UI
 local Kit = UI.Kit
 local text, tex = Kit.Text, Kit.Tex
@@ -82,7 +86,7 @@ local function create(page, own)
     page.loaded = nil
 end
 
-StaticPopupDialogs.MONRAUI_DELETE_MACRO = {
+Popup.Dialogs.MONRAUI_DELETE_MACRO = {
     text = "Delete the macro %s?", button1 = YES or "Yes", button2 = NO or "No",
     OnAccept = function(_, data)
         if InCombatLockdown() or not data or not data.index then return end
@@ -158,7 +162,7 @@ local macros = {
             if i and not inFight() then
                 local name, _, body = GetMacroInfo(i)
                 if not name then return end
-                local popup = StaticPopup_Show("MONRAUI_DELETE_MACRO", name)
+                local popup = Popup.Show("MONRAUI_DELETE_MACRO", name)
                 if popup then
                     popup.data = { index = i, name = name, body = body, page = page }
                 end

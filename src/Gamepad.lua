@@ -87,6 +87,7 @@ local function InGuildBank(widget)
 end
 
 local function BesideAWindow()
+    if MonraPopup and MonraPopup.Asking and MonraPopup.Asking() then return true end -- any of our questions
     for _, name in ipairs(OTHER_WINDOWS) do
         local window = _G[name]
         -- the game's bank is parked unseen while ours is up: nothing to step over to

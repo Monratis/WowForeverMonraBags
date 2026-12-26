@@ -1,6 +1,10 @@
 -- Our own character window (with "New look: character windows"): a painted canvas, the figure with its side's crest
 -- behind it, the gear with item names, and the numbers. It opens where the game would open its equipment page; the
 -- other pages (reputation, skills, ...) are in CharacterPages.lua.
+-- our own question boxes (Monra - Libraries), never the game's StaticPopup: it taints the game's dialogs
+local Popup = MonraPopup or { Dialogs = {}, Show = function()
+    if DEFAULT_CHAT_FRAME then DEFAULT_CHAT_FRAME:AddMessage("Monra: please update Monra - Libraries.") end
+end }
 local UI = MonraUI.UI
 local Kit = UI.Kit
 local tex, fade, text, frameLines, say = Kit.Tex, Kit.Fade, Kit.Text, Kit.Lines, Kit.Say
@@ -226,7 +230,7 @@ local function openTitles(anchor)
     openList(anchor, "Titles", entries, "BOTTOMLEFT", "TOPLEFT", 0, 6)
 end
 
-StaticPopupDialogs.MONRAUI_NEW_SET = {
+Popup.Dialogs.MONRAUI_NEW_SET = {
     text = "Name of the new equipment set:", button1 = ACCEPT or "Accept", button2 = CANCEL or "Cancel",
     hasEditBox = true, maxLetters = 31,
     OnAccept = function(self)
@@ -238,7 +242,7 @@ StaticPopupDialogs.MONRAUI_NEW_SET = {
     end,
     timeout = 0, whileDead = true, hideOnEscape = true,
 }
-StaticPopupDialogs.MONRAUI_SAVE_SET = {
+Popup.Dialogs.MONRAUI_SAVE_SET = {
     text = "Save what you wear over the set %s?", button1 = YES or "Yes", button2 = NO or "No",
     OnAccept = function(_, id) C_EquipmentSet.SaveEquipmentSet(id) end,
     timeout = 0, whileDead = true, hideOnEscape = true,
@@ -251,7 +255,7 @@ local function openSets(anchor)
         entries[#entries + 1] = { name = name, icon = icon, color = worn and GOLD_TEXT or TEXT,
             act = function(button)
                 if button == "RightButton" then
-                    local popup = StaticPopup_Show("MONRAUI_SAVE_SET", name)
+                    local popup = Popup.Show("MONRAUI_SAVE_SET", name)
                     if popup then popup.data = id end
                 else
                     C_EquipmentSet.UseEquipmentSet(id)
@@ -263,7 +267,7 @@ local function openSets(anchor)
             end }
     end
     entries[#entries + 1] = { name = "New set from what I wear", color = MUTED,
-        act = function() StaticPopup_Show("MONRAUI_NEW_SET") end }
+        act = function() Popup.Show("MONRAUI_NEW_SET") end }
     openList(anchor, "Equipment sets", entries, "BOTTOMLEFT", "TOPLEFT", 0, 6)
 end
 

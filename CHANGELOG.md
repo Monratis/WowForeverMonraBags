@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.1.93
+
+- Fewer blocked actions: questions are in windows of our own (needs the newest Monra - Libraries), and the game's map and panels are no longer opened or closed where that broke things.
+- The Esc menu is no longer rearranged during a fight.
+- The quest log's Map button names the zone; open the map with M.
+
 ## 0.2.1.92
 
 - Collections (New look: character windows) painted like our other windows: the pages as words under the title, quiet rows, no brown boards or painted backdrops behind the models.

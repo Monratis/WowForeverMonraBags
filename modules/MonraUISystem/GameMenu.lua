@@ -207,16 +207,20 @@ local function arrange(frame)
     if #list == 0 then return end
     local starts = {}
     for _, words in ipairs({ ADDONS, LOG_OUT, RETURN_TO_GAME }) do starts[words] = true end
+    -- in a fight the menu is painted only: moving or sizing its parts from addon code is blocked and blamed on us
+    local fight = InCombatLockdown()
     local y = TOP
     for i, button in ipairs(list) do
         dressButton(button)
         if i > 1 then y = y + STEP + (starts[button:GetText()] and BREAK or 0) end
-        button:ClearAllPoints()
-        button:SetSize(200, TALL)
-        button:SetPoint("TOP", frame, "TOP", 0, -y)
-        placed[button] = y
+        if not fight then
+            button:ClearAllPoints()
+            button:SetSize(200, TALL)
+            button:SetPoint("TOP", frame, "TOP", 0, -y)
+            placed[button] = y
+        end
     end
-    frame:SetHeight(y + TALL + BOTTOM)
+    if not fight then frame:SetHeight(y + TALL + BOTTOM) end
 end
 
 local function dress(frame)

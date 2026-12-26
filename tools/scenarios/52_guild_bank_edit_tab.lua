@@ -8,6 +8,11 @@ local c = Wow.new({
     accountDB = { setupRev = 2 },
     bagCap = { [0] = 16, [1] = 0, [2] = 0, [3] = 0, [4] = 0, [5] = 0 },
 })
+-- Monra - Libraries' question boxes: here they go to the StaticPopup stand-in of the scenario
+do
+    local e = c.env
+    e.MonraPopup = { Dialogs = {}, Show = function(...) return e.StaticPopup_Show(...) end }
+end
 local env = c.env
 local text, saved, prompt = "", nil, nil
 env.IsInGuild = function() return true end
@@ -29,8 +34,7 @@ env.GetGuildBankText = function() return text end
 env.SetGuildBankText = function(_, value) saved = value end
 env.SetGuildBankTabInfo = function() end
 env.CloseGuildBankFrame = function() end
-env.StaticPopupDialogs = {}
-env.StaticPopup_Show = function(which) prompt = env.StaticPopupDialogs[which].text end
+env.StaticPopup_Show = function(which) prompt = env.MonraPopup.Dialogs[which].text end
 
 c.load(".")
 local ns = c.ns
