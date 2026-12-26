@@ -15,6 +15,27 @@ A clean, standalone bag and bank replacement addon for **WoW Forever** (Midnight
 - **Reworked Bank & Always-Ready Bank Snapshot** - Matching dark Bank window with *All Items* categories, *OneBank*, individual tabs, right-click deposit/withdraw routing, and a row of bank bag slots that shows the bag in each slot and lets you buy the next one. Your latest bank snapshot is saved automatically per character and can be viewed anytime from the **Bank** button at the bottom of the bag window or `/eb bank` (plus bank counts on item tooltips).
 - **No Minimap Clutter, short settings** - One page in **Esc > Options > AddOns > Monra UI** (or `/eb options`) holds what players change in their first week: default view, theme, scale, hiding the Blizzard bag bar, auto-open, auto-sell, auto-repair and language. *Categories* and *Custom colors* subpages hold the rest; the window columns follow the window size (drag the corner grip).
 
+## Groups from other layers (OpenGroup)
+
+Monra UI's large group finder also shows groups from other layers. It speaks the network protocol of the
+[OpenGroup](https://github.com/openmap-world/opengroup) addon: hidden addon whispers between players who run OpenGroup
+or this finder. The message format is taken from OpenGroup (MIT License, Copyright (c) 2026 OpenGroup contributors, see
+[OPENGROUP-LICENSE.txt](modules/MonraUISocial/OPENGROUP-LICENSE.txt)). Thank you to its authors.
+
+While it is on, those players (and, to find more of them, players you mouse over, whisper or see posting a group,
+who notice nothing unless they run it) learn your name, level and layer, and when you list your group in the game's Group Finder
+also your class, roles and the places you listed for. Like OpenGroup, your client also passes other players' Trade and
+LookingForGroup lines on to the next player in its network (hidden whispers; Monra UI does not show them). Nothing is ever posted in a chat anybody reads.
+It also shares, as OpenGroup does, the groups your Group Finder search found and the buy, sell and group posts of your
+layer; both can be switched off on their own under **Other layers**. Turn it off with
+**Other layers** at the bottom of the finder window (it is on by default; a chat line says so once).
+
+To find each other, the same hidden hello also goes to your guild, party or raid, friends and Battle.net friends, and
+players who run the network learn the names and layers of other players known to run it. Passed-on chat lines carry
+their authors' names and class. **Ask** on a group from another layer sends its leader your class, level and roles.
+After switching off, goodbyes keep going out for a minute or two. With OpenGroup installed, Monra UI sends nothing and only shows
+OpenGroup's lists.
+
 ## Commands
 
 - `/eb` (or `/easybags`) - toggle your bags

@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.2.1.87
+
+- Group finder: groups from other layers, over the network of the OpenGroup addon (https://github.com/openmap-world/opengroup, MIT). Their players and ours see each other's listed groups and LookingForGroup posts.
+- While it is on, your name, level and layer go to those players (and to players you meet, to find more of them), your class and roles when you list a group, and your game helps pass Trade and LookingForGroup lines between layers.
+- It is on by default and says so once in chat. A hidden hello goes to your guild, group, friends and players you meet, to find others who run it.
+- Switches under "Other layers" at the bottom of the window: all of it, sharing your search results, sharing Trade and LookingForGroup posts. With OpenGroup installed Monra UI sends nothing and shows OpenGroup's lists.
+- Group finder: no longer opens or closes the game's windows itself (that could break them). List your group and Who: right-click the Group Finder button on the menu bar.
+- Group finder: the right walk time for a leader whose zone is unknown, and much lighter redraws.
+
 ## 0.2.1.86
 
 - Group finder window: smaller (at most three quarters of the screen's height), with round, brush-worn edges.

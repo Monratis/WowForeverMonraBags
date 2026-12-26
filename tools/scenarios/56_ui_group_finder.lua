@@ -12,6 +12,7 @@ areas[1], areas[2] = "The Barrens", nil
 local env, module
 local keys, cover, gamepad, skinned = nil, widget(), false, nil
 env = sim.environment({
+    time = function() return 1000 end,
     ShowUIPanel = function() error("ShowUIPanel taints") end,
     HideUIPanel = function() error("HideUIPanel taints") end,
     SetPassThroughButtons = nil,
@@ -86,10 +87,20 @@ env.MonraUI = { UI = {
     FinderArt = { piece = function() return widget() end, face = function() end, roleArt = function() end, MEDIA = "",
         HEADLINE = {}, BODY = {}, GOLD = white, CREAM = white, MUTED = white },
 } }
+
+local UI = env.MonraUI.UI
+
+-- another layer's group, heard over the network; a leader the game also lists is shown once, from the game
+local rows = { { leader = "Far Away", acts = { 7 }, size = 1, need = 2, class = "PRIEST", level = 19, shard = 12,
+    got = 990, note = "heals" }, { leader = "Player1", acts = { 7 }, size = 3, need = 1, shard = 12, got = 990 } }
+local probed = 0
+UI.OpenGroup = { listeners = {}, Rows = function() return rows end, IsOn = function() return true end,
+    AskAll = function() end, Theirs = function() return false end, SetOn = function() end, Shares = function() return true end, SetShare = function() end, Probe = function() probed = probed + 1 end,
+    Start = function() end }
+
 for _, file in ipairs({ "FinderZones", "Finder", "FinderFilters", "FinderMessages", "FinderLead" }) do
     sim.load("modules/MonraUISocial/" .. file .. ".lua", env)
 end
-local UI = env.MonraUI.UI
 
 UI.OpenFinder()
 local window = env.MonraFinderFrame
@@ -97,6 +108,13 @@ window.scripts.OnShow(window)
 
 local far = {}
 for _, listing in ipairs(UI.Finder.listings()) do far[listing.name] = listing end
+local remote = far["Far Away"]
+assert(remote and remote.network and remote.layer == 12 and remote.solo.HEALER and not remote.solo.TANK,
+    "a group of another layer is listed with its roles")
+assert(not far.Player1.network, "the game's own result wins")
+UI.Finder.refresh()
+window.scripts.OnEvent(window, "LFG_LIST_SEARCH_RESULTS_RECEIVED")
+assert(probed == 10, "only a few leaders of a search are asked, got " .. probed)
 assert(far.Player1 and far.Player1.walk, "a known zone has a walk time")
 assert(far.Player2 and not far.Player2.walk, "an unknown zone has no walk time, got " .. tostring(far.Player2.walk))
 

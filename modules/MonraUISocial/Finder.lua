@@ -65,6 +65,29 @@ local function leaderOf(id, members)
     return C_LFGList.GetSearchResultPlayerInfo(id, 1)
 end
 
+-- a lone player's roles (tank, healer, dps) without the classes left out; true when nothing of theirs is wanted
+local function lone(listing, roles)
+    listing.solo = {}
+    local out, left, offered = 0, 0, {}
+    for _, role in ipairs(ROLES) do
+        local on = roles and plain(roles[role[3]]) or false
+        if on then offered[role[1]] = true end
+        -- (the player's own listing is shown as it is)
+        if not listing.own and F.banned and F.banned(listing.class, role[1]) then on, out = false, out + 1 end
+        if on then left = left + 1 end
+        listing.solo[role[1]] = on
+    end
+    -- left out of everything they offer (or, offering nothing, of every role): not considered at all
+    local every = out > 0 and F.CAN[listing.class]
+    if every then
+        for key in pairs(every) do
+            if not F.banned(listing.class, key) then every = false break end
+        end
+    end
+    F.offered[listing.name] = next(offered) and offered or nil
+    return next(offered) and out > 0 and left == 0 or every and true
+end
+
 local function read(id)
     local info = C_LFGList.GetSearchResultInfo(id)
     if not info or plain(info.isDelisted) then return nil end
@@ -85,26 +108,7 @@ local function read(id)
         area = plain(leader.areaName) }
     listing.distance = Zones.Distance(listing.area, at.mapID)
     if members == 1 then
-        local roles = plain(leader.lfgRoles)
-        listing.solo = {}
-        local out, left, offered = 0, 0, {}
-        for _, role in ipairs(ROLES) do
-            local on = roles and plain(roles[role[3]]) or false
-            if on then offered[role[1]] = true end
-            -- (the player's own listing is shown as it is)
-            if not listing.own and F.banned and F.banned(listing.class, role[1]) then on, out = false, out + 1 end
-            if on then left = left + 1 end
-            listing.solo[role[1]] = on
-        end
-        -- left out of everything they offer (or, offering nothing, of every role): not considered at all
-        local every = out > 0 and F.CAN[listing.class]
-        if every then
-            for key in pairs(every) do
-                if not F.banned(listing.class, key) then every = false break end
-            end
-        end
-        F.offered[name] = next(offered) and offered or nil
-        if next(offered) and out > 0 and left == 0 or every then return nil, true end
+        if lone(listing, plain(leader.lfgRoles)) then return nil, true end
     else
         local counts = C_LFGList.GetSearchResultMemberCounts(id)
         listing.counts = {}
@@ -126,9 +130,58 @@ local function matches(listing)
     return true
 end
 
+---------------------------------------------------------------------------
+-- Groups of other layers, heard over the OpenGroup network (OpenGroupNet.lua)
+---------------------------------------------------------------------------
+local PROBED = 10 -- leaders of one search asked whether they run it too
+
+local function bit(bits, b) return (bits or 0) % (b * 2) >= b end
+
+local function network()
+    return UI.OpenGroup and UI.OpenGroup.Rows() or {}
+end
+
+-- the activity of a network row to show, as read() picks it
+local function placeOf(ids)
+    for _, id in ipairs(ids) do
+        -- (the number came from somebody else: the game may refuse it)
+        local ok, known = pcall(activity, id)
+        if ok and known and (not next(chosen) or chosen[id]) and known.category == category then return known end
+    end
+end
+
+local function fromNetwork(row)
+    local at = placeOf(row.acts)
+    if not at then return nil end
+    local class = row.class and row.class ~= "" and row.class or nil
+    local listing = { network = true, name = row.leader, members = row.size or 1, activity = at, more = #row.acts - 1,
+        comment = row.note or "", age = row.got and time() - row.got, class = class,
+        level = row.level and row.level > 0 and row.level or nil,
+        className = class and LOCALIZED_CLASS_NAMES_MALE and LOCALIZED_CLASS_NAMES_MALE[class],
+        layer = row.shard and row.shard > 0 and row.shard or nil, classes = class and { [class] = true } or {} }
+    local need = row.need or 0
+    local roles = { tank = bit(need, 1), healer = bit(need, 2), dps = bit(need, 4) }
+    if listing.members == 1 then
+        if lone(listing, roles) then return nil, true end
+    else
+        -- only what the group still wants is told: the other places count as taken
+        listing.counts = { TANK = roles.tank and 0 or 1, HEALER = roles.healer and 0 or 1, DAMAGER = roles.dps and 2 or 3 }
+    end
+    return listing
+end
+
 -- everybody in a listing, the leader first: the game tells each one's level, class, role and zone
 local function roster(listing)
     local list = {}
+    if listing.network then
+        -- only the leader is told
+        local roles = {}
+        for _, role in ipairs(ROLES) do
+            if listing.solo and listing.solo[role[1]] then roles[#roles + 1] = role[2] end
+        end
+        return { { name = listing.name, level = listing.level, class = listing.class, className = listing.className,
+            leader = true, roles = roles } }
+    end
     for i = 1, listing.members do
         local ok, info = pcall(C_LFGList.GetSearchResultPlayerInfo, listing.id, i)
         info = ok and plain(info) or nil
@@ -178,10 +231,19 @@ local function gather()
     listings = {}
     F.hidden = 0
     local _, results = C_LFGList.GetFilteredSearchResults()
-    for _, id in ipairs(plain(results) or {}) do
-        local listing, excluded = read(id)
+    local named = {}
+    local function add(listing, excluded)
         if excluded then F.hidden = F.hidden + 1 end
         if listing and (listing.own or matches(listing)) then listings[#listings + 1] = listing end
+    end
+    for _, id in ipairs(plain(results) or {}) do
+        local listing, excluded = read(id)
+        if listing then named[listing.name] = true end
+        add(listing, excluded)
+    end
+    -- the game's own result says more, so it wins over the network's
+    for _, row in ipairs(network()) do
+        if not named[row.leader] then add(fromNetwork(row)) end
     end
     order()
 end
@@ -262,6 +324,7 @@ local function act(listing, text)
         F.invite(listing.name, roleFor(listing))
     else
         asks[listing.name] = GetTime()
+        if listing.network and UI.OpenGroup then UI.OpenGroup.Join(listing.name) end
     end
     text = text and F.fit(text) or ""
     C_ChatInfo.SendChatMessage(text ~= "" and text or message(listing), "WHISPER", nil, listing.name)
@@ -275,6 +338,7 @@ local function search()
     if not ids or #ids == 0 then return end
     searching, failed = GetTime(), false
     C_LFGList.Search(category, 0, 0, nil, false, nil, ids)
+    if UI.OpenGroup then UI.OpenGroup.AskAll() end
     refresh()
 end
 
@@ -454,6 +518,13 @@ local function places()
             for _, activityID in ipairs(of) do count[activityID] = (count[activityID] or 0) + 1 end
         end
     end
+    for _, listing in ipairs(listings) do
+        if listing.network then
+            total = total + 1
+            local id = listing.activity.id
+            count[id] = (count[id] or 0) + 1
+        end
+    end
     return list, count, total
 end
 
@@ -584,8 +655,9 @@ function refresh()
             paint(row.leader, classColor(listing.class))
             row.who:SetText(listing.level and ((LEVEL_ABBR or "Lvl") .. " " .. listing.level .. " "
                 .. (listing.className or "")) or "")
-            row.where:SetText(listing.area or "")
-            row.far:SetText(how(listing))
+            row.where:SetText(listing.network and (listing.layer and ("Layer " .. listing.layer) or "Other layer")
+                or listing.area or "")
+            row.far:SetText(listing.network and "via OpenGroup" or how(listing))
             paint(row.far, listing.distance and listing.distance < 2 and GREEN
                 or listing.distance and listing.distance < 99 and GOLD or MUTED)
             -- the note is the game's protected string: shown, never taken apart
@@ -610,7 +682,7 @@ function refresh()
     local status
     if searching then status = "Searching..."
     elseif failed then status = "The search failed. Try again."
-    elseif not updated then status = "Press Search to see who is looking."
+    elseif not updated and #listings == 0 then status = "Press Search to see who is looking."
     elseif #listings == 0 then
         status = F.filtered and F.filtered() and "Nobody matches the filters." or "Nobody listed."
     else
@@ -653,6 +725,77 @@ end
 ---------------------------------------------------------------------------
 -- The window
 ---------------------------------------------------------------------------
+-- the switches for the other layers: what each shares is said in its tooltip
+local SWITCHES = {
+    { text = "Other layers",
+        tip = "Uses the OpenGroup addon's network: hidden addon whispers between its players and ours. While on, they (players you meet, whisper or see posting a group included) learn your name, level and layer, when you list a group or ask to join one also your class and roles, and your game helps pass their Trade and LookingForGroup lines (with their authors' names) on. The hello also goes to your guild, party and friends, and the names of players known to run it are passed on. Switching off says goodbye for a minute or two.",
+        get = function(net) return net.IsOn() end, set = function(net, value) net.SetOn(value) end },
+    { key = "noResults", text = "Share my search results",
+        tip = "Groups your Group Finder search found are sent to players on other servers." },
+    { key = "noLines", text = "Share Trade and LFG lines",
+        tip = "Buy, sell and group posts you see on your layer are passed to the other layers." },
+}
+
+local function layersLabel()
+    local net = UI.OpenGroup
+    local state = not net.IsOn() and "off" or net.Theirs() and "from your OpenGroup" or "on"
+    window.layers.label:SetText("Other layers: " .. state)
+    paint(window.layers.label, net.IsOn() and GOLD or MUTED)
+    for _, line in ipairs(window.layers.lines) do
+        local switch = line.switch
+        local value
+        if switch.key then value = net.Shares(switch.key) else value = net.IsOn() end
+        local live = not switch.key or net.IsOn() and not net.Theirs()
+        line.label:SetText(switch.text .. (value and ": on" or ": off"))
+        paint(line.label, value and live and GOLD or MUTED)
+    end
+end
+
+local function tip(owner, title, text)
+    GameTooltip:SetOwner(owner, "ANCHOR_TOP")
+    GameTooltip:SetText(title)
+    GameTooltip:AddLine(text, 1, 1, 1, true)
+    GameTooltip:Show()
+end
+
+local function buildLayers()
+    local b = CreateFrame("Button", nil, window)
+    b:SetSize(180, 22)
+    b:SetPoint("BOTTOMRIGHT", window, "BOTTOMLEFT", 826, 5)
+    b.label = words(b, 11, BODY, GOLD, "RIGHT")
+    b.label:SetPoint("RIGHT")
+    window.layers = b
+    local menu = CreateFrame("Frame", nil, b)
+    menu:SetSize(230, #SWITCHES * 22 + 12)
+    menu:SetPoint("BOTTOMRIGHT", b, "TOPRIGHT", 0, 4)
+    menu:SetFrameLevel(b:GetFrameLevel() + 10)
+    menu:EnableMouse(true)
+    -- solid: the rows of the list are under it
+    local paper = piece(menu, "BACKGROUND", -6, nil, 0.07, 0.06, 0.05, 0.98)
+    paper:SetAllPoints()
+    menu:Hide()
+    b.lines = {}
+    for i, switch in ipairs(SWITCHES) do
+        local line = CreateFrame("Button", nil, menu)
+        line:SetSize(214, 22)
+        line:SetPoint("TOPRIGHT", -8, -6 - (i - 1) * 22)
+        line.label = words(line, 12, BODY, GOLD, "RIGHT")
+        line.label:SetPoint("RIGHT")
+        line.switch = switch
+        line:SetScript("OnClick", function()
+            local net = UI.OpenGroup
+            if switch.key then net.SetShare(switch.key, not net.Shares(switch.key))
+            else switch.set(net, not switch.get(net)) end
+            layersLabel()
+        end)
+        line:SetScript("OnEnter", function(self) tip(self, switch.text, switch.tip) end)
+        line:SetScript("OnLeave", function() GameTooltip:Hide() end)
+        b.lines[i] = line
+    end
+    b:SetScript("OnClick", function() menu:SetShown(not menu:IsShown()) end)
+    layersLabel()
+end
+
 local function build()
     window = CreateFrame("Frame", "MonraFinderFrame", UIParent)
     window:SetSize(1200, 710)
@@ -738,6 +881,7 @@ local function build()
     window.status:SetPoint("LEFT", window, "BOTTOMLEFT", 236, 16)
     window.search = push(window, 120, 28, true, search)
     window.search:SetPoint("BOTTOMRIGHT", window, "BOTTOMLEFT", 956, 2)
+    if UI.OpenGroup then buildLayers() end
 
     local side = {}
     window.side = side
@@ -833,6 +977,13 @@ local function build()
         if event == "LFG_LIST_SEARCH_RESULTS_RECEIVED" then
             searching, failed, updated = false, false, GetTime()
             gather()
+            local net, asked = UI.OpenGroup, 0
+            for _, listing in ipairs(net and listings or {}) do
+                if asked < PROBED and not listing.own and not listing.network then
+                    asked = asked + 1
+                    net.Probe(listing.name)
+                end
+            end
         elseif event == "LFG_LIST_SEARCH_FAILED" then
             searching, failed = false, true
         end
@@ -855,6 +1006,7 @@ local function build()
         for _, part in ipairs(F.parts) do
             if part.show then part.show() end
         end
+        if window.layers then layersLabel() end
         gather()
         refresh()
     end)
@@ -878,6 +1030,19 @@ end
 UI.OpenFinder = open
 UI.Asked.listeners[#UI.Asked.listeners + 1] = function() refresh() end
 
+-- what the network heard is shown a moment later, many messages in one go
+if UI.OpenGroup then
+    local due
+    table.insert(UI.OpenGroup.listeners, function()
+        if due or not window or not window:IsShown() then return end
+        due = true
+        C_Timer.After(1, function()
+            due = false
+            if window:IsShown() then gather() refresh() end
+        end)
+    end)
+end
+
 F.ROLES, F.GREEN, F.PINK = ROLES, GREEN, PINK
 F.words, F.paint, F.stroke, F.push, F.set, F.role = words, paint, stroke, push, set, role
 F.plain, F.activity, F.classColor, F.how = plain, activity, classColor, how
@@ -897,6 +1062,7 @@ local function padOff()
 end
 
 UI.Module("skinsocial", function()
+    if UI.OpenGroup then UI.OpenGroup.Start() end
     SLASH_MONRAFINDER1 = "/mgf"
     SlashCmdList.MONRAFINDER = function() open() end
     UI.Kit.Keys({ { "TOGGLEGROUPFINDER", "MonraFinderToggle", function() open() end, padOff } })
