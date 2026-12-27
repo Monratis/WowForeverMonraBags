@@ -192,19 +192,11 @@ function Plates.Create(parent, preview)
     end
     aggro:Hide()
     f.aggro = aggro
-    -- the target's gold rim and arrows
+    -- the target's gold rim
     f.glow = CreateFrame("Frame", nil, f)
     f.glow:SetPoint("TOPLEFT", -2, 2)
     f.glow:SetPoint("BOTTOMRIGHT", 2, -2)
     for _, edge in ipairs(UI.Border(f.glow)) do edge:SetColorTexture(1, 0.86, 0.45, 1) end
-    for side, point in pairs({ LEFT = "RIGHT", RIGHT = "LEFT" }) do
-        local arrow = f.glow:CreateTexture(nil, "OVERLAY")
-        arrow:SetTexture("Interface\\ChatFrame\\ChatFrameExpandArrow")
-        arrow:SetSize(14, 14)
-        arrow:SetPoint(point, f.glow, side, side == "LEFT" and -2 or 2, 0)
-        if side == "RIGHT" then arrow:SetTexCoord(1, 0, 0, 1) end
-        arrow:SetVertexColor(1, 0.86, 0.45)
-    end
     -- the focus has an orange rim, the unit under the mouse is lit
     f.focusRim = CreateFrame("Frame", nil, f)
     f.focusRim:SetPoint("TOPLEFT", -2, 2)
@@ -241,9 +233,9 @@ function Plates.Create(parent, preview)
     f.quest = Frames.font(tab, 10, "CENTER")
     f.quest:SetPoint("CENTER")
     f.quest:SetTextColor(1, 0.85, 0.25)
-    -- threat in words, left of the bar past the target's arrow
+    -- threat in words, left of the bar
     f.threat = Frames.font(top, 11, "RIGHT")
-    f.threat:SetPoint("RIGHT", f, "LEFT", -18, 0)
+    f.threat:SetPoint("RIGHT", f, "LEFT", -6, 0)
     f.mobTarget = Frames.font(top, 10, "RIGHT")
     f.mobTarget:SetPoint("BOTTOMRIGHT", f, "TOPRIGHT", 0, 2)
     f.mobTarget:SetTextColor(0.75, 0.8, 0.9)
@@ -251,7 +243,7 @@ function Plates.Create(parent, preview)
     f.marker = top:CreateTexture(nil, "OVERLAY")
     f.marker:SetTexture("Interface\\TargetingFrame\\UI-RaidTargetingIcons")
     f.marker:SetSize(22, 22)
-    f.marker:SetPoint("RIGHT", f, "LEFT", -18, 0)
+    f.marker:SetPoint("RIGHT", f, "LEFT", -6, 0)
 
     -- combo points: five pieces along the foot of the bar, clear of the name and the cast bar
     f.combo = {}
@@ -285,10 +277,10 @@ function Plates.Create(parent, preview)
 
     f.list = Auras.List(f, preview and DEFAULTS.aura or Plates.Settings().aura, DEFAULTS.width)
     f.list.personal = true
-    -- where the crowd control starts: past the plate's right end and the target's arrow
+    -- where the crowd control starts: past the plate's right end
     f.beside = CreateFrame("Frame", nil, f)
     f.beside:SetSize(1, 1)
-    f.beside:SetPoint("LEFT", f, "RIGHT", 20, 0)
+    f.beside:SetPoint("LEFT", f, "RIGHT", 6, 0)
     f.list.beside = f.beside
     if not preview then
         Auras.Prepare(f.list)
@@ -316,7 +308,7 @@ local function showQuest(f, shown)
     for _, part in ipairs({ f.glow, f.focusRim, f.aggro }) do part:SetPoint("BOTTOMRIGHT", edge, "BOTTOMRIGHT", 2, -2) end
     f.ink:SetPoint("BOTTOMRIGHT", edge, "BOTTOMRIGHT")
     f.beside:ClearAllPoints()
-    f.beside:SetPoint("LEFT", f, "RIGHT", 20 + (shown and QUEST_TAB + 1 or 0), 0)
+    f.beside:SetPoint("LEFT", f, "RIGHT", 6 + (shown and QUEST_TAB + 1 or 0), 0)
 end
 
 -- sizes and what is shown, after the player's choices
@@ -405,7 +397,7 @@ local function sayThreat(f, state, set)
     if shown then
         f.marker:SetPoint("RIGHT", f.threat, "LEFT", -4, 0)
     else
-        f.marker:SetPoint("RIGHT", f, "LEFT", -18, 0)
+        f.marker:SetPoint("RIGHT", f, "LEFT", -6, 0)
     end
 end
 
@@ -753,7 +745,7 @@ local function updateAll(f)
         f.threat:Hide()
         f.aggro:Hide()
         showQuest(f, false)
-        f.marker:SetPoint("RIGHT", f, "LEFT", -18, 0)
+        f.marker:SetPoint("RIGHT", f, "LEFT", -6, 0)
         f.threatState = nil
         f.mobTarget:Hide()
     else
@@ -1060,7 +1052,7 @@ function Plates.Preview(parent)
         self.aggro:Show()
         showQuest(self, set.quest)
         self.threat:Hide()
-        self.marker:SetPoint("RIGHT", self, "LEFT", -18, 0)
+        self.marker:SetPoint("RIGHT", self, "LEFT", -6, 0)
         self.mobTarget:SetShown(set.mobTarget)
         self.mobTarget:SetText(UnitName("player"))
         self.glow:SetShown(set.highlight)

@@ -28,6 +28,7 @@ local DIRECTIONS = { UP = "PADDUP", DOWN = "PADDDOWN", LEFT = "PADDLEFT", RIGHT 
 local owner = CreateFrame("Frame")
 local buttons = {}
 local active, dismissed = false, false
+local closed = false -- the player pressed our window's own close button
 local asked = false -- the player opened this window by itself (/eb, its key, "Open bags"), without the game's bags
 local away, besides, fighting = false, false, false
 local focused, lastX, lastY, bound, shownTip
@@ -632,6 +633,7 @@ end
 local function Activate()
     local frame = BagWindow.ShowForPad()
     active, focused, bound, lastX = true, nil, nil, nil
+    closed = false
     away, besides = false, BesideAWindow()
     -- the game's bags stay open underneath, unseen, with their cursor
     Fade(GameBags())
@@ -679,9 +681,15 @@ local function Check()
     if active then
         local frame = BagWindow.GetFrame()
         if wanted and not (frame and frame:IsShown()) then
-            -- closed by its own button: the game's bags are the player's until they are closed
-            dismissed = bags and bags:IsShown() or false
-            wanted = false
+            if closed or asked then
+                -- closed by the player: the game's bags are theirs until they are closed
+                dismissed = bags and bags:IsShown() or false
+                wanted = false
+            else
+                -- hidden by something else (the game closing its windows, the style flickering): the game's bags
+                -- are still open, so ours stays over them
+                frame = BagWindow.ShowForPad()
+            end
         end
         if wanted then
             local now = BesideAWindow()
@@ -698,6 +706,11 @@ local function Check()
     end
 end
 Pad.Check = Check
+
+-- Our window's close button was pressed.
+function Pad.Closed()
+    closed = true
+end
 
 -- This window was opened on its own: the pad drives it as it does over the game's bags.
 function Pad.Open()

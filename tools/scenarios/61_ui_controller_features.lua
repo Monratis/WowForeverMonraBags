@@ -351,4 +351,19 @@ do
     _G.C_SpellBook.GetSpellBookItemInfo = oldGetInfo
 end
 
+-- 5. Keyboard/pad switching: the keys are bound to a secure button, and a bound key is a key press for it
+do
+    _G.C_CVar = { GetCVar = function() return "1" end, SetCVar = function() end }
+    _G.C_Timer = { After = function() end, NewTimer = function() return {} end }
+    _G.time = _G.time or os.time
+    _G.GetTime = _G.GetTime or os.clock
+    _G.GetBindingKey = function() return nil end
+    _G.UnitAffectingCombat = function() return false end
+    savedCombat = false
+    runFile(root .. "MonraUIController/Controller.lua")
+    local switch = _G.MonraUIInputSwitch
+    check(switch and switch:GetAttribute("useOnKeyDown") == false,
+        "the input switch runs on the key going up, whatever ActionButtonUseKeyDown says")
+end
+
 print("PASS controller features")

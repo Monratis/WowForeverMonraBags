@@ -132,3 +132,16 @@ c.inCombat = false
 c.fire("PLAYER_REGEN_ENABLED")
 assert(ns.BagWindow.IsShown() and c.bindings[owner] and c.bindings[owner].PADDRIGHT, "the pad is ours again")
 assert(not menu:IsShown(), "the pop-up stays shut")
+
+-- something else hides our window while the game's bags stay open (eating did): ours comes back
+assert(ns.Pad.IsActive(), "still standing in for the game's bags")
+ns.BagWindow.Hide()
+ns.Pad.Check()
+assert(ns.BagWindow.IsShown() and ns.Pad.IsActive() and bags:GetAlpha() == 0, "the game's bags never take its place")
+
+-- the player's own close does stay closed
+ns.Pad.Closed()
+ns.BagWindow.Hide()
+ns.Pad.Check()
+ns.Pad.Check()
+assert(not ns.BagWindow.IsShown() and not ns.Pad.IsActive() and bags:GetAlpha() == 1, "closed means closed")

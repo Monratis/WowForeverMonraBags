@@ -20,4 +20,27 @@ assert(#hidden == 1, "another popup up: left to the player")
 shown, gamepad = 1, true
 Kit.HidePopup("LOOT_BIND")
 assert(#hidden == 1, "with a pad: left to the player")
+-- the game's windows too: with a pad, hiding one from here taints what the game keeps about its windows
+local closed, fight = 0, false
+env.InCombatLockdown = function() return fight end
+env.HideUIPanel = function() closed = closed + 1 end
+local theirs = { IsShown = function() return true end, IsProtected = function() return false end,
+    Hide = function() closed = closed + 1 end }
+assert(Kit.Dismiss(theirs) == false and closed == 0, "with a pad: the game's window stays")
+fight = true
+assert(Kit.Dismiss(theirs) == false and closed == 0, "with a pad in a fight too")
+fight, gamepad = false, false
+assert(Kit.Dismiss(theirs) == true and closed == 1, "without a pad: closed")
+-- the pad's radial menu clicks the game's micro button itself, under our cover: with a pad that click is ours
+local opened = function() end
+local micro
+env.CreateFrame = function()
+    return { SetAllPoints = function() end, SetFrameLevel = function() end, SetScript = function() end }
+end
+env.MicroTest = { GetFrameLevel = function() return 1 end, SetScript = function(_, _, fn) micro = fn end }
+Kit.Cover("MicroTest", opened)
+assert(micro == nil, "without a pad the game's button keeps its own click")
+gamepad = true
+Kit.Cover("MicroTest", opened)
+assert(micro == opened, "with a pad the game's button opens ours")
 print("PASS game popups")

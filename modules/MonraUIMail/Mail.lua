@@ -234,9 +234,22 @@ local function place(region, point, to, relative, x, y)
     region:SetPoint(point, to, relative, x, y)
 end
 
+local hint, layoutDone
+
+-- The letter lies on the window's right half. The game's panel manager puts it beside the window on every opening,
+-- where it has no ground of its own, so it is put back each time.
+local function seatLetter()
+    local frame, open = _G.MailFrame, _G.OpenMailFrame
+    if not (layoutDone and frame and open) then return end
+    local _, to, _, x = open:GetPoint(1)
+    if open:GetNumPoints() ~= 1 or to ~= frame or math.abs((x or 0) - LEFT) > 0.5 then
+        place(open, "TOPLEFT", frame, "TOPLEFT", LEFT, -2)
+    end
+    if open:GetFrameLevel() <= frame:GetFrameLevel() then open:SetFrameLevel(frame:GetFrameLevel() + 10) end
+end
+
 -- the game's window made wide, its own frames moved into two halves (their scripts, and what other mail addons hang
 -- on them, stay as they are)
-local hint, layoutDone
 local function layout()
     local frame, inboxFrame, sendFrame, open = _G.MailFrame, _G.InboxFrame, _G.SendMailFrame, _G.OpenMailFrame
     if not (frame and inboxFrame and sendFrame) then return end
@@ -254,9 +267,7 @@ local function layout()
         place(_G.MailFrameTab1, "TOPLEFT", frame, "TOPLEFT", 120, 34)
         place(_G.MailFrameTab2, "LEFT", _G.MailFrameTab1, "RIGHT", 0, 0)
         if open then
-            place(open, "TOPLEFT", frame, "TOPLEFT", LEFT, -2)
             open:SetSize(WIDTH - LEFT - 6, HEIGHT - 6)
-            if open:GetFrameLevel() <= frame:GetFrameLevel() then open:SetFrameLevel(frame:GetFrameLevel() + 10) end
         end
         local name, subject = _G.SendMailNameEditBox, _G.SendMailSubjectEditBox
         if name then name:SetWidth(220) end
@@ -281,6 +292,7 @@ local function layout()
             UI.Color(hint, S.dim)
         end
     end
+    seatLetter()
     if hint then hint:SetShown(not (open and open:IsShown())) end
 end
 
@@ -314,6 +326,7 @@ end
 -- the letter: the metal bar under its title is off; the auction and crafting labels of an invoice or a commission
 -- are kept out of sight while no letter is open (with none, they lie on top of each other)
 local function letter()
+    seatLetter()
     metalBars(_G.OpenMailFrame)
     setAlpha(_G.OpenMailHorizontalBarLeft, 0)
     setAlpha(_G.OpenMailHorizontalBarRight, 0)
@@ -344,6 +357,8 @@ local function build()
         ns.Inbox.Build()
         ns.Send.Build()
         ns.Letter.Build()
+        -- the game shows the letter from here: put it back in the same frame, not a moment later
+        if _G.InboxFrame_OnClick then hooksecurefunc("InboxFrame_OnClick", seatLetter) end
     end)
 end
 

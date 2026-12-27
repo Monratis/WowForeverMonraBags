@@ -114,7 +114,10 @@ end
 
 local function createButton()
     button = CreateFrame("Button", SWITCH, UIParent, "SecureActionButtonTemplate")
+    -- a bound key counts as a key press: without this the template waits for the key going down (the game's
+    -- default), which is not registered, and nothing runs
     button:RegisterForClicks("AnyUp")
+    button:SetAttribute("useOnKeyDown", false)
     button:SetAttribute("type", "macro")
     -- around the secure click, never in its way
     button:SetScript("PreClick", function()

@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.2.1.100
+
+- Controller: put a spell on the gamepad bar straight from our spellbook: hold the triggers and press the button that should cast it. "Move gamepad icons" rearranges what is already on the bar. Restart the game after this update: it adds new files.
+- Controller: our character and social windows no longer cause "blocked from an action" errors (SetPreferredGamepadInteractTarget), and the radial menu opens ours instead of the game's.
+- Controller: the automatic switch between keyboard and gamepad now runs from its key.
+- Controller: our bags stay over the game's bags unless you close them with their own button.
+- Spellbook: "Highest rank" is on, so a spell taken to the bar is its highest rank you know; its button switches that off.
+- Chat: a corner grip resizes it outside Edit UI, and the side icons shrink to fit a low chat.
+- Crafting window: a "Change profession" button and list, also when the window is opened without a profession.
+- Unit frames: your level is shown, and a sleeping icon while you are resting.
+- Nameplates: the arrows beside the target's nameplate are gone.
+- Minimap: the zone name and clock strips change places with Edit Mode's "Header Underneath".
+- Mail: an opened letter stays on the right half of the window.
+- Minimap: addon buttons that moved themselves back onto the map return to the tray, and the game's addon compartment button is hidden.
+- Unit frames: "Dead" and "Offline" are centred on the health bar.
+
 ## 0.2.1.99
 
 - The Canvas theme of the bags and the bank has a painted look: a torn canvas with no frame, the bag in a ring beside the title, gold brush strokes under the title and the section headings, rounded slots and search box.

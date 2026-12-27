@@ -1176,7 +1176,10 @@ local function EnsureFrame()
     _header = Header.Create(f, {
         isBank = false,
         title = L("inventory"),
-        onClose = function() f:Hide() end,
+        onClose = function()
+            if ns.Pad then ns.Pad.Closed() end
+            f:Hide()
+        end,
         onSort = RunSort,
         onSortRightClick = ShowBagSortMenu,
         onRefresh = function() BagWindow.Refresh() end,

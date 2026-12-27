@@ -500,7 +500,15 @@ local function drawRow(page, row, item)
     Kit.Color(row.name, TEXT)
     row.name:ClearAllPoints()
     row.name:SetPoint("LEFT", recipe and 38 or 8, 0)
-    if item.header then
+    if item.line then
+        row.icon:Show()
+        row.icon:SetTexture(item.icon or 134400)
+        row.icon:SetDesaturated(false)
+        row.name:SetWidth(178)
+        row.name:SetPoint("LEFT", 38, 0)
+        row.name:SetText(item.label)
+        row.note:SetText(item.rank)
+    elseif item.header then
         drawHeading(page, row, item)
     elseif not recipe then
         row.name:SetText(item.label)
@@ -522,8 +530,54 @@ local function drawRow(page, row, item)
     end
 end
 
+-- the profession the game has open: 0 when it asked for its window without one (the professions key or button)
+local function openLine()
+    local base = C_TradeSkillUI.GetBaseProfessionInfo and C_TradeSkillUI.GetBaseProfessionInfo()
+    return base and safeNum(base.professionID, 0) or 0
+end
+
+-- the character's professions that have a crafting window, as the game's own side tabs pick them
+local function professions()
+    local rows = {}
+    if not GetProfessions then return rows end
+    local function add(...)
+        for i = 1, select("#", ...) do
+            local index = select(i, ...)
+            if index then
+                local name, icon, rank, maxRank, _, offset, line = GetProfessionInfo(index)
+                local spell = offset and C_SpellBook.GetSpellBookItemInfo(offset + 1, Enum.SpellBookSpellBank.Player)
+                if spell and spell.spellID and C_TradeSkillUI.CanTradeSkillShowCraftingUI(spell.spellID) then
+                    rows[#rows + 1] = { line = line, label = safeStr(name, "?"), icon = icon,
+                        rank = safeNum(rank, 0) .. " / " .. safeNum(maxRank, 0) }
+                end
+            end
+        end
+    end
+    add(GetProfessions())
+    return rows
+end
+
+-- what the list says when there is nothing to pick: the game's own words for a character without a profession
+local function noProfession()
+    local first, second, cooking, fishing, firstAid = GetProfessions()
+    if first or second or cooking or fishing or firstAid then return "None of your professions has recipes." end
+    return "|cffffd100" .. (PROFESSIONS_FIRST_PROFESSION or "First Profession") .. "|r\n\n"
+        .. (PROFESSIONS_MISSING_PROFESSION or "Visit a profession trainer to learn one.")
+end
+
+local function switchProfession(page)
+    page.switching = not page.switching
+    page.choosing, page.list.offset = false, 0
+    craft:Refresh()
+end
+
 local function clickRow(page, item)
-    if item.header then
+    if item.line then
+        page.switching, page.picked, page.list.offset = false, nil, 0
+        if item.line ~= openLine() and not C_TradeSkillUI.OpenTradeSkill(item.line) then
+            Kit.Say(item.label .. " did not open: use the Game window button.")
+        end
+    elseif item.header then
         page.collapsed[item.header] = not page.collapsed[item.header]
     elseif item.done then
         page.choosing, page.list.offset = false, 0
@@ -604,7 +658,18 @@ end
 local recipes = {
     key = "craft", label = "Recipes",
     events = { "TRADE_SKILL_LIST_UPDATE", "BAG_UPDATE_DELAYED", "TRACKED_RECIPE_UPDATE" },
-    prompts = { { key = "A", label = "Select" }, { key = "B", label = "Close" } },
+    prompts = { { key = "A", label = "Select" }, { key = "X", label = "Change profession" },
+        { key = "B", label = "Back / close" } },
+    onX = function(page)
+        if openLine() ~= 0 and #professions() > 1 then switchProfession(page) end
+    end,
+    -- B steps back out of the profession list or the filters before it closes the window
+    onCancel = function(page)
+        if not (page.switching or page.choosing) then return false end
+        page.switching, page.choosing, page.list.offset = false, false, 0
+        craft:Refresh()
+        return true
+    end,
     build = function(page)
         Kit.Panel(page, 14, -92, 280, 494)
         Kit.Panel(page, 302, -92, 444, 494)
@@ -623,14 +688,18 @@ local recipes = {
             craft:Refresh()
         end)
         page.order:SetPoint("TOPLEFT", 157, -130)
-        page.list = Kit.List(page, { x = 22, y = -162, width = 264, rows = 15, height = 28, build = listRow,
+        page.list = Kit.List(page, { x = 22, y = -162, width = 264, rows = 14, height = 28, build = listRow,
             draw = function(row, item) drawRow(page, row, item) end,
             click = function(item) clickRow(page, item) end,
             enter = function(row, item) if item.id then recipeTip(row, item.id) end end })
         page.lists[1] = page.list
+        page.switch = Kit.Button(page, "Change profession", 264, function() switchProfession(page) end)
+        page.switch:SetPoint("TOPLEFT", 22, -558)
         searchBox(page)
         page.empty = text(page, 13, MUTED, "CENTER")
         page.empty:SetPoint("CENTER", page, "TOPLEFT", 154, -300)
+        page.empty:SetWidth(240)
+        page.empty:SetWordWrap(true)
 
         local result = CreateFrame("Button", nil, page)
         result:SetPoint("TOPLEFT", X, -100)
@@ -775,16 +844,28 @@ local recipes = {
             local loading = C_TradeSkillUI.IsDataSourceChanging and C_TradeSkillUI.IsDataSourceChanging()
             if chosen and not loading then page.picked = chosen.id end
         end
-        page.list:Set(page.choosing and filterRows(page, all) or rows)
-        page.empty:SetText((page.choosing or #rows > 0) and "" or #all == 0 and "No recipes learned yet."
-            or "Nothing matches.")
+        local line = openLine()
+        local own = professions()
+        local picking = page.switching or line == 0
+        page.filter:SetShown(not picking)
+        page.order:SetShown(not picking)
+        page.switch:SetShown(line ~= 0 and #own > 1)
+        page.switch:SetText(page.switching and "Back to recipes" or "Change profession")
+        if picking then
+            page.list:Set(own)
+            page.empty:SetText(#own > 0 and "" or noProfession())
+        else
+            page.list:Set(page.choosing and filterRows(page, all) or rows)
+            page.empty:SetText((page.choosing or #rows > 0) and "" or #all == 0 and "No recipes learned yet."
+                or "Nothing matches.")
+        end
         local n = filterCount(page)
         page.filter:SetText(page.choosing and "Done" or n > 0 and "Filters (" .. n .. ")" or "Filters")
         page.order:SetText("Sort: " .. SORTS[page.sort])
         detail(page, chosen)
     end,
     hidden = function(page)
-        page.choosing = false
+        page.choosing, page.switching = false, false
         if not craft._closing then C_TradeSkillUI.CloseTradeSkill() end
     end,
 }
@@ -875,7 +956,7 @@ UI.Module("skinchar", function()
     })
     craft = Kit.Window({ name = "MonraCraftFrame", pages = { recipes, levelling, shopping }, alone = true, width = WIDTH, title = function()
         local info = C_TradeSkillUI.GetBaseProfessionInfo and C_TradeSkillUI.GetBaseProfessionInfo()
-        if not info then return "Professions", "" end
+        if openLine() == 0 then return "Professions", #professions() > 0 and "Choose a profession" or "" end
         local profName = safeStr(info.professionName, "Professions")
         local lvl = math.floor(safeNum(info.skillLevel, 0))
         local maxLvl = math.floor(safeNum(info.maxSkillLevel, 0))

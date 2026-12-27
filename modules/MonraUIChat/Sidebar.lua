@@ -177,13 +177,32 @@ local function build(main)
     down:SetScript("OnClick", function() (SELECTED_CHAT_FRAME or main):ScrollToBottom() end)
     iconOn(down, "down", "To the newest line")
     side.down = down
+    -- the chat made lower or higher: the icons are fitted to it again
+    local again -- (anchoring the strip anew can report its size from inside this)
+    side:SetScript("OnSizeChanged", function()
+        if again then return end
+        again = true
+        UI.Try(Chat.Sidebar)
+        again = false
+    end)
 end
 
 -- left of the panel unless the player or the screen's edge says right
 local function onRight(main)
     local set = Chat.Settings()
     local left = main:GetLeft()
-    return set.side == "right" or (set.side == "auto" and left ~= nil and left - Chat.PAD - set.sideWidth < 0)
+    -- (the game's own first place leaves it a unit short: that still counts as room)
+    local room = left and left - Chat.PAD - set.borderOut - (set.sideWidth - 1)
+    return set.side == "right" or (set.side == "auto" and room ~= nil and room < -2)
+end
+
+-- the room the strip takes beside the panel, to the left and to the right
+function Chat.SideSpace()
+    local set, main = Chat.Settings(), _G.ChatFrame1
+    if not main or set.sidebar == "never" then return 0, 0 end
+    local reach = set.sideWidth - 1 + math.max(0, set.sideApart)
+    if onRight(main) then return 0, reach end
+    return reach, 0
 end
 
 -- how far a strip that touches the panel widens it, to the left and to the right
@@ -193,6 +212,23 @@ function Chat.SideReach()
     local reach = set.sideWidth - 1
     if onRight(main) then return 0, reach end
     return reach, 0
+end
+
+local COUNTED = { friends = true, guild = true, durability = true }
+local TOP, BOTTOM = 6, 4
+
+-- how much smaller the icons are drawn so that all of them, and the arrow under them, stay inside a low chat
+local function fitting(set, size)
+    if set.freeIcons then return 1 end
+    local need = TOP + size + BOTTOM
+    for _, key in ipairs(set.order) do
+        if side.buttons[key] and set.icons[key] then
+            need = need + size + set.iconSpace + (COUNTED[key] and 7 or 0)
+        end
+    end
+    local height = side:GetHeight()
+    if not height or height <= 0 then return 1 end
+    return math.min(1, height / need)
 end
 
 local function place(main)
@@ -211,6 +247,7 @@ local function place(main)
         side:SetPoint("BOTTOMRIGHT", main, "BOTTOMLEFT", -PAD - gap, -FOOT)
     end
     side.left = left
+    Chat.Bounds()
 end
 
 function Chat.Sidebar()
@@ -235,7 +272,8 @@ function Chat.Sidebar()
         if i <= 2 then edge:SetHeight(thick) else edge:SetWidth(thick) end
     end
     local inCombat = InCombatLockdown()
-    local size, y = math.min(set.iconSize + 4, set.sideWidth), 6
+    local size, y = math.min(set.iconSize + 4, set.sideWidth), TOP
+    local fit = fitting(set, size)
     for _, key in ipairs(set.order) do
         local button = side.buttons[key]
         if button then
@@ -254,12 +292,13 @@ function Chat.Sidebar()
                 tint(button)
                 local own = set.freeIcons and set.places[key]
                 button:ClearAllPoints()
+                -- (the offsets below are in the button's units, so the spacing shrinks with it)
+                button:SetScale(fit)
                 if own then
                     button:SetPoint("TOPLEFT", side, "TOPLEFT", own[1], own[2])
                 elseif set.icons[key] then
                     button:SetPoint("TOP", side, "TOP", 0, -y)
-                    local counted = key == "friends" or key == "guild" or key == "durability"
-                    y = y + size + set.iconSpace + (counted and 7 or 0)
+                    y = y + size + set.iconSpace + (COUNTED[key] and 7 or 0)
                 end
                 counts(button)
             end
@@ -269,7 +308,8 @@ function Chat.Sidebar()
     side.down.icon:SetSize(set.iconSize, set.iconSize)
     tint(side.down)
     side.down:ClearAllPoints()
-    side.down:SetPoint("BOTTOM", 0, 4)
+    side.down:SetScale(fit)
+    side.down:SetPoint("BOTTOM", 0, BOTTOM)
     side:SetShown(set.sidebar ~= "never")
 end
 

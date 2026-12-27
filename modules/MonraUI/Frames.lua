@@ -320,6 +320,19 @@ function Frames.Predict(p, health, unit, maxHp)
     p.eaten:SetValue(eaten)
 end
 
+local function placePercent(text, centered)
+    if text.centered == centered then return end
+    text.centered = centered
+    text:ClearAllPoints()
+    if centered then
+        text:SetPoint("CENTER", 0, 0)
+        text:SetJustifyH("CENTER")
+    else
+        text:SetPoint("RIGHT", -7, 0)
+        text:SetJustifyH("RIGHT")
+    end
+end
+
 local function updateHealth(f)
     local unit = f.unit
     if not unit or not UnitExists(unit) then return end
@@ -335,10 +348,13 @@ local function updateHealth(f)
     if f.percent then
         local dead, connected = UnitIsDeadOrGhost(unit), UnitIsConnected(unit)
         if not UI.Secret(connected) and not connected then
+            placePercent(f.percent, true)
             f.percent:SetText("Offline")
         elseif not UI.Secret(dead) and dead then
+            placePercent(f.percent, true)
             f.percent:SetText("Dead")
         else
+            placePercent(f.percent, false)
             setHealthText(f.percent, unit, f.textMode, maxHp)
         end
     end
@@ -404,8 +420,12 @@ local function updateRole(f)
     if c then f.role:SetTexCoord(c[1] / 64, c[2] / 64, c[3] / 64, c[4] / 64) end
 end
 
+-- the sleeping letters while the player is where rested experience builds up (an inn, a city)
+local REST = "|T" .. MEDIA .. "rest.tga:17:17|t"
+
 local function updateName(f)
     local unit = f.unit
+    local resting = unit == "player" and IsResting and IsResting() and true or false
     local name = UnitName(unit)
     local badge = f.portrait and f.portrait.badge
     local level = UnitLevel(unit)
@@ -420,8 +440,10 @@ local function updateName(f)
             if con then badge.rim:SetVertexColor(lr, lg, lb) else badge.rim:SetVertexColor(1, 1, 1) end
         end
         badge:SetShown((f.withLevel and f.set and f.set.portrait and known) and true or false)
+        if badge.rest then badge.rest:SetShown(resting) end
     end
     if f.withLevel and not (badge and badge:IsShown()) then
+        if resting and known then levelText = levelText .. " " .. REST end
         if type(name) == "nil" then
             f.name:SetText("")
         elseif not known then
@@ -433,7 +455,12 @@ local function updateName(f)
         end
     else
         if type(name) == "nil" then name = "" end
-        f.name:SetText(name)
+        -- no level on the frame: the letters stand by the name, unless the badge carries them
+        if resting and not (badge and badge:IsShown()) then
+            f.name:SetFormattedText("%s %s", name, REST)
+        else
+            f.name:SetText(name)
+        end
     end
     local r, g, b, reaction = unitColor(unit)
     paintHealth(f, r, g, b, reaction)
@@ -489,6 +516,7 @@ local function listen(f)
     if unit:find("target", 1, true) then f:RegisterEvent("PLAYER_TARGET_CHANGED") end
     if unit:find("focus", 1, true) then f:RegisterEvent("PLAYER_FOCUS_CHANGED") end
     if unit ~= "player" and unit ~= "pet" then f:RegisterEvent("PLAYER_LEVEL_UP") end
+    if unit == "player" then f:RegisterEvent("PLAYER_UPDATE_RESTING") end
     f:RegisterEvent("GROUP_ROSTER_UPDATE")
     if f.role then f:RegisterEvent("PLAYER_ROLES_ASSIGNED") end
     if unit == "pet" then pcall(f.RegisterUnitEvent, f, "UNIT_PET", "player") end
@@ -671,6 +699,13 @@ function Frames.Badge(holder, right)
     badge.text = UI.Font(badge, 11, "CENTER")
     badge.text:SetPoint("CENTER")
     badge.text:SetTextColor(BADGE_TEXT[1], BADGE_TEXT[2], BADGE_TEXT[3])
+    -- shown by the player's frame only, over the badge's shoulder
+    local rest = badge:CreateTexture(nil, "OVERLAY")
+    rest:SetTexture(MEDIA .. "rest.tga")
+    rest:SetSize(20, 20)
+    rest:SetPoint("BOTTOMLEFT", badge, "CENTER", 4, 4)
+    rest:Hide()
+    badge.rest = rest
     holder.badge = badge
 end
 

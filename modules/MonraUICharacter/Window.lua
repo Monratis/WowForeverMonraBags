@@ -664,7 +664,7 @@ UI.Module("skinchar", function()
     UI.characterWindow = own
 
     local function toggle(key)
-        if CharacterFrame and CharacterFrame:IsShown() and not InCombatLockdown() then HideUIPanel(CharacterFrame) end
+        if not InCombatLockdown() then UI.Kit.Dismiss(CharacterFrame) end
         own:Toggle(key)
     end
     Kit.Keys({
@@ -673,9 +673,19 @@ UI.Module("skinchar", function()
         { "TOGGLECURRENCY", "MonraCurrencyToggle", function() toggle("TokenFrame") end },
         { "TOGGLECHARACTER4", "MonraPvPToggle", function() toggle("PVPRankFrame") end },
     })
+    -- with the controller theirs is swapped for ours as the game shows it
+    UI.Kit.PadSwap("CharacterFrame", function()
+        for _, tab in ipairs({ "ReputationFrame", "TokenFrame", "PVPRankFrame", "PaperDollFrame" }) do
+            local page = _G[tab]
+            if page and page:IsShown() and own:Page(tab) then return own:Toggle(tab) end
+        end
+        own:Toggle("PaperDollFrame")
+    end)
     -- the micro menu, the pad's menu and everything else that asks the game for one of these pages
     UI.Kit.Cover("CharacterMicroButton", function() own:Toggle("PaperDollFrame") end)
     hooksecurefunc("ToggleCharacter", function(tab, onlyShow)
+        -- with the controller the swap above has done it already
+        if UI.Kit.PadOwnsPanels() then return end
         if own:Page(tab) then
             -- in a fight theirs may have to stay (protected): ours still comes up over it
             UI.Kit.Dismiss(CharacterFrame)

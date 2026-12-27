@@ -267,6 +267,12 @@ Popup.Dialogs.MONRAUI_REMOVE_FRIEND = {
 local function openGames(frame)
     if InCombatLockdown() then return Kit.Say(ERR_NOT_IN_COMBAT or "Not in combat.") end
     if not frame then return end
+    if Kit.PadOwnsPanels() then
+        -- showing it from here would taint: the next time the game shows it, it stays
+        if not Kit.PadLetThrough(frame) then return end
+        window:Hide()
+        return Kit.Say("Now open it from the game's menu: this time the game's own window stays.")
+    end
     window:Hide()
     ShowUIPanel(frame)
 end
@@ -772,6 +778,10 @@ UI.Module("skinsocial", function()
         { "TOGGLEGUILDTAB", "MonraGuildToggle", function() window:Toggle(IsInGuild() and "guild" or "communities") end },
     })
     local function guildKey() return IsInGuild() and "guild" or "communities" end
+    -- with the controller the game's windows are swapped for ours as the game shows them
+    Kit.PadSwap("FriendsFrame", function() window:Toggle("friends") end)
+    Kit.PadSwap("SocialUIFrame", function() window:Toggle("friends") end)
+    Kit.PadSwap("CommunitiesFrame", function() window:Toggle(guildKey()) end)
     Kit.Cover("GuildMicroButton", function() window:Toggle(guildKey()) end)
     -- a client without one of these must not stop the rest of the setup
     if ToggleGuildFrame then

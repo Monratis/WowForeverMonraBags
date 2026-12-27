@@ -52,6 +52,7 @@ function Chat.Settings()
 end
 
 local windows = {} -- chat frame -> what we made for it
+local grip -- the corner that sizes the main window
 Chat.windows = windows
 Chat.MEDIA = "Interface\\AddOns\\MonraUIChat\\media\\"
 -- the panel round a window: how far it reaches past the game's frame; the tabs sit in the strip above the text
@@ -636,6 +637,9 @@ local function tick()
         if made.tab and made.tab:GetFrameStrata() ~= "MEDIUM" then made.tab:SetFrameStrata("MEDIUM") end
         made.down:SetShown(Chat.Settings().scrollOnPanel and frame.AtBottom and not frame:AtBottom() or false)
     end
+    if grip then
+        grip:SetShown((grip.dragging or (over and alpha > 0 and not InCombatLockdown())) and true or false)
+    end
     if Chat.SidebarTick then Chat.SidebarTick(alpha, over) end
 end
 
@@ -719,13 +723,111 @@ function Chat.ResetSize()
     if kept and _G.ChatFrame1 then resize(_G.ChatFrame1, kept.ownW, kept.ownH) end
 end
 
+-- How far everything that belongs to the chat reaches past the game's text window: the tabs, the side strip and the
+-- typing line. In the window's units: left, right, top, bottom.
+local function margins()
+    local set = Chat.Settings()
+    local out = set.borderOut
+    local sideLeft, sideRight = 0, 0
+    if Chat.SideSpace then sideLeft, sideRight = Chat.SideSpace() end
+    local top, bottom = HEAD + out, FOOT + out
+    if set.top then
+        top = (set.tabsInside and HEAD + out or HEAD) - 1 + set.editHeight
+    else
+        bottom = bottom - 1 + set.editHeight
+    end
+    return PAD + out + sideLeft, PAD + out + sideRight, top, bottom
+end
+
+---------------------------------------------------------------------------
+-- The corner of the panel, dragged to size the chat without opening the edit mode
+---------------------------------------------------------------------------
+local function stopSizing()
+    grip.dragging = nil
+    grip:SetScript("OnUpdate", nil)
+end
+
+-- the lower left corner stays where it is while the window grows or shrinks
+local function sizeTo(chat, w, h, left, bottom)
+    resize(chat, w, h)
+    local x, y = chat:GetLeft(), chat:GetBottom()
+    local moved = x and y and (math.abs(x - left) > 0.5 or math.abs(y - bottom) > 0.5)
+    -- (hanging on our block it grows from the middle, and so it does on some of the game's own places)
+    if not (UI.DB().pos.chat or moved) then return end
+    local k = chat:GetEffectiveScale() / UIParent:GetEffectiveScale()
+    local cx, cy = UIParent:GetCenter()
+    local l, r, t, b = margins()
+    UI.MoveTo("chat", (left + (chat:GetWidth() + r - l) / 2) * k - cx,
+        (bottom + (chat:GetHeight() + t - b) / 2) * k - cy)
+end
+
+local function startSizing(chat)
+    if InCombatLockdown() then return end
+    local left, bottom, w, h = chat:GetLeft(), chat:GetBottom(), chat:GetWidth(), chat:GetHeight()
+    if not (left and bottom) then return end
+    local scale = chat:GetEffectiveScale()
+    local x, y = GetCursorPosition()
+    grip.dragging = true
+    grip:SetScript("OnUpdate", function()
+        if InCombatLockdown() then return stopSizing() end
+        local cx, cy = GetCursorPosition()
+        sizeTo(chat, w + (cx - x) / scale, h + (cy - y) / scale, left, bottom)
+    end)
+end
+
+local function buildGrip(chat)
+    -- not a child of the window: the game hides that one when another tab is picked
+    grip = CreateFrame("Button", nil, UIParent)
+    grip:SetSize(16, 16)
+    grip:SetFrameStrata("HIGH")
+    grip:SetPoint("TOPRIGHT", chat, "TOPRIGHT", PAD, HEAD)
+    local mark = grip:CreateTexture(nil, "OVERLAY")
+    mark:SetAllPoints()
+    mark:SetTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Up")
+    mark:SetTexCoord(0, 1, 1, 0) -- the game's mark is drawn for a lower corner
+    grip:RegisterForClicks("RightButtonUp")
+    grip:RegisterForDrag("LeftButton")
+    grip:SetScript("OnDragStart", function() startSizing(chat) end)
+    grip:SetScript("OnDragStop", stopSizing)
+    grip:SetScript("OnHide", stopSizing)
+    grip:SetScript("OnClick", function()
+        if not InCombatLockdown() then Chat.ResetSize() end
+    end)
+    grip:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:SetText("Drag to resize the chat")
+        GameTooltip:AddLine("Right-click: the game's size", 0.7, 0.7, 0.7)
+        GameTooltip:Show()
+    end)
+    grip:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    grip:Hide()
+end
+
+local follow -- puts the edit mode's block and the window together, once there is a block
+
+-- The game keeps room round its chat for art we hide: its Edit Mode frame and the edge of the screen it stops at
+-- are drawn round our panel instead.
+function Chat.Bounds()
+    local chat = _G.ChatFrame1
+    if not chat then return end
+    local l, r, t, b = margins()
+    if chat.Selection then
+        chat.Selection:ClearAllPoints()
+        chat.Selection:SetPoint("TOPLEFT", chat, "TOPLEFT", -l, t)
+        chat.Selection:SetPoint("BOTTOMRIGHT", chat, "BOTTOMRIGHT", r, -b)
+    end
+    chat:SetClampRectInsets(-l, r, t, -b)
+    if follow then follow() end
+end
+
 local function movable()
     local chat = _G.ChatFrame1
     if not chat or _G.MonraUI_ChatBlock then return end
     local block = CreateFrame("Frame", "MonraUI_ChatBlock", UIParent)
+    block:SetClampedToScreen(true)
     local home, busy -- the game's own points, to go back to on a reset
 
-    local function follow()
+    function follow()
         if busy then return end
         busy = true
         local ok, err = pcall(function()
@@ -737,7 +839,10 @@ local function movable()
                 chat:SetSize(kept.w, kept.h)
             end
             local k = cs / bs
-            local w, h = chat:GetWidth() * k, chat:GetHeight() * k
+            -- the block is the whole panel, so the window stands a little off its middle
+            local l, r, t, b = margins()
+            local dx, dy = (l - r) / 2, (b - t) / 2
+            local w, h = (chat:GetWidth() + l + r) * k, (chat:GetHeight() + t + b) * k
             if math.abs((block:GetWidth() or 0) - w) > 0.1 or math.abs((block:GetHeight() or 0) - h) > 0.1 then
                 block:SetSize(w, h)
             end
@@ -748,9 +853,9 @@ local function movable()
                 end
                 local p, rel, rp, x, y = chat:GetPoint(1)
                 if not (chat:GetNumPoints() == 1 and p == "CENTER" and rel == block and rp == "CENTER"
-                    and (x or 0) == 0 and (y or 0) == 0) then
+                    and math.abs((x or 0) - dx) < 0.1 and math.abs((y or 0) - dy) < 0.1) then
                     chat:ClearAllPoints()
-                    chat:SetPoint("CENTER", block, "CENTER")
+                    chat:SetPoint("CENTER", block, "CENTER", dx, dy)
                 end
             else
                 if home then
@@ -760,7 +865,7 @@ local function movable()
                 end
                 local x, y = chat:GetCenter()
                 if x then
-                    local bx, by = x * k, y * k
+                    local bx, by = (x - dx) * k, (y - dy) * k
                     local p, rel, rp, ox, oy = block:GetPoint(1)
                     if not (block:GetNumPoints() == 1 and p == "CENTER" and rel == UIParent and rp == "BOTTOMLEFT"
                         and math.abs((ox or 0) - bx) < 0.1 and math.abs((oy or 0) - by) < 0.1) then
@@ -782,7 +887,9 @@ local function movable()
             get = function() return (wide and block:GetWidth() or block:GetHeight()) * block:GetScale() end,
             set = function(value)
                 local k = chat:GetEffectiveScale() / UIParent:GetEffectiveScale()
-                resize(chat, wide and value / k or chat:GetWidth(), wide and chat:GetHeight() or value / k)
+                local l, r, t, b = margins()
+                resize(chat, wide and value / k - l - r or chat:GetWidth(),
+                    wide and chat:GetHeight() or value / k - t - b)
                 follow()
             end,
         }
@@ -795,6 +902,7 @@ local function movable()
     chat:HookScript("OnSizeChanged", follow)
     if MonraEditMode and MonraEditMode.OnToggle then MonraEditMode.OnToggle(follow) end
     follow()
+    buildGrip(chat)
 end
 
 UI.Module("chat", function()

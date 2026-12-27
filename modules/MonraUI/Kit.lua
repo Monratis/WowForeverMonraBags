@@ -662,13 +662,77 @@ function Kit.Keys(keys)
     bind()
 end
 
+-- With the controller the game keeps track of its own windows: one shown or hidden from an addon's code taints that
+-- list, and the game is then blocked (SetPreferredGamepadInteractTarget) and blames us.
+function Kit.PadOwnsPanels()
+    return MonraGamepad and MonraGamepad.IsGamepadStyle() and true or false
+end
+
 -- The game has just opened a window that ours stands for: theirs goes. In a fight only a window that is not protected
--- may be hidden by an addon; false when theirs has to stay.
+-- may be hidden by an addon, and with the controller none; false when theirs has to stay.
 function Kit.Dismiss(frame)
-    if not (frame and frame:IsShown()) then return false end
+    if Kit.PadOwnsPanels() or not (frame and frame:IsShown()) then return false end
     if not InCombatLockdown() then HideUIPanel(frame)
     elseif frame:IsProtected() then return false
     else frame:Hide() end
+    return true
+end
+
+-- With the controller ours still stands in for the game's window, without our code touching it: a secure child of the
+-- game's window hides it from the game's own restricted code, in the middle of being shown. The game then never adds
+-- it to the controller's list of windows (ShowUIPanel reports a window only if it is still shown). Not for a window
+-- that adds itself to that list from its own OnShow (the spellbook): hidden like this it would stay in the list.
+local SWAP = [[
+    if self:GetAttribute("take") then
+        self:GetParent():Hide()
+        self:CallMethod("Open")
+    end
+]]
+local swaps, swapWatch = {}, nil
+
+-- (only out of a fight: the handler is protected, so what it is to do is settled beforehand)
+local function syncSwaps()
+    if InCombatLockdown() then return end
+    local pad = Kit.PadOwnsPanels()
+    for name, swap in pairs(swaps) do
+        local theirs = _G[name]
+        if theirs and not swap.handler and pad then
+            local handler = CreateFrame("Frame", nil, theirs, "SecureHandlerShowHideTemplate")
+            handler.Open = function() swap.open() end
+            handler:SetAttribute("_onshow", SWAP)
+            theirs:HookScript("OnHide", function()
+                if swap.theirs then
+                    swap.theirs = false
+                    syncSwaps()
+                end
+            end)
+            swap.handler = handler
+        end
+        if swap.handler then swap.handler:SetAttribute("take", pad and not swap.theirs) end
+    end
+end
+
+-- name: the game's window (it may load later); open: shows ours.
+function Kit.PadSwap(name, open)
+    swaps[name] = { open = open }
+    if not swapWatch then
+        swapWatch = CreateFrame("Frame")
+        for _, event in ipairs({ "ADDON_LOADED", "PLAYER_ENTERING_WORLD", "PLAYER_REGEN_DISABLED",
+            "PLAYER_REGEN_ENABLED", "CVAR_UPDATE", "GAME_PAD_ACTIVE_CHANGED" }) do
+            pcall(swapWatch.RegisterEvent, swapWatch, event)
+        end
+        swapWatch:SetScript("OnEvent", syncSwaps)
+    end
+    syncSwaps()
+end
+
+-- The next time the game shows this window it stays: for what only the game's window does. False in a fight.
+function Kit.PadLetThrough(frame)
+    if InCombatLockdown() then return false end
+    for name, swap in pairs(swaps) do
+        if _G[name] == frame then swap.theirs = true end
+    end
+    syncSwaps()
     return true
 end
 
@@ -687,9 +751,12 @@ end
 
 -- A micro menu button opens ours: a button of our own lies over it, so the game's function is never called and there
 -- is nothing of the game's to close again, in a fight too. The game's tooltip still shows.
+-- The pad's radial menu clicks the game's button itself, under the cover, so with a pad its click is ours too (the
+-- game's window could not be taken away afterwards, see Kit.Dismiss).
 function Kit.Cover(name, open)
     local under = _G[name]
     if not under or InCombatLockdown() then return end
+    if Kit.PadOwnsPanels() then under:SetScript("OnClick", open) end
     local over = CreateFrame("Button", nil, under)
     over:SetAllPoints()
     over:SetFrameLevel(under:GetFrameLevel() + 2)

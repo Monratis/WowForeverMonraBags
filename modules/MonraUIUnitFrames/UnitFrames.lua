@@ -371,7 +371,7 @@ end
 ---------------------------------------------------------------------------
 local SINGLE = {
     { unit = "player", label = "Player", x = -260, w = 210, h = 52, power = 8, text = "percent", font = 14, auras = true,
-        cast = 26 },
+        cast = 26, level = true },
     { unit = "target", label = "Target", x = 260, w = 210, h = 52, power = 8, text = "percent", font = 14, cast = 18,
         level = true, auras = true, right = true },
     -- under the target's cast bar, right side
@@ -417,6 +417,11 @@ function Units.Settings(unit)
         db.petCopy = true
         local old = db.frames.pet
         if old and old.w == 120 and old.h == 32 then db.frames.pet = nil end
+    end
+    -- once: the player's level shows by default now, also where the old "off" was stored; switched off later, it stays
+    if not db.playerLevel then
+        db.playerLevel = true
+        if db.frames.player then db.frames.player.level = true end
     end
     local set = db.frames[unit] or {}
     db.frames[unit] = set

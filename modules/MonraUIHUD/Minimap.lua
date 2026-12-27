@@ -165,6 +165,19 @@ local function gather(map)
     end
 end
 
+local function placedAt(button, x, y)
+    if button.GetNumPoints and button:GetNumPoints() ~= 1 then return false end
+    if not button.GetPoint then return true end
+    local point, relativeTo, relativePoint, px, py = button:GetPoint(1)
+    if UI.Secret(point) or UI.Secret(relativeTo) or UI.Secret(relativePoint)
+        or UI.Secret(px) or UI.Secret(py) then
+        return false
+    end
+    return point == "CENTER" and relativeTo == tray and relativePoint == "TOPLEFT"
+        and type(px) == "number" and math.abs(px - x) <= 0.5
+        and type(py) == "number" and math.abs(py - y) <= 0.5
+end
+
 -- Run again and again: an addon may put its button back on the map, or show and hide it.
 local lastTrayW, lastTrayH, lastEmptyShown
 local function arrange()
@@ -194,10 +207,13 @@ local function arrange()
         local column, row = (i - 1) % COLUMNS, math.floor((i - 1) / COLUMNS)
         local x = SPACE + CELL / 2 + column * (CELL + SPACE)
         local y = -(SPACE + CELL / 2 + row * (CELL + SPACE))
-        -- one still on the map (collected in a fight) waits for the fight to end
+        -- Verify the real anchor as well: an addon may re-anchor its button back to the minimap while leaving it
+        -- parented to the tray (or after reparenting), which cached coordinates alone cannot detect.
         if button:GetParent() == tray
-            and (button.lastTrayX ~= x or button.lastTrayY ~= y or button.lastTrayParent ~= tray) then
+            and (button.lastTrayX ~= x or button.lastTrayY ~= y or button.lastTrayParent ~= tray
+                or not placedAt(button, x, y)) then
             button.lastTrayX, button.lastTrayY, button.lastTrayParent = x, y, tray
+            if not inCombat and button.RegisterForDrag then button:RegisterForDrag() end
             button:ClearAllPoints()
             button:SetPoint("CENTER", tray, "TOPLEFT", x, y)
         end
@@ -342,9 +358,15 @@ local function seatPieces(map)
         local alpha = coords:GetAlpha()
         if UI.Secret(alpha) or alpha ~= 0 then coords:SetAlpha(0) end
     end
+    -- Hide Blizzard's addon compartment counter instead of putting a bare number button into the tray.
     local addonComp = _G.AddonCompartmentFrame
-    if addonComp and not (addonComp.IsForbidden and addonComp:IsForbidden()) then
-        collected[addonComp] = true
+    if addonComp and not (addonComp.IsForbidden and addonComp:IsForbidden())
+        and not (addonComp.IsProtected and addonComp:IsProtected()) and not InCombatLockdown() then
+        local alpha = addonComp:GetAlpha()
+        if UI.Secret(alpha) or alpha ~= 0 then
+            addonComp:SetAlpha(0)
+            addonComp:EnableMouse(false)
+        end
     end
 end
 
@@ -396,9 +418,12 @@ local function createTray(map)
         toggleSlot:SetLit(toggle.hovered or tray:IsShown())
     end
     toggle:SetScript("OnClick", function()
-        gather(map)
-        arrange()
+        -- Show first so any button OnShow handler that re-anchors to the minimap runs before arrange() snaps it back.
         tray:SetShown(not tray:IsShown())
+        if tray:IsShown() then
+            gather(map)
+            arrange()
+        end
         syncToggleLit()
     end)
     toggle:SetScript("OnEnter", function(self)
@@ -489,7 +514,6 @@ local function createArt(map)
 
     -- Top zone name on a ragged ink brush stroke seated flush inside the top edge (symmetrical with bottom bar).
     local topBar = inkStroke(art.words, math.max(120, mapW - 44), 20, 16, 2)
-    topBar:SetPoint("TOP", art.words, "TOP", 0, -3)
     art.zone = P.words(topBar, 13, P.CREAM, true, "CENTER")
     art.zone:SetPoint("LEFT", topBar, "LEFT", 4, 0)
     art.zone:SetPoint("RIGHT", topBar, "RIGHT", -4, 0)
@@ -497,13 +521,27 @@ local function createArt(map)
     -- Bottom clock + coords on a ragged ink brush stroke seated FLUSH inside the bottom edge so it never spills down
     -- onto Quest Tracker Pro or anything placed below the minimap.
     local botBar = inkStroke(art.words, math.max(132, mapW - 36), 17, 12, 2)
-    botBar:SetPoint("BOTTOM", art.words, "BOTTOM", 0, 3)
     art.clock = P.words(botBar, 11, P.TEXT, false, "LEFT")
     art.clock:SetPoint("LEFT", botBar, "LEFT", 8, 0)
     art.coords = P.words(botBar, 11, GOLD, false, "RIGHT")
     art.coords:SetPoint("RIGHT", botBar, "RIGHT", -8, 0)
     art.topBar, art.botBar = topBar, botBar
     art.lastMapW = mapW
+end
+
+-- Edit Mode's "Header Underneath": the game moves its zone name under the map, so our two strips change places
+local function seatBars()
+    local header = _G.MinimapCluster and _G.MinimapCluster.ZoneTextButton
+    local point = header and header:GetPoint(1)
+    local under = not UI.Secret(point) and type(point) == "string" and point:find("BOTTOM", 1, true) ~= nil
+    if art.under == under then return end
+    art.under = under
+    local upper, lower = art.topBar, art.botBar
+    if under then upper, lower = lower, upper end
+    upper:ClearAllPoints()
+    upper:SetPoint("TOP", art.words, "TOP", 0, -3)
+    lower:ClearAllPoints()
+    lower:SetPoint("BOTTOM", art.words, "BOTTOM", 0, 3)
 end
 
 local ZONE_COLORS = {
@@ -544,6 +582,7 @@ local function refreshArt()
         art.veiled = square
     end
     if not square then return end
+    seatBars()
     local curW = art.words:GetWidth()
     if type(curW) == "number" and not UI.Secret(curW) and curW >= 100 and curW ~= art.lastMapW then
         art.lastMapW = curW

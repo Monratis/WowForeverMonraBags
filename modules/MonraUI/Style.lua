@@ -215,6 +215,16 @@ function UI.Movable(frame, key, label, x, y, sizes)
     })
 end
 
+-- a block put somewhere by its owner (the player sized it by a corner of its own); x, y from the screen's middle
+function UI.MoveTo(key, x, y)
+    for _, mover in ipairs(movers) do
+        if mover.key == key then
+            UI.DB().pos[key] = { x, y }
+            place(mover)
+        end
+    end
+end
+
 function UI.SetUnlocked(on)
     if not MonraEditMode then return UI.Say("Update Monra Libraries to use Edit UI.") end
     if not on then return MonraEditMode.Close() end

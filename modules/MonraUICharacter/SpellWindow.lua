@@ -39,16 +39,52 @@ local function spells(line)
     return out
 end
 
+local function underPad()
+    return MonraGamepad and MonraGamepad.IsGamepadStyle() and UI.PadAssign.Available()
+end
+
+local function wantsHighest()
+    return UI.SpellRanks ~= nil and UI.DB().spellHighestRank ~= false
+end
+
+-- The highest rank known of this spell, when the player wants that one mapped and it is not the one pointed at.
+local function higher(info)
+    if not wantsHighest() then return nil end
+    local best = UI.SpellRanks.HighestKnown()[info.name]
+    if best and best.spellID and best.spellID ~= info.spellID then return best end
+end
+
 local function pickUp(info)
     if info.isPassive or future(info) then return end
     if InCombatLockdown() then return Kit.Say(ERR_NOT_IN_COMBAT or "Not in combat.") end
-    C_SpellBook.PickupSpellBookItem(info.slot, bank())
+    local best = higher(info)
+    if best then
+        C_Spell.PickupSpell(best.spellID)
+    else
+        C_SpellBook.PickupSpellBookItem(info.slot, bank())
+    end
+end
+
+-- What the pad's panel calls it: the rank that will really be mapped.
+local function mapped(info)
+    local best = higher(info)
+    local rank = best and best.subName or info.subName
+    if rank and rank ~= "" then return info.name .. " (" .. rank .. ")" end
+    return info.name
+end
+
+-- A click: the mouse carries the spell to the bar; a pad cannot, so it names the button instead.
+local function take(info)
+    if info.isPassive or future(info) then return end
+    if not underPad() then return pickUp(info) end
+    UI.PadAssign.Show(mapped(info), function() pickUp(info) end, info.iconID, window)
 end
 
 local book = {
     key = "spells", label = "Spells",
     events = { "SPELLS_CHANGED", "LEARNED_SPELL_IN_TAB", "PLAYER_LEVEL_UP" },
-    prompts = { { key = "A", label = "Pick up" }, { key = "B", label = "Close" } },
+    prompts = { { key = "LT/RT", label = "Hold and press a button" },
+        { key = "A", label = "Show the bar" }, { key = "B", label = "Close" } },
     build = function(page)
         Kit.Panel(page, 14, -92, 242, 494)
         Kit.Panel(page, 264, -92, 640, 494)
@@ -59,7 +95,15 @@ local book = {
             window:Hide()
             Kit.OpenTalents()
         end):SetPoint("TOPLEFT", 25, -548)
-        page.schools = Kit.List(page, { x = 22, y = -100, width = 220, rows = 12, height = 36,
+        page.arrange = Kit.Button(page, "Move gamepad icons", 180, function() UI.PadArrange.Show(window) end)
+        -- under the schools, so the pad starts on the list and not on a switch
+        page.arrange:SetPoint("TOPLEFT", 45, -516)
+        page.highest = Kit.Button(page, "", 180, function()
+            UI.DB().spellHighestRank = not wantsHighest()
+            window:Refresh()
+        end)
+        page.highest:SetPoint("TOPLEFT", 45, -484)
+        page.schools = Kit.List(page, { x = 22, y = -100, width = 220, rows = 10, height = 36,
             build = function(row)
                 row.pick = Kit.Picked(row)
                 row.icon = tex(row, "ARTWORK", 0)
@@ -111,7 +155,7 @@ local book = {
                         if not self.spell then return end
                         local link = IsModifiedClick("CHATLINK") and C_SpellBook.GetSpellBookItemLink
                             and C_SpellBook.GetSpellBookItemLink(self.spell.slot, bank())
-                        if link then ChatEdit_InsertLink(link) else pickUp(self.spell) end
+                        if link then ChatEdit_InsertLink(link) else take(self.spell) end
                     end)
                     cell:SetScript("OnDragStart", function(self) if self.spell then pickUp(self.spell) end end)
                     cell:SetScript("OnEnter", function(self)
@@ -157,6 +201,9 @@ local book = {
     end,
     onPage = function(page, dir) page.spells:Scroll(dir * 5) end,
     refresh = function(page)
+        page.arrange:SetShown(underPad() and true or false)
+        page.highest:SetShown(UI.SpellRanks ~= nil)
+        page.highest:SetText("Highest rank: " .. (wantsHighest() and "on" or "off"))
         local schools = lines()
         local chosen
         for _, line in ipairs(schools) do
@@ -181,6 +228,13 @@ UI.Module("skinchar", function()
     if window then return end
     window = Kit.Window({ name = "MonraSpellFrame", pages = { book }, title = title })
     UI.spellWindow = window
+    UI.PadAssign.Attach(window, function()
+        local cell = window.marked
+        local spell = cell and cell:IsVisible() and cell.spell
+        if spell and not spell.isPassive and not future(spell) then
+            return mapped(spell), function() pickUp(spell) end, spell.iconID
+        end
+    end)
     Kit.Keys({ { "TOGGLESPELLBOOK", "MonraSpellToggle", function() window:Toggle("spells") end } })
     -- the micro menu asks the game for its spellbook: ours takes its place; talents stay the game's
     local function takeOver()
