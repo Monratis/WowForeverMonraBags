@@ -95,6 +95,13 @@ local ICON_SHADE_SIDES = {
     { "TOPRIGHT", "BOTTOMRIGHT", "HORIZONTAL", 0, 1 },
 }
 
+-- The painted look's slot: a rounded dark plate under a rounded rim in the item's colour.
+local function PaintSlot(frame, plate)
+    plate:SetTexture(ns.Painted.SHARED .. "box4.tga")
+    if plate.SetTextureSliceMargins then plate:SetTextureSliceMargins(6, 6, 6, 6) end
+    ns.Painted.RimBorder(frame)
+end
+
 local function AddInnerShade(frame, inset, alpha)
     for _, side in ipairs(ICON_SHADE_SIDES) do
         local tex = frame:CreateTexture(nil, "ARTWORK", nil, -1)
@@ -151,6 +158,7 @@ local function EnsureOverlay(btn)
     bg:SetVertexColor(1, 1, 1, 1)
 
     local border = Theme.PaintBorder(CreateInsetBorder(ov, 1), "edge", 0.85)
+    if ns.Painted.On() then PaintSlot(ov, bg) end
     AddInnerShade(ov, ICON_INSET, ICON_SHADE_ALPHA)
 
     -- Carved Shamanic runic border overlay for Shaman totems (elemental or Shamanic blue).
@@ -824,7 +832,14 @@ local EMPTY_FILL_ALPHA, EMPTY_BORDER_ALPHA, EMPTY_SHADE_ALPHA = 0.45, 0.60, 0.25
 local EMPTY_BASE_ALPHA = 0.55
 
 local function ResetEmptyLook(m)
-    if m.emptyBg then m.emptyBg:SetVertexColor(1, 1, 1, EMPTY_FILL_ALPHA) end
+    if m.emptyBg then
+        -- (the painted slot's plate is plain white art: it takes the dark of the canvas)
+        if ns.Painted.On() then
+            m.emptyBg:SetVertexColor(0.035, 0.030, 0.027, 0.66)
+        else
+            m.emptyBg:SetVertexColor(1, 1, 1, EMPTY_FILL_ALPHA)
+        end
+    end
     if m.emptyBorder then Theme.PaintBorder(m.emptyBorder, "edge2", EMPTY_BORDER_ALPHA) end
 end
 
@@ -840,6 +855,10 @@ function Slots.AcquireEmptySlot(parent, size)
         bg:SetAllPoints(f)
         bg:SetTexture(TEX_SLOT_BG)
         local border = CreateInsetBorder(f, 1)
+        if ns.Painted.On() then
+            PaintSlot(f, bg)
+            base:Hide()
+        end
         AddInnerShade(f, 1, EMPTY_SHADE_ALPHA)
         local hl = f:CreateTexture(nil, "HIGHLIGHT")
         hl:SetPoint("TOPLEFT", 1, -1)
@@ -878,7 +897,11 @@ function Slots.StyleEmptySlot(f, family)
         r, g, b = Data.GetSlotFamilyColor(family)
     end
     if r and m.emptyBg and m.emptyBorder then
-        m.emptyBg:SetVertexColor(0.55 + r * 0.45, 0.55 + g * 0.45, 0.55 + b * 0.45, EMPTY_FILL_ALPHA)
+        if ns.Painted.On() then
+            m.emptyBg:SetVertexColor(r * 0.25, g * 0.25, b * 0.25, 0.75)
+        else
+            m.emptyBg:SetVertexColor(0.55 + r * 0.45, 0.55 + g * 0.45, 0.55 + b * 0.45, EMPTY_FILL_ALPHA)
+        end
         SetInsetBorderColor(m.emptyBorder, r * 0.70, g * 0.70, b * 0.70, 0.60)
     else
         ResetEmptyLook(m)

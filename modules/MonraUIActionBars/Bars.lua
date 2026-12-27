@@ -438,9 +438,8 @@ local function updateStance()
         applySmall("stance")
     end
     for i, b in ipairs(stance) do
-        local texture, active, castable, spell = GetShapeshiftFormInfo(i)
+        local texture, active, castable = GetShapeshiftFormInfo(i)
         if not InCombatLockdown() then
-            b:SetAttribute("spell", not UI.Secret(spell) and spell or nil)
             b:SetShown(i <= GetNumShapeshiftForms())
         end
         b.icon:SetTexture(texture)
@@ -459,6 +458,8 @@ local function smallBar(key, name, list, kind, count, command)
         b:RegisterForClicks("AnyUp", "AnyDown")
         b:SetAttribute("type", kind)
         if kind == "pet" then b:SetAttribute("action", i) end
+        -- the game's own (hidden) button: casting the form's spell would never take the form off again
+        if kind == "click" then b:SetAttribute("clickbutton", _G["StanceButton" .. i]) end
         b.command = command .. i
         b:SetScript("OnEnter", function(self)
             GameTooltip_SetDefaultAnchor(GameTooltip, self)
@@ -630,7 +631,7 @@ function Bars.Create()
     local petBar = smallBar("pet", "MonraUI_Pet", pet, "pet", 10, "BONUSACTIONBUTTON")
     UI.Movable(petBar, "petbar", "Pet bar", 90, -331, { actions = turns("pet") })
     RegisterStateDriver(petBar, "visibility", "[@pet,exists] show; hide")
-    local stanceBar = smallBar("stance", "MonraUI_Stance", stance, "spell", 7, "SHAPESHIFTBUTTON")
+    local stanceBar = smallBar("stance", "MonraUI_Stance", stance, "click", 7, "SHAPESHIFTBUTTON")
     -- beside the pet bar, not over it: both can show at once
     UI.Movable(stanceBar, "stancebar", "Stances", -200, -333, { actions = turns("stance") })
 

@@ -87,6 +87,15 @@ window must look right without them.
 - The user chooses from rendered mockups made of the addon's own textures, and expects the game to match the chosen one 1:1.
 - Rejected for this menu: medallions with icons beside each entry, a canvas strip down the side of the screen.
 
+## Bags and quest tracker (accepted 2026-12-27, mockups in `D:\ai\visuals\painted-theme`)
+
+- Accepted: variant B, the Canvas theme of both addons.
+- Bags: torn canvas with no seam, the bag in a ring beside the title, a gold stroke under the title and under each
+  section heading (as long as its word), categories as ink tabs standing out of the window's left edge, rounded
+  outlines for the search box, the tools and the slots. Code: `src/Painted.lua`.
+- Quest Buddy: no window behind the tracker; each block on its own stroke of ink, the world shows between them;
+  quest levels in rings of their difficulty colour, a finished quest with "?" and a gold stroke.
+
 ## Still open
 
 - The quest list and quest page have not been accepted by the user in game yet.

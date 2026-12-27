@@ -318,6 +318,14 @@ function Footer.Create(parent, opts)
     topSep:SetHeight(1)
     topSep:SetPoint("TOPLEFT", ftr, "TOPLEFT", 0, 0)
     topSep:SetPoint("TOPRIGHT", ftr, "TOPRIGHT", 0, 0)
+    if ns.Painted.On() then
+        bg:Hide()
+        shade:Hide()
+        topSep:Hide()
+        local rule = ns.Painted.Rule(ftr, 0.55)
+        rule:SetPoint("TOPLEFT", ftr, "TOPLEFT", 4, 0)
+        rule:SetPoint("TOPRIGHT", ftr, "TOPRIGHT", -24, 0)
+    end
 
     -- Slot usage ("38 / 80") sits in the bottom-right corner, just left of the resize grip,
     -- with the money and the currencies to its left.

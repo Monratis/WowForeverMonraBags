@@ -22,7 +22,7 @@
 ## Author: Monratis
 ## X-Website: https://github.com/Monratis/WowForeverMonraBags
 ## X-Curse-Project-ID: 1856377
-## Version: 0.2.1.98
+## Version: 0.2.1.99
 ## SavedVariables: MonraBagSystemDB
 ## SavedVariablesPerCharacter: MonraBagSystemCharDB
 src/Locale.lua
@@ -40,6 +40,7 @@ src/locales/zhTW.lua
 src/Palette.lua
 src/Core.lua
 src/Theme.lua
+src/Painted.lua
 src/Categories.lua
 src/Data.lua
 src/Upgrades.lua

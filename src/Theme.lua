@@ -554,6 +554,22 @@ local function ApplyBackdropTexture(frame, alpha)
     tex:Show()
 end
 
+-- The Canvas look's main windows: a torn canvas in place of the flat plate, its seam and shadow.
+local function DressWindow(frame)
+    if not (frame._seamAlpha and ns.Painted) then return end
+    local on = ns.Painted.Window(frame)
+    -- (never painted: the plain window's own art is left as it was made)
+    if not (on or frame._torn) then return end
+    frame._bg:SetShown(not on)
+    if frame._backdrop and on then frame._backdrop:Hide() end
+    for _, list in ipairs({ frame._vignette or {}, frame._shadow or {} }) do
+        for _, tex in ipairs(list) do tex:SetAlpha(on and 0 or 1) end
+    end
+    if on and frame._brdT then
+        SetInsetBorderColor(frame, 0, 0, 0, 0)
+    end
+end
+
 local function ApplyWindowBackground(frame, opacity)
     if not (frame and frame.CreateTexture) then return end
     if not frame._bg then
@@ -577,6 +593,7 @@ local function ApplyWindowBackground(frame, opacity)
         r, g, b = Role("border")
         SetInsetBorderColor(frame, r, g, b, frame._seamAlpha or 1)
     end
+    DressWindow(frame)
 end
 
 -- Main windows get no bright frame line: a dark 1px seam in the theme's border color,
@@ -589,6 +606,7 @@ local function CreateWindowSeam(frame)
     SetInsetBorderColor(frame, r, g, b, WINDOW_SEAM_ALPHA)
     -- Only the main windows cast the (small) outer shadow; popups and menus go without.
     EnsureShadow(frame)
+    if frame._bg then DressWindow(frame) end
 end
 
 -- Crest art keeps its own shading: tinted, it is first turned grey so the color reads true.
@@ -740,6 +758,20 @@ local function CreateSectionCaption(h)
         chevron:ClearAllPoints()
         chevron:SetPoint("LEFT", on and 6 or 2, 0)
         SetFont(lbl, on and 13 or 10, "")
+        -- the painted windows: a gold stroke as long as its heading, in place of the dark brush and the line
+        if ns.Painted and ns.Painted.On() then
+            SetFont(lbl, 15, "")
+            stroke:SetTexture(ns.Painted.SHARED .. "stroke.tga")
+            stroke:SetVertexColor(0.90, 0.65, 0.24, 0.48)
+            stroke:ClearAllPoints()
+            stroke:SetPoint("LEFT", h, "LEFT", -8, 0)
+            stroke:SetPoint("RIGHT", lbl, "RIGHT", 62, 0)
+            stroke:SetHeight(30)
+            stroke:Show()
+            mark:Hide()
+            line:SetAlpha(0)
+            chevron:SetPoint("LEFT", 2, 0)
+        end
         if on then
             painted[lbl] = nil
             lbl:SetTextColor(0.96, 0.87, 0.67, 1)

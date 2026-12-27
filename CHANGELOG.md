@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.1.99
+
+- The Canvas theme of the bags and the bank has a painted look: a torn canvas with no frame, the bag in a ring beside the title, gold brush strokes under the title and the section headings, rounded slots and search box.
+- In it the categories are ink tabs standing out of the window's left edge; a category's name shows under the mouse. Category groups are not listed there; switch the theme to rename or disband one.
+- Other themes look as before. After choosing Canvas, type /reload. Restart the game after this update: it adds new files.
+- Stance bar: pressing the active form again, by click or key, returns a druid to caster form, as on the game's own bar.
+
 ## 0.2.1.98
 
 - Crafting window: a Levelling page with the cheapest or most profitable route to the next rank, from current prices and the materials in your bags and bank; a material cheaper made than bought is made.

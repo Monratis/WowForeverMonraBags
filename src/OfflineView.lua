@@ -108,6 +108,13 @@ local function EnsureFrame()
     hSep:SetPoint("BOTTOMLEFT", 0, 0)
     hSep:SetPoint("BOTTOMRIGHT", 0, 0)
     Theme.Paint(hSep, "sep", 0.85)
+    if ns.Painted.On() then
+        hBg:Hide()
+        hSep:Hide()
+        local rule = ns.Painted.Rule(hdr, 0.66)
+        rule:SetPoint("BOTTOMLEFT", 10, 0)
+        rule:SetPoint("BOTTOMRIGHT", -10, 0)
+    end
 
     _titleText = hdr:CreateFontString(nil, "OVERLAY")
     Theme.SetTitleFont(_titleText, 17)
@@ -218,6 +225,13 @@ local function EnsureFrame()
     fSep:SetPoint("TOPLEFT", 0, 0)
     fSep:SetPoint("TOPRIGHT", 0, 0)
     Theme.Paint(fSep, "sep", 0.85)
+    if ns.Painted.On() then
+        fBg:Hide()
+        fSep:Hide()
+        local rule = ns.Painted.Rule(ftr, 0.55)
+        rule:SetPoint("TOPLEFT", 10, 0)
+        rule:SetPoint("TOPRIGHT", -10, 0)
+    end
 
     _footerText = ftr:CreateFontString(nil, "OVERLAY")
     Theme.SetFont(_footerText, 11, "")

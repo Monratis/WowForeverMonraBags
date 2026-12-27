@@ -364,6 +364,36 @@ end
 --  Sidebar instance factory
 -------------------------------------------------------------------------------
 
+-- The painted look's side tabs: the rail is a column of brush strokes standing out of the window's left edge.
+-- It is TABS_W wide, ends TABS_IN inside the window, and takes TABS_ROOM of the window's width (with its margins).
+local TABS_W, TABS_IN, TABS_ROOM, TAB_H = 100, 28, 46, 41
+
+local function PaintTab(row, idx, active)
+    local Painted = ns.Painted
+    local ink, gold = Painted.INK, Painted.TINT
+    local file = Painted.OWN .. "ink_soft.tga"
+    if not row._ink then
+        row._ink = Painted.Stroke(row, file, "BACKGROUND", 1, ink[1], ink[2], ink[3], 0.96)
+        row._gold = Painted.Stroke(row, file, "BACKGROUND", 2, gold[1], gold[2], gold[3], 0.5)
+        row._gold:SetPoint("LEFT", row, "LEFT", 12, 0)
+        row._gold:SetSize(78, 34)
+        row:SetHitRectInsets(16, TABS_IN, 1, 1)
+    end
+    row._ink:ClearAllPoints()
+    row._ink:SetPoint("LEFT", row, "LEFT", active and 6 or 16, 0)
+    row._ink:SetSize(active and 98 or 76, 38)
+    if idx % 2 == 0 then row._ink:SetTexCoord(1, 0, 0, 1) else row._ink:SetTexCoord(0, 1, 0, 1) end
+    row._gold:SetShown(active)
+    row._bar:ClearAllPoints()
+    row._bar:SetPoint("LEFT", row, "LEFT", 16, 0)
+    row._bar:SetSize(3, 28)
+    row._bar:SetColorTexture(Painted.CREAM[1], Painted.CREAM[2], Painted.CREAM[3], 1)
+    row._activeBg:Hide()
+    row._icon:SetSize(26, 26)
+    row._icon:ClearAllPoints()
+    row._icon:SetPoint("CENTER", row, "LEFT", 47, 0)
+end
+
 function Sidebar.Create(parent, opts)
     opts = opts or {}
     local collapsedKey = opts.collapsedKey or "sidebarCollapsed"
@@ -377,6 +407,14 @@ function Sidebar.Create(parent, opts)
     sb:SetPoint("TOPLEFT", parent, "TOPLEFT", 1, -Data.TITLE_ROW_H)
     sb:SetPoint("BOTTOMLEFT", parent, "BOTTOMLEFT", 1, 1)
     sb:SetFrameLevel(parent:GetFrameLevel() + 4)
+    local tabs = ns.Painted.On()
+    if tabs then
+        sb:ClearAllPoints()
+        sb:SetPoint("TOPLEFT", parent, "TOPLEFT", TABS_IN - TABS_W, -Data.TITLE_ROW_H)
+        sb:SetPoint("BOTTOMLEFT", parent, "BOTTOMLEFT", TABS_IN - TABS_W, 1)
+        sb._tabsReach = TABS_IN - TABS_W + 6
+        parent._tabsReach = sb._tabsReach -- (windows kept beside this one stay off the tabs)
+    end
 
     local bg = sb:CreateTexture(nil, "BACKGROUND")
     bg:SetAllPoints(sb)
@@ -420,11 +458,14 @@ function Sidebar.Create(parent, opts)
     tLabel:SetPoint("LEFT", 6, 0)
     tLabel:SetText(L("sidebar_title"))
     Theme.PaintText(tLabel, "muted", 1)
+    if tabs then
+        for _, piece in ipairs({ bg, shade, topFade, seam, sep, toggleBtn }) do piece:Hide() end
+    end
 
     -- Scroll frame for categories
     local scroll = CreateFrame("ScrollFrame", nil, sb)
-    scroll:SetPoint("TOPLEFT", sb, "TOPLEFT", 0, -30)
-    scroll:SetPoint("BOTTOMRIGHT", sb, "BOTTOMRIGHT", 0, DOCK_H)
+    scroll:SetPoint("TOPLEFT", sb, "TOPLEFT", 0, tabs and 0 or -30)
+    scroll:SetPoint("BOTTOMRIGHT", sb, "BOTTOMRIGHT", 0, tabs and 68 or DOCK_H)
     scroll:EnableMouseWheel(true)
 
     local content = CreateFrame("Frame", nil, scroll)
@@ -454,6 +495,13 @@ function Sidebar.Create(parent, opts)
         aLbl:SetPoint("CENTER")
         aLbl:SetText(L("add_category"))
         Theme.PaintText(aLbl, "text", 1)
+        if tabs then
+            aBg:Hide()
+            ns.Painted.Rounded(addCatBtn)
+            ns.Painted.RimBorder(aBorder)
+            aLbl:SetText("+")
+            Theme.SetFont(aLbl, 15, "")
+        end
 
         addCatBtn:SetScript("OnEnter", function()
             local ar, ag, ab = Theme.Accent()
@@ -495,6 +543,13 @@ function Sidebar.Create(parent, opts)
         gearHl:SetBlendMode("ADD")
         gearHl:SetAlpha(0.35)
     end
+    if tabs then
+        local Painted = ns.Painted
+        local plate = Painted.Stroke(settingsBtn, Painted.OWN .. "ink_soft.tga", "BACKGROUND", 1,
+            Painted.INK[1], Painted.INK[2], Painted.INK[3], 0.9)
+        plate:SetPoint("CENTER", 6, 0)
+        plate:SetSize(60, 30)
+    end
     settingsBtn:SetScript("OnClick", function()
         if ns.Panel and ns.Panel.Open then ns.Panel.Open() end
     end)
@@ -519,23 +574,33 @@ function Sidebar.Create(parent, opts)
     sb._dropLine = dropLine
 
     function sb:IsCollapsed()
-        return Data.GetSetting(collapsedKey) == true
+        return tabs or Data.GetSetting(collapsedKey) == true
     end
 
     function sb:GetWidthPx()
+        if tabs then return TABS_ROOM end
         return self:IsCollapsed() and Data.SIDEBAR_W_COLLAPSED or Data.SIDEBAR_W_EXPANDED
     end
 
     local function UpdateCollapseVisual()
         local collapsed = sb:IsCollapsed()
-        local w = sb:GetWidthPx()
+        local w = tabs and TABS_W or sb:GetWidthPx()
         sb:SetWidth(w)
-        content:SetWidth(w - 2)
+        content:SetWidth(tabs and w or w - 2)
         tLabel:SetShown(not collapsed)
         tIcon:SetTexCoord(collapsed and 1 or 0, collapsed and 0 or 1, 0, 1)
-        if addCatBtn then addCatBtn:SetShown(not collapsed) end
+        if addCatBtn then
+            addCatBtn:SetShown(tabs or not collapsed)
+            if tabs then
+                addCatBtn:ClearAllPoints()
+                addCatBtn:SetSize(28, 24)
+                addCatBtn:SetPoint("BOTTOM", sb, "BOTTOM", -3, 36)
+            end
+        end
         settingsBtn:ClearAllPoints()
-        if collapsed then
+        if tabs then
+            settingsBtn:SetPoint("BOTTOM", sb, "BOTTOM", -3, 6)
+        elseif collapsed then
             settingsBtn:SetPoint("BOTTOM", sb, "BOTTOM", 0, 5)
         else
             settingsBtn:SetPoint("BOTTOMRIGHT", sb, "BOTTOMRIGHT", -6, 4)
@@ -924,6 +989,7 @@ function Sidebar.Create(parent, opts)
 
         local collapsed = sb:IsCollapsed()
         local rowH = collapsed and Data.SIDEBAR_BTN_H_COLLAPSED or Data.SIDEBAR_BTN_H
+        if tabs then rowH = TAB_H end
         local ar, ag, ab = Theme.Accent()
         local rowIdx = 0
         local y = -2
@@ -933,7 +999,7 @@ function Sidebar.Create(parent, opts)
             rowIdx = rowIdx + 1
             local row = AcquireRow(rowIdx)
             local indent = (not collapsed and spec.indent) or 0
-            local pad = collapsed and 3 or Data.SIDEBAR_PAD
+            local pad = tabs and 0 or (collapsed and 3 or Data.SIDEBAR_PAD)
             row:ClearAllPoints()
             row:SetPoint("TOPLEFT", content, "TOPLEFT", pad + indent, y)
             row:SetPoint("TOPRIGHT", content, "TOPRIGHT", -pad, y)
@@ -988,6 +1054,7 @@ function Sidebar.Create(parent, opts)
             row._spec = spec
             row._collapsed = collapsed
             row:SetScript("OnReceiveDrag", spec.onReceiveDrag)
+            if tabs then PaintTab(row, rowIdx, spec.active == true) end
             row._catIndex = spec.catIndex
             if spec.movable then
                 row:RegisterForDrag("LeftButton")

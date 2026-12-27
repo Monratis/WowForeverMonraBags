@@ -200,6 +200,8 @@ local function SetInsetBorderColor(frame, cr, cg, cb, ca)
     frame._brdL:SetVertexColor(cr, cg, cb, ca)
     frame._brdR:SetVertexColor(cr, cg, cb, ca)
     frame._brdR_, frame._brdG_, frame._brdB_, frame._brdA_ = cr, cg, cb, ca
+    -- (the painted look draws its own rounded rim in place of the four lines)
+    if frame._rim then frame._rim:SetVertexColor(cr, cg, cb, ca) end
 end
 
 local function SetInsetBorderThickness(frame, px)
@@ -353,18 +355,19 @@ local function Locked(frame)
     return InCombatLockdown() and frame:IsProtected()
 end
 
--- Frame bounds in UIParent units, so windows with different scales compare correctly.
+-- Frame bounds in UIParent units, so windows with different scales compare correctly. What stands out of the
+-- window's left edge (the painted look's side tabs, frame._tabsReach, negative) counts as part of it.
 local function ScreenRect(frame)
     local l, r, t, b = frame:GetLeft(), frame:GetRight(), frame:GetTop(), frame:GetBottom()
     if not (l and r and t and b) then return nil end
     local k = frame:GetEffectiveScale() / UIParent:GetEffectiveScale()
-    return l * k, r * k, t * k, b * k
+    return (l + (frame._tabsReach or 0)) * k, r * k, t * k, b * k
 end
 
 local function PlaceTopLeft(frame, x, top)
     local k = UIParent:GetEffectiveScale() / frame:GetEffectiveScale()
     frame:ClearAllPoints()
-    frame:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", Snap(x * k), Snap(top * k))
+    frame:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", Snap(x * k - (frame._tabsReach or 0)), Snap(top * k))
 end
 
 -- Top-left corner for a w x h window beside the anchor rect (left, right, below, above), or nil when

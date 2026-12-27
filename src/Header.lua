@@ -7,6 +7,7 @@ local SetInsetBorderColor = ns.SetInsetBorderColor
 local ShowWidgetTooltip = ns.ShowWidgetTooltip
 local HideWidgetTooltip = ns.HideWidgetTooltip
 local Theme = ns.Theme
+local Painted = ns.Painted
 local Categories = ns.CategoryManager
 local Data = ns.Data
 local Select = ns.Select
@@ -480,50 +481,68 @@ local function HideCaption(crest)
     crest._caption:Hide()
 end
 
+-- The painted title row: the bag in a ring, the title on a stroke of gold, a thin gold rule below.
+local function PaintTitle(hdr, title, closeBtn)
+    local shared = Painted.SHARED
+    local gold = Painted.TINT
+    hdr._bg:Hide()
+    hdr._band:Hide()
+    local stroke = Painted.Stroke(hdr, shared .. "stroke.tga", "BACKGROUND", 2, gold[1], gold[2], gold[3], 0.55)
+    stroke:SetPoint("TOPLEFT", hdr, "TOPLEFT", 55, -9)
+    stroke:SetSize(300, 52)
+    local disc = hdr:CreateTexture(nil, "ARTWORK", nil, 1)
+    disc:SetTexture("Interface\\CharacterFrame\\TempPortraitAlphaMask")
+    disc:SetVertexColor(0.047, 0.039, 0.035, 1)
+    disc:SetSize(58, 58)
+    disc:SetPoint("CENTER", hdr, "TOPLEFT", 46, -36)
+    local bag = hdr:CreateTexture(nil, "ARTWORK", nil, 2)
+    bag:SetTexture("Interface\\Buttons\\Button-Backpack-Up")
+    bag:SetSize(40, 40)
+    bag:SetPoint("CENTER", disc, "CENTER", 0, 0)
+    if hdr.CreateMaskTexture and bag.AddMaskTexture then
+        local mask = hdr:CreateMaskTexture()
+        mask:SetTexture("Interface\\CharacterFrame\\TempPortraitAlphaMask", "CLAMPTOBLACKADDITIVE",
+            "CLAMPTOBLACKADDITIVE")
+        mask:SetAllPoints(bag)
+        bag:AddMaskTexture(mask)
+    end
+    local ring = hdr:CreateTexture(nil, "ARTWORK", nil, 3)
+    ring:SetTexture(shared .. "ring.tga")
+    ring:SetSize(74, 74)
+    ring:SetPoint("CENTER", disc, "CENTER", 0, 0)
+    hdr._ring = ring
+    local rule = Painted.Rule(hdr, 0.66)
+    rule:SetPoint("TOPLEFT", hdr, "TOPLEFT", 24, -72)
+    rule:SetPoint("TOPRIGHT", hdr, "TOPRIGHT", -24, -72)
+
+    title:SetWidth(0)
+    Theme.SetTitleFont(title, 25)
+    title:ClearAllPoints()
+    title:SetPoint("LEFT", hdr, "TOPLEFT", 91, -35)
+    closeBtn:ClearAllPoints()
+    closeBtn:SetPoint("CENTER", hdr, "TOPRIGHT", -30, -35)
+    -- a bare gold cross of its own: the button's icon is repainted with the theme
+    closeBtn._icon:SetAlpha(0)
+    local cross = closeBtn:CreateTexture(nil, "OVERLAY")
+    cross:SetTexture(Painted.OWN .. "close.tga")
+    cross:SetSize(14, 14)
+    cross:SetPoint("CENTER")
+    cross:SetVertexColor(Painted.GOLD[1], Painted.GOLD[2], Painted.GOLD[3], 1)
+end
+
 -- Places the faction crest, the guild crest, the title and the close button for the current state.
 local function LayoutCrests(hdr, title, closeBtn)
     local faction, guild = hdr._factionCrest, hdr._guildCrest
-    -- the Canvas look, as Monra UI's windows: no crests, the title at the left, the cross at the right
-    -- (a header built short has no room for that look until a reload)
-    local canvas = Theme.Canvas and Theme.Canvas() and TITLE_ROW_H > 34
-    if hdr._shade then
-        hdr._shade:SetShown(canvas)
-        hdr._stroke:SetShown(canvas)
-    elseif canvas then
-        local shade = hdr:CreateTexture(nil, "BACKGROUND", nil, 1)
-        shade:SetPoint("TOPLEFT", hdr:GetParent(), 1, -1)
-        shade:SetPoint("TOPRIGHT", hdr:GetParent(), -1, -1)
-        shade:SetHeight(TITLE_ROW_H)
-        shade:SetTexture("Interface\\Buttons\\WHITE8X8")
-        if shade.SetGradient and CreateColor then
-            shade:SetGradient("VERTICAL", CreateColor(0.015, 0.018, 0.027, 0.55), CreateColor(0.015, 0.018, 0.027, 0.96))
-        end
-        local stroke = hdr:CreateTexture(nil, "BACKGROUND", nil, 2)
-        stroke:SetTexture("Interface\\AddOns\\MonraUIBags\\media\\stroke.tga")
-        stroke:SetVertexColor(0.015, 0.018, 0.027, 0.9)
-        stroke:SetPoint("TOPLEFT", shade, "BOTTOMLEFT", 0, 12)
-        stroke:SetPoint("TOPRIGHT", shade, "BOTTOMRIGHT", 0, 12)
-        stroke:SetHeight(24)
-        hdr._shade, hdr._stroke = shade, stroke
-        hdr._sub = hdr:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-        hdr._sub:SetTextColor(0.68, 0.69, 0.74)
-        hdr._sub:SetPoint("TOPLEFT", 17, -40)
-    end
-    if hdr._sub then
-        hdr._sub:SetShown(canvas)
-    end
+    -- the painted (Canvas) look: no crests, a medallion with the title, the cross at the right
+    local canvas = Painted.On()
     if canvas then
         faction:Hide()
         guild:Hide()
-        closeBtn:ClearAllPoints()
-        closeBtn:SetPoint("RIGHT", hdr, "TOPRIGHT", -8, -TITLE_ROW_H / 2)
-        title:SetWidth(0)
-        Theme.SetTitleFont(title, 24)
-        Theme.PaintText(title, "text", 1)
-        title:ClearAllPoints()
-        title:SetPoint("TOPLEFT", hdr, "TOPLEFT", 16, -12)
+        if not hdr._ring then PaintTitle(hdr, title, closeBtn) end
+        title:SetTextColor(Painted.CREAM[1], Painted.CREAM[2], Painted.CREAM[3])
         local parent = hdr:GetParent()
-        if parent and parent.SetClampRectInsets then parent:SetClampRectInsets(0, 0, 0, 0) end
+        -- (the side tabs stand out of the window's left edge: they stay on screen with it)
+        if parent and parent.SetClampRectInsets then parent:SetClampRectInsets(hdr._tabsReach or 0, 0, 0, 0) end
         return
     end
     -- The player can turn off either crest; its side of the title row is then plain.
@@ -600,6 +619,7 @@ function Header.Create(parent, opts)
     band:SetPoint("TOPLEFT", hdr, "TOPLEFT", 0, 0)
     band:SetPoint("BOTTOMRIGHT", hdr, "TOPRIGHT", 0, -TITLE_ROW_H)
     Theme.Shade(band, "HORIZONTAL", 0.45, 0)
+    hdr._band = band
 
     -- Rows: a large title across the window, then the search box with the action buttons.
     local title = hdr:CreateFontString(nil, "OVERLAY")
@@ -618,6 +638,13 @@ function Header.Create(parent, opts)
     sBg:SetAllPoints(searchWrap)
     Theme.Paint(sBg, "field", 0.92)
     local sBorder = Theme.PaintBorder(CreateInsetBorder(searchWrap, 1), "edge", 0.85)
+
+    if Painted.On() then
+        searchWrap:SetHeight(28)
+        sBg:Hide()
+        Painted.Rounded(searchWrap)
+        Painted.RimBorder(sBorder) -- (the accent rim while the box is typed in)
+    end
 
     local searchBox = CreateFrame("EditBox", nil, searchWrap)
     searchBox:SetPoint("TOPLEFT", 7, -1)
@@ -782,6 +809,16 @@ function Header.Create(parent, opts)
         extraBtns = extraBtns,
     }
 
+    if Painted.On() then
+        local tools = {}
+        for _, btn in pairs({ sortBtn, junkBtn, bagsBtn, keyringBtn }) do tools[#tools + 1] = btn end
+        for _, btn in ipairs(extraBtns) do tools[#tools + 1] = btn end
+        for _, btn in ipairs(tools) do
+            btn:SetSize(30, 28)
+            Painted.Button(btn)
+        end
+    end
+
     function hdr:UpdateButtons()
         self:UpdateEmblemsIfChanged()
         if bagsBtn then
@@ -809,7 +846,7 @@ function Header.Create(parent, opts)
                 if anchor then
                     btn:SetPoint("RIGHT", anchor, "LEFT", -4, 0)
                 else
-                    btn:SetPoint("RIGHT", hdr, "TOPRIGHT", -8, BUTTON_ROW_Y)
+                    btn:SetPoint("RIGHT", hdr, "TOPRIGHT", Painted.On() and -31 or -8, BUTTON_ROW_Y)
                 end
                 anchor = btn
             end
@@ -838,12 +875,17 @@ function Header.Create(parent, opts)
         if anchor then
             searchWrap:SetPoint("RIGHT", anchor, "LEFT", -SEARCH_GAP, 0)
         else
-            searchWrap:SetPoint("RIGHT", hdr, "TOPRIGHT", -10, BUTTON_ROW_Y)
+            searchWrap:SetPoint("RIGHT", hdr, "TOPRIGHT", Painted.On() and -31 or -10, BUTTON_ROW_Y)
         end
     end
 
     -- The search box starts right of the window's sidebar column.
     function hdr:AttachSidebar(sb)
+        if sb._tabsReach then
+            self._tabsReach = sb._tabsReach
+            local window = self:GetParent()
+            if window and window.SetClampRectInsets then window:SetClampRectInsets(sb._tabsReach, 0, 0, 0) end
+        end
         searchWrap:SetPoint("LEFT", sb, "TOPRIGHT", 10, BUTTON_ROW_Y + TITLE_ROW_H)
     end
 
