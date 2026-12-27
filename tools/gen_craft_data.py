@@ -22,6 +22,12 @@ TRAINER_ROW = re.compile(r"\((\d+),(\d+),(\d+),(\d+),(\d+),")
 TAUGHT_BY = re.compile(r"^(?:Pattern|Plans|Recipe|Schematic|Formula|Manual): (.+)$")
 
 
+# Season of Discovery recipes are still in the game's tables, but Forever does not have them. Its spells sit in one
+# range; Forever's own camp items were numbered inside it too and are told apart by their much higher item numbers.
+SEASON_SPELLS = range(400000, 1240000)
+FOREVER_ITEMS = 270000
+
+
 def trainer_rows(path):
     """{(profession, spell a trainer sells): (lowest skill asked, fee)}"""
     found = {}
@@ -127,6 +133,8 @@ def main(folder, build, out, classic):
         if line not in PROFESSIONS or spell not in reagents or grey <= 0:
             continue
         item, count = made.get(spell, (0, 0))
+        if spell in SEASON_SPELLS and item < FOREVER_ITEMS:
+            continue
         low = int(r["MinSkillLineRank"])
         learn, pattern = taught.get((line, names.get(spell)), (low if low > 1 else 0, 0))
         fee = 0

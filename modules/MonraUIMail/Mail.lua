@@ -192,6 +192,54 @@ local function metalBars(frame)
     end
 end
 
+-- The game lets only the letter's icon be clicked: its click area is stretched over the whole row, as in a mail
+-- program, with a wash under the mouse. The expiry text keeps its tooltip but lets clicks through to the row.
+local function wholeRow(i, row, width)
+    local button = _G["MailItem" .. i .. "Button"]
+    if not (button and button.SetHitRectInsets) then return end
+    button:SetHitRectInsets(-4, -(width - 4 - button:GetWidth()), -3, -5)
+    local expire = _G["MailItem" .. i .. "ExpireTime"]
+    if expire and expire.SetMouseClickEnabled then expire:SetMouseClickEnabled(false) end
+    if not look[button] then
+        look[button] = button:CreateTexture(nil, "HIGHLIGHT")
+        look[button]:SetPoint("TOPLEFT", row, "TOPLEFT", 2, -2)
+        look[button]:SetPoint("BOTTOMRIGHT", row, "BOTTOMRIGHT", -2, 2)
+        look[button]:SetColorTexture(1, 0.93, 0.73, 0.08)
+    end
+end
+
+local daysText -- how long the open letter still stays, on the sender's line
+
+-- the card of the letter being read is lit, an unread one carries a gold bar; the open letter's days are written
+local function markRows()
+    local open = _G.OpenMailFrame and OpenMailFrame:IsShown() and _G.InboxFrame and InboxFrame.openMailID or 0
+    for i = 1, INBOXITEMS_TO_DISPLAY or 7 do
+        local row, button = _G["MailItem" .. i], _G["MailItem" .. i .. "Button"]
+        local m = row and look[row]
+        if m and button then
+            local read = button:IsShown() and button.index and select(9, GetInboxHeaderInfo(button.index))
+            m.unread:SetShown(button:IsShown() and not UI.Secret(read) and not read)
+            local picked = open > 0 and button:IsShown() and button.index == open
+            if m.picked ~= picked then
+                m.picked = picked
+                if picked then
+                    m.Set({ 0.27, 0.22, 0.12 }, { 0.89, 0.75, 0.47 }, 0.95)
+                else
+                    m.Set({ 0.16, 0.15, 0.14 }, { 0.28, 0.26, 0.22 }, 0.85)
+                end
+            end
+        end
+    end
+    if daysText then
+        local days = open > 0 and select(7, GetInboxHeaderInfo(open))
+        local text = ""
+        if not UI.Secret(days) and days then
+            text = days >= 1 and ("%d days left"):format(math.floor(days)) or "less than a day left"
+        end
+        if daysText:GetText() ~= text then daysText:SetText(text) end
+    end
+end
+
 -- one letter's row as a flat card, wide as the window allows; an empty row shows nothing
 local function letterRow(i)
     local row = _G["MailItem" .. i]
@@ -205,12 +253,20 @@ local function letterRow(i)
         m = UI.Skin.Round(row, 1)
         m.Set({ 0.16, 0.15, 0.14 }, { 0.28, 0.26, 0.22 }, 0.85)
         look[row] = m
+        m.unread = row:CreateTexture(nil, "ARTWORK")
+        m.unread:SetPoint("TOPLEFT", row, "TOPLEFT", -5, -4)
+        m.unread:SetPoint("BOTTOMLEFT", row, "BOTTOMLEFT", -5, 4)
+        m.unread:SetWidth(3)
+        m.unread:SetColorTexture(0.89, 0.75, 0.47, 1)
+        m.unread:Hide()
     end
     -- Posty puts its own boxes left of the rows: they need the room
     local posty = ns.HasPosty()
     if m.posty ~= posty then
         m.posty = posty
-        row:SetWidth(posty and ROW_WIDTH - 24 or ROW_WIDTH)
+        local width = posty and ROW_WIDTH - 24 or ROW_WIDTH
+        row:SetWidth(width)
+        wholeRow(i, row, width)
         -- the others hang under the first
         if i == 1 then
             row:ClearAllPoints()
@@ -235,6 +291,51 @@ local function place(region, point, to, relative, x, y)
 end
 
 local hint, layoutDone
+
+-- The letter as a mail program shows it: the actions on top, the subject large, the sender with the days left,
+-- a line, then the text
+local function letterHead(open)
+    place(_G.OpenMailReplyButton, "TOPLEFT", open, "TOPLEFT", 10, -7)
+    place(_G.OpenMailDeleteButton, "LEFT", _G.OpenMailReplyButton, "RIGHT", 4, 0)
+    place(_G.OpenMailCancelButton, "LEFT", _G.OpenMailDeleteButton, "RIGHT", 4, 0)
+    place(_G.OpenMailReportSpamButton, "LEFT", _G.OpenMailCancelButton, "RIGHT", 4, 0)
+    local subject, from = _G.OpenMailSubject, _G.OpenMailSenderLabel
+    if subject then
+        setAlpha(_G.OpenMailSubjectLabel, 0)
+        place(subject, "TOPLEFT", open, "TOPLEFT", 14, -37)
+        subject:SetFontObject(GameFontNormalLarge)
+        subject:SetJustifyH("LEFT") -- the new font brings its own, centred
+        subject:SetWidth(304)
+        subject:SetWordWrap(false)
+        subject:SetMaxLines(1)
+    end
+    place(from, "TOPLEFT", open, "TOPLEFT", 14, -57)
+    if from then UI.Color(from, S.dim) end
+    -- the name is seated by the label: the game moves the frame round it about for its report button
+    local sender = _G.OpenMailSender and _G.OpenMailSender.Name
+    if sender and from then
+        place(sender, "LEFT", from, "RIGHT", 5, 0)
+        sender:SetWidth(170)
+        sender:SetJustifyH("LEFT")
+        sender:SetWordWrap(false)
+    end
+    daysText = UI.Font(open, 11, "RIGHT")
+    daysText:SetPoint("TOPRIGHT", open, "TOPRIGHT", -14, -59)
+    UI.Color(daysText, S.dim)
+    local line = open:CreateTexture(nil, "ARTWORK")
+    line:SetPoint("TOPLEFT", open, "TOPLEFT", 12, -76)
+    line:SetPoint("TOPRIGHT", open, "TOPRIGHT", -12, -76)
+    line:SetHeight(1)
+    line:SetColorTexture(0.89, 0.75, 0.47, 0.35)
+    local body = _G.OpenMailScrollFrame
+    if body then UI.Skin.Plate(body, S.field, 0.7, -3, S.border, 0.9) end
+    -- the game's sunken box round the text and the attachments: one box is enough
+    local inset = _G.OpenMailFrameInset
+    if inset then
+        setAlpha(inset, 0)
+        UI.Skin.Unbox(inset)
+    end
+end
 
 -- The letter lies on the window's right half. The game's panel manager puts it beside the window on every opening,
 -- where it has no ground of its own, so it is put back each time.
@@ -274,12 +375,7 @@ local function layout()
         if subject then subject:SetWidth(220) end
         -- the letter's own corner cross would lie on the window's: its Close button stays
         if _G.OpenMailFrameCloseButton then _G.OpenMailFrameCloseButton:Hide() end
-        -- the sender on one line
-        local sender = _G.OpenMailSender and _G.OpenMailSender.Name
-        if sender then
-            sender:SetWidth(150)
-            sender:SetWordWrap(false)
-        end
+        if open then letterHead(open) end
         -- the letter being written, in a well
         local body = _G.SendMailScrollFrame
         if body and not look[body] then
@@ -330,6 +426,9 @@ local function letter()
     metalBars(_G.OpenMailFrame)
     setAlpha(_G.OpenMailHorizontalBarLeft, 0)
     setAlpha(_G.OpenMailHorizontalBarRight, 0)
+    -- the parchment behind the text
+    setAlpha(_G.OpenStationeryBackgroundLeft, 0)
+    setAlpha(_G.OpenStationeryBackgroundRight, 0)
     local open = _G.InboxFrame and _G.InboxFrame.openMailID or 0
     local alpha = (open > 0 and open <= (GetInboxNumItems() or 0)) and 1 or 0
     setAlpha(_G.OpenMailInvoiceFrame, alpha)
@@ -356,9 +455,14 @@ local function build()
         ns.Recipients.Build()
         ns.Inbox.Build()
         ns.Send.Build()
-        ns.Letter.Build()
+        ns.Every(markRows)
         -- the game shows the letter from here: put it back in the same frame, not a moment later
-        if _G.InboxFrame_OnClick then hooksecurefunc("InboxFrame_OnClick", seatLetter) end
+        if _G.InboxFrame_OnClick then
+            hooksecurefunc("InboxFrame_OnClick", function()
+                seatLetter()
+                markRows()
+            end)
+        end
     end)
 end
 

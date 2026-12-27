@@ -83,13 +83,18 @@ local function keyboardSkills()
     return list
 end
 
+local function slotOf(page, id)
+    if UI.PadAssign.LiveSlot then return UI.PadAssign.LiveSlot(page, id) end
+    return UI.PadAssign.Slot(page, id)
+end
+
 -- replace: start from an empty page. Returns the page's new content by id, which ids are new, and the counts.
 function Copy.Plan(replace)
     local page = padPage()
     local plan = { page = page, slots = {}, new = {}, added = 0, there = 0, over = 0 }
     local have = {}
     for _, id in ipairs(COMBAT) do
-        local now = read(UI.PadAssign.Slot(page, id))
+        local now = read(slotOf(page, id))
         if now and (not replace or now.kind == "other") then
             plan.slots[id] = now
             have[now.key] = true
@@ -118,12 +123,12 @@ function Copy.Apply(replace)
     if InCombatLockdown() then return UI.Say("Not in combat.") end
     if GetCursorInfo() then return UI.Say("Put down what is on the cursor first.") end
     local plan = Copy.Plan(replace)
-    local before, failed = { page = plan.page, slots = {} }, 0
+    local before, failed = { slots = {} }, 0
     for _, id in ipairs(COMBAT) do
-        local slot = UI.PadAssign.Slot(plan.page, id)
+        local slot = slotOf(plan.page, id)
         if slot then
             local now, want = read(slot), plan.slots[id]
-            before.slots[id] = now or false
+            before.slots[id] = { slot = slot, what = now or false }
             if (now and now.key) ~= (want and want.key) then
                 if not put(slot, want) and want then failed = failed + 1 end
             end
@@ -138,8 +143,8 @@ function Copy.Undo()
     if not undo then return end
     if InCombatLockdown() then return UI.Say("Not in combat.") end
     if GetCursorInfo() then return UI.Say("Put down what is on the cursor first.") end
-    for id, was in pairs(undo.slots) do
-        local slot = UI.PadAssign.Slot(undo.page, id)
+    for _, entry in pairs(undo.slots) do
+        local slot, was = entry.slot, entry.what
         if slot then
             local now = read(slot)
             if (now and now.key) ~= (was and was.key or nil) then put(slot, was or nil) end

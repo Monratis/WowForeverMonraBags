@@ -551,8 +551,36 @@ local ZONE_COLORS = {
     hostile = { 0.92, 0.38, 0.34 },
 }
 
+-- The level range of the zone the player is in, in the difficulty colour the world map uses, or nil (cities and
+-- places without one). Caves and floors have maps of their own, so the search climbs up to the zone, never past it.
+local function zoneLevels()
+    if not (C_Map and C_Map.GetMapLevels and C_Map.GetMapInfo and C_Map.GetBestMapForUnit) then return nil end
+    local mapID = C_Map.GetBestMapForUnit("player")
+    local zoneType = Enum.UIMapType.Zone
+    while type(mapID) == "number" and not UI.Secret(mapID) and mapID > 0 do
+        local info = C_Map.GetMapInfo(mapID)
+        if not info or info.mapType < zoneType then return nil end
+        local low, high = C_Map.GetMapLevels(mapID)
+        if not UI.Secret(low) and not UI.Secret(high) and low and high and low > 0 and high > 0 then
+            local level = UnitLevel("player")
+            local color
+            if not UI.Secret(level) and level < low then
+                color = GetQuestDifficultyColor(low)
+            elseif not UI.Secret(level) and level > high then
+                color = GetQuestDifficultyColor(high - 2)
+            else
+                color = QuestDifficultyColors.difficult
+            end
+            local range = low == high and tostring(high) or (low .. "-" .. high)
+            return string.format("|cff%02x%02x%02x%s|r", math.floor(color.r * 255 + 0.5),
+                math.floor(color.g * 255 + 0.5), math.floor(color.b * 255 + 0.5), range)
+        end
+        mapID = info.parentMapID
+    end
+end
+
 -- what follows the zone, the time and the player's place
-local lastZone, lastZonePvp, lastClock, lastCoords, lastSquare, lastHasCoords
+local lastZone, lastLevels, lastZonePvp, lastClock, lastCoords, lastSquare, lastHasCoords
 local function refreshArt()
     -- a round map (OpenMap's choice) has its own ring: the square art stays away
     local square = not GetMinimapShape or GetMinimapShape() == "SQUARE"
@@ -590,9 +618,12 @@ local function refreshArt()
         art.botBar:SetWidth(math.max(132, curW - 36))
     end
     local zoneText = GetMinimapZoneText()
-    if UI.Secret(zoneText) or zoneText ~= lastZone then
+    local levels = zoneLevels()
+    if UI.Secret(zoneText) or zoneText ~= lastZone or levels ~= lastLevels then
         lastZone = not UI.Secret(zoneText) and zoneText or nil
-        art.zone:SetText(zoneText)
+        lastLevels = levels
+        -- on the left of the name, so a long name is cut at its end and the range stays
+        art.zone:SetText(levels and not UI.Secret(zoneText) and (levels .. "  " .. zoneText) or zoneText)
     end
     local pvp = C_PvP and C_PvP.GetZonePVPInfo and C_PvP.GetZonePVPInfo()
     local pvpKey = (not UI.Secret(pvp) and pvp) or false

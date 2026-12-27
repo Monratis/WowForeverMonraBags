@@ -23,6 +23,281 @@ local LINGER = 1.5 -- seconds the result stays on screen
 
 local panel
 local held = {}
+local bareDriver, bareButtons, barePending
+local bareEvents
+
+-- Restricted state driver: bare X/Y/B/A (no trigger) bind only in combat so menus, jump and cancel stay intact.
+local STATE_SNIPPET = [=[
+    self:ClearBindings()
+    if newstate == "combat" then
+        for i = 5, 8 do
+            local key = self:GetAttribute("key" .. i)
+            local btn = self:GetAttribute("btn" .. i)
+            if key and btn then
+                self:SetBindingClick(true, key, btn, "LeftButton")
+            end
+        end
+    end
+]=]
+
+-- Vehicles, possess bars, pet battles, and override bars keep bare X/Y/B/A so those UIs stay playable.
+local BARE_MODES = {
+    { id = "target", label = "Hostile target or in combat",
+        driver = "[vehicleui][possessbar][petbattle][overridebar] nocombat; [combat][@target,harm,nodead] combat; nocombat",
+        note = "Combat / hostile target" },
+    { id = "combat", label = "In combat only",
+        driver = "[vehicleui][possessbar][petbattle][overridebar] nocombat; [combat] combat; nocombat",
+        note = "Combat only" },
+}
+
+local MOUSEOVER_SNIPPET = [[
+    local mo = self:GetAttribute("monra-mo")
+    local unit
+    if mo and UnitExists("mouseover") and (self:GetAttribute("monra-mo-any") or IsModifiedClick("MOUSEOVERCAST")) then
+        if (mo == "help" and PlayerCanAssist("mouseover")) or (mo == "harm" and PlayerCanAttack("mouseover")) then
+            unit = "mouseover"
+        end
+    end
+    self:SetAttribute("unit", unit)
+]]
+
+local function mouseoverKind(kind, id)
+    if not (type(_G.GetCVarBool) == "function" and _G.GetCVarBool("enableMouseoverCast")) then return nil end
+    if not id then return nil end
+    if kind == "spell" and _G.C_Spell then
+        local okH, help = pcall(_G.C_Spell.IsSpellHelpful, id)
+        if okH and help then return "help" end
+        local okD, harm = pcall(_G.C_Spell.IsSpellHarmful, id)
+        if okD and harm then return "harm" end
+    elseif kind == "item" and _G.C_Item then
+        local okH, help = pcall(_G.C_Item.IsHelpfulItem, id)
+        if okH and help then return "help" end
+        local okD, harm = pcall(_G.C_Item.IsHarmfulItem, id)
+        if okD and harm then return "harm" end
+    end
+    return nil
+end
+local BARE_MODE_BY_ID = {}
+for _, mode in ipairs(BARE_MODES) do BARE_MODE_BY_ID[mode.id] = mode end
+
+local function bareStore()
+    if not UI.DB then return nil end
+    local db = UI.DB()
+    db.padBare = db.padBare or {}
+    return db.padBare
+end
+
+function Assign.BareMode()
+    local db = UI.DB and UI.DB()
+    local mode = db and db.padBareMode
+    return BARE_MODE_BY_ID[mode] and mode or "target"
+end
+
+function Assign.BareModeChoices()
+    local list = {}
+    for i, mode in ipairs(BARE_MODES) do list[i] = { mode.id, mode.label } end
+    return list
+end
+
+function Assign.BareDriver()
+    return BARE_MODE_BY_ID[Assign.BareMode()].driver
+end
+
+local function bareNoteText()
+    return BARE_MODE_BY_ID[Assign.BareMode()].note
+end
+
+local function isHostileLiving(unit)
+    if not (UnitExists and UnitCanAttack) then return false end
+    local exists = UnitExists(unit)
+    if (UI.Secret and UI.Secret(exists)) or not exists then return false end
+    local canAttack = UnitCanAttack("player", unit)
+    if (UI.Secret and UI.Secret(canAttack)) or not canAttack then return false end
+    if UnitIsDeadOrGhost then
+        local dead = UnitIsDeadOrGhost(unit)
+        if (UI.Secret and UI.Secret(dead)) or dead then return false end
+    end
+    return true
+end
+
+function Assign.BareActive()
+    if InCombatLockdown() then return true end
+    if UnitAffectingCombat then
+        local fighting = UnitAffectingCombat("player")
+        if not (UI.Secret and UI.Secret(fighting)) and fighting then return true end
+    end
+    if Assign.BareMode() == "combat" then return false end
+    return isHostileLiving("target")
+end
+
+function Assign.SetBareMode(mode)
+    if not BARE_MODE_BY_ID[mode] or not UI.DB then return false end
+    UI.DB().padBareMode = mode
+    Assign.ApplyBare()
+    return true
+end
+
+function Assign.IsBare(id)
+    return id ~= nil and id >= 5 and id <= 8
+end
+
+function Assign.BareKey(id)
+    return Assign.IsBare(id) and KEYS[id] or nil
+end
+
+function Assign.GetBare(id)
+    if not Assign.IsBare(id) then return nil end
+    local store = bareStore()
+    local entry = store and store[id]
+    if type(entry) == "table" and entry.kind and entry.id then return entry end
+    return nil
+end
+
+function Assign.BareIcon(id)
+    local entry = Assign.GetBare(id)
+    if not entry then return nil end
+    if entry.kind == "spell" then
+        return (C_Spell and C_Spell.GetSpellTexture and C_Spell.GetSpellTexture(entry.id))
+            or (GetSpellTexture and GetSpellTexture(entry.id)) or entry.icon
+    elseif entry.kind == "item" then
+        return (C_Item and C_Item.GetItemIconByID and C_Item.GetItemIconByID(entry.id))
+            or (GetItemIcon and GetItemIcon(entry.id)) or entry.icon
+    elseif entry.kind == "macro" then
+        local icon = GetMacroInfo and select(2, GetMacroInfo(entry.id))
+        return icon or entry.icon
+    end
+    return entry.icon
+end
+
+function Assign.ReadCursor()
+    local kind, a, _, c = GetCursorInfo()
+    if not kind or (UI.Secret and UI.Secret(kind)) then return nil end
+    if kind == "spell" then
+        local id = c or a
+        if not id then return nil end
+        local icon = (C_Spell and C_Spell.GetSpellTexture and C_Spell.GetSpellTexture(id))
+            or (GetSpellTexture and GetSpellTexture(id))
+        local info = C_Spell and C_Spell.GetSpellInfo and C_Spell.GetSpellInfo(id)
+        local name = (info and info.name) or (GetSpellInfo and GetSpellInfo(id)) or tostring(id)
+        return { kind = "spell", id = id, name = name, icon = icon }
+    elseif kind == "item" then
+        if not a then return nil end
+        local icon = (C_Item and C_Item.GetItemIconByID and C_Item.GetItemIconByID(a))
+            or (GetItemIcon and GetItemIcon(a))
+        local name = (C_Item and C_Item.GetItemNameByID and C_Item.GetItemNameByID(a))
+            or (GetItemInfo and GetItemInfo(a)) or tostring(a)
+        return { kind = "item", id = a, name = name, icon = icon }
+    elseif kind == "macro" then
+        if not a or not GetMacroInfo then return nil end
+        local name, icon = GetMacroInfo(a)
+        if not name then return nil end
+        return { kind = "macro", id = name, name = name, icon = icon }
+    end
+    return nil
+end
+
+function Assign.PickUpEntry(entry)
+    if not entry then return end
+    if entry.kind == "spell" then
+        local fn = (C_Spell and C_Spell.PickupSpell) or PickupSpell
+        if fn then fn(entry.id) end
+    elseif entry.kind == "item" then
+        local fn = (C_Item and C_Item.PickupItem) or PickupItem
+        if fn then fn(entry.id) end
+    elseif entry.kind == "macro" and PickupMacro then
+        PickupMacro(entry.id)
+    end
+end
+
+function Assign.ApplyBare()
+    if not RegisterStateDriver then return false end
+    if InCombatLockdown() then
+        barePending = true
+        if bareEvents then bareEvents:RegisterEvent("PLAYER_REGEN_ENABLED") end
+        return false
+    end
+    barePending = false
+    if bareEvents then bareEvents:UnregisterEvent("PLAYER_REGEN_ENABLED") end
+
+    local active = Assign.Available() and (not MonraGamepad or not MonraGamepad.IsGamepadStyle
+        or MonraGamepad.IsGamepadStyle())
+    local hasAny = false
+    for i = 5, 8 do
+        if Assign.GetBare(i) then hasAny = true break end
+    end
+    if not bareDriver and (not active or not hasAny) then return true end
+
+    if not bareDriver then
+        bareDriver = CreateFrame("Frame", "MonraUIPadBareDriver", UIParent, "SecureHandlerStateTemplate")
+        bareDriver:SetAttribute("_onstate-combat", STATE_SNIPPET)
+        bareButtons = {}
+        for i = 5, 8 do
+            local b = CreateFrame("Button", "MonraUIPadBareBtn" .. i, UIParent, "SecureActionButtonTemplate")
+            b:SetSize(1, 1)
+            b:SetPoint("TOPLEFT", UIParent, "TOPLEFT", -30, 30)
+            -- honor the client's ActionButtonUseKeyDown setting, like Blizzard/ControllerForever action buttons
+            b:RegisterForClicks("AnyDown", "AnyUp")
+            if type(_G.SecureHandlerWrapScript) == "function" then
+                pcall(_G.SecureHandlerWrapScript, b, "OnClick", bareDriver, MOUSEOVER_SNIPPET)
+            end
+            bareButtons[i] = b
+        end
+    end
+
+    for i = 5, 8 do
+        local b = bareButtons[i]
+        b:SetAttribute("type", nil)
+        b:SetAttribute("spell", nil)
+        b:SetAttribute("item", nil)
+        b:SetAttribute("macro", nil)
+        b:SetAttribute("monra-mo", nil)
+        b:SetAttribute("monra-mo-any", nil)
+        b:SetAttribute("unit", nil)
+        local entry = active and Assign.GetBare(i) or nil
+        if entry then
+            local moKind = nil
+            if entry.kind == "spell" then
+                b:SetAttribute("type", "spell")
+                b:SetAttribute("spell", entry.id)
+                moKind = mouseoverKind("spell", entry.id)
+            elseif entry.kind == "item" then
+                b:SetAttribute("type", "item")
+                b:SetAttribute("item", "item:" .. entry.id)
+                moKind = mouseoverKind("item", entry.id)
+            elseif entry.kind == "macro" then
+                b:SetAttribute("type", "macro")
+                b:SetAttribute("macro", entry.id)
+            end
+            b:SetAttribute("monra-mo", moKind)
+            local mod = type(_G.GetModifiedClick) == "function" and _G.GetModifiedClick("MOUSEOVERCAST") or nil
+            b:SetAttribute("monra-mo-any", (mod == nil or mod == "NONE") or nil)
+            bareDriver:SetAttribute("key" .. i, KEYS[i])
+            bareDriver:SetAttribute("btn" .. i, b:GetName())
+        else
+            bareDriver:SetAttribute("key" .. i, nil)
+            bareDriver:SetAttribute("btn" .. i, nil)
+        end
+    end
+
+    if ClearOverrideBindings then ClearOverrideBindings(bareDriver) end
+    -- the driver sets the state only when it changes: forget it, or the cleared buttons are never bound again
+    bareDriver:SetAttribute("state-combat", nil)
+    if active and hasAny then
+        RegisterStateDriver(bareDriver, "combat", Assign.BareDriver())
+    elseif UnregisterStateDriver then
+        UnregisterStateDriver(bareDriver, "combat")
+    end
+    return true
+end
+
+function Assign.SetBare(id, entry)
+    if not Assign.IsBare(id) then return false end
+    local store = bareStore()
+    if not store then return false end
+    store[id] = entry or nil
+    Assign.ApplyBare()
+    return true
+end
 
 function Assign.Available()
     return C_GamepadUI ~= nil and C_GamepadUI.GetFirstGamepadActionStorageSlotIndex ~= nil
@@ -33,6 +308,26 @@ local function currentPage()
     local tracker = unit and unit.PageTracker
     local page = tracker and tracker.currentPage or 1
     return (page >= 1 and page <= PAGES) and page or 1
+end
+
+-- The game's stance bar (stealth, druid forms, warrior stances) overrides one bar of page 1
+-- per the GamepadStanceBarOverride CVar ("left", "right", or "bottom").
+local STANCE_BARS = { Page1LeftBar = "left", Page1RightBar = "right", Page1BottomBar = "bottom" }
+local STANCE_VALUES = { [2] = "left", [3] = "right", [4] = "bottom" }
+local BAR_KEY_BY_BASE = { [8] = "left", [16] = "right", [24] = "bottom" }
+
+function Assign.StanceBarKey()
+    local getCVar = (C_CVar and C_CVar.GetCVar) or GetCVar
+    if not getCVar then return nil end
+    local ok, raw = pcall(getCVar, "GamepadStanceBarOverride")
+    local value = ok and tonumber(raw) or nil
+    if not value then return nil end
+    local enum = Enum and Enum.GamepadStanceBarOverride
+    if not enum then return STANCE_VALUES[value] end
+    for name, bar in pairs(STANCE_BARS) do
+        if enum[name] == value then return bar end
+    end
+    return nil
 end
 
 -- The action slot of button `id` (1-4, 9-32) on a page of the pad's bar.
@@ -46,6 +341,30 @@ function Assign.Slot(page, id)
         and C_GamepadUI.GetFirstGamepadActionStorageSlotIndex()
     if not first then return nil end
     return first + (page - 1) * 28 + id - 1 - (id > 8 and 4 or 0)
+end
+
+-- Like Assign.Slot, but returns the stance bar's live action slot when a stance/form/stealth overrides this bar on page 1.
+function Assign.LiveSlot(page, id)
+    if page == 1 and id and id > 8 then
+        local base = math.floor((id - 1) / 8) * 8
+        local barKey = BAR_KEY_BY_BASE[base]
+        if barKey and barKey == Assign.StanceBarKey() then
+            local main = GamepadMainActionBarFrame
+            local bars = main and main.PageUnit and main.PageUnit.actionBars
+            local sbar = bars and bars.stanceBar
+            if sbar and sbar.isOverrideBarActive then
+                local quad = (id - 1) % 8 + 1
+                local group = sbar[quad <= 4 and "Left" or "Right"]
+                local idx = quad <= 4 and quad or (quad - 4)
+                local btn = group and group["ActionButton" .. idx]
+                if btn and not (UI.Secret and UI.Secret(btn.action))
+                    and type(btn.action) == "number" and btn.action > 0 then
+                    return btn.action
+                end
+            end
+        end
+    end
+    return Assign.Slot(page, id)
 end
 
 local function glyph(key, size)
@@ -77,16 +396,27 @@ local function paint()
     local base = heldBase() or placed and placed.base or 0
     panel.base = base
     for i, c in ipairs(panel.cells) do
-        -- alone the face buttons are the game's (jump and the rest), not slots
-        local usable = base > 0 or i <= 4
-        local slot = usable and Assign.Slot(panel.page, base + i)
-        local full = slot and HasAction(slot) or false
-        c.icon:SetTexture(full and GetActionTexture(slot) or nil)
+        local id = base + i
+        local bare = Assign.IsBare(id)
+        local full, icon
+        if bare then
+            full = Assign.GetBare(id) ~= nil
+            icon = full and Assign.BareIcon(id) or nil
+        else
+            local slot = Assign.LiveSlot(panel.page, id)
+            full = slot and HasAction(slot) or false
+            icon = full and GetActionTexture(slot) or nil
+        end
+        c.icon:SetTexture(icon)
         c.middle:SetShown(not full)
         c.corner:SetShown(full)
-        c:SetAlpha(usable and 1 or 0.25)
-        local lit = placed and placed.id == base + i and placed.page == panel.page
+        c:SetAlpha(1)
+        local lit = placed and placed.id == id and (bare or placed.page == panel.page)
         c.glow:SetShown(lit and true or false)
+    end
+    if panel.bareNote then
+        panel.bareNote:SetText(bareNoteText() .. " (right-click clears)")
+        panel.bareNote:SetShown(base == 0)
     end
     for _, chip in ipairs(panel.chips) do
         local on = chip.base == base
@@ -94,12 +424,14 @@ local function paint()
         chip.text:SetAlpha(on and 1 or 0.45)
     end
     if placed then
-        panel.status:SetText("Done:  " .. pressOf(placed.id) .. "  casts " .. panel.name)
+        local suffix = Assign.IsBare(placed.id) and (" (" .. bareNoteText():lower() .. ")") or ""
+        panel.status:SetText("Done:  " .. pressOf(placed.id) .. "  casts " .. panel.name .. suffix)
     elseif base > 0 then
         panel.status:SetText("Now press the button for " .. panel.name)
     else
-        panel.status:SetText("Hold " .. glyph("PADLTRIGGER", 26) .. " or " .. glyph("PADRTRIGGER", 26)
-            .. " and press a button, or use the D-pad alone")
+        panel.status:SetText("Hold " .. glyph("PADLTRIGGER", 26) .. " / " .. glyph("PADRTRIGGER", 26)
+            .. " or press D-pad / " .. glyph("PAD3", 24) .. " " .. glyph("PAD4", 24) .. " " .. glyph("PAD1", 24)
+            .. " (" .. bareNoteText():lower() .. "; click " .. glyph("PAD2", 24) .. ")")
     end
     panel.pageText:SetText(("%s  Page %d of %d  %s"):format(glyph("PADLSHOULDER", 22), panel.page, PAGES,
         glyph("PADRSHOULDER", 22)))
@@ -108,7 +440,15 @@ end
 -- Out of combat only. False when the game would not take the spell.
 local function place(id)
     if InCombatLockdown() then return false end
-    local slot = Assign.Slot(panel.page, id)
+    if Assign.IsBare(id) then
+        ClearCursor()
+        panel.pickUp()
+        local entry = Assign.ReadCursor()
+        ClearCursor()
+        if not entry then return false end
+        return Assign.SetBare(id, entry)
+    end
+    local slot = Assign.LiveSlot(panel.page, id)
     if not slot then return false end
     ClearCursor()
     panel.pickUp()
@@ -160,6 +500,7 @@ end
 local function down(self, key)
     local used = true
     local button = buttonOf(key)
+    local base = heldBase()
     if key == "PADLTRIGGER" or key == "PADRTRIGGER" then
         held[key] = true
         self.placed = nil
@@ -167,13 +508,16 @@ local function down(self, key)
         paint()
     elseif key == "PADLSHOULDER" or key == "PADRSHOULDER" then
         turn(key)
-    elseif button and (heldBase() or button <= 4) then
-        assign((heldBase() or 0) + button)
+    elseif button and base then
+        assign(base + button)
     elseif key == "PAD2" then
+        -- bare B stays Close so the panel can always be left with the pad; click B or use PadArrange to bind it
         self:Hide()
+    elseif button then
+        -- D-pad alone (1-4) uses Blizzard's bar; X/Y/A alone (5, 6, 8) use combat-only override slots
+        assign(button)
     else
-        -- the face buttons alone are not slots; the rest of the pad stays the game's
-        used = button ~= nil
+        used = false
     end
     if not InCombatLockdown() then self:SetPropagateKeyboardInput(not used) end
 end
@@ -207,9 +551,19 @@ local function cell(parent, i)
     local hover = c:CreateTexture(nil, "HIGHLIGHT")
     hover:SetAllPoints()
     hover:SetColorTexture(1, 0.85, 0.45, 0.25)
-    -- the mouse can point at the place as well
-    c:SetScript("OnClick", function()
-        if panel.base > 0 or i <= 4 then assign(panel.base + i) end
+    -- the mouse can point at the place as well; right-click clears a bare combat slot
+    c:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    c:SetScript("OnClick", function(_, mouseButton)
+        local id = panel.base + i
+        if mouseButton == "RightButton" then
+            if Assign.IsBare(id) and Assign.GetBare(id) and not InCombatLockdown() then
+                Assign.SetBare(id, nil)
+                panel.placed = nil
+                paint()
+            end
+            return
+        end
+        assign(id)
     end)
     return c
 end
@@ -260,6 +614,9 @@ local function build()
             -250 + place_[2] * (SLOT + 4))
         f.cells[i] = c
     end
+    f.bareNote = UI.Font(f, 11, "CENTER")
+    f.bareNote:SetPoint("TOP", f, "TOP", 145, -360)
+    f.bareNote:SetText(bareNoteText() .. " (right-click clears)")
 
     f.status = UI.Font(f, 17, "CENTER")
     f.status:SetPoint("BOTTOM", 0, 58)
@@ -391,4 +748,17 @@ function Assign.Attach(owner, focused)
     ear:Hide()
     ear:SetShown(not InCombatLockdown())
     return ear
+end
+
+bareEvents = CreateFrame("Frame")
+if bareEvents.RegisterEvent then
+    bareEvents:RegisterEvent("PLAYER_LOGIN")
+    bareEvents:SetScript("OnEvent", function(_, event)
+        if event == "PLAYER_LOGIN" or (event == "PLAYER_REGEN_ENABLED" and barePending) then
+            Assign.ApplyBare()
+        end
+    end)
+end
+if MonraGamepad and MonraGamepad.OnStyleChanged then
+    MonraGamepad.OnStyleChanged(function() Assign.ApplyBare() end)
 end

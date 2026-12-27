@@ -13,17 +13,32 @@ local P = UI.Painted
 local Paddles = {}
 UI.Paddles = Paddles
 
+-- WoW's PADPADDLE1-4 follow SDL order (matches ControllerForever & EasyController):
+-- P1 upper right (R4), P2 upper left (L4), P3 lower right (R5), P4 lower left (L5).
 local SLOTS = {
-    { id = "L4", label = "Back paddle L4", defaultKey = "PADPADDLE1" },
-    { id = "R4", label = "Back paddle R4", defaultKey = "PADPADDLE2" },
-    { id = "L5", label = "Back paddle L5", defaultKey = "PADPADDLE3" },
-    { id = "R5", label = "Back paddle R5", defaultKey = "PADPADDLE4" },
+    { id = "L4", label = "Back paddle L4", defaultKey = "PADPADDLE2" },
+    { id = "R4", label = "Back paddle R4", defaultKey = "PADPADDLE1" },
+    { id = "L5", label = "Back paddle L5", defaultKey = "PADPADDLE4" },
+    { id = "R5", label = "Back paddle R5", defaultKey = "PADPADDLE3" },
 }
 Paddles.SLOTS = SLOTS
 
 -- Keep KEYS / default-key aliases for callers that address slots by PADPADDLE1..4.
 local KEYS = { "PADPADDLE1", "PADPADDLE2", "PADPADDLE3", "PADPADDLE4" }
 Paddles.KEYS = KEYS
+
+-- WoW Forever triggers emulate Shift/Ctrl/Alt (GamePadEmulateShift/Ctrl/Alt), so a paddle pressed while
+-- holding LT or RT arrives as e.g. SHIFT-PADPADDLE1. Bind all 8 modifier combinations on unprefixed keys.
+local MOD_PREFIXES = {
+    "", "SHIFT-", "CTRL-", "ALT-",
+    "CTRL-SHIFT-", "ALT-SHIFT-", "ALT-CTRL-", "ALT-CTRL-SHIFT-",
+}
+Paddles.MOD_PREFIXES = MOD_PREFIXES
+
+-- TOGGLEPINGSYSTEM leaves a full-screen listener stuck waiting for a second tap; TOGGLEPINGLISTENER is safe.
+local COMMAND_REMAP = {
+    TOGGLEPINGSYSTEM = "TOGGLEPINGLISTENER",
+}
 
 local SLOT_BY_ID = {}
 local SLOT_BY_DEFAULT_KEY = {}
@@ -33,10 +48,10 @@ for _, slot in ipairs(SLOTS) do
 end
 
 -- Gamepad-context commands that ClearOverrideBindings fails to clear on face buttons (Blizzard_Gamepad/Bindings.xml).
+-- TOGGLEPINGSYSTEM is safely remapped to TOGGLEPINGLISTENER instead of blocked.
 local BLOCKED_COMMANDS = {
     OPENRADIAL = true,
     TOGGLEUIFOCUS = true,
-    TOGGLEPINGSYSTEM = true,
     GAMEPADLEFTMOD = true,
     GAMEPADRIGHTMOD = true,
     GAMEPADLEFTTARGETMODIFIER = true,
@@ -49,10 +64,14 @@ local IGNORED_CAPTURE_KEYS = {
     UNKNOWN = true,
 }
 
--- Of the controller's own buttons only the back paddles may be learned; B leaves the popup.
+local CAPTURE_TIMEOUT = 15
+
+-- Of the controller's own buttons only the back paddles (and spare PAD5/PAD6) may be learned; B leaves the popup.
 local function learnable(key)
-    if IGNORED_CAPTURE_KEYS[key] then return false end
-    return not key:find("^PAD") or key:find("^PADPADDLE%d$") ~= nil
+    if type(key) ~= "string" or key == "" or IGNORED_CAPTURE_KEYS[key] then return false end
+    local base = key:match("([^%-]+)$") or key
+    if IGNORED_CAPTURE_KEYS[base] then return false end
+    return not base:find("^PAD") or base:find("^PADPADDLE%d$") ~= nil or base == "PAD5" or base == "PAD6"
 end
 
 local PRESETS = {
@@ -80,10 +99,74 @@ Paddles.PRESETS = PRESETS
 local byId = {}
 for _, preset in ipairs(PRESETS) do byId[preset.id] = preset end
 
-local owner, captureFrame, captureText, captureTarget, captureDone
+local owner, mapOwner, moHeader, captureFrame, captureText, captureHint, captureTarget, captureDone
+local captureCandidate, captureTimer
 local uiButtons = {}
 local secureButtons = {}
 local pending = false
+local mapBound = false
+local hookedEdit = false
+local hookedPopups = false
+local hookedPanels = false
+local hookedFrames = setmetatable({}, { __mode = "k" })
+local mapCombat = false
+local pendingSignals = {}
+
+local POPUP_FRAMES = {
+    "StaticPopup1", "StaticPopup2", "StaticPopup3", "StaticPopup4",
+    "ReadyCheckFrame", "GuildInviteFrame",
+    "LFGDungeonReadyPopup", "LFGDungeonReadyDialog", "LFGDungeonReadyStatus",
+    "LFGInvitePopup", "LFGListInviteDialog",
+    "PVPReadyDialog", "PVPReadyPopup",
+    "GameMenuFrame", "TradeFrame", "MonraBagFrame",
+    "GamepadRadial", "LootFrame", "QuestFrame", "GossipFrame",
+    "MerchantFrame", "StackSplitFrame", "SettingsPanel",
+    "WorldMapFrame", "ContainerFrameCombinedBags", "CharacterFrame", "PlayerSpellsFrame",
+    "MonraKeyboardFrame", "QuestTrackerProAsk",
+}
+
+-- Event -> signal slot and duration (seconds), nil duration clears the signal.
+-- Covers WoW Forever popups even if a notification uses a custom frame name.
+local SIGNAL_EVENTS = {
+    PARTY_INVITE_REQUEST = { "party", 65 },
+    PARTY_INVITE_CANCEL = { "party" },
+    GROUP_JOINED = { "party" },
+    GUILD_INVITE_REQUEST = { "guild", 65 },
+    GUILD_INVITE_CANCEL = { "guild" },
+    READY_CHECK = { "ready", 35 },
+    READY_CHECK_FINISHED = { "ready" },
+    LFG_PROPOSAL_SHOW = { "lfg", 45 },
+    LFG_PROPOSAL_FAILED = { "lfg" },
+    LFG_PROPOSAL_SUCCEEDED = { "lfg" },
+    LFG_ROLE_CHECK_SHOW = { "role", 45 },
+    LFG_ROLE_CHECK_HIDE = { "role" },
+    TRADE_REQUEST = { "trade", 30 },
+    TRADE_REQUEST_CANCEL = { "trade" },
+    TRADE_SHOW = { "trade" },
+    TRADE_CLOSED = { "trade" },
+    DUEL_REQUESTED = { "duel", 30 },
+    DUEL_FINISHED = { "duel" },
+    DUEL_INBOUNDS = { "duel" },
+    CONFIRM_SUMMON = { "summon", 125 },
+    CANCEL_SUMMON = { "summon" },
+    RESURRECT_REQUEST = { "rez", 65 },
+    PLAYER_ALIVE = { "rez" },
+    PLAYER_UNGHOST = { "rez" },
+    NEW_MATCHMAKING_PARTY_INVITE = { "mm", 65 },
+}
+
+-- Popup dialog `which` values paired with signals so closing the dialog restores PADBACK immediately.
+local WHICH_SIGNAL = {
+    PARTY_INVITE = "party",
+    PARTY_INVITE_XREALM = "party",
+    GUILD_INVITE = "guild",
+    CONFIRM_SUMMON = "summon",
+    RESURRECT = "rez",
+    RESURRECT_NO_TIMER = "rez",
+    RESURRECT_NO_SICKNESS = "rez",
+    DUEL_REQUESTED = "duel",
+    DEATH = "rez",
+}
 
 local function normalizeSlot(idOrKey)
     if SLOT_BY_ID[idOrKey] then return idOrKey end
@@ -162,6 +245,64 @@ function Paddles.IsBlockedCommand(cmd)
     return BLOCKED_COMMANDS[upper] == true or upper:match("^GAMEPADACTIONBUTTON%d+$") ~= nil
 end
 
+-- Returns the binding occupying `key` in either normal overrides or GamepadModeInGameCore, or nil.
+function Paddles.CoreBindingOf(key)
+    if type(key) ~= "string" or key == "" then return nil end
+    if type(_G.GetBindingAction) == "function" then
+        local ok, action = pcall(_G.GetBindingAction, key, true)
+        if ok and type(action) == "string" and action ~= "" then return action end
+    end
+    local kb = _G.C_KeyBindings
+    local ctx = _G.Enum and _G.Enum.BindingContext and _G.Enum.BindingContext.GamepadModeInGameCore
+    if type(kb) == "table" and type(kb.GetBindingByKey) == "function" and ctx ~= nil then
+        local ok, action = pcall(kb.GetBindingByKey, key, ctx)
+        if ok and type(action) == "string" and action ~= "" then return action end
+    end
+    return nil
+end
+
+local function bindWithMods(targetOwner, priority, key, target, isClick)
+    if type(key) ~= "string" or key == "" then return end
+    local prefixes = key:find("%-") and { "" } or MOD_PREFIXES
+    for _, prefix in ipairs(prefixes) do
+        local combo = prefix .. key
+        if isClick then
+            SetOverrideBindingClick(targetOwner, priority, combo, target, "LeftButton")
+        else
+            SetOverrideBinding(targetOwner, priority, combo, target)
+        end
+    end
+end
+
+-- Matches WoW's enableMouseoverCast on secure paddle spells/items (helpful/harmful units under the cursor).
+local MOUSEOVER_SNIPPET = [[
+    local mo = self:GetAttribute("monra-mo")
+    local unit
+    if mo and UnitExists("mouseover") and (self:GetAttribute("monra-mo-any") or IsModifiedClick("MOUSEOVERCAST")) then
+        if (mo == "help" and PlayerCanAssist("mouseover")) or (mo == "harm" and PlayerCanAttack("mouseover")) then
+            unit = "mouseover"
+        end
+    end
+    self:SetAttribute("unit", unit)
+]]
+
+local function mouseoverKind(kind, value)
+    if not (type(_G.GetCVarBool) == "function" and _G.GetCVarBool("enableMouseoverCast")) then return nil end
+    if not value then return nil end
+    if kind == "spell" and _G.C_Spell then
+        local okH, help = pcall(_G.C_Spell.IsSpellHelpful, value)
+        if okH and help then return "help" end
+        local okD, harm = pcall(_G.C_Spell.IsSpellHarmful, value)
+        if okD and harm then return "harm" end
+    elseif kind == "item" and _G.C_Item then
+        local okH, help = pcall(_G.C_Item.IsHelpfulItem, value)
+        if okH and help then return "help" end
+        local okD, harm = pcall(_G.C_Item.IsHarmfulItem, value)
+        if okD and harm then return "harm" end
+    end
+    return nil
+end
+
 local function makeUIButton(slotId)
     local name = "MonraUIPaddleUIBtn_" .. slotId
     local b = CreateFrame("Button", name, UIParent)
@@ -182,6 +323,12 @@ local function makeSecureButton(slotId)
     b:SetSize(1, 1)
     b:SetPoint("TOPLEFT", UIParent, "TOPLEFT", -30, 30)
     b:RegisterForClicks("AnyDown", "AnyUp")
+    if type(_G.SecureHandlerWrapScript) == "function" then
+        if not moHeader then
+            moHeader = CreateFrame("Frame", "MonraUIPaddleMOHeader", UIParent, "SecureHandlerBaseTemplate")
+        end
+        pcall(_G.SecureHandlerWrapScript, b, "OnClick", moHeader, MOUSEOVER_SNIPPET)
+    end
     secureButtons[slotId] = b
     return b
 end
@@ -192,6 +339,241 @@ local function clearSecure(b)
     b:SetAttribute("spell", nil)
     b:SetAttribute("item", nil)
     b:SetAttribute("macrotext", nil)
+    b:SetAttribute("monra-mo", nil)
+    b:SetAttribute("monra-mo-any", nil)
+    b:SetAttribute("unit", nil)
+end
+
+local function inGamepadStyle()
+    local style = _G.C_InputInterfaceStyle
+    local types = _G.Enum and _G.Enum.InputDeviceInterfaceType
+    if type(style) == "table" and type(style.GetCurrentStyle) == "function"
+        and type(types) == "table" and types.Gamepad ~= nil then
+        local ok, current = pcall(style.GetCurrentStyle)
+        if ok then return current == types.Gamepad end
+    end
+    return false
+end
+
+local function smartUsesPadBack()
+    local S = UI.SmartTriggers
+    if not (S and S.Enabled and S.Enabled()) then return false end
+    local slot = S.Slot and S.Slot("PADBACK")
+    return slot ~= nil and ((slot.tap and slot.tap ~= "none") or (slot.hold and slot.hold ~= "none")) and true or false
+end
+
+local function editModeOpen()
+    local E = _G.MonraEditMode
+    return type(E) == "table" and type(E.IsOpen) == "function" and E.IsOpen() == true
+end
+
+function Paddles.ViewMap()
+    return UI.DB().viewMap ~= false
+end
+
+local function hasPendingSignal()
+    local now = GetTime and GetTime() or 0
+    for key, expires in pairs(pendingSignals) do
+        if expires > now then return true end
+        pendingSignals[key] = nil
+    end
+    return false
+end
+
+local function popupWaiting()
+    if hasPendingSignal() then return true end
+    local mg = _G.MonraGamepad
+    if type(mg) == "table" and type(mg.IsGameUIFocused) == "function" then
+        local okF, focused = pcall(mg.IsGameUIFocused, nil, false)
+        if okF and focused == true then return true end
+    end
+    if type(_G.StaticPopup_ForEachShownDialog) == "function" then
+        local shown = false
+        pcall(_G.StaticPopup_ForEachShownDialog, function() shown = true end)
+        if shown then return true end
+    end
+    for _, name in ipairs(POPUP_FRAMES) do
+        local f = _G[name]
+        if f then
+            local okV, vis = true, false
+            if type(f.IsForbidden) == "function" then
+                local okF, forb = pcall(f.IsForbidden, f)
+                if not okF or forb then okV = false end
+            end
+            if okV then
+                if type(f.IsVisible) == "function" then
+                    okV, vis = pcall(f.IsVisible, f)
+                elseif type(f.IsShown) == "function" then
+                    okV, vis = pcall(f.IsShown, f)
+                end
+                if okV and vis then return true end
+            end
+        end
+    end
+    local mp = _G.MonraPopup
+    if type(mp) == "table" and type(mp.Asking) == "function" then
+        local ok, asking = pcall(mp.Asking)
+        if ok and asking == true then return true end
+    end
+    return false
+end
+
+-- View is the game's own there: it opens the raid manager in a group and returns to an open window
+local function gameUsesView()
+    local raid = _G.CompactRaidFrameManager
+    if raid and raid.IsShown and raid:IsShown() then return true end
+    local controls = _G.GamepadMode and _G.GamepadMode.FrameControlsManager
+    if not (controls and controls.GetShownFrameCount) then return false end
+    local ok, count = pcall(controls.GetShownFrameCount, controls)
+    return ok and (count or 0) > 0
+end
+
+local function recheckViewMap()
+    if not mapOwner then return end
+    if InCombatLockdown() then return end
+    local want = Paddles.ViewMap() and inGamepadStyle() and not mapCombat and not editModeOpen()
+        and not popupWaiting() and not gameUsesView() and not smartUsesPadBack() and not Paddles.Uses("PADBACK")
+    if want == mapBound then return end
+    ClearOverrideBindings(mapOwner)
+    mapBound = want
+    if want then
+        SetOverrideBinding(mapOwner, true, "PADBACK", "TOGGLEWORLDMAP")
+    end
+end
+
+local function hookPopupFrames()
+    for _, name in ipairs(POPUP_FRAMES) do
+        local f = _G[name]
+        if f and not hookedFrames[f] and type(f.HookScript) == "function" then
+            hookedFrames[f] = true
+            pcall(f.HookScript, f, "OnShow", function()
+                recheckViewMap()
+            end)
+            pcall(f.HookScript, f, "OnHide", function(self)
+                local sig = self and self.which and WHICH_SIGNAL[self.which]
+                if sig then pendingSignals[sig] = nil end
+                if _G.C_Timer and _G.C_Timer.After then
+                    _G.C_Timer.After(0, recheckViewMap)
+                else
+                    recheckViewMap()
+                end
+            end)
+        end
+    end
+    if not hookedPopups and type(_G.hooksecurefunc) == "function" then
+        hookedPopups = true
+        if type(_G.StaticPopup_Show) == "function" then
+            pcall(_G.hooksecurefunc, "StaticPopup_Show", function()
+                hookPopupFrames()
+                recheckViewMap()
+            end)
+        end
+        if type(_G.StaticPopup_Hide) == "function" then
+            pcall(_G.hooksecurefunc, "StaticPopup_Hide", function(which)
+                local sig = which and WHICH_SIGNAL[which]
+                if sig then pendingSignals[sig] = nil end
+                if _G.C_Timer and _G.C_Timer.After then
+                    _G.C_Timer.After(0, recheckViewMap)
+                else
+                    recheckViewMap()
+                end
+            end)
+        end
+    end
+end
+
+local function onViewMapEvent(_, event)
+    if event == "PLAYER_REGEN_DISABLED" then
+        -- Last moment before combat lockdown: release PADBACK so mid-combat invites, rez and ready checks work.
+        mapCombat = true
+        recheckViewMap()
+        return
+    elseif event == "PLAYER_REGEN_ENABLED" then
+        mapCombat = false
+        hookPopupFrames()
+        recheckViewMap()
+        return
+    elseif event == "INPUT_DEVICE_INTERFACE_TRANSITION" then
+        hookPopupFrames()
+        Paddles.Apply()
+        return
+    elseif event == "GROUP_ROSTER_UPDATE" then
+        -- the raid manager shows or hides on this same event, maybe after us
+        if _G.C_Timer and _G.C_Timer.After then _G.C_Timer.After(0, recheckViewMap) else recheckViewMap() end
+        return
+    end
+    local info = SIGNAL_EVENTS[event]
+    if info then
+        local key, dur = info[1], info[2]
+        if dur then
+            local now = GetTime and GetTime() or 0
+            local expires = now + dur
+            pendingSignals[key] = expires
+            if _G.C_Timer and _G.C_Timer.After then
+                _G.C_Timer.After(dur + 0.1, function()
+                    if pendingSignals[key] == expires then
+                        pendingSignals[key] = nil
+                        recheckViewMap()
+                    end
+                end)
+                _G.C_Timer.After(0.05, function()
+                    hookPopupFrames()
+                    recheckViewMap()
+                end)
+            end
+        else
+            pendingSignals[key] = nil
+        end
+        hookPopupFrames()
+        recheckViewMap()
+    end
+end
+
+local function applyViewMap()
+    if not mapOwner then
+        mapOwner = CreateFrame("Frame", "MonraUIViewMapOwner", UIParent)
+        mapOwner:SetScript("OnEvent", onViewMapEvent)
+        if mapOwner.RegisterEvent then
+            pcall(mapOwner.RegisterEvent, mapOwner, "INPUT_DEVICE_INTERFACE_TRANSITION")
+            pcall(mapOwner.RegisterEvent, mapOwner, "PLAYER_REGEN_DISABLED")
+            pcall(mapOwner.RegisterEvent, mapOwner, "PLAYER_REGEN_ENABLED")
+            pcall(mapOwner.RegisterEvent, mapOwner, "GROUP_ROSTER_UPDATE")
+            for eventName in pairs(SIGNAL_EVENTS) do
+                pcall(mapOwner.RegisterEvent, mapOwner, eventName)
+            end
+        end
+    end
+    if not hookedEdit and type(_G.MonraEditMode) == "table" and type(_G.MonraEditMode.OnToggle) == "function" then
+        hookedEdit = true
+        _G.MonraEditMode.OnToggle(function() recheckViewMap() end)
+    end
+    if not hookedPanels and type(_G.hooksecurefunc) == "function" then
+        hookedPanels = true
+        local function scheduleRecheck()
+            if _G.C_Timer and _G.C_Timer.After then
+                _G.C_Timer.After(0, recheckViewMap)
+            else
+                recheckViewMap()
+            end
+        end
+        if type(_G.ShowUIPanel) == "function" then
+            pcall(_G.hooksecurefunc, "ShowUIPanel", scheduleRecheck)
+        end
+        if type(_G.HideUIPanel) == "function" then
+            pcall(_G.hooksecurefunc, "HideUIPanel", scheduleRecheck)
+        end
+    end
+    hookPopupFrames()
+    recheckViewMap()
+end
+
+function Paddles.SetViewMap(on)
+    UI.DB().viewMap = on and true or false
+    local applied = Paddles.Apply()
+    if not applied and InCombatLockdown() then
+        UI.Say("View / Back map binding saved; will apply after combat.")
+    end
+    return true
 end
 
 function Paddles.Apply()
@@ -224,34 +606,42 @@ function Paddles.Apply()
         if sec then clearSecure(sec) end
         if key and preset then
             if preset.bind and not Paddles.IsBlockedCommand(preset.bind) then
-                SetOverrideBinding(owner, true, key, preset.bind)
+                bindWithMods(owner, true, key, COMMAND_REMAP[preset.bind] or preset.bind, false)
             elseif preset.run then
                 local b = uiButtons[slotId] or makeUIButton(slotId)
-                SetOverrideBindingClick(owner, true, key, b:GetName(), "LeftButton")
+                bindWithMods(owner, true, key, b:GetName(), true)
             elseif preset.custom and type(value) == "string" and value ~= "" then
                 if cfg.action == "bind" then
                     -- a CLICK binding names a button, and those names keep their case
                     local cmd = value:match("^[Cc][Ll][Ii][Cc][Kk] ") and ("CLICK " .. value:sub(7)) or value:upper()
                     if not Paddles.IsBlockedCommand(cmd) then
-                        SetOverrideBinding(owner, true, key, cmd)
+                        bindWithMods(owner, true, key, COMMAND_REMAP[cmd] or cmd, false)
                     end
                 else
                     sec = sec or makeSecureButton(slotId)
+                    local moKind = nil
                     if cfg.action == "spell" then
                         sec:SetAttribute("type", "spell")
                         sec:SetAttribute("spell", value)
+                        moKind = mouseoverKind("spell", value)
                     elseif cfg.action == "item" then
                         sec:SetAttribute("type", "item")
                         sec:SetAttribute("item", value)
+                        moKind = mouseoverKind("item", value)
                     elseif cfg.action == "macro" then
                         sec:SetAttribute("type", "macro")
                         sec:SetAttribute("macrotext", (value:gsub("\\n", "\n")))
                     end
-                    SetOverrideBindingClick(owner, true, key, sec:GetName(), "LeftButton")
+                    sec:SetAttribute("monra-mo", moKind)
+                    local mod = type(_G.GetModifiedClick) == "function" and _G.GetModifiedClick("MOUSEOVERCAST") or nil
+                    sec:SetAttribute("monra-mo-any", (mod == nil or mod == "NONE") or nil)
+                    bindWithMods(owner, true, key, sec:GetName(), true)
                 end
             end
         end
     end
+    applyViewMap()
+    if UI.SmartTriggers and UI.SmartTriggers.Refresh then UI.SmartTriggers.Refresh() end
     return true
 end
 
@@ -288,7 +678,7 @@ function Paddles.SetKey(idOrKey, newKey)
     if not slotId then return false end
     local defaultKey = SLOT_BY_ID[slotId].defaultKey
     local normalized = (newKey == nil or newKey == "") and defaultKey or tostring(newKey):upper()
-    if IGNORED_CAPTURE_KEYS[normalized] then return false end
+    if not learnable(normalized) then return false end
     local oldKey = Paddles.KeyOf(slotId)
     for _, other in ipairs(SLOTS) do
         if other.id ~= slotId and Paddles.KeyOf(other.id) == normalized then
@@ -309,11 +699,22 @@ end
 ---------------------------------------------------------------------------
 -- Key learning popup: enables keyboard/gamepad listening ONLY while open.
 ---------------------------------------------------------------------------
+local function cancelCaptureTimer()
+    if captureTimer and captureTimer.Cancel then
+        captureTimer:Cancel()
+    end
+    captureTimer = nil
+end
+
 local function stopCapture(key)
+    cancelCaptureTimer()
     local target = captureTarget
     local cb = captureDone
-    captureTarget, captureDone = nil, nil
+    captureTarget, captureDone, captureCandidate = nil, nil, nil
     if captureFrame then
+        if not InCombatLockdown() and captureFrame.SetPropagateKeyboardInput then
+            pcall(captureFrame.SetPropagateKeyboardInput, captureFrame, true)
+        end
         captureFrame:EnableKeyboard(false)
         if captureFrame.EnableGamePadButton then
             pcall(captureFrame.EnableGamePadButton, captureFrame, false)
@@ -328,13 +729,57 @@ local function stopCapture(key)
     if cb then cb(target, key) end
 end
 
+local function formatUsedWarning(key)
+    local used = Paddles.CoreBindingOf(key)
+    if not used then return "" end
+    local named = _G["BINDING_NAME_" .. used]
+    local label = (type(named) == "string" and named ~= "") and named or used:match("^CLICK ([^:]+)") or used
+    return "\n|cffff8800Already used for: " .. label .. "|r"
+end
+
+local function resetCaptureTimer()
+    cancelCaptureTimer()
+    if _G.C_Timer and _G.C_Timer.NewTimer then
+        captureTimer = _G.C_Timer.NewTimer(CAPTURE_TIMEOUT, function()
+            captureTimer = nil
+            if captureTarget then
+                stopCapture(nil)
+                UI.Say("Button learning timed out.")
+            end
+        end)
+    end
+end
+
+local function handleCapturePress(rawKey)
+    if not captureTarget or not learnable(rawKey) then return end
+    local key = rawKey:upper()
+    resetCaptureTimer()
+    if captureCandidate == key then
+        stopCapture(key)
+    else
+        captureCandidate = key
+        if captureText then
+            captureText:SetText("Press " .. key .. " again to bind to " .. SLOT_BY_ID[captureTarget].label
+                .. formatUsedWarning(key))
+        end
+    end
+end
+
+local function makeChord(key)
+    if type(_G.CreateKeyChordStringUsingMetaKeyState) == "function" then
+        local ok, chord = pcall(_G.CreateKeyChordStringUsingMetaKeyState, key)
+        if ok and type(chord) == "string" and chord ~= "" then return chord end
+    end
+    return key
+end
+
 function Paddles.CancelCapture()
     stopCapture(nil)
 end
 
 local function buildCapture()
     captureFrame = CreateFrame("Frame", "MonraUIPaddleCapture", UIParent)
-    captureFrame:SetSize(360, 126)
+    captureFrame:SetSize(400, 146)
     captureFrame:SetPoint("CENTER", 0, 80)
     captureFrame:SetFrameStrata("FULLSCREEN_DIALOG")
     captureFrame:EnableMouse(true)
@@ -352,21 +797,28 @@ local function buildCapture()
     title:SetText("Learn button key")
 
     captureText = P.words(captureFrame, 12, P.TEXT, false, "CENTER")
-    captureText:SetPoint("CENTER", 0, -2)
+    captureText:SetPoint("CENTER", 0, 2)
 
-    local hint = P.words(captureFrame, 10.5, P.MUTED, false, "CENTER")
-    hint:SetPoint("BOTTOM", 0, 14)
-    hint:SetText("Works with PADPADDLE1-4 and Steam Input keys (F13-F16). Esc or B cancels.")
+    captureHint = P.words(captureFrame, 10.5, P.MUTED, false, "CENTER")
+    captureHint:SetPoint("BOTTOM", 0, 14)
+    captureHint:SetText("PADPADDLE1-4, Steam keys (F13-F16, chords), Mouse3-5. Press twice to confirm. Esc/B cancels.")
 
     captureFrame:SetScript("OnKeyDown", function(_, key)
         if key == "ESCAPE" then return stopCapture(nil) end
-        if not learnable(key) then return end
-        stopCapture(key)
+        -- Guard against duplicate delivery when a gamepad button also fires OnKeyDown.
+        if type(key) == "string" and key:find("^PAD") then return end
+        handleCapturePress(makeChord(key))
     end)
     captureFrame:SetScript("OnGamePadButtonDown", function(_, button)
         if button == "PAD2" then return stopCapture(nil) end
-        if not learnable(button) then return end
-        stopCapture(button)
+        handleCapturePress(button)
+    end)
+    captureFrame:SetScript("OnMouseDown", function(_, button)
+        local num = button == "MiddleButton" and "3" or (type(button) == "string" and button:match("^Button(%d+)$"))
+        if num then handleCapturePress(makeChord("BUTTON" .. num)) end
+    end)
+    captureFrame:SetScript("OnHide", function()
+        if captureTarget then stopCapture(nil) end
     end)
     captureFrame:RegisterEvent("PLAYER_REGEN_DISABLED")
     captureFrame:SetScript("OnEvent", function()
@@ -387,12 +839,17 @@ function Paddles.StartCapture(idOrKey, onDone)
     if not captureFrame then buildCapture() end
     captureTarget = slotId
     captureDone = onDone
+    captureCandidate = nil
     captureText:SetText("Press the key for " .. SLOT_BY_ID[slotId].label .. "...")
     captureFrame:Show()
+    if captureFrame.SetPropagateKeyboardInput then
+        pcall(captureFrame.SetPropagateKeyboardInput, captureFrame, false)
+    end
     captureFrame:EnableKeyboard(true)
     if captureFrame.EnableGamePadButton then
         pcall(captureFrame.EnableGamePadButton, captureFrame, true)
     end
+    resetCaptureTimer()
     return true
 end
 
@@ -412,12 +869,19 @@ end
 function Paddles.Command(rest)
     local slotId, action, value = rest:match("^(%S+)%s*(%S*)%s*(.*)$")
     if not slotId or slotId == "" then
-        UI.Say("Paddles: " .. Paddles.Describe())
+        UI.Say("Paddles: " .. Paddles.Describe() .. " | viewmap: " .. (Paddles.ViewMap() and "on" or "off"))
+        return
+    end
+    if slotId:lower() == "viewmap" then
+        action = (action or ""):lower()
+        local on = action == "on" or (action ~= "off" and not Paddles.ViewMap())
+        Paddles.SetViewMap(on)
+        UI.Say("View / Back button -> World Map: " .. (on and "on" or "off"))
         return
     end
     slotId = slotId:upper()
     if not normalizeSlot(slotId) then
-        UI.Say("/mui paddle L4|R4|L5|R5 learn | reset | <preset> | spell/item/macro/bind <value>")
+        UI.Say("/mui paddle viewmap on|off | L4|R4|L5|R5 learn | reset | <preset> | spell/item/macro/bind <value>")
         return
     end
     action = (action or ""):lower()

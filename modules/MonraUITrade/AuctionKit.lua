@@ -175,7 +175,8 @@ end
 ---------------------------------------------------------------------------
 -- A field on ink
 ---------------------------------------------------------------------------
--- opts: letters, numeric, coin (1 copper, 2 silver, 3 gold), left, changed(box), enter(box)
+-- opts: letters, numeric, coin (1 copper, 2 silver, 3 gold), left, framed (a box that can be seen on dark paint),
+-- changed(box), enter(box)
 function A.field(parent, x, y, width, opts)
     opts = opts or {}
     local holder = CreateFrame("Frame", nil, parent)
@@ -183,6 +184,15 @@ function A.field(parent, x, y, width, opts)
     local back = holder:CreateTexture(nil, "BACKGROUND")
     back:SetTexture(MEDIA .. "ink.tga")
     back:SetAllPoints()
+    if opts.framed then
+        back:Hide()
+        local fill = slice(holder, "box6.tga", 9, "BACKGROUND", 1)
+        fill:SetAllPoints()
+        fill:SetVertexColor(0.03, 0.028, 0.025, 0.95)
+        local line = slice(holder, "box6line.tga", 9, "BORDER", 0)
+        line:SetAllPoints()
+        line:SetVertexColor(0.91, 0.76, 0.38, 0.75)
+    end
     local box = CreateFrame("EditBox", nil, holder)
     box:SetPoint("TOPLEFT", opts.left and 22 or 8, -4)
     box:SetPoint("BOTTOMRIGHT", opts.coin and -26 or -10, 4)

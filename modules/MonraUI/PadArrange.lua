@@ -7,7 +7,7 @@ UI.PadArrange = Arrange
 
 local KEYS = { "PADDLEFT", "PADDUP", "PADDRIGHT", "PADDDOWN", "PAD3", "PAD4", "PAD2", "PAD1" }
 local PLACE = { { -1, 0 }, { 0, 1 }, { 1, 0 }, { 0, -1 } }
--- where each layer stands; alone, only the D-pad holds icons
+-- where each layer stands; alone, X/Y/B/A are combat-only override slots
 local GROUPS = {
     { base = 8, keys = { "PADLTRIGGER" }, x = 30, y = -74 },
     { base = 16, keys = { "PADRTRIGGER" }, x = 390, y = -74 },
@@ -31,7 +31,10 @@ local function currentPage()
     return (page >= 1 and page <= PAGES) and page or 1
 end
 
-local function slotOf(cell) return UI.PadAssign.Slot(window.page, cell.id) end
+local function slotOf(cell)
+    if UI.PadAssign.LiveSlot then return UI.PadAssign.LiveSlot(window.page, cell.id) end
+    return UI.PadAssign.Slot(window.page, cell.id)
+end
 
 -- The carried icon rides over the place the pad or the pointer is on.
 local function ghost()
@@ -47,10 +50,17 @@ end
 local function paint()
     local carry = window.carry
     for _, cell in ipairs(window.cells) do
-        local slot = slotOf(cell)
-        local full = slot and HasAction(slot) or false
-        local source = carry ~= nil and carry.slot == slot
-        cell.icon:SetTexture(full and GetActionTexture(slot) or nil)
+        local full, icon
+        if UI.PadAssign.IsBare(cell.id) then
+            full = UI.PadAssign.GetBare(cell.id) ~= nil
+            icon = full and UI.PadAssign.BareIcon(cell.id) or nil
+        else
+            local slot = slotOf(cell)
+            full = slot and HasAction(slot) or false
+            icon = full and GetActionTexture(slot) or nil
+        end
+        local source = carry ~= nil and carry.id == cell.id
+        cell.icon:SetTexture(icon)
         cell.icon:SetAlpha(source and 0.35 or 1)
         cell.glow:SetShown(source)
         cell.middle:SetShown(not full)
@@ -65,25 +75,82 @@ local function paint()
 end
 
 local function take(cell)
-    local slot = slotOf(cell)
-    if slot and HasAction(slot) then window.carry = { slot = slot, icon = GetActionTexture(slot) } end
+    if UI.PadAssign.IsBare(cell.id) then
+        local entry = UI.PadAssign.GetBare(cell.id)
+        if entry then window.carry = { id = cell.id, bare = true, entry = entry, icon = UI.PadAssign.BareIcon(cell.id) } end
+    else
+        local slot = slotOf(cell)
+        if slot and HasAction(slot) then
+            window.carry = { id = cell.id, slot = slot, icon = GetActionTexture(slot) }
+        end
+    end
     paint()
 end
 
 local function drop(cell)
-    local carry, slot = window.carry, slotOf(cell)
-    if not carry or not slot or InCombatLockdown() then return end
+    local carry = window.carry
+    if not carry or InCombatLockdown() then return end
     window.carry = nil
-    if carry.slot ~= slot then
-        ClearCursor()
-        PickupAction(carry.slot)
-        if GetCursorInfo() then
-            PlaceAction(slot)
-            -- the other icon goes where ours was, or ours back when the game would not take it
-            if GetCursorInfo() then PlaceAction(carry.slot) end
+    local targetBare = UI.PadAssign.IsBare(cell.id)
+    if carry.id ~= cell.id then
+        if carry.bare and targetBare then
+            local other = UI.PadAssign.GetBare(cell.id)
+            UI.PadAssign.SetBare(cell.id, carry.entry)
+            UI.PadAssign.SetBare(carry.id, other)
+        elseif carry.bare and not targetBare then
+            local slot = slotOf(cell)
+            if slot then
+                local hadAction = HasAction(slot)
+                ClearCursor()
+                UI.PadAssign.PickUpEntry(carry.entry)
+                if GetCursorInfo() then
+                    PlaceAction(slot)
+                    local displaced = UI.PadAssign.ReadCursor()
+                    if hadAction and not displaced then
+                        -- Displaced action is unsupported in bare slots (mount/flyout/set); restore it.
+                        PlaceAction(slot)
+                        ClearCursor()
+                        UI.Say("That action cannot be moved to a bare face button.")
+                    else
+                        ClearCursor()
+                        UI.PadAssign.SetBare(carry.id, displaced)
+                    end
+                else
+                    UI.Say("That icon could not be moved.")
+                end
+            end
+        elseif not carry.bare and targetBare then
             ClearCursor()
+            PickupAction(carry.slot)
+            local moved = UI.PadAssign.ReadCursor()
+            if moved then
+                local displaced = UI.PadAssign.GetBare(cell.id)
+                UI.PadAssign.SetBare(cell.id, moved)
+                ClearCursor()
+                if displaced then
+                    UI.PadAssign.PickUpEntry(displaced)
+                    if GetCursorInfo() then PlaceAction(carry.slot) end
+                    ClearCursor()
+                end
+            else
+                if GetCursorInfo() then PlaceAction(carry.slot) end
+                ClearCursor()
+                UI.Say("That icon could not be moved.")
+            end
         else
-            UI.Say("That icon could not be moved.")
+            local slot = slotOf(cell)
+            if slot and carry.slot ~= slot then
+                ClearCursor()
+                PickupAction(carry.slot)
+                if GetCursorInfo() then
+                    PlaceAction(slot)
+                    -- the other icon goes where ours was, or ours back when the game would not take it
+                    if GetCursorInfo() then PlaceAction(carry.slot) end
+                    ClearCursor()
+                else
+                    UI.Say("That icon could not be moved.")
+                end
+            end
         end
     end
     paint()
@@ -126,6 +193,21 @@ local function cellAt(parent, group, i)
     c:SetScript("OnEnter", function(self)
         window.over = self
         ghost()
+        if UI.PadAssign.IsBare(self.id) then
+            local entry = UI.PadAssign.GetBare(self.id)
+            if entry then
+                GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+                if entry.kind == "spell" and GameTooltip.SetSpellByID then
+                    GameTooltip:SetSpellByID(entry.id)
+                elseif entry.kind == "item" and GameTooltip.SetItemByID then
+                    GameTooltip:SetItemByID(entry.id)
+                else
+                    GameTooltip:SetText(entry.name or tostring(entry.id))
+                end
+                GameTooltip:Show()
+            end
+            return
+        end
         local slot = slotOf(self)
         if slot and HasAction(slot) then
             GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
@@ -172,8 +254,8 @@ local function build()
         label:SetPoint("TOP", f, "TOPLEFT", group.x + 150, group.y)
         local names = {}
         for _, key in ipairs(group.keys) do names[#names + 1] = glyph(key, 28) end
-        label:SetText(#names > 0 and ("Holding " .. table.concat(names, " + ")) or "No trigger")
-        for i = 1, group.base == 0 and 4 or 8 do
+        label:SetText(#names > 0 and ("Holding " .. table.concat(names, " + ")) or "No trigger (X/Y/B/A: active)")
+        for i = 1, 8 do
             local place = PLACE[(i - 1) % 4 + 1]
             local c = cellAt(f, group, i)
             c:SetPoint("CENTER", f, "TOPLEFT", group.x + (i > 4 and 230 or 70) + place[1] * STEP,
@@ -201,6 +283,7 @@ local function build()
     f.cancel:SetPoint("RIGHT", -6, 0)
 
     f:RegisterEvent("ACTIONBAR_SLOT_CHANGED")
+    f:RegisterEvent("UPDATE_SHAPESHIFT_FORM")
     f:RegisterEvent("PLAYER_REGEN_DISABLED")
     f:SetScript("OnEvent", function(self, event)
         if event == "PLAYER_REGEN_DISABLED" then self:Hide() elseif self:IsShown() then paint() end

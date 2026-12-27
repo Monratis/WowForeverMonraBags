@@ -151,4 +151,10 @@ do
     hostile = true
     event(plate, "UNIT_FACTION", "nameplate1")
     assert(not plate.nameOnly and not plate.edges.off, "hostile again: the whole plate")
+
+    -- a mailbox: nothing of ours over it, the game shows its name without health or level
+    env.UnitIsGameObject = function() return true end
+    Plates.Added("nameplate1")
+    assert(not plate.unit and not plate:IsShown(), "a game object keeps the game's plate")
+    assert(not Plates.CountsFor("nameplate1"), "and we count no quest on it")
 end

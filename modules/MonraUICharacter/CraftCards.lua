@@ -1,5 +1,5 @@
--- The pieces of the crafting window's right side: section headings, the materials as tiles and the two profit cards
--- (a vendor, the auction house).
+-- The pieces of the crafting window's right side: section headings, the skill bar of a recipe, the materials as tiles
+-- and the two profit cards (a vendor, the auction house).
 local UI = MonraUI.UI
 local Kit = UI.Kit
 local tex, text = Kit.Tex, Kit.Text
@@ -19,6 +19,58 @@ function Cards.Heading(parent, x, y, width, title)
     Kit.Fade(line, "HORIZONTAL", GOLD[1], GOLD[2], GOLD[3], 0.55, 0.05)
     line:SetPoint("TOPLEFT", x, y - 18)
     line:SetSize(width, 1)
+end
+
+local BANDS = { { 1, 0.5, 0.25 }, { 1, 0.95, 0.1 }, { 0.25, 0.75, 0.25 }, { 0.6, 0.6, 0.6 } }
+local LABEL_GAP = 26 -- numbers closer than this would print over each other
+
+-- Where a recipe turns orange, yellow, green and grey, with a mark at the player's skill. :Set(levels, skill);
+-- levels { orange (nil when not known), yellow, green, grey }, nil hides the bar.
+function Cards.SkillBar(parent, x, y, width)
+    local bar = CreateFrame("Frame", nil, parent)
+    bar:SetPoint("TOPLEFT", x, y)
+    bar:SetSize(width, 20)
+    local segments, labels = {}, {}
+    for i, c in ipairs(BANDS) do
+        segments[i] = tex(bar, "ARTWORK", 0, c[1], c[2], c[3], 0.85)
+        segments[i]:SetHeight(6)
+        labels[i] = text(bar, 10, c, "CENTER")
+    end
+    local mark = tex(bar, "OVERLAY", 2, 1, 1, 1, 1)
+    mark:SetSize(2, 12)
+
+    function bar:Set(levels, skill)
+        self:SetShown(levels ~= nil)
+        if not levels then return end
+        local low = levels.orange or math.max(1, levels.yellow - 25)
+        -- a short grey tail, so the grey band shows and the mark has a place once the recipe is grey
+        local high = levels.grey + math.max(3, math.floor((levels.grey - low) * 0.12))
+        local function at(value)
+            return (math.min(math.max(value, low), high) - low) / math.max(1, high - low) * width
+        end
+        local edges = { low, levels.yellow, levels.green, levels.grey, high }
+        local last = -LABEL_GAP
+        local numbers = { levels.orange, levels.yellow, levels.green, levels.grey }
+        for i = 1, 4 do
+            local left, right = at(edges[i]), at(edges[i + 1])
+            segments[i]:SetShown(right > left)
+            segments[i]:ClearAllPoints()
+            segments[i]:SetPoint("TOPLEFT", left, -3)
+            segments[i]:SetWidth(math.max(1, right - left))
+            local place = math.min(math.max(left, 9), width - 9)
+            local show = numbers[i] ~= nil and place - last >= LABEL_GAP
+            labels[i]:SetShown(show)
+            if show then
+                last = place
+                labels[i]:SetText(numbers[i])
+                labels[i]:ClearAllPoints()
+                labels[i]:SetPoint("TOP", bar, "TOPLEFT", place, -11)
+            end
+        end
+        mark:ClearAllPoints()
+        mark:SetPoint("TOP", bar, "TOPLEFT", at(skill), 0)
+    end
+    return bar
 end
 
 local function makeTile(parent, opts)

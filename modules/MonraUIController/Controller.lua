@@ -9,6 +9,7 @@ local CVAR = "InputDeviceInterfaceStyle"
 local COOLDOWN = 10 -- seconds between two switches, kept across the reload
 local PAD_GRACE = 2 -- the pad's cursor clicks like a mouse and can send keys: not the keyboard right after it
 local MKB_PRESSES, MKB_WINDOW = 3, 5 -- one stray key must not reload the interface
+local PAD_PRESSES, PAD_WINDOW = 2, 4 -- one accidental pad bump must not reload the interface
 local SWITCH = "MonraUIInputSwitch"
 
 local PAD_KEYS = { "PAD1", "PAD2", "PAD3", "PAD4", "PAD5", "PAD6", "PADDUP", "PADDDOWN", "PADDLEFT", "PADDRIGHT",
@@ -24,10 +25,11 @@ local InputMode = {}
 UI.InputMode = InputMode
 
 local getCVar = (C_CVar and C_CVar.GetCVar) or GetCVar
-local setCVar = (C_CVar and C_CVar.SetCVar) or SetCVar
 
 local listener, button, target, ready
-local lastPad, presses = 0, {}
+local lastPad, presses, padPresses = 0, {}, {}
+local padArmPending = false
+local combatLocked = false
 
 local function settings()
     local db = UI.DB()
@@ -41,7 +43,7 @@ function InputMode.SwitchesBack()
 end
 
 local function fighting()
-    return InCombatLockdown() or UnitAffectingCombat("player") or UnitAffectingCombat("pet")
+    return combatLocked or InCombatLockdown() or UnitAffectingCombat("player") or UnitAffectingCombat("pet")
 end
 
 local function current()
@@ -55,7 +57,7 @@ local function disarm()
 end
 
 local function bind(key)
-    if key then SetOverrideBindingClick(button, true, key, SWITCH) end
+    if key then SetOverrideBindingClick(button, true, key, SWITCH, "LeftButton") end
 end
 
 -- From now on the next of these presses switches to `style`.
@@ -75,20 +77,12 @@ local function arm(style)
     end
 end
 
--- With the keyboard and mouse, the pad is always listened for.
-local cooldownTimer
-
+-- With the keyboard and mouse, arm the pad switch only after a deliberate first press is released (PAD_PRESSES = 2).
 local function watch()
     disarm()
     wipe(presses)
-    arm(Enum.InputDeviceInterfaceType.Gamepad)
-    local left = COOLDOWN - (time() - (settings().switchedAt or 0))
-    if left > 0 and not cooldownTimer then
-        cooldownTimer = C_Timer.NewTimer(left + 1, function()
-            cooldownTimer = nil
-            arm(Enum.InputDeviceInterfaceType.Gamepad)
-        end)
-    end
+    wipe(padPresses)
+    padArmPending = false
 end
 
 function InputMode.SetSwitchesBack(on)
@@ -133,10 +127,36 @@ local function createButton()
     end)
 end
 
+local function armPadOnRelease()
+    if not padArmPending then return end
+    padArmPending = false
+    if current() ~= Enum.InputDeviceInterfaceType.Mkb or fighting() then return end
+    if time() - (settings().switchedAt or 0) < COOLDOWN then return end
+    if #padPresses == 0 then return end
+    arm(Enum.InputDeviceInterfaceType.Gamepad)
+    local first = padPresses[1]
+    C_Timer.After(PAD_WINDOW, function()
+        if padPresses[1] == first and target == Enum.InputDeviceInterfaceType.Gamepad then
+            wipe(padPresses)
+            disarm()
+        end
+    end)
+end
+
 local function padUsed()
-    lastPad = GetTime()
+    local now = GetTime()
+    lastPad = now
     wipe(presses)
     if target == Enum.InputDeviceInterfaceType.Mkb then disarm() end
+    -- In Mkb style, wait until the 1st press is released before arming AnyUp so a single bump cannot reload the UI.
+    if current() ~= Enum.InputDeviceInterfaceType.Mkb or fighting() then return end
+    if time() - (settings().switchedAt or 0) < COOLDOWN then return end
+    padPresses[#padPresses + 1] = now
+    while now - padPresses[1] > PAD_WINDOW do table.remove(padPresses, 1) end
+    if #padPresses < PAD_PRESSES - 1 then return end
+    if target ~= Enum.InputDeviceInterfaceType.Gamepad then
+        padArmPending = true
+    end
 end
 
 local function isPlayingKey(key)
@@ -185,14 +205,101 @@ local function listen()
     listener:EnableKeyboard(true)
     if listener.EnableGamePadButton then
         listener:SetScript("OnGamePadButtonDown", padUsed)
+        listener:SetScript("OnGamePadButtonUp", armPadOnRelease)
         listener:EnableGamePadButton(true)
     end
 end
 
+-- Optional: turn off WoW Forever's native gamepad enemy auto-targeting temp CVars while in Gamepad UI
+-- (SoftTargetEnemy, TargetEnemyAttacker, TargetAutoEnemy). Off by default so Blizzard's behavior stays untouched.
+local SoftEnemy = {}
+UI.SoftEnemy = SoftEnemy
+
+local AUTO_TARGET_CVARS = { "SoftTargetEnemy", "TargetEnemyAttacker", "TargetAutoEnemy" }
+local AUTO_TARGET_MANAGED = {}
+for _, name in ipairs(AUTO_TARGET_CVARS) do AUTO_TARGET_MANAGED[name:lower()] = true end
+local softBusy, softApplied, softPending, softTold = false, false, false, false
+
+local function inGamepadStyle()
+    return C_InputInterfaceStyle ~= nil and Enum ~= nil and Enum.InputDeviceInterfaceType ~= nil
+        and current() == Enum.InputDeviceInterfaceType.Gamepad
+end
+
+function SoftEnemy.Disabled()
+    return UI.DB().noSoftEnemy == true
+end
+
+function SoftEnemy.Apply()
+    if softBusy or not (C_CVar and C_CVar.SetTempCVar) then return end
+    softBusy = true
+    local pad = inGamepadStyle()
+    if SoftEnemy.Disabled() and pad then
+        local refused = false
+        for _, name in ipairs(AUTO_TARGET_CVARS) do
+            if getCVar(name) ~= nil and getCVar(name) ~= "0" then
+                pcall(C_CVar.SetTempCVar, name, 0)
+                if getCVar(name) ~= "0" then refused = true end
+            end
+        end
+        softApplied = not refused
+        softPending = refused
+        if refused and not InCombatLockdown() and not softTold then
+            softTold = true
+            UI.Say("Game refused to disable gamepad auto-targeting.")
+        end
+    elseif softApplied or softPending then
+        for _, name in ipairs(AUTO_TARGET_CVARS) do
+            if getCVar(name) ~= nil then
+                if pad then
+                    pcall(C_CVar.SetTempCVar, name, 1)
+                elseif C_CVar.RemoveTempCVar then
+                    pcall(C_CVar.RemoveTempCVar, name)
+                end
+            end
+        end
+        softApplied, softPending = false, false
+    end
+    softBusy = false
+end
+
+function SoftEnemy.SetDisabled(on)
+    UI.DB().noSoftEnemy = on and true or false
+    softTold = false
+    SoftEnemy.Apply()
+    if softPending and InCombatLockdown() then
+        UI.Say("Auto-targeting change saved; will apply after combat.")
+    end
+    return true
+end
+
+local function startSoftEnemy()
+    if not (C_CVar and C_CVar.SetTempCVar) then return end
+    local f = CreateFrame("Frame", "MonraUISoftEnemyWatcher", UIParent)
+    for _, event in ipairs({ "PLAYER_ENTERING_WORLD", "VARIABLES_LOADED", "INPUT_DEVICE_INTERFACE_TRANSITION",
+        "PLAYER_REGEN_ENABLED", "CVAR_UPDATE" }) do
+        pcall(f.RegisterEvent, f, event)
+    end
+    f:SetScript("OnEvent", function(_, event, name)
+        if event == "PLAYER_REGEN_ENABLED" then
+            if softPending then SoftEnemy.Apply() end
+        elseif event == "CVAR_UPDATE" then
+            if type(name) == "string" and AUTO_TARGET_MANAGED[name:lower()] and SoftEnemy.Disabled() then
+                SoftEnemy.Apply()
+            end
+        else
+            SoftEnemy.Apply()
+            C_Timer.After(0, SoftEnemy.Apply)
+            if event == "PLAYER_ENTERING_WORLD" then C_Timer.After(1, SoftEnemy.Apply) end
+        end
+    end)
+    SoftEnemy.Apply()
+end
+
 local function start()
     if not (C_InputInterfaceStyle and Enum.InputDeviceInterfaceType and getCVar(CVAR) ~= nil) then return end
-    -- A pad button reaches the interface only with the game's controller support on.
-    if getCVar("GamePadEnable") == "0" then pcall(setCVar, "GamePadEnable", "1") end
+    startSoftEnemy()
+    -- Respect the user's explicit GamePadEnable = "0" setting instead of forcing it back on at login.
+    if getCVar("GamePadEnable") == "0" then return end
     createButton()
     listener = CreateFrame("Frame", "MonraUIInputListener", UIParent)
     listener:SetFrameStrata("TOOLTIP")
@@ -211,8 +318,14 @@ local function start()
             end
         elseif event == "PLAYER_REGEN_DISABLED" then
             -- the last moment to give the keys back
+            combatLocked = true
             disarm()
             if ready then listener:SetPropagateKeyboardInput(true) end
+        elseif event == "PLAYER_REGEN_ENABLED" then
+            combatLocked = false
+            listen()
+            watch()
+            C_Timer.After(1, restoreLayout)
         else
             listen()
             watch()

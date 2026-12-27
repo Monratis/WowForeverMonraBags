@@ -512,10 +512,15 @@ local function updateQuest(f)
     showQuest(f, f.hasQuest and set.quest)
 end
 
+-- a mailbox and other things to click: they have no health and no level, so the game's plate stays
+local function isObject(unit)
+    return UnitIsGameObject and known(UnitIsGameObject(unit)) and true or false
+end
+
 -- whether our plate writes a quest count for this unit, so another addon need not mark it too
 function Plates.CountsFor(unit)
     local set = Plates.Settings()
-    if not (Plates.built and set.quest) or known(UnitIsPlayer(unit)) then return false end
+    if not (Plates.built and set.quest) or isObject(unit) or known(UnitIsPlayer(unit)) then return false end
     -- a friend's plate is a bare name unless full bars were asked for
     if set.friends ~= "bar" and not known(UnitCanAttack("player", unit)) then return false end
     return questProgress(unit) ~= nil
@@ -788,7 +793,7 @@ local function plateKind(unit)
     local canAttack = UnitCanAttack("player", unit)
     local friend = known(UnitIsFriend("player", unit)) and not UI.Secret(canAttack) and not canAttack
     local bare = UnitNameplateShowsWidgetsOnly and known(UnitNameplateShowsWidgetsOnly(unit))
-    if bare or (UnitIsUnit and known(UnitIsUnit(unit, "player"))) then return nil end
+    if bare or isObject(unit) or (UnitIsUnit and known(UnitIsUnit(unit, "player"))) then return nil end
     local friends = friend and Plates.Settings().friends
     if friends == "game" then return nil end
     return friends == "name" and "name" or "bar"

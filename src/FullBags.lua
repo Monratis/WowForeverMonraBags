@@ -29,11 +29,19 @@ local TEX_ARROW = "Interface\\AddOns\\MonraUIBags\\media\\arrow-left"
 local SEP = "  \194\183  "
 -- After "keep", repeated full-bag errors (looting a whole corpse, spam-clicking a reward) stay quiet a while.
 local MUTE_SECONDS = 60
+-- X is also "Loot All" on the loot window under this prompt, so it counts only after the prompt has been up a
+-- moment and never as part of a run of quick presses; the question it asks lapses on its own.
+local PAD_SETTLE_SECONDS = 1
+local PAD_GAP_SECONDS = 0.5
+local PAD_ARMED_SECONDS = 4
 
 local _win
 local _candidates = {}
 local _index = 1
 local _mutedUntil = 0
+local _armed -- the item a first press of X has asked about, with a controller
+local _armedUntil = 0
+local _padFrom = 0 -- X is ignored before this time
 
 -- Bags whose free slots take any item: the backpack and plain bags, never quivers or profession bags.
 local function IsGeneralBag(bag)
@@ -130,12 +138,19 @@ local function Current()
     return _candidates[_index]
 end
 
+-- With a controller destroying takes two presses of X on the same item, the second one answering the first.
+local function IsArmed(c)
+    return _armed ~= nil and GetTime() < _armedUntil
+        and _armed.bag == c.bag and _armed.slot == c.slot and _armed.itemID == c.itemID
+end
+
 local function ShowCandidate()
     local c = Current()
     if not c then
         _win:Hide()
         return
     end
+    _win.yes:SetLabel(IsArmed(c) and L("fb_pad_sure") or L("fb_destroy"))
     _win.slot:SetItem(c.icon, c.quality, c.count)
     local r, g, b = ns.QualityColor(c.quality)
     _win.name:SetText(c.name)
@@ -154,6 +169,7 @@ local function ShowCandidate()
 end
 
 local function Step(delta)
+    _armed = nil
     _index = (_index - 1 + delta) % #_candidates + 1
     ShowCandidate()
 end
@@ -188,6 +204,54 @@ end
 local function Keep()
     _mutedUntil = GetTime() + MUTE_SECONDS
     _win:Hide()
+end
+
+local function PadDestroy()
+    local c = Current()
+    if not c then return end
+    local now = GetTime()
+    local early = now < _padFrom
+    _padFrom = math.max(_padFrom, now + PAD_GAP_SECONDS) -- every press, early or not, restarts the wait
+    if early then return end
+    if IsArmed(c) then
+        _armed = nil
+        Destroy()
+    else
+        _armed, _armedUntil = c, now + PAD_ARMED_SECONDS
+        ShowCandidate()
+        C_Timer.After(PAD_ARMED_SECONDS, function()
+            if _win:IsShown() then ShowCandidate() end
+        end)
+    end
+end
+
+-- The prompt has just become the pad's (it opened, or a fight ended): presses meant for something else run out first.
+local function SettlePad()
+    _armed = nil
+    _padFrom = GetTime() + PAD_SETTLE_SECONDS
+end
+
+-- Controller: the prompt comes by itself over a loot window, a merchant or a quest reward, so it takes only X, B and
+-- left / right. A stays with that window: once there is room, the same A picks the item up.
+local function AttachPad(f)
+    local pad = _G.MonraGamepad
+    if not (type(pad) == "table" and type(pad.AttachNav) == "function") then return end
+    f.gamepadNav = pad.AttachNav(f, {
+        question = true,
+        onX = PadDestroy,
+        onCancel = Keep,
+        onMove = function(direction)
+            if direction ~= "LEFT" and direction ~= "RIGHT" then return false end
+            Step(direction == "LEFT" and -1 or 1)
+            return true
+        end,
+        promptBar = pad.CreatePromptBar and pad.CreatePromptBar(f, {
+            { key = "X", label = L("fb_destroy") },
+            { key = "B", label = L("fb_keep") },
+            { key = "<", label = "" },
+            { key = ">", label = L("fb_pad_other") },
+        }, { height = 24, below = true }),
+    })
 end
 
 -- A themed dialog button that also explains itself in a tooltip.
@@ -250,8 +314,12 @@ local function Build()
     f.no = Choice(f, L("fb_keep"), L("fb_keep_tip"), Keep)
     f.no:SetPoint("BOTTOMLEFT", f, "BOTTOM", 5, 18)
 
-    f:SetScript("OnHide", function() GameTooltip:Hide() end)
-    Dialog.AttachPad(f, { beside = true, onCancel = Keep })
+    f:HookScript("OnShow", SettlePad)
+    f:SetScript("OnHide", function()
+        _armed = nil
+        GameTooltip:Hide()
+    end)
+    AttachPad(f)
     return f
 end
 
@@ -294,9 +362,13 @@ end
 local events = CreateFrame("Frame")
 pcall(events.RegisterEvent, events, "UI_ERROR_MESSAGE")
 events:RegisterEvent("BAG_UPDATE_DELAYED")
+events:RegisterEvent("PLAYER_REGEN_ENABLED")
 events:SetScript("OnEvent", function(_, event, errorType, message)
     if event == "UI_ERROR_MESSAGE" then
         if IsInventoryFullError(errorType, message) then OnInventoryFull() end
+    elseif event == "PLAYER_REGEN_ENABLED" then
+        SettlePad()
+        if _win and _win:IsShown() then ShowCandidate() end
     else
         OnBagsChanged()
     end

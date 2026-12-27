@@ -67,9 +67,33 @@ UI.HubPage(function(api, parent)
         end, "Raid marks, party shortcuts, and quick consumables (/mui wheel).", true))
     end
 
+    if UI.PadAssign and UI.PadAssign.BareModeChoices then
+        C.choice("bare_face_mode", "Face buttons (X/Y/B/A) activate", UI.PadAssign.BareModeChoices(),
+            function() return UI.PadAssign.BareMode() end,
+            function(value)
+                UI.PadAssign.SetBareMode(value)
+                if InCombatLockdown() then
+                    UI.Say("Face button mode saved; will apply after combat.")
+                end
+            end,
+            "When bare X/Y/B/A switch from Jump/Interact/Cancel to assigned combat spells.")
+    end
+
+    if UI.SoftEnemy then
+        C.check("no_soft_enemy", "Disable gamepad auto-targeting",
+            function() return UI.SoftEnemy.Disabled() end,
+            function(on) UI.SoftEnemy.SetDisabled(on) end,
+            "Sets SoftTargetEnemy, TargetEnemyAttacker and TargetAutoEnemy to 0 in Gamepad UI so the game does not pick enemies for you. Does not disable reticle mouseover.")
+    end
+
     if UI.Paddles then
         local P = UI.Paddles
         local actions = P.ChoiceList()
+
+        C.check("view_map", "View / Back button opens World Map",
+            function() return P.ViewMap() end,
+            function(on) P.SetViewMap(on) end,
+            "Binds PADBACK to TOGGLEWORLDMAP (same as M, no taint). Yields to invites, popups, combat, bags, loot rolls and Edit Mode.")
 
         if api.CreatePreviewInitializer then
             layout:AddInitializer(api.CreatePreviewInitializer("Current paddle assignments", function(frame)

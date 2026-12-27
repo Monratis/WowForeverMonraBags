@@ -19,8 +19,146 @@ local MARK_NAMES = { "Star", "Circle", "Diamond", "Triangle", "Moon", "Square", 
 local RAID_TEX = "Interface\\TargetingFrame\\UI-RaidTargetingIcon_"
 
 local CONSUMABLE_CLASS = 0 -- Enum.ItemClass.Consumable
+local SUBCLASS_PRIORITY = {
+    [1] = 1, -- Potion
+    [7] = 2, -- Bandage
+    [5] = 3, -- Food & Drink
+    [3] = 4, -- Flask
+    [2] = 5, -- Elixir
+}
+local BANDAGE_SUBCLASS = 7
 local HEARTHSTONE_ID = 6948
 local MAX_ITEMS = 8
+local GUARD_SECONDS = 1.5
+
+local combatLocked = false
+local function locked()
+    return combatLocked or InCombatLockdown()
+end
+
+-- True when secure buttons fire on key down (honors client ActionButtonUseKeyDown).
+local function actionOnDown()
+    if type(_G.GetCVarBool) == "function" then
+        local ok, v = pcall(_G.GetCVarBool, "ActionButtonUseKeyDown")
+        if ok and v ~= nil then return v == true end
+    end
+    return true
+end
+
+-- Bandages cast on a living friendly target if one is selected, otherwise on the player.
+local SMART_UNIT_SNIPPET = [[
+    if self:GetAttribute("monra-smartunit") then
+        local onTarget = UnitExists("target") and PlayerCanAssist("target") and not UnitIsDead("target")
+        self:SetAttribute("unit", onTarget and "target" or "player")
+    else
+        self:SetAttribute("unit", nil)
+    end
+]]
+
+-- Post-use Jump Guard: catches one stray PAD1 press for 1.5s so double-tap does not jump and cancel food/HS.
+local crossGuard, guardUntil, guardPressed = nil, nil, false
+
+local function releaseCrossGuard()
+    if guardUntil and crossGuard and not InCombatLockdown() and ClearOverrideBindings then
+        pcall(ClearOverrideBindings, crossGuard)
+        guardUntil, guardPressed = nil, false
+    end
+end
+
+local function guardCross()
+    if locked() or not SetOverrideBindingClick then return end
+    if not crossGuard then
+        crossGuard = CreateFrame("Button", "MonraUIWheelCrossGuard", UIParent)
+        crossGuard:Hide()
+        crossGuard:RegisterForClicks("AnyDown", "AnyUp")
+        crossGuard:SetScript("PostClick", function(_, _, down)
+            if down then
+                guardPressed = true
+            elseif guardPressed then
+                releaseCrossGuard()
+            end
+        end)
+    end
+    local ok = pcall(SetOverrideBindingClick, crossGuard, true, "PAD1", crossGuard:GetName(), "LeftButton")
+    if not ok then return end
+    local now = GetTime and GetTime() or 0
+    local mine = now + GUARD_SECONDS
+    guardUntil, guardPressed = mine, false
+    if _G.C_Timer and _G.C_Timer.After then
+        _G.C_Timer.After(GUARD_SECONDS, function()
+            if guardUntil == mine then releaseCrossGuard() end
+        end)
+    end
+end
+
+-- Safely hide Blizzard's SmartNavigation cursor and FrameGlow while the wheel is open (out of combat only).
+local cursorHidden, savedGlow, savedGlowAlpha = false, nil, nil
+
+local function isForbiddenSafe(obj)
+    if type(obj) ~= "table" or type(obj.IsForbidden) ~= "function" then return false end
+    local ok, forb = pcall(obj.IsForbidden, obj)
+    return not ok or forb == true
+end
+
+local function isShownSafe(obj)
+    if type(obj) ~= "table" or isForbiddenSafe(obj) or type(obj.IsShown) ~= "function" then return false end
+    local ok, shown = pcall(obj.IsShown, obj)
+    return ok and shown == true
+end
+
+local function setBlizzardCursorHidden(hide)
+    if locked() then return end
+    local nav = _G.SmartNavigation
+    if hide then
+        if not cursorHidden and type(nav) == "table" and not isForbiddenSafe(nav) and isShownSafe(nav)
+            and type(nav.HideCursor) == "function" and type(nav.IsCursorHidden) == "function" then
+            local okH, already = pcall(nav.IsCursorHidden, nav)
+            if okH and not already then
+                if pcall(nav.HideCursor, nav, true) then cursorHidden = true end
+            end
+        end
+        if not savedGlow then
+            local controls = _G.GamepadMode and _G.GamepadMode.FrameControlsManager
+            local active
+            if type(controls) == "table" and type(controls.GetActiveFrame) == "function" then
+                local okA, f = pcall(controls.GetActiveFrame, controls)
+                if okA then active = f end
+            end
+            local glow
+            if type(active) == "table" and not isForbiddenSafe(active) then
+                if type(active.GetFocusFrameGlow) == "function" then
+                    local okG, g = pcall(active.GetFocusFrameGlow, active)
+                    if okG then glow = g end
+                end
+                if not glow then glow = active.FrameGlow end
+            end
+            if type(glow) == "table" and not isForbiddenSafe(glow) and type(glow.GetAlpha) == "function"
+                and type(glow.SetAlpha) == "function" then
+                local okA, alpha = pcall(glow.GetAlpha, glow)
+                if okA and type(alpha) == "number" then
+                    savedGlow, savedGlowAlpha = glow, alpha
+                    pcall(glow.SetAlpha, glow, 0)
+                end
+            end
+        end
+    else
+        if cursorHidden and type(nav) == "table" and not isForbiddenSafe(nav)
+            and type(nav.ShowCursor) == "function" then
+            local shouldShow = true
+            if type(nav.IsCursorHidden) == "function" then
+                local okH, hidden = pcall(nav.IsCursorHidden, nav)
+                shouldShow = okH and hidden == true
+            end
+            if shouldShow then pcall(nav.ShowCursor, nav, false) end
+        end
+        cursorHidden = false
+        if savedGlow and savedGlowAlpha ~= nil and not isForbiddenSafe(savedGlow)
+            and type(savedGlow.SetAlpha) == "function" then
+            pcall(savedGlow.SetAlpha, savedGlow, savedGlowAlpha)
+        end
+        savedGlow, savedGlowAlpha = nil, nil
+    end
+end
 
 local confirmState = nil -- { key = string, untilAt = number }
 
@@ -79,7 +217,8 @@ local function partyActions()
     }
 end
 
--- Scans bags for hearthstone + usable consumables (potions, food, water, bandages). Returns up to MAX_ITEMS entries.
+-- Scans bags for hearthstone + usable consumables (prioritizing potions, bandages, food/drink, flasks, elixirs).
+-- Returns up to MAX_ITEMS entries.
 function Wheel.ScanItems()
     local out, seen = {}, {}
     local getNum = (C_Container and C_Container.GetContainerNumSlots) or GetContainerNumSlots
@@ -102,20 +241,32 @@ function Wheel.ScanItems()
                 itemID = getID(bag, slot)
             end
             if type(itemID) ~= "nil" and not UI.Secret(itemID) and not seen[itemID] then
-                local classID
+                local classID, subClassID
                 if getItem then
-                    classID = select(6, getItem(itemID))
+                    classID, subClassID = select(6, getItem(itemID))
                 end
                 if itemID == HEARTHSTONE_ID or classID == CONSUMABLE_CLASS then
                     seen[itemID] = true
                     icon = icon or (getIcon and getIcon(itemID)) or "Interface\\Icons\\INV_Misc_QuestionMark"
-                    local entry = { itemID = itemID, icon = icon, bag = bag, slot = slot }
-                    -- the Hearthstone always has its place, first
-                    if itemID == HEARTHSTONE_ID then table.insert(out, 1, entry) else out[#out + 1] = entry end
+                    local prio = itemID == HEARTHSTONE_ID and 0 or (SUBCLASS_PRIORITY[subClassID] or 9)
+                    out[#out + 1] = {
+                        itemID = itemID,
+                        icon = icon,
+                        bag = bag,
+                        slot = slot,
+                        subClassID = subClassID,
+                        priority = prio,
+                        smartUnit = subClassID == BANDAGE_SUBCLASS,
+                    }
                 end
             end
         end
     end
+    table.sort(out, function(a, b)
+        if a.priority ~= b.priority then return a.priority < b.priority end
+        if a.bag ~= b.bag then return a.bag < b.bag end
+        return a.slot < b.slot
+    end)
     while #out > MAX_ITEMS do table.remove(out) end
     return out
 end
@@ -135,7 +286,7 @@ end
 local frame, tabButtons, slots, itemSlots, markSlots, titleText
 local currentTab = "marks"
 local selected = 1
-local owner
+local owner, wheelHeader, stickCapture
 local pendingHide = false
 
 local function styleBox(f, lineAlpha)
@@ -345,6 +496,7 @@ local function renderTab()
             b.label:SetText(name)
             b:SetAttribute("type", "item")
             b:SetAttribute("item", "item:" .. entry.itemID)
+            b:SetAttribute("monra-smartunit", entry.smartUnit and 1 or nil)
             b:Show()
         end
         placeGrid(itemSlots, #items)
@@ -382,7 +534,8 @@ local function unbind()
 end
 
 local function bind()
-    if not (owner and SetOverrideBindingClick and ClearOverrideBindings) or InCombatLockdown() then return end
+    if not (owner and SetOverrideBindingClick and ClearOverrideBindings) or locked() then return end
+    releaseCrossGuard()
     ClearOverrideBindings(owner)
     local map = {
         { "PAD2", "MonraUIWheelClose" },
@@ -401,7 +554,7 @@ end
 
 -- Points PAD1 at the selected slot (directly to the secure item button on the Items tab).
 bindActivate = function()
-    if not (owner and SetOverrideBindingClick) or InCombatLockdown() then return end
+    if not (owner and SetOverrideBindingClick) or locked() then return end
     if not (frame and frame:IsShown()) then return end
     if currentTab ~= "party" then
         local b = listFor()[selected]
@@ -416,7 +569,7 @@ bindActivate = function()
     end
 end
 
--- The game binds its own buttons again when its focus moves, which can land on top of ours.
+-- The game binds its own buttons again when its focus moves; yield instead of fighting over them.
 local function overridden()
     if not GetBindingAction then return false end
     local now = GetBindingAction("PADDUP", true)
@@ -432,6 +585,14 @@ local function build()
     frame:EnableMouse(true)
     frame:Hide()
     styleBox(frame, 0.55)
+
+    -- Capture sticks while open so moving the right stick does not spin the camera behind the wheel.
+    stickCapture = CreateFrame("Frame", nil, frame)
+    stickCapture:SetAllPoints(frame)
+    if stickCapture.EnableGamePadStick then
+        stickCapture:SetScript("OnGamePadStick", function() end)
+        pcall(stickCapture.EnableGamePadStick, stickCapture, true)
+    end
 
     titleText = P.words(frame, 14, P.CREAM, true, "CENTER")
     titleText:SetPoint("TOP", 0, -12)
@@ -472,18 +633,30 @@ local function build()
         b.label:SetText(m.label)
         b:SetAttribute("type", "macro")
         b:SetAttribute("macrotext", "/tm " .. m.index)
-        b:SetAttribute("useOnKeyDown", false)
-        b:RegisterForClicks("AnyUp")
-        b:HookScript("PostClick", function() Wheel.Hide() end)
+        b:RegisterForClicks("AnyDown", "AnyUp")
+        b:HookScript("PostClick", function(_, _, down)
+            if down == nil or down == actionOnDown() then
+                Wheel.Hide()
+            end
+        end)
         b:Hide()
         markSlots[i] = b
     end
+    if type(_G.SecureHandlerWrapScript) == "function" and not wheelHeader then
+        wheelHeader = CreateFrame("Frame", "MonraUIWheelHeader", UIParent, "SecureHandlerBaseTemplate")
+    end
     for i = 1, MAX_ITEMS do
         local b = makeSlot(frame, true, "MonraUIWheelItem" .. i)
-        -- Always fire on release regardless of ActionButtonUseKeyDown so PAD1/clicks reliably use items.
-        b:SetAttribute("useOnKeyDown", false)
-        b:RegisterForClicks("AnyUp")
-        b:HookScript("PostClick", function() Wheel.Hide() end)
+        b:RegisterForClicks("AnyDown", "AnyUp")
+        if wheelHeader and type(_G.SecureHandlerWrapScript) == "function" then
+            pcall(_G.SecureHandlerWrapScript, b, "OnClick", wheelHeader, SMART_UNIT_SNIPPET)
+        end
+        b:HookScript("PostClick", function(_, _, down)
+            if down == nil or down == actionOnDown() then
+                Wheel.Hide()
+                guardCross()
+            end
+        end)
         b:Hide()
         itemSlots[i] = b
     end
@@ -498,7 +671,10 @@ local function build()
     owner:SetScript("OnEvent", function(_, event)
         if event == "PLAYER_REGEN_DISABLED" then
             -- Last safe moment before combat locks down override bindings and secure item children.
+            combatLocked = true
+            releaseCrossGuard()
             unbind()
+            setBlizzardCursorHidden(false)
             if frame:IsShown() then
                 if not InCombatLockdown() then
                     frame:Hide()
@@ -506,22 +682,37 @@ local function build()
                     pendingHide = true
                 end
             end
-        elseif event == "PLAYER_REGEN_ENABLED" and pendingHide and not InCombatLockdown() then
-            pendingHide = false
-            frame:Hide()
+        elseif event == "PLAYER_REGEN_ENABLED" then
+            combatLocked = false
+            releaseCrossGuard()
+            if pendingHide and not InCombatLockdown() then
+                pendingHide = false
+                frame:Hide()
+            end
         end
     end)
-    frame:HookScript("OnHide", unbind)
+    frame:HookScript("OnHide", function()
+        unbind()
+        setBlizzardCursorHidden(false)
+    end)
     local since = 0
     frame:SetScript("OnUpdate", function(_, elapsed)
         since = since + (elapsed or 0)
         if since < 0.1 then return end
         since = 0
-        if InCombatLockdown() or not overridden() then return end
+        if locked() or not overridden() then return end
+        -- Yield whenever a Blizzard panel, radial wheel, binding set, or our own keyboard/bags took the buttons.
+        local mg = _G.MonraGamepad
+        if type(mg) == "table" and type(mg.IsGameUIFocused) == "function" then
+            local okF, focused = pcall(mg.IsGameUIFocused, frame, false)
+            if okF and focused == true then return Wheel.Hide() end
+        end
         local now = GetBindingAction("PADDUP", true)
-        -- our keyboard or bags opened over the wheel: they have the buttons now, two guards must not fight
-        if now:find("^CLICK MonraKeyboardPad") or now:find("^CLICK MonraBagPad") then return Wheel.Hide() end
-        bind()
+        if now and (now:find("^CLICK MonraKeyboardPad") or now:find("^CLICK MonraBagPad")) then
+            return Wheel.Hide()
+        end
+        -- Do not re-assert priority=true over another addon's or Blizzard's active binding.
+        return Wheel.Hide()
     end)
     local function makeNav(name, fn)
         local b = CreateFrame("Button", name, UIParent)
@@ -543,14 +734,19 @@ function Wheel.IsOpen()
 end
 
 function Wheel.Show(tab)
-    if InCombatLockdown() then
+    if locked() then
         UI.Say("Quick Wheel cannot open in combat.")
         return false
     end
     if not frame then build() end
-    if tab then Wheel.SetTab(tab) end
+    local wasShown = frame:IsShown()
     frame:Show()
-    renderTab()
+    setBlizzardCursorHidden(true)
+    if tab then
+        Wheel.SetTab(tab)
+    elseif not wasShown then
+        renderTab()
+    end
     bind()
     return true
 end
@@ -558,6 +754,7 @@ end
 function Wheel.Hide()
     confirmState = nil
     unbind()
+    setBlizzardCursorHidden(false)
     if not frame then return end
     -- Calling Hide() on a frame with SecureActionButtonTemplate children is blocked during combat lockdown.
     if InCombatLockdown() then

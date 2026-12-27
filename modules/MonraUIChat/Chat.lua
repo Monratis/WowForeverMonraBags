@@ -53,6 +53,7 @@ end
 
 local windows = {} -- chat frame -> what we made for it
 local grip -- the corner that sizes the main window
+local ensureFooterRoom
 Chat.windows = windows
 Chat.MEDIA = "Interface\\AddOns\\MonraUIChat\\media\\"
 -- the panel round a window: how far it reaches past the game's frame; the tabs sit in the strip above the text
@@ -528,6 +529,9 @@ local function dress(frame)
         made.boxTint:SetAllPoints()
         made.boxEdges = lines(box, "BORDER", STYLE.border)
         box:SetAltArrowKeyMode(false) -- arrows walk what was typed before, without Alt
+        box:HookScript("OnEditFocusGained", function()
+            if frame == _G.ChatFrame1 then ensureFooterRoom(frame) end
+        end)
     end
 
     -- the small arrow back down, when the player wants it on the panel
@@ -723,8 +727,22 @@ function Chat.ResetSize()
     if kept and _G.ChatFrame1 then resize(_G.ChatFrame1, kept.ownW, kept.ownH) end
 end
 
+-- Room reserved under the bottom typing line for WoW Forever's Gamepad chat footer prompt bar (44 px tall:
+-- 10 px padding + 24 px icons + 10 px padding). Because the footer is clamped to the screen and sits behind the
+-- DIALOG-strata edit box, a chat placed at the very bottom edge cuts off the top half of its prompts.
+local function footerSpace()
+    if not (MonraGamepad and MonraGamepad.IsGamepadStyle and MonraGamepad.IsGamepadStyle()) then return 0 end
+    local chat = _G.ChatFrame1
+    local legend = chat and chat.footer and chat.footer.inputLegend
+    local h = legend and legend.GetHeight and legend:GetHeight()
+    if not UI.Secret(h) and type(h) == "number" and h > 0 then
+        return math.ceil(h) + 2
+    end
+    return 46
+end
+
 -- How far everything that belongs to the chat reaches past the game's text window: the tabs, the side strip and the
--- typing line. In the window's units: left, right, top, bottom.
+-- typing line (plus the Gamepad prompt footer under it when at the bottom). Units: left, right, top, bottom.
 local function margins()
     local set = Chat.Settings()
     local out = set.borderOut
@@ -734,7 +752,7 @@ local function margins()
     if set.top then
         top = (set.tabsInside and HEAD + out or HEAD) - 1 + set.editHeight
     else
-        bottom = bottom - 1 + set.editHeight
+        bottom = bottom - 1 + set.editHeight + footerSpace()
     end
     return PAD + out + sideLeft, PAD + out + sideRight, top, bottom
 end
@@ -805,6 +823,41 @@ end
 
 local follow -- puts the edit mode's block and the window together, once there is a block
 
+-- Raises ChatFrame1 slightly when in Gamepad UI mode with the typing line at the bottom and there is not enough
+-- room below the edit box for Blizzard's clamped prompt footer (A Send / X Chat Channels / Y Tab Settings / B Back).
+local lifting
+ensureFooterRoom = function(chat)
+    if lifting or not chat or UI.DB().pos.chat or InCombatLockdown() then return end
+    if Chat.Settings().top then return end
+    local space = footerSpace()
+    if space <= 0 then return end
+    local made = windows[chat]
+    local box = made and made.box
+    local cs, us = chat:GetEffectiveScale(), UIParent:GetEffectiveScale()
+    if UI.Secret(cs) or UI.Secret(us) or not cs or cs <= 0 or not us or us <= 0 then return end
+    local uiBottom
+    local bb = box and box:GetBottom()
+    if not UI.Secret(bb) and bb then
+        local bs = box:GetEffectiveScale()
+        if not UI.Secret(bs) and bs and bs > 0 then uiBottom = bb * bs / us end
+    end
+    if not uiBottom then
+        local cb = chat:GetBottom()
+        if UI.Secret(cb) or not cb then return end
+        local set = Chat.Settings()
+        local under = FOOT + set.borderOut - 1 + set.editHeight
+        uiBottom = (cb - under) * cs / us
+    end
+    local need = space - uiBottom
+    if need <= 0.5 then return end
+    if chat:GetNumPoints() ~= 1 then return end
+    local p, rel, rp, x, y = chat:GetPoint(1)
+    if not p or type(y) ~= "number" or UI.Secret(y) then return end
+    lifting = true
+    pcall(chat.SetPoint, chat, p, rel, rp, x, y + need * us / cs)
+    lifting = nil
+end
+
 -- The game keeps room round its chat for art we hide: its Edit Mode frame and the edge of the screen it stops at
 -- are drawn round our panel instead.
 function Chat.Bounds()
@@ -817,6 +870,7 @@ function Chat.Bounds()
         chat.Selection:SetPoint("BOTTOMRIGHT", chat, "BOTTOMRIGHT", r, -b)
     end
     chat:SetClampRectInsets(-l, r, t, -b)
+    ensureFooterRoom(chat)
     if follow then follow() end
 end
 
@@ -850,6 +904,13 @@ local function movable()
                 if not home then
                     home = {}
                     for i = 1, chat:GetNumPoints() do home[i] = { chat:GetPoint(i) } end
+                end
+                local space = not Chat.Settings().top and footerSpace() or 0
+                if space > 0 then
+                    local bb = block:GetBottom()
+                    if not UI.Secret(bb) and type(bb) == "number" and bb < 0 then
+                        dy = dy - bb / k
+                    end
                 end
                 local p, rel, rp, x, y = chat:GetPoint(1)
                 if not (chat:GetNumPoints() == 1 and p == "CENTER" and rel == block and rp == "CENTER"
@@ -919,6 +980,9 @@ UI.Module("chat", function()
         if _G[name] then hooksecurefunc(name, function() all(dress) end) end
     end
     if FCFDock_UpdateTabs then hooksecurefunc("FCFDock_UpdateTabs", layoutTabs) end
+    if MonraGamepad and MonraGamepad.OnStyleChanged then
+        MonraGamepad.OnStyleChanged(function() if Chat.Bounds then Chat.Bounds() end end)
+    end
     Chat.Woke()
     clock:SetScript("OnUpdate", function(_, elapsed)
         wait = wait + elapsed

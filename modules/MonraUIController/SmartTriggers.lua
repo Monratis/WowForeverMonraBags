@@ -1,6 +1,7 @@
 -- Tap vs Hold / Long-Press triggers for gamepad buttons (non-combat UI shortcuts only).
--- Listens on a non-blocking pass-through frame so game and secure combat bindings stay untouched and untainted.
--- Holding a configured button past the threshold fires its hold action once and suppresses the tap action on release.
+-- Configured buttons are captured out of combat via override-bound click buttons (all 8 modifier prefixes)
+-- so the underlying game binding does not fire on tap while waiting for hold threshold.
+-- Holding past the threshold fires the hold action once and suppresses the tap action on release.
 local UI = MonraUI.UI
 
 local Smart = {}
@@ -9,6 +10,10 @@ UI.SmartTriggers = Smart
 local DEFAULT_HOLD = 0.35
 local MIN_HOLD, MAX_HOLD = 0.20, 0.70
 local STALE_AFTER = 3.0 -- expire stuck presses if a modal dialog swallowed OnGamePadButtonUp
+local MOD_PREFIXES = {
+    "", "SHIFT-", "CTRL-", "ALT-",
+    "CTRL-SHIFT-", "ALT-SHIFT-", "ALT-CTRL-", "ALT-CTRL-SHIFT-",
+}
 
 local ACTIONS = {
     { id = "none", label = "None" },
@@ -39,7 +44,42 @@ local byAction = {}
 for _, a in ipairs(ACTIONS) do byAction[a.id] = a end
 
 local active = {} -- key -> { downAt = number, fired = boolean }
-local listener, ready, hookHandler
+local listener, smartOwner, ready, hookHandler
+local clickButtons = {}
+local combatLocked = false
+local hookedPanels = false
+local hookedPopups = false
+local hookedFrames = setmetatable({}, { __mode = "k" })
+
+local POPUP_FRAMES = {
+    "StaticPopup1", "StaticPopup2", "StaticPopup3", "StaticPopup4",
+    "ReadyCheckFrame", "GuildInviteFrame", "GameMenuFrame", "GamepadRadial",
+    "MonraKeyboardFrame", "QuestTrackerProAsk",
+}
+
+local function locked()
+    return combatLocked or InCombatLockdown()
+end
+
+local function inGamepadStyle()
+    local style = _G.C_InputInterfaceStyle
+    local types = _G.Enum and _G.Enum.InputDeviceInterfaceType
+    if type(style) == "table" and type(style.GetCurrentStyle) == "function"
+        and type(types) == "table" and types.Gamepad ~= nil then
+        local ok, current = pcall(style.GetCurrentStyle)
+        if ok then return current == types.Gamepad end
+    end
+    return false
+end
+
+local function gameHasUI()
+    local mg = _G.MonraGamepad
+    if type(mg) == "table" and type(mg.IsGameUIFocused) == "function" then
+        local ok, focused = pcall(mg.IsGameUIFocused, nil, false)
+        if ok and focused == true then return true end
+    end
+    return false
+end
 
 local function db()
     local store = UI.DB()
@@ -65,9 +105,52 @@ local function startUpdate()
     end
 end
 
+local function unbindOverrides()
+    if smartOwner and not InCombatLockdown() and ClearOverrideBindings then
+        ClearOverrideBindings(smartOwner)
+    end
+end
+
+local function smartButton(key)
+    local b = clickButtons[key]
+    if b then return b end
+    b = CreateFrame("Button", "MonraUISmartBtn_" .. key, UIParent)
+    b:SetSize(1, 1)
+    b:SetPoint("TOPLEFT", UIParent, "TOPLEFT", -60, 60)
+    b:RegisterForClicks("AnyDown", "AnyUp")
+    b:SetScript("OnClick", function(_, _, down)
+        if down then
+            Smart.Down(key)
+        else
+            Smart.Up(key)
+        end
+    end)
+    clickButtons[key] = b
+    return b
+end
+
+local function bindOverrides()
+    if not (smartOwner and SetOverrideBindingClick and ClearOverrideBindings) then return end
+    if locked() then return end
+    ClearOverrideBindings(smartOwner)
+    if not Smart.Enabled() or not inGamepadStyle() or gameHasUI() then return end
+    for _, entry in ipairs(KEYS) do
+        local key = entry[1]
+        local slot = Smart.Slot(key)
+        local usedByPaddle = UI.Paddles and UI.Paddles.Uses and UI.Paddles.Uses(key)
+        if (slot.tap or slot.hold) and not usedByPaddle then
+            local btn = smartButton(key)
+            for _, prefix in ipairs(MOD_PREFIXES) do
+                SetOverrideBindingClick(smartOwner, true, prefix .. key, btn:GetName(), "LeftButton")
+            end
+        end
+    end
+end
+
 local function detach()
     wipe(active)
     stopUpdate()
+    unbindOverrides()
     if not listener or InCombatLockdown() then return end
     if ready and listener.EnableGamePadButton then
         pcall(listener.EnableGamePadButton, listener, false)
@@ -78,7 +161,10 @@ local function detach()
 end
 
 local function attach()
-    if ready or not Smart.Enabled() or InCombatLockdown() or not listener then return end
+    if not Smart.Enabled() or locked() or not listener then return end
+    bindOverrides()
+    -- Fallback pass-through listener only when override bindings are unavailable (e.g. headless tests).
+    if ready or (SetOverrideBindingClick and ClearOverrideBindings) then return end
     if not listener.EnableGamePadButton then return end
     if listener.SetPropagateKeyboardInput then pcall(listener.SetPropagateKeyboardInput, listener, true) end
     local ok = pcall(listener.EnableGamePadButton, listener, true)
@@ -95,6 +181,7 @@ function Smart.SetEnabled(on)
     else
         detach()
     end
+    if UI.Paddles and UI.Paddles.Apply then UI.Paddles.Apply() end
 end
 
 function Smart.Threshold()
@@ -126,6 +213,8 @@ function Smart.SetSlot(key, kind, actionId)
     if not store.slots[key].tap and not store.slots[key].hold then
         store.slots[key] = nil
     end
+    if key == "PADBACK" and UI.Paddles and UI.Paddles.Apply then UI.Paddles.Apply() end
+    if Smart.Enabled() then bindOverrides() else unbindOverrides() end
     return true
 end
 
@@ -153,7 +242,7 @@ end
 
 -- Pure state-machine entry points (also called directly by unit tests).
 function Smart.Down(key, now)
-    if not Smart.Enabled() or InCombatLockdown() then return false end
+    if not Smart.Enabled() or locked() then return false end
     -- one press, one action: the paddle set on this button comes first
     if UI.Paddles and UI.Paddles.Uses(key) then return false end
     local slot = Smart.Slot(key)
@@ -167,7 +256,7 @@ function Smart.Down(key, now)
 end
 
 function Smart.Tick(now)
-    if not Smart.Enabled() or InCombatLockdown() then
+    if not Smart.Enabled() or locked() then
         Smart.Reset()
         return
     end
@@ -190,7 +279,7 @@ function Smart.Up(key, now)
     if not state then return nil end
     active[key] = nil
     stopUpdate()
-    if state.fired or not Smart.Enabled() or InCombatLockdown() then return nil end
+    if state.fired or not Smart.Enabled() or locked() then return nil end
     local slot = Smart.Slot(key)
     local t = now or (GetTime and GetTime() or 0)
     if (t - state.downAt) >= Smart.Threshold() then
@@ -207,22 +296,80 @@ function Smart.Up(key, now)
     return nil
 end
 
+function Smart.Refresh()
+    if Smart.Enabled() then
+        bindOverrides()
+    else
+        unbindOverrides()
+    end
+end
+
+local function hookPopupFrames()
+    local function resync()
+        if _G.C_Timer and _G.C_Timer.After then
+            _G.C_Timer.After(0, Smart.Refresh)
+        else
+            Smart.Refresh()
+        end
+    end
+    for _, name in ipairs(POPUP_FRAMES) do
+        local f = _G[name]
+        if f and not hookedFrames[f] and type(f.HookScript) == "function" then
+            hookedFrames[f] = true
+            pcall(f.HookScript, f, "OnShow", resync)
+            pcall(f.HookScript, f, "OnHide", resync)
+        end
+    end
+    if not hookedPopups and type(_G.hooksecurefunc) == "function" then
+        hookedPopups = true
+        if type(_G.StaticPopup_Show) == "function" then
+            pcall(_G.hooksecurefunc, "StaticPopup_Show", function()
+                hookPopupFrames()
+                resync()
+            end)
+        end
+        if type(_G.StaticPopup_Hide) == "function" then
+            pcall(_G.hooksecurefunc, "StaticPopup_Hide", resync)
+        end
+    end
+end
+
 local function start()
     if listener then return end
     listener = CreateFrame("Frame", "MonraUISmartTriggerListener", UIParent)
+    smartOwner = CreateFrame("Frame", "MonraUISmartOwner", UIParent)
     listener:SetFrameStrata("LOW")
     listener:RegisterEvent("PLAYER_REGEN_DISABLED")
     listener:RegisterEvent("PLAYER_REGEN_ENABLED")
+    pcall(listener.RegisterEvent, listener, "PLAYER_ENTERING_WORLD")
+    pcall(listener.RegisterEvent, listener, "INPUT_DEVICE_INTERFACE_TRANSITION")
     listener:SetScript("OnEvent", function(_, event)
         if event == "PLAYER_REGEN_DISABLED" then
+            combatLocked = true
             detach()
-        elseif Smart.Enabled() then
-            attach()
-        else
-            detach()
+        elseif event == "PLAYER_REGEN_ENABLED" then
+            combatLocked = false
+            hookPopupFrames()
+            if Smart.Enabled() then attach() else detach() end
+        elseif event == "PLAYER_ENTERING_WORLD" or event == "INPUT_DEVICE_INTERFACE_TRANSITION" then
+            hookPopupFrames()
+            if Smart.Enabled() then attach() else detach() end
         end
     end)
-    -- Only listen to gamepad buttons when the user actually enables Tap / Hold triggers.
+    if not hookedPanels and type(_G.hooksecurefunc) == "function" then
+        hookedPanels = true
+        local function resync()
+            if _G.C_Timer and _G.C_Timer.After then
+                _G.C_Timer.After(0, Smart.Refresh)
+            else
+                Smart.Refresh()
+            end
+        end
+        if type(_G.ShowUIPanel) == "function" then pcall(_G.hooksecurefunc, "ShowUIPanel", resync) end
+        if type(_G.HideUIPanel) == "function" then pcall(_G.hooksecurefunc, "HideUIPanel", resync) end
+    end
+    hookPopupFrames()
+    -- Only listen/bind when the user actually enables Tap / Hold triggers.
     if Smart.Enabled() then attach() end
 end
 

@@ -409,6 +409,7 @@ function I.Build()
         if row and button then
             local box = CreateFrame("Button", nil, row)
             box:SetSize(16, 16)
+            box:SetFrameLevel(button:GetFrameLevel() + 2) -- the row is clickable: the box stays on top of it
             box:SetPoint("BOTTOMRIGHT", row, "BOTTOMRIGHT", -8, 8)
             UI.Skin.Plate(box, S.field, 1, nil, S.edge, 0.8)
             box.mark = box:CreateTexture(nil, "OVERLAY")

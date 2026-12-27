@@ -154,17 +154,17 @@ end
 
 local function buildLeft(frame)
     A.panel(frame, 12, 64, 212, A.H - 74, "RIGHT", 0.5)
-    ui.search = A.field(frame, 30, 96, 170, { left = false, letters = 60, enter = function() page.search() end })
+    ui.search = A.field(frame, 30, 114, 176, { framed = true, letters = 60, enter = function() page.search() end })
     ui.search:SetJustifyH("LEFT")
     ui.hint = A.label(ui.search, 0, 0, "Search...", 12, A.MUTED)
     ui.hint:ClearAllPoints()
-    ui.hint:SetPoint("LEFT", ui.search, "LEFT", 2, 0)
+    ui.hint:SetPoint("LEFT", ui.search, "LEFT", 0, 0)
     ui.search:SetScript("OnTextChanged", function(self) ui.hint:SetShown(self:GetText() == "") end)
 
-    A.caption(frame, 26, 134, 170, "Categories")
+    A.caption(frame, 26, 148, 170, "Categories")
     ui.cats = {}
     for i = 1, CATS do
-        local y = 162 + (i - 1) * CAT_STEP
+        local y = 176 + (i - 1) * CAT_STEP
         local row = A.row(frame, 22, y - 12, 182, CAT_STEP, function(self)
             local entry = self.entry
             if not entry then return end
@@ -178,7 +178,7 @@ local function buildLeft(frame)
         row.words:SetWidth(160)
         ui.cats[i] = row
     end
-    A.wheel(frame, 14, 150, 202, CATS * CAT_STEP, function(by)
+    A.wheel(frame, 14, 164, 202, CATS * CAT_STEP, function(by)
         catFrom = catFrom + by
         drawCategories()
     end):SetFrameLevel(frame:GetFrameLevel())

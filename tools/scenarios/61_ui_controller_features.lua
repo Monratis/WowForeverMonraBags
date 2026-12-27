@@ -19,6 +19,7 @@ _G.CreateFrame = _G.CreateFrame or function(_, name)
         HookScript = function(_, k, fn) scripts[k] = fn end,
         SetSize = function() end,
         SetPoint = function() end,
+        SetAllPoints = function() end,
         ClearAllPoints = function() end,
         SetFrameStrata = function() end,
         SetClampedToScreen = function() end,
@@ -135,43 +136,52 @@ runFile(root .. "MonraUIActionBars/SpellRanks.lua")
 -- 1. Back Paddles (native PADPADDLE1-4, Steam Input F13-F16, key swap, custom spell/macro, blocked commands)
 do
     local P = UI.Paddles
-    -- Legacy string migration
-    UI.DB().paddles = { PADPADDLE1 = "jump" }
-    check(P.Get("L4") == "jump", "legacy PADPADDLE1 string migrates to L4")
-    check(P.KeyOf("L4") == "PADPADDLE1", "default L4 key is PADPADDLE1")
-    check(P.Set("PADPADDLE2", "wheel") == true, "assign wheel to paddle 2 (R4)")
+    -- Legacy string migration (SDL order: R4=PADPADDLE1, L4=PADPADDLE2, R5=PADPADDLE3, L5=PADPADDLE4)
+    UI.DB().paddles = { PADPADDLE2 = "jump" }
+    check(P.Get("L4") == "jump", "legacy PADPADDLE2 string migrates to L4")
+    check(P.KeyOf("L4") == "PADPADDLE2", "default L4 key is PADPADDLE2 (SDL order)")
+    check(P.KeyOf("R4") == "PADPADDLE1", "default R4 key is PADPADDLE1 (SDL order)")
+    check(P.KeyOf("L5") == "PADPADDLE4", "default L5 key is PADPADDLE4 (SDL order)")
+    check(P.KeyOf("R5") == "PADPADDLE3", "default R5 key is PADPADDLE3 (SDL order)")
+    check(P.Set("PADPADDLE1", "wheel") == true, "assign wheel to paddle 1 (R4)")
     check(P.Set("PADPADDLE9", "jump") == false, "reject invalid paddle key")
-    check(P.Set("PADPADDLE1", "bogus") == false, "reject invalid preset id")
-    check(P.Get("PADPADDLE1") == "jump", "paddle 1 returns jump")
-    check(P.Get("PADPADDLE2") == "wheel", "paddle 2 returns wheel")
+    check(P.Set("PADPADDLE2", "bogus") == false, "reject invalid preset id")
+    check(P.Get("PADPADDLE2") == "jump", "paddle 2 returns jump")
+    check(P.Get("PADPADDLE1") == "wheel", "paddle 1 returns wheel")
     local owner = _G.MonraUIPaddleOwner
-    check(owner and overrides[owner]["PADPADDLE1"] == "JUMP", "binding set for jump")
-    check(overrides[owner]["PADPADDLE2"] == "CLICK:MonraUIPaddleUIBtn_R4", "click binding set for wheel")
+    check(owner and overrides[owner]["PADPADDLE2"] == "JUMP", "binding set for jump")
+    check(overrides[owner]["SHIFT-PADPADDLE2"] == "JUMP", "LT modifier binding set for jump")
+    check(overrides[owner]["CTRL-PADPADDLE2"] == "JUMP", "CTRL modifier binding set for jump")
+    check(overrides[owner]["CTRL-SHIFT-PADPADDLE2"] == "JUMP", "combo modifier binding set for jump")
+    check(overrides[owner]["PADPADDLE1"] == "CLICK:MonraUIPaddleUIBtn_R4", "click binding set for wheel")
 
     -- Steam Input learned key + ignored modifier + automatic swap
     check(P.SetKey("L4", "LSHIFT") == false, "modifier key cannot be learned as paddle")
     check(P.SetKey("L4", "f13") == true, "learn Steam Input key F13 on L4")
     check(P.KeyOf("L4") == "F13", "learned key normalized to uppercase F13")
     check(overrides[owner]["F13"] == "JUMP", "override binding follows learned key F13")
+    check(overrides[owner]["SHIFT-F13"] == "JUMP", "learned key also binds with trigger modifiers")
     check(P.SetKey("R4", "F13") == true, "learning F13 on R4 swaps with L4")
-    check(P.KeyOf("R4") == "F13" and P.KeyOf("L4") == "PADPADDLE2", "keys swapped cleanly between R4 and L4")
+    check(P.KeyOf("R4") == "F13" and P.KeyOf("L4") == "PADPADDLE1", "keys swapped cleanly between R4 and L4")
 
     -- Custom spell / macro / blocked GamepadModeInGameCore command
     check(P.Set("L5", "spell", "Healing Touch") == true, "custom spell accepted on L5")
-    check(overrides[owner]["PADPADDLE3"] == "CLICK:MonraUIPaddleSecBtn_L5", "custom spell uses secure click button")
+    check(overrides[owner]["PADPADDLE4"] == "CLICK:MonraUIPaddleSecBtn_L5", "custom spell uses secure click button")
     check(P.Set("L5", "macro", "/targetenemy\\n/startattack") == true, "custom macro accepted on L5")
     check(P.Value("L5") == "/targetenemy\\n/startattack", "custom macro value trimmed and saved")
     check(P.Set("R5", "bind", "OPENRADIAL") == false, "blocked GamepadModeInGameCore command rejected")
     check(P.Set("R5", "bind", " openradial ") == false, "untrimmed blocked command rejected")
     check(P.Set("R5", "bind", "GAMEPADACTIONBUTTON1") == false, "gamepad action buttons rejected")
+    check(P.Set("R5", "bind", "TOGGLEPINGSYSTEM") == true, "TOGGLEPINGSYSTEM accepted and safely remapped")
+    check(overrides[owner]["PADPADDLE3"] == "TOGGLEPINGLISTENER", "TOGGLEPINGSYSTEM remapped to TOGGLEPINGLISTENER")
     check(P.Set("R5", "bind", "TOGGLECHARACTER0") == true, "safe custom bind command accepted")
-    check(overrides[owner]["PADPADDLE4"] == "TOGGLECHARACTER0", "safe custom bind applied")
+    check(overrides[owner]["PADPADDLE3"] == "TOGGLECHARACTER0", "safe custom bind applied")
 
-    -- Resetting R4 to default PADPADDLE2 while L4 holds PADPADDLE2 must swap, never duplicate
+    -- Resetting R4 to default PADPADDLE1 while L4 holds PADPADDLE1 must swap, never duplicate
     check(P.SetKey("R4", nil) == true, "reset R4 key to default")
     check(P.KeyOf("R4") ~= P.KeyOf("L4"), "reset never creates duplicate key with L4")
 
-    -- Capture mode opens out of combat and blocks in combat
+    -- Capture mode opens out of combat, suppresses propagation, confirms on second press, and blocks in combat
     check(P.StartCapture("L4") == true, "capture opens out of combat")
     local capture = _G.MonraUIPaddleCapture
     local pressed = capture.scripts.OnGamePadButtonDown
@@ -180,13 +190,123 @@ do
     pressed(capture, "PAD2")
     check(capture:IsShown() == false, "B cancels learning")
     P.StartCapture("L4")
+    capture.scripts.OnKeyDown(capture, "F15")
+    check(capture:IsShown() == true and P.KeyOf("L4") ~= "F15", "first press asks for confirmation")
+    capture.scripts.OnKeyDown(capture, "F15")
+    check(capture:IsShown() == false and P.KeyOf("L4") == "F15", "second press confirms learned key F15")
+    P.StartCapture("L4")
     P.CancelCapture()
     savedCombat = true
     check(P.StartCapture("L4") == false, "capture refuses to open in combat")
     check(P.Apply() == false, "apply defers in combat")
     savedCombat = false
     check(P.ClearAll() == true, "clear paddles out of combat")
-    check(P.Get("PADPADDLE1") == "none", "paddle 1 cleared")
+    check(P.Get("PADPADDLE2") == "none", "paddle 2 cleared")
+
+    -- View / Back button (PADBACK) opens World Map (TOGGLEWORLDMAP) safely
+    local mapOwner = _G.MonraUIViewMapOwner
+    check(mapOwner and P.ViewMap() == true, "viewmap defaults to on")
+    check(overrides[mapOwner] and overrides[mapOwner]["PADBACK"] == "TOGGLEWORLDMAP",
+        "PADBACK bound to TOGGLEWORLDMAP in Gamepad style")
+    P.SetViewMap(false)
+    check(overrides[mapOwner]["PADBACK"] == nil, "toggling viewmap off clears PADBACK")
+    P.SetViewMap(true)
+    check(overrides[mapOwner]["PADBACK"] == "TOGGLEWORLDMAP", "toggling viewmap on restores PADBACK")
+
+    -- Edit Mode yields PADBACK for resizing, then restores it when closed
+    local editOpen = true
+    local editCb
+    _G.MonraEditMode = {
+        IsOpen = function() return editOpen end,
+        OnToggle = function(fn) editCb = fn end,
+    }
+    P.Apply()
+    check(overrides[mapOwner]["PADBACK"] == nil, "PADBACK released while Edit Mode is open")
+    editOpen = false
+    editCb(false)
+    check(overrides[mapOwner]["PADBACK"] == "TOGGLEWORLDMAP", "PADBACK restored when Edit Mode closes")
+    _G.MonraEditMode = nil
+
+    -- Mkb style releases PADBACK so Controller.lua can use it to switch back
+    local oldGetStyle = _G.C_InputInterfaceStyle.GetCurrentStyle
+    _G.C_InputInterfaceStyle.GetCurrentStyle = function() return 0 end
+    P.Apply()
+    check(overrides[mapOwner]["PADBACK"] == nil, "PADBACK released in Mkb style")
+    _G.C_InputInterfaceStyle.GetCurrentStyle = oldGetStyle
+    P.Apply()
+    check(overrides[mapOwner]["PADBACK"] == "TOGGLEWORLDMAP", "PADBACK restored in Gamepad style")
+
+    -- Combat defers SetViewMap until PLAYER_REGEN_ENABLED
+    savedCombat = true
+    P.SetViewMap(false)
+    check(overrides[mapOwner]["PADBACK"] == "TOGGLEWORLDMAP", "viewmap does not touch bindings in combat")
+    savedCombat = false
+    _G.MonraUIPaddleOwner.scripts.OnEvent(_G.MonraUIPaddleOwner, "PLAYER_REGEN_ENABLED")
+    check(overrides[mapOwner]["PADBACK"] == nil, "viewmap applies after combat ends")
+    P.SetViewMap(true)
+    check(overrides[mapOwner]["PADBACK"] == "TOGGLEWORLDMAP", "viewmap restored after test")
+
+    -- SmartTriggers assigned to PADBACK takes priority when enabled
+    local S = UI.SmartTriggers
+    S.SetEnabled(true)
+    S.SetSlot("PADBACK", "tap", "wheel")
+    check(overrides[mapOwner]["PADBACK"] == nil, "PADBACK yielded to enabled SmartTriggers slot")
+    S.SetSlot("PADBACK", "tap", "none")
+    check(overrides[mapOwner]["PADBACK"] == "TOGGLEWORLDMAP", "PADBACK restored when SmartTriggers clears it")
+    S.SetEnabled(false)
+
+    -- Party invites, ready checks, popups, and combat release PADBACK back to Blizzard UI focus
+    local mapEvent = mapOwner.scripts.OnEvent
+    local oldGetTime = _G.GetTime
+    _G.GetTime = function() return 100 end
+    mapEvent(mapOwner, "PARTY_INVITE_REQUEST")
+    check(overrides[mapOwner]["PADBACK"] == nil, "PADBACK released on PARTY_INVITE_REQUEST")
+    mapEvent(mapOwner, "PARTY_INVITE_CANCEL")
+    check(overrides[mapOwner]["PADBACK"] == "TOGGLEWORLDMAP", "PADBACK restored on PARTY_INVITE_CANCEL")
+
+    mapEvent(mapOwner, "PARTY_INVITE_REQUEST")
+    check(overrides[mapOwner]["PADBACK"] == nil, "PADBACK released on second PARTY_INVITE_REQUEST")
+    mapEvent(mapOwner, "GROUP_JOINED")
+    check(overrides[mapOwner]["PADBACK"] == "TOGGLEWORLDMAP", "PADBACK restored on GROUP_JOINED")
+
+    mapEvent(mapOwner, "READY_CHECK")
+    check(overrides[mapOwner]["PADBACK"] == nil, "PADBACK released on READY_CHECK")
+    mapEvent(mapOwner, "READY_CHECK_FINISHED")
+    check(overrides[mapOwner]["PADBACK"] == "TOGGLEWORLDMAP", "PADBACK restored on READY_CHECK_FINISHED")
+
+    -- StaticPopup shown yields PADBACK
+    local popupShown = true
+    _G.StaticPopup_ForEachShownDialog = function(fn) if popupShown then fn({}) end end
+    P.Apply()
+    check(overrides[mapOwner]["PADBACK"] == nil, "PADBACK released while StaticPopup is shown")
+    popupShown = false
+    P.Apply()
+    check(overrides[mapOwner]["PADBACK"] == "TOGGLEWORLDMAP", "PADBACK restored after StaticPopup hides")
+    _G.StaticPopup_ForEachShownDialog = nil
+
+    -- Entering combat releases PADBACK right before lockdown so mid-combat invites/rez work
+    mapEvent(mapOwner, "PLAYER_REGEN_DISABLED")
+    check(overrides[mapOwner]["PADBACK"] == nil, "PADBACK released on PLAYER_REGEN_DISABLED")
+    mapEvent(mapOwner, "PLAYER_REGEN_ENABLED")
+    check(overrides[mapOwner]["PADBACK"] == "TOGGLEWORLDMAP", "PADBACK restored on PLAYER_REGEN_ENABLED")
+    -- In a group the game opens the raid manager with View, and with a window open it returns to that window
+    local raidShown = true
+    _G.CompactRaidFrameManager = { IsShown = function() return raidShown end }
+    mapEvent(mapOwner, "GROUP_ROSTER_UPDATE")
+    if _G.C_Timer and _G.C_Timer.After then P.Apply() end
+    check(overrides[mapOwner]["PADBACK"] == nil, "PADBACK left to the raid manager in a group")
+    raidShown = false
+    P.Apply()
+    check(overrides[mapOwner]["PADBACK"] == "TOGGLEWORLDMAP", "PADBACK back after leaving the group")
+    local frames = 1
+    _G.GamepadMode = { FrameControlsManager = { GetShownFrameCount = function() return frames end } }
+    P.Apply()
+    check(overrides[mapOwner]["PADBACK"] == nil, "PADBACK left to the game while a window is open")
+    frames = 0
+    P.Apply()
+    check(overrides[mapOwner]["PADBACK"] == "TOGGLEWORLDMAP", "PADBACK back with no window open")
+    _G.CompactRaidFrameManager, _G.GamepadMode = nil, nil
+    _G.GetTime = oldGetTime
 end
 
 -- 2. Tap vs Hold SmartTriggers
@@ -249,17 +369,53 @@ do
     check(W.Move("DOWN") and W.Selected() == 5, "D-pad down moves to slot 5")
     check(W.Move("LEFT") and W.Selected() == 4, "D-pad left moves to slot 4")
     check(W.Move("UP") and W.Selected() == 1, "D-pad up moves back to slot 1")
-    -- ActionButtonUseKeyDown compatibility on secure item buttons
+    -- QuickWheel uses a SecureHandlerBaseTemplate header for SMART_UNIT_SNIPPET
+    local wrapCalls = {}
+    local origCreate = _G.CreateFrame
+    _G.CreateFrame = function(kind, name, parent, template)
+        local f = origCreate(kind, name, parent, template)
+        f._template = template
+        return f
+    end
+    _G.SecureHandlerWrapScript = function(frame, script, header, body)
+        wrapCalls[#wrapCalls + 1] = { frame = frame, script = script, header = header, body = body }
+    end
+    -- Double Show() when cursorHidden is false must NOT overwrite savedGlowAlpha with 0
+    local glowAlpha = 0.8
+    local fakeGlow = {
+        GetAlpha = function() return glowAlpha end,
+        SetAlpha = function(_, a) glowAlpha = a end,
+    }
+    _G.GamepadMode = {
+        FrameControlsManager = {
+            GetActiveFrame = function() return { GetFocusFrameGlow = function() return fakeGlow end } end,
+        },
+    }
+    W.Show("marks")
+    check(glowAlpha == 0, "FrameGlow dimmed on first QuickWheel.Show")
+    W.Show("items")
+    check(glowAlpha == 0, "FrameGlow stays dimmed on second QuickWheel.Show")
+    W.Hide()
+    check(glowAlpha == 0.8, "FrameGlow restored to original alpha (not 0) on QuickWheel.Hide")
+    _G.GamepadMode = nil
+    _G.SecureHandlerWrapScript = nil
+    _G.CreateFrame = origCreate
+
+    -- Honors ActionButtonUseKeyDown on secure wheel buttons (no forced useOnKeyDown=false)
     local item1 = _G.MonraUIWheelItem1
-    check(item1 and item1:GetAttribute("useOnKeyDown") == false, "wheel item uses useOnKeyDown=false")
+    check(item1 and item1:GetAttribute("useOnKeyDown") == nil, "wheel item honors ActionButtonUseKeyDown")
     local skull = _G.MonraUIWheelMark8
     check(skull and skull:GetAttribute("type") == "macro" and skull:GetAttribute("macrotext") == "/tm 8",
         "raid marks are secure /tm buttons")
-    -- the chat keyboard opening over the wheel keeps the buttons; the wheel leaves
+    -- If another binding takes PADDUP (game window / keyboard / bags), wheel yields instead of re-asserting
     local over = _G.MonraUIQuickWheel
     _G.GetBindingAction = function() return "CLICK MonraKeyboardPadUP:LeftButton" end
     over.scripts.OnUpdate(over, 0.2)
     check(W.IsOpen() == false, "the wheel closes under the keyboard")
+    W.Show("marks")
+    _G.GetBindingAction = function() return "SOME_OTHER_PANEL" end
+    over.scripts.OnUpdate(over, 0.2)
+    check(W.IsOpen() == false, "the wheel yields instead of re-asserting priority over other bindings")
     _G.GetBindingAction = nil
     W.Hide()
 
@@ -278,9 +434,9 @@ do
     }
     _G.C_Item = {
         GetItemInfoInstant = function(id)
-            if id == 118 then return id, "", "", "", "", 0 end
-            if id == 9999 then return id, "", "", "", "", 4 end
-            return id, "", "", "", "", 15
+            if id == 118 then return id, "", "", "", "", 0, 1 end -- Potion
+            if id == 9999 then return id, "", "", "", "", 4, 0 end -- Armor (ignored)
+            return id, "", "", "", "", 15, 0
         end,
         GetItemIconByID = function() return 123 end,
     }
@@ -353,7 +509,19 @@ end
 
 -- 5. Keyboard/pad switching: the keys are bound to a secure button, and a bound key is a key press for it
 do
-    _G.C_CVar = { GetCVar = function() return "1" end, SetCVar = function() end }
+    local cvars = {
+        InputDeviceInterfaceStyle = "1",
+        SoftTargetEnemy = "1",
+        TargetEnemyAttacker = "1",
+        TargetAutoEnemy = "1",
+    }
+    local removed = {}
+    _G.C_CVar = {
+        GetCVar = function(k) return cvars[k] end,
+        SetCVar = function(k, v) cvars[k] = tostring(v) end,
+        SetTempCVar = function(k, v) cvars[k] = tostring(v) end,
+        RemoveTempCVar = function(k) removed[k] = true end,
+    }
     _G.C_Timer = { After = function() end, NewTimer = function() return {} end }
     _G.time = _G.time or os.time
     _G.GetTime = _G.GetTime or os.clock
@@ -364,6 +532,46 @@ do
     local switch = _G.MonraUIInputSwitch
     check(switch and switch:GetAttribute("useOnKeyDown") == false,
         "the input switch runs on the key going up, whatever ActionButtonUseKeyDown says")
+
+    -- Mkb -> Gamepad debounce: 1st press down+up arms AFTER release so releasing 1st bump cannot reload UI
+    local oldGetStyle = _G.C_InputInterfaceStyle.GetCurrentStyle
+    local listener = _G.MonraUIInputListener
+    _G.C_InputInterfaceStyle.GetCurrentStyle = function() return 0 end
+    _G.GetTime = function() return 100 end
+    listener.scripts.OnEvent(listener, "INPUT_DEVICE_INTERFACE_TRANSITION", 0, 1)
+    overrides[switch] = {}
+    listener.scripts.OnGamePadButtonDown(listener, "PAD1")
+    check(overrides[switch]["PAD1"] == nil, "1st pad press down does NOT arm AnyUp switch yet")
+    listener.scripts.OnGamePadButtonUp(listener, "PAD1")
+    check(overrides[switch]["PAD1"] == "CLICK:MonraUIInputSwitch", "switch arms only after 1st press is released")
+    _G.C_InputInterfaceStyle.GetCurrentStyle = oldGetStyle
+    listener.scripts.OnEvent(listener, "INPUT_DEVICE_INTERFACE_TRANSITION", 1, 0)
+
+    -- SoftEnemy auto-targeting toggle: off by default, manages Forever temp CVars in Gamepad style only
+    local SE = UI.SoftEnemy
+    check(SE and SE.Disabled() == false, "auto-targeting toggle is off by default")
+    check(cvars.SoftTargetEnemy == "1", "default keeps SoftTargetEnemy untouched")
+    SE.SetDisabled(true)
+    check(cvars.SoftTargetEnemy == "0" and cvars.TargetEnemyAttacker == "0" and cvars.TargetAutoEnemy == "0",
+        "enabling toggle zeros all three Forever temp CVars in Gamepad UI")
+    -- Blizzard resetting a CVar re-applies 0 on CVAR_UPDATE
+    cvars.SoftTargetEnemy = "1"
+    local watcher = _G.MonraUISoftEnemyWatcher
+    watcher.scripts.OnEvent(watcher, "CVAR_UPDATE", "SoftTargetEnemy")
+    check(cvars.SoftTargetEnemy == "0", "CVAR_UPDATE re-applies SoftTargetEnemy = 0")
+    -- Turning off in Gamepad UI restores 1
+    SE.SetDisabled(false)
+    check(cvars.SoftTargetEnemy == "1" and cvars.TargetEnemyAttacker == "1" and cvars.TargetAutoEnemy == "1",
+        "disabling toggle restores temp CVars to 1 in Gamepad UI")
+    -- Turning on then switching to Mkb removes temp CVars
+    SE.SetDisabled(true)
+    local oldStyle = _G.C_InputInterfaceStyle.GetCurrentStyle
+    _G.C_InputInterfaceStyle.GetCurrentStyle = function() return 0 end
+    SE.Apply()
+    check(removed.SoftTargetEnemy and removed.TargetEnemyAttacker and removed.TargetAutoEnemy,
+        "leaving Gamepad UI removes temp CVars")
+    _G.C_InputInterfaceStyle.GetCurrentStyle = oldStyle
+    SE.SetDisabled(false)
 end
 
 print("PASS controller features")

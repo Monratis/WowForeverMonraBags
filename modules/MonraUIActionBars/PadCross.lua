@@ -41,15 +41,19 @@ local function gameButton(id)
 end
 
 local function slotOf(id)
+    local unit = pageUnit()
+    local tracker = unit and unit.PageTracker
+    local page = tracker and tracker.currentPage or 1
+    if page < 1 or page > 3 then page = 1 end
+    if UI.PadAssign and UI.PadAssign.LiveSlot and not editor() then
+        local live = UI.PadAssign.LiveSlot(page, id)
+        if live then return live end
+    end
     local game = gameButton(id)
     if game and game.action then return game.action end
     local first = C_GamepadUI and C_GamepadUI.GetFirstGamepadActionStorageSlotIndex
         and C_GamepadUI.GetFirstGamepadActionStorageSlotIndex()
     if not first then return nil end
-    local unit = pageUnit()
-    local tracker = unit and unit.PageTracker
-    local page = tracker and tracker.currentPage or 1
-    if page < 1 or page > 3 then page = 1 end
     return first + (page - 1) * 28 + id - 1 - (id > 8 and 4 or 0)
 end
 
@@ -104,15 +108,13 @@ local MARK_OPTS_ROUND = { size = 28, point = "BOTTOM", x = 0, y = 4 }
 local MARK_OPTS_SQUARE = { size = 34, point = "BOTTOM", x = 0, y = 4 }
 
 -- recheck: the pad or its icon set may have changed, so the mark is made again
-local function dress(b, slot, recheck)
-    local full = slot and HasAction(slot) or false
+local function dressState(b, full, cur, recheck)
     if b.lastFull ~= full then
         b.lastFull = full
         b.empty:SetShown(not full)
         b.border:SetShown(full)
     end
     if full then
-        local cur = IsCurrentAction(slot)
         art(b.border, b.slotShape .. ((not UI.Secret(cur) and cur) and "-border-selected" or "-border-normal"))
     else
         art(b.empty, emptyArt(b.index))
@@ -122,6 +124,96 @@ local function dress(b, slot, recheck)
         -- the D-pad arrows are small inside their picture: drawn larger
         MonraGamepad.MarkButton(b.top, full and b.key or nil, b.round and MARK_OPTS_ROUND or MARK_OPTS_SQUARE)
     end
+end
+
+local function dress(b, slot, recheck)
+    local full = slot and HasAction(slot) or false
+    dressState(b, full, full and IsCurrentAction(slot) or false, recheck)
+end
+
+local function showBare(b, id, fighting, doCd, recheck)
+    local assign = UI.PadAssign
+    local entry = assign and assign.GetBare and assign.GetBare(id)
+    local key = "bare:" .. id
+    if not entry then
+        b.icon:SetTexture(nil)
+        b.icon:SetAlpha(1)
+        b.count:SetText("")
+        b.cooldown:Clear()
+        b.tintState = nil
+        b.lastSlot = key
+        UI.Bars.SetActive(b, false)
+        dressState(b, false, false, recheck)
+        return
+    end
+    b.icon:SetTexture(assign.BareIcon(id))
+    b.icon:SetAlpha(fighting and 1 or 0.65)
+    local countText = ""
+    if entry.kind == "item" then
+        local getCount = (C_Item and C_Item.GetItemCount) or GetItemCount
+        local n = getCount and getCount(entry.id)
+        if not UI.Secret(n) and n and n > 1 then countText = n end
+    end
+    b.count:SetText(countText)
+    if entry.kind == "spell" then
+        local usable, noMana
+        if C_Spell and C_Spell.IsSpellUsable then
+            usable, noMana = C_Spell.IsSpellUsable(entry.id)
+        elseif IsUsableSpell then
+            usable, noMana = IsUsableSpell(entry.id)
+        end
+        local state = 1
+        if not UI.Secret(usable) and not UI.Secret(noMana) then
+            if usable then state = 1 elseif noMana then state = 3 else state = 4 end
+        end
+        if b.tintState ~= state then
+            b.tintState = state
+            if state == 1 then b.icon:SetVertexColor(1, 1, 1)
+            elseif state == 3 then b.icon:SetVertexColor(0.35, 0.45, 0.95)
+            else b.icon:SetVertexColor(0.4, 0.4, 0.4) end
+        end
+    elseif b.tintState ~= 1 then
+        b.tintState = 1
+        b.icon:SetVertexColor(1, 1, 1)
+    end
+    if doCd or b.lastSlot ~= key then
+        b.lastSlot = key
+        if entry.kind == "spell" then
+            if C_Spell and C_Spell.GetSpellCooldownDuration then
+                local info = C_Spell.GetSpellCooldown and C_Spell.GetSpellCooldown(entry.id)
+                local isActive = info and not UI.Secret(info.isActive) and info.isActive
+                local dur = isActive and C_Spell.GetSpellCooldownDuration(entry.id)
+                if dur then b.cooldown:SetCooldownFromDurationObject(dur) else b.cooldown:Clear() end
+            elseif C_Spell and C_Spell.GetSpellCooldown then
+                local info = C_Spell.GetSpellCooldown(entry.id)
+                if info and info.startTime and info.duration and not UI.Secret(info.startTime)
+                    and not UI.Secret(info.duration) then
+                    b.cooldown:SetCooldown(info.startTime, info.duration)
+                else b.cooldown:Clear() end
+            elseif GetSpellCooldown then
+                local start, length = GetSpellCooldown(entry.id)
+                if start and length and not UI.Secret(start) and not UI.Secret(length) then
+                    b.cooldown:SetCooldown(start, length)
+                else b.cooldown:Clear() end
+            else
+                b.cooldown:Clear()
+            end
+        elseif entry.kind == "item" then
+            local getCd = (C_Item and C_Item.GetItemCooldown) or GetItemCooldown
+            if getCd then
+                local start, length = getCd(entry.id)
+                if start and length and not UI.Secret(start) and not UI.Secret(length) then
+                    b.cooldown:SetCooldown(start, length)
+                else b.cooldown:Clear() end
+            else
+                b.cooldown:Clear()
+            end
+        else
+            b.cooldown:Clear()
+        end
+    end
+    UI.Bars.SetActive(b, false)
+    dressState(b, true, false, recheck)
 end
 
 -- The pad's buttons, once: the D-pad on the left, the face buttons on the right. What is on them changes with the
@@ -182,13 +274,23 @@ function Pad.Create()
     local strata = root:GetFrameStrata()
     local lastStrata, lastCopyShown, lastLtAlpha, lastRtAlpha, lastTracker
     local cooldownDirty = true
+    local since, age = 1, 1
     local cdEvents = CreateFrame("Frame")
     cdEvents:RegisterEvent("ACTIONBAR_UPDATE_COOLDOWN")
     cdEvents:RegisterEvent("SPELL_UPDATE_COOLDOWN")
     cdEvents:RegisterEvent("ACTIONBAR_SLOT_CHANGED")
-    cdEvents:SetScript("OnEvent", function() cooldownDirty = true end)
+    cdEvents:RegisterEvent("PLAYER_TARGET_CHANGED")
+    cdEvents:RegisterEvent("PLAYER_REGEN_DISABLED")
+    cdEvents:RegisterEvent("PLAYER_REGEN_ENABLED")
+    cdEvents:SetScript("OnEvent", function(_, event)
+        if event == "ACTIONBAR_UPDATE_COOLDOWN" or event == "SPELL_UPDATE_COOLDOWN"
+            or event == "ACTIONBAR_SLOT_CHANGED" then
+            cooldownDirty = true
+        else
+            since = 1
+        end
+    end)
 
-    local since, age = 1, 1
     root:SetScript("OnUpdate", function(_, elapsed)
         since, age = since + elapsed, age + elapsed
         if since < 0.1 then return end
@@ -234,15 +336,22 @@ function Pad.Create()
         local layer = two and 24 or left and 8 or right and 16 or 0
         local doCd = cooldownDirty or recheck
         cooldownDirty = false
+        local bareLive = (UI.PadAssign and UI.PadAssign.BareActive and UI.PadAssign.BareActive())
+            or InCombatLockdown()
         for i, b in ipairs(buttons) do
-            -- alone the face buttons are the game's (jump and the rest), not slots
-            local slot = (layer > 0 or i <= 4) and slotOf(layer + i) or nil
-            UI.Bars.ShowSlot(b, slot)
-            if doCd or b.lastSlot ~= slot then
-                b.lastSlot = slot
-                UI.Bars.ShowCooldown(b, slot)
+            -- alone, the face buttons (5-8) show our conditional override slots
+            if layer == 0 and i >= 5 then
+                showBare(b, i, bareLive, doCd, recheck)
+            else
+                local slot = slotOf(layer + i)
+                b.icon:SetAlpha(1)
+                UI.Bars.ShowSlot(b, slot)
+                if doCd or b.lastSlot ~= slot then
+                    b.lastSlot = slot
+                    UI.Bars.ShowCooldown(b, slot)
+                end
+                dress(b, slot, recheck)
             end
-            dress(b, slot, recheck)
         end
     end)
     return true

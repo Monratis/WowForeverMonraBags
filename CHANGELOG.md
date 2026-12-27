@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.2.1.101
+
+- Controller: the "Bags are full" window works with the pad as soon as it shows: X twice destroys, B keeps, left / right shows another item; A stays with the loot window, to pick the item up. Quick repeated presses of X do nothing, so "Loot All" cannot destroy an item.
+- Controller: View / Back now opens the World Map. It is on by default; turn it off in the controller settings or with /mui paddle viewmap off.
+- Controller: the back paddles L4 / R4 and L5 / R5 are now in the order of the real hardware (check yours), and they work while a trigger is held. Learning a paddle key takes two presses, and more keys and mouse buttons 3-5 can be used.
+- Controller: X / Y / B / A without a trigger can hold spells, items and macros, used in a fight or with a hostile target ("Face buttons activate").
+- Controller: new option "Disable gamepad auto-targeting" (off by default).
+- Controller: switching to the Gamepad UI takes two presses, and the game's gamepad support is no longer switched back on behind your back.
+- Controller: the quick wheel shows potions and bandages first, uses a bandage on a friendly target, keeps A from making you jump right after using an item, and closes when a game window takes the pad.
+- Controller: tap / hold buttons no longer also do the game's own action.
+- Controller: the pad bar and spell assigning follow your stance, form or stealth bar.
+- Chat: with a gamepad the chat moves up, so the button hints under the typing line are not cut off.
+- Nameplates: mailboxes and other objects you can click keep the game's plate.
+- Mail: a click anywhere on a letter in the list opens it, and the open one is lit. The letter has our look as in a mail program (actions on top, then subject, sender and days left, no parchment), and unread letters carry a gold bar. The Copy and Forward buttons are gone.
+- Minimap: the level range of the zone you are in stands left of its name, in the same colour the world map uses.
+- Professions: every recipe shows its skill-up bar (where it turns orange, yellow, green and grey, with a mark at your skill) and the tools and places it needs, the missing ones in red.
+- Professions: searching by name finds a recipe even when a filter or a closed category would hide it.
+- Professions: Season of Discovery recipes are gone from the list and the levelling route; WoW Forever does not have them.
+- Auction house: the search field has a visible box and no longer sits under the Browse and Lists buttons.
+
 ## 0.2.1.100
 
 - Controller: put a spell on the gamepad bar straight from our spellbook: hold the triggers and press the button that should cast it. "Move gamepad icons" rearranges what is already on the bar. Restart the game after this update: it adds new files.
