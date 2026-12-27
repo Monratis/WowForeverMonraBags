@@ -136,9 +136,9 @@ local function flatButton(b)
     end
 end
 
--- the buttons the game puts round the map (Tracking and Calendar live in our left rail slots instead)
+-- the buttons the game puts round the map (Tracking, Calendar and the group finder eye live in our left rail instead)
 local ROUND = { "MiniMapMailFrame", "MiniMapWorldMapButton", "MinimapZoomIn",
-    "MinimapZoomOut", "QueueStatusButton", "MiniMapInstanceDifficulty", "GuildInstanceDifficulty",
+    "MinimapZoomOut", "MiniMapInstanceDifficulty", "GuildInstanceDifficulty",
     "MiniMapChallengeMode" }
 
 ---------------------------------------------------------------------------
@@ -232,9 +232,10 @@ local function arrange()
     end
 end
 
--- Left rail slots: tray opener at the bottom, then Tracking and Calendar stacked tightly with no gaps when one hides.
+-- Left rail slots: tray opener at the bottom, then Tracking, Calendar and the group finder eye stacked tightly with no
+-- gaps when one hides.
 local tabs = {}
-local tabOrder = { "tracking", "calendar" }
+local tabOrder = { "tracking", "calendar", "queue" }
 
 local function railSlot(map, key)
     local tab = tabs[key]
@@ -314,7 +315,9 @@ local function seat(map, key, piece, iconSize)
     if piece:GetFrameStrata() ~= "HIGH" then piece:SetFrameStrata("HIGH") end
     local wantLevel = tab:GetFrameLevel() + 3
     if piece:GetFrameLevel() ~= wantLevel then piece:SetFrameLevel(wantLevel) end
-    if piece.lastSeatTab ~= tab then
+    -- (the game puts its eye back where it wants it whenever it lays its bars out: seen by the anchor)
+    local anchor = piece.GetPoint and select(2, piece:GetPoint(1))
+    if piece.lastSeatTab ~= tab or UI.Secret(anchor) or anchor ~= tab then
         piece.lastSeatTab = tab
         piece:ClearAllPoints()
         piece:SetPoint("CENTER", tab, "CENTER", 0, 0)
@@ -327,6 +330,8 @@ local function seatPieces(map)
     if not cluster or (cluster.IsForbidden and cluster:IsForbidden()) then return end
     seat(map, "tracking", cluster.Tracking or _G.MiniMapTracking, 20)
     seat(map, "calendar", _G.GameTimeFrame, 20)
+    -- shown only while listed or queued; it keeps the game's own animation
+    seat(map, "queue", _G.QueueStatusButton, 23)
     layoutRail(map)
     -- day and night is not shown: the clock tells the time
     local diel = cluster.DielFrame
@@ -551,17 +556,35 @@ local ZONE_COLORS = {
     hostile = { 0.92, 0.38, 0.34 },
 }
 
+-- Level ranges by map id: the game's own C_Map.GetMapLevels answers 0 everywhere on WoW Forever.
+local LEVELS = {
+    -- Eastern Kingdoms
+    [1416] = { 30, 40 }, [1417] = { 30, 40 }, [1418] = { 35, 45 }, [1419] = { 45, 55 }, [1420] = { 1, 10 },
+    [1421] = { 10, 20 }, [1422] = { 51, 58 }, [1423] = { 53, 60 }, [1424] = { 20, 30 }, [1425] = { 40, 50 },
+    [1426] = { 1, 10 }, [1427] = { 43, 50 }, [1428] = { 50, 58 }, [1429] = { 1, 10 }, [1430] = { 55, 60 },
+    [1431] = { 18, 30 }, [1432] = { 10, 20 }, [1433] = { 15, 25 }, [1434] = { 30, 45 }, [1435] = { 35, 45 },
+    [1436] = { 10, 20 }, [1437] = { 20, 30 },
+    -- Kalimdor
+    [1411] = { 1, 10 }, [1412] = { 1, 10 }, [1413] = { 10, 25 }, [1438] = { 1, 10 }, [1439] = { 10, 20 },
+    [1440] = { 18, 30 }, [1441] = { 25, 35 }, [1442] = { 15, 27 }, [1443] = { 30, 40 }, [1444] = { 40, 50 },
+    [1445] = { 35, 45 }, [1446] = { 40, 50 }, [1447] = { 45, 55 }, [1448] = { 48, 55 }, [1449] = { 48, 55 },
+    [1451] = { 55, 60 }, [1452] = { 55, 60 },
+    -- zones new in WoW Forever
+    [2482] = { 55, 60 }, [2521] = { 1, 12 }, [2548] = { 35, 45 }, [2652] = { 35, 45 },
+}
+
 -- The level range of the zone the player is in, in the difficulty colour the world map uses, or nil (cities and
 -- places without one). Caves and floors have maps of their own, so the search climbs up to the zone, never past it.
 local function zoneLevels()
-    if not (C_Map and C_Map.GetMapLevels and C_Map.GetMapInfo and C_Map.GetBestMapForUnit) then return nil end
+    if not (C_Map and C_Map.GetMapInfo and C_Map.GetBestMapForUnit) then return nil end
     local mapID = C_Map.GetBestMapForUnit("player")
     local zoneType = Enum.UIMapType.Zone
     while type(mapID) == "number" and not UI.Secret(mapID) and mapID > 0 do
         local info = C_Map.GetMapInfo(mapID)
         if not info or info.mapType < zoneType then return nil end
-        local low, high = C_Map.GetMapLevels(mapID)
-        if not UI.Secret(low) and not UI.Secret(high) and low and high and low > 0 and high > 0 then
+        local range = LEVELS[mapID]
+        if range then
+            local low, high = range[1], range[2]
             local level = UnitLevel("player")
             local color
             if not UI.Secret(level) and level < low then
@@ -571,9 +594,8 @@ local function zoneLevels()
             else
                 color = QuestDifficultyColors.difficult
             end
-            local range = low == high and tostring(high) or (low .. "-" .. high)
-            return string.format("|cff%02x%02x%02x%s|r", math.floor(color.r * 255 + 0.5),
-                math.floor(color.g * 255 + 0.5), math.floor(color.b * 255 + 0.5), range)
+            return string.format("|cff%02x%02x%02x%d-%d|r", math.floor(color.r * 255 + 0.5),
+                math.floor(color.g * 255 + 0.5), math.floor(color.b * 255 + 0.5), low, high)
         end
         mapID = info.parentMapID
     end

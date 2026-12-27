@@ -55,9 +55,10 @@ end
 ---------------------------------------------------------------------------
 local function roleOf(unit, name)
     local role = UnitGroupRolesAssigned and plain(UnitGroupRolesAssigned(unit))
-    if role and role ~= "NONE" then return role end
+    local _, class = UnitClass(unit)
+    if role and role ~= "NONE" and F.can(plain(class), role) then return role end
     if unit == "player" then
-        local mine = C_LFGListRoles and C_LFGListRoles.GetRoles and C_LFGListRoles.GetRoles()
+        local mine = F.mine()
         if mine then return mine.tank and "TANK" or mine.healer and "HEALER" or "DAMAGER" end
     end
     return name and wantedAs[name] or nil
@@ -152,7 +153,7 @@ local function wanted(whisper, places)
     -- every role their words name ("heal or dps"), else what they are listed with
     local text, named = whisper.text:lower(), {}
     for _, word in ipairs(SAID) do
-        if text:find(word[1], 1, true) then named[word[2]] = true end
+        if text:find(word[1], 1, true) and F.can(whisper.class, word[2]) then named[word[2]] = true end
     end
     if next(named) then return open(named) end
     -- (nothing listed either: what the class can do; a class not known: damage, the role anybody can have)
@@ -203,7 +204,8 @@ end
 local function nextUp(here, open)
     for _, whisper in ipairs(whispers) do
         local name = whisper.name
-        if not (invitedLately(name) or skipped[name] or declined[name] or here[name]) then
+        -- (one invite each is suggested: an answer such as "no thanks" must not bring them up again)
+        if not (sent[name] or skipped[name] or here[name]) then
             local info = wanted(whisper, open)
             if info then
                 return { name = name, class = whisper.class, role = info[4], why = "asked you" }
@@ -213,7 +215,7 @@ local function nextUp(here, open)
     for _, listing in ipairs(F.listings()) do
         local name = listing.name
         if listing.solo and not listing.own
-            and not (invitedLately(name) or skipped[name] or declined[name] or here[name]) then
+            and not (sent[name] or skipped[name] or here[name]) then
             local info = firstMissing(listing.solo, open)
             if info then
                 local why = listing.area and (listing.area .. ", " .. F.how(listing)) or "listed alone"
@@ -231,6 +233,8 @@ local function heard(text, sender, guid)
     if not (text and sender) or not leading() then return end
     local who, realm = sender:match("^([^-]+)-(.+)$")
     if who and GetNormalizedRealmName and realm == GetNormalizedRealmName() then sender = who end
+    -- a leader turning my own request down is not somebody who wants in: it stays in the chat
+    if F.answersMe(sender) then return end
     local class
     guid = plain(guid)
     if guid and GetPlayerInfoByGUID then
@@ -319,7 +323,11 @@ local function build(window)
         local y = 340 + (i - 1) * 68
         local entry = { name = line(-222, y, 92, 12, Art.HEADLINE, Art.CREAM),
             when = line(-222, y + 17, 92, 10, Art.BODY, Art.MUTED),
-            text = line(-222, y + 38, 196, 11, Art.BODY, F.PINK) }
+            text = line(-222, y + 32, 196, 11, Art.BODY, F.PINK) }
+        -- (two lines: a refusal or an offer is read here without opening the chat)
+        entry.text:SetWordWrap(true)
+        entry.text:SetHeight(28)
+        entry.text:SetJustifyV("TOP")
         entry.invite = F.push(frame, 56, 22, true, function() inviteWith(entry.candidate) end)
         entry.invite:SetPoint("TOPLEFT", window, "TOPRIGHT", -128, -y)
         entry.reply = F.push(frame, 42, 22, false, function()

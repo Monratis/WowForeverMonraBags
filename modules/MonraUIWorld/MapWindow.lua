@@ -1,13 +1,17 @@
--- The map and quest log as one painted window: a header and a footer round it, tabs on its side and our page over
--- the quest log. Nothing of the game's window is replaced, moved or resized: WorldMapFrame and QuestMapFrame stay,
--- so every call, hook and pin other addons use keeps working. OpenMap is optional: with it the window gets a switch
--- in its menu and a button for its search, and our parts give way to its controller view.
+-- The map and quest log as one painted window: a header and a footer round it, tabs in the header and our page over
+-- the quest log. WorldMapFrame and QuestMapFrame stay as they are, so every call, hook and pin other addons use
+-- keeps working; only the close button is moved into the header's corner and made bigger.
+-- OpenMap is optional: with it the window gets a switch in its menu and a button for its search, and our parts give
+-- way to its controller view.
 local UI = MonraUI.UI
 local STYLE, Art, Data, Panel = UI.STYLE, UI.MapArt, UI.MapData, UI.MapPanel
 
 local HEAD_UP, HEAD_DOWN, FOOT = 34, 26, 40 -- the header above and below the window's top, the footer's height
-local EDGE = 12 -- the painted margin round the game's window
-local TAB = 50
+local TAB, TAB_GAP = 34, 4
+local CLOSE = 32 -- the close and size buttons, in the header's corner
+local CORNER_Y = HEAD_UP - 4 - CLOSE / 2 -- the middle of that row, above the map's top
+-- what the tabs leave free at the right end: the two buttons, and OpenMap's search beside them
+local BUTTONS_ROOM, SEARCH_ROOM = 2 * CLOSE + 12, 200
 
 local parts -- what we made: chrome (header, footer), tabs, pane
 
@@ -52,35 +56,17 @@ local function buildGround(map)
     end
     local body = Art.Tex(map, "body", "BACKGROUND", -6)
     made[#made + 1] = body
-    body:SetPoint("TOPLEFT", -EDGE, 0)
-    body:SetPoint("BOTTOMRIGHT", EDGE, 0)
-    -- a soft shadow round the whole window
-    local function shadow(orient, from, to, ...)
-        local t = Art.Tex(map, nil, "BACKGROUND", -8)
-        made[#made + 1] = t
-        t:SetTexture(UI.WHITE)
-        t:SetGradient(orient, CreateColor(0, 0, 0, from), CreateColor(0, 0, 0, to))
-        local a, b, x1, y1, x2, y2, wide, high = ...
-        t:SetPoint(a, map, a, x1, y1)
-        t:SetPoint(b, map, b, x2, y2)
-        if wide then t:SetWidth(wide) end
-        if high then t:SetHeight(high) end
-    end
-    local S = 22
-    shadow("HORIZONTAL", 0, 0.6, "TOPLEFT", "BOTTOMLEFT", -EDGE - S, HEAD_UP, -EDGE - S, -FOOT, S)
-    shadow("HORIZONTAL", 0.6, 0, "TOPRIGHT", "BOTTOMRIGHT", EDGE + S, HEAD_UP, EDGE + S, -FOOT, S)
-    shadow("VERTICAL", 0, 0.6, "BOTTOMLEFT", "BOTTOMRIGHT", -EDGE, -FOOT - S, EDGE, -FOOT - S, nil, S)
-    shadow("VERTICAL", 0.6, 0, "TOPLEFT", "TOPRIGHT", -EDGE, HEAD_UP + S, EDGE, HEAD_UP + S, nil, S)
+    body:SetAllPoints()
     local head = piece(nil, -6)
     head:SetColorTexture(0.078, 0.074, 0.078, 0.96)
-    head:SetPoint("TOPLEFT", -EDGE, HEAD_UP - 8)
-    head:SetPoint("BOTTOMRIGHT", map, "TOPRIGHT", EDGE, -HEAD_DOWN)
+    head:SetPoint("TOPLEFT", 0, HEAD_UP - 8)
+    head:SetPoint("BOTTOMRIGHT", map, "TOPRIGHT", 0, -HEAD_DOWN)
     local left = piece("header", -5)
-    left:SetPoint("TOPLEFT", -EDGE - 24, HEAD_UP)
+    left:SetPoint("TOPLEFT", 0, HEAD_UP)
     left:SetPoint("BOTTOMRIGHT", map, "TOPLEFT", 560, -HEAD_DOWN)
     local right = piece("headerRight", -5)
     right:SetPoint("TOPLEFT", map, "TOPRIGHT", -380, HEAD_UP)
-    right:SetPoint("BOTTOMRIGHT", map, "TOPRIGHT", EDGE, -HEAD_DOWN)
+    right:SetPoint("BOTTOMRIGHT", map, "TOPRIGHT", 0, -HEAD_DOWN)
     local crumbs = piece("crumbs", -4)
     crumbs:SetPoint("TOPLEFT", 0, -HEAD_DOWN)
     crumbs:SetPoint("BOTTOMRIGHT", map, "TOPRIGHT", 0, -HEAD_DOWN - 42)
@@ -112,8 +98,8 @@ end
 
 local function buildFooter(chrome, map)
     local foot = CreateFrame("Frame", nil, chrome)
-    foot:SetPoint("TOPLEFT", map, "BOTTOMLEFT", -EDGE, 0)
-    foot:SetPoint("TOPRIGHT", map, "BOTTOMRIGHT", EDGE, 0)
+    foot:SetPoint("TOPLEFT", map, "BOTTOMLEFT", 0, 0)
+    foot:SetPoint("TOPRIGHT", map, "BOTTOMRIGHT", 0, 0)
     foot:SetHeight(FOOT)
     local ground = Art.Tex(foot, nil, "BACKGROUND", -8)
     ground:SetAllPoints()
@@ -182,12 +168,12 @@ local function buildTabs(chrome)
         Art.Glow(b.glow, Art.GOLD, 0.55)
         b.line = Art.Tex(b, nil, "BORDER", 0)
         b.line:SetColorTexture(Art.LIGHT[1], Art.LIGHT[2], Art.LIGHT[3], 1)
-        b.line:SetPoint("TOPLEFT")
         b.line:SetPoint("BOTTOMLEFT")
-        b.line:SetWidth(3)
+        b.line:SetPoint("BOTTOMRIGHT")
+        b.line:SetHeight(3)
         b.icon = Art.Tex(b, info.icon, "ARTWORK", 0)
-        b.icon:SetPoint("CENTER", b, "LEFT", TAB / 2 + 1, 0)
-        b.icon:SetSize(32, 32)
+        b.icon:SetPoint("CENTER")
+        b.icon:SetSize(24, 24)
         local wash = b:CreateTexture(nil, "HIGHLIGHT")
         wash:SetColorTexture(1, 1, 1, 0.10)
         wash:SetAllPoints()
@@ -260,7 +246,8 @@ local function buildRim(chrome, map)
 end
 
 -- GW2 UI's little square buttons over the game's close and size buttons (a child of each, so it draws above what the
--- dressing put there; the game's button still takes the click)
+-- dressing put there; the game's button still takes the click). Both get the same plate, which hides whatever the
+-- button had of its own, so they look alike.
 local function faces(map)
     local border = map.BorderFrame
     if not border then return {} end
@@ -268,9 +255,20 @@ local function faces(map)
     local function face(button, piece)
         if not button then return end
         local cover = CreateFrame("Frame", nil, button)
-        cover:SetPoint("CENTER")
-        cover:SetSize(20, 20)
-        Art.Tex(cover, piece, "ARTWORK", 0):SetAllPoints()
+        cover:SetAllPoints()
+        local ground = Art.Tex(cover, nil, "BACKGROUND", -6)
+        ground:SetAllPoints()
+        ground:SetColorTexture(0.085, 0.08, 0.085, 1)
+        for _, edge in ipairs(UI.Kit.Lines(cover, 1, 1, 1, 0.18)) do UI.Skin.Ours[edge] = true end
+        local icon = Art.Tex(cover, piece, "ARTWORK", 0)
+        icon:SetPoint("CENTER")
+        icon:SetSize(CLOSE - 8, CLOSE - 8)
+        local wash = Art.Tex(cover, nil, "OVERLAY", 0)
+        wash:SetAllPoints()
+        wash:SetColorTexture(1, 1, 1, 0.12)
+        wash:Hide()
+        button:HookScript("OnEnter", function() wash:Show() end)
+        button:HookScript("OnLeave", function() wash:Hide() end)
         made[#made + 1] = cover
     end
     local size = border.MaximizeMinimizeFrame
@@ -278,6 +276,30 @@ local function faces(map)
     face(size and size.MaximizeButton, "expand")
     face(size and size.MinimizeButton, "shrink")
     return made
+end
+
+-- The close button goes into the header's corner while the map is a window; the size button is anchored to it and
+-- follows. Its own places are put back for the full screen map.
+local closeHome
+local function placeClose(map, window)
+    local button = map.BorderFrame and map.BorderFrame.CloseButton
+    if not button or InCombatLockdown() or window == (closeHome ~= nil) then return end
+    local size = map.BorderFrame.MaximizeMinimizeFrame
+    if window then
+        closeHome = { width = button:GetWidth(), height = button:GetHeight() }
+        for i = 1, button:GetNumPoints() do closeHome[i] = { button:GetPoint(i) } end
+        if size then closeHome.sizeWidth, closeHome.sizeHeight = size:GetSize() end
+        button:ClearAllPoints()
+        button:SetPoint("TOPRIGHT", map, "TOPRIGHT", -4, HEAD_UP - 4)
+        button:SetSize(CLOSE, CLOSE)
+        if size then size:SetSize(CLOSE, CLOSE) end
+    else
+        button:ClearAllPoints()
+        for _, point in ipairs(closeHome) do button:SetPoint(unpack(point)) end
+        button:SetSize(closeHome.width, closeHome.height)
+        if size then size:SetSize(closeHome.sizeWidth, closeHome.sizeHeight) end
+        closeHome = nil
+    end
 end
 
 -- Without OpenMap the game's window has no handle of its own: the title bar drags it (the map picture itself keeps the game's own
@@ -289,7 +311,7 @@ end
 
 local function buildDrag(chrome, map)
     local bar = CreateFrame("Button", nil, chrome)
-    bar:SetPoint("TOPLEFT", map, "TOPLEFT", -EDGE, HEAD_UP)
+    bar:SetPoint("TOPLEFT", map, "TOPLEFT", 0, HEAD_UP)
     bar:SetPoint("BOTTOMRIGHT", map, "TOPRIGHT", -80, -HEAD_DOWN + 6)
     bar:RegisterForDrag("LeftButton")
     bar:RegisterForClicks("RightButtonUp")
@@ -375,20 +397,21 @@ local function drawFooter(steps, turnins)
 end
 
 local function placeTabs(map, shown)
-    local n = 0
-    for _, b in ipairs(parts.tabs) do
+    local x = BUTTONS_ROOM + (openMap() and SEARCH_ROOM or 0)
+    -- from the right end, so the last tab is placed first
+    for i = #parts.tabs, 1, -1 do
+        local b = parts.tabs[i]
         local wanted = shown and (b.info.page ~= "party" or Data.Buddy() ~= nil)
         b:SetShown(wanted)
         if wanted then
             local on = page() == b.info.page
             b:ClearAllPoints()
-            b:SetPoint("TOPLEFT", map, "TOPRIGHT", EDGE, -HEAD_DOWN - 6 - n * (TAB + 4))
-            b:SetWidth(on and TAB + 8 or TAB)
+            b:SetPoint("RIGHT", map, "TOPRIGHT", -x, CORNER_Y)
             b.glow:SetShown(on)
             b.line:SetShown(on)
             b.icon:SetAlpha(on and 1 or 0.6)
             b.tip = { b.info.label() }
-            n = n + 1
+            x = x + TAB + TAB_GAP
         end
     end
 end
@@ -430,6 +453,8 @@ function draw()
         if window then keepPlace(map) end
     end
 
+    if parts.head then placeClose(map, window) end
+
     local ours = window and panelOn()
     parts.search:SetShown(window and openMap() ~= nil and _G.OpenMap_Binding ~= nil)
     parts.search:SetFrameLevel(top)
@@ -439,7 +464,11 @@ function draw()
     local log = _G.QuestMapFrame
     if not (log and log:IsShown()) then log = nil end
     placeTabs(map, ours and log ~= nil)
-    for _, b in ipairs(parts.tabs) do b:SetFrameLevel(top) end
+    -- in the header they must be over the game's title bar and over our own drag strip
+    for _, b in ipairs(parts.tabs) do
+        if border then b:SetFrameStrata(border:GetFrameStrata()) end
+        b:SetFrameLevel(top + 2)
+    end
 
     local paned = ours and log ~= nil and page() ~= "quests" and (page() ~= "party" or Data.Buddy() ~= nil)
     parts.pane:SetShown(paned)

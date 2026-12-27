@@ -26,6 +26,18 @@ local SEARCH_WAIT = 15 -- seconds after which an unanswered search is given up
 local F = { parts = {}, offered = {}, hidden = 0 }
 UI.Finder = F
 
+-- what each class can be asked to do: no other role is offered, shown or sent for it, whatever was ticked
+F.CAN = { WARRIOR = { TANK = true, DAMAGER = true }, PALADIN = { TANK = true, HEALER = true, DAMAGER = true },
+    HUNTER = { DAMAGER = true }, ROGUE = { DAMAGER = true }, PRIEST = { HEALER = true, DAMAGER = true },
+    SHAMAN = { TANK = true, HEALER = true, DAMAGER = true }, MAGE = { DAMAGER = true },
+    WARLOCK = { DAMAGER = true }, DRUID = { TANK = true, HEALER = true, DAMAGER = true } }
+
+-- role is "TANK", "HEALER" or "DAMAGER"; a class that is not known is not held back
+function F.can(class, role)
+    local of = class and F.CAN[class]
+    return not of or of[role] == true
+end
+
 -- a value the game may hide (chat lockdown) is as if it were not there
 local function plain(value)
     if UI.Secret(value) then return nil end
@@ -44,6 +56,13 @@ local function activity(id)
         activities[id] = known
     end
     return known
+end
+
+-- a place whose suggested levels the player is inside of; one that suggests none is always kept
+local function fits(at)
+    local level = plain(UnitLevel("player"))
+    if not level then return true end
+    return (at.low <= 0 or level >= at.low) and (at.high <= 0 or level <= at.high)
 end
 
 local function classColor(class)
@@ -70,7 +89,7 @@ local function lone(listing, roles)
     listing.solo = {}
     local out, left, offered = 0, 0, {}
     for _, role in ipairs(ROLES) do
-        local on = roles and plain(roles[role[3]]) or false
+        local on = roles and plain(roles[role[3]]) and F.can(listing.class, role[1]) or false
         if on then offered[role[1]] = true end
         -- (the player's own listing is shown as it is)
         if not listing.own and F.banned and F.banned(listing.class, role[1]) then on, out = false, out + 1 end
@@ -195,8 +214,10 @@ local function roster(listing)
             local taken, offered = plain(info.assignedRole), plain(info.lfgRoles)
             member.roles = {}
             for _, role in ipairs(ROLES) do
-                if taken == role[1] then member.roles = { role[2] } break end
-                if offered and plain(offered[role[3]]) then member.roles[#member.roles + 1] = role[2] end
+                if F.can(member.class, role[1]) then
+                    if taken == role[1] then member.roles = { role[2] } break end
+                    if offered and plain(offered[role[3]]) then member.roles[#member.roles + 1] = role[2] end
+                end
             end
             table.insert(list, member.leader and 1 or (#list + 1), member)
         end
@@ -228,6 +249,11 @@ local function order()
 end
 
 local function gather()
+    -- a picked place that is no longer listed on the left (a level gained) is picked no more
+    for id in pairs(chosen) do
+        local at = activity(id)
+        if at and not fits(at) then chosen[id] = nil end
+    end
     listings = {}
     F.hidden = 0
     local _, results = C_LFGList.GetFilteredSearchResults()
@@ -258,8 +284,28 @@ local function how(listing)
     return Zones.Words(listing.distance)
 end
 
+local function myClass()
+    local _, class = UnitClass("player")
+    return plain(class)
+end
+
+-- the roles ticked in the game, without those my class cannot take (damage when none is left); second: true when
+-- the game holds something else
+function F.mine()
+    local ticked = C_LFGListRoles and C_LFGListRoles.GetRoles and C_LFGListRoles.GetRoles()
+    if not ticked then return nil end
+    local class, mine, wrong = myClass(), {}, false
+    for _, role in ipairs(ROLES) do
+        local on = ticked[role[3]] and true or false
+        mine[role[3]] = on and F.can(class, role[1])
+        if mine[role[3]] ~= on then wrong = true end
+    end
+    if not (mine.tank or mine.healer or mine.dps) then mine.dps, wrong = true, true end
+    return mine, wrong
+end
+
 local function myRoles()
-    local roles = C_LFGListRoles and C_LFGListRoles.GetRoles and C_LFGListRoles.GetRoles()
+    local roles = F.mine()
     local words = {}
     for _, role in ipairs(ROLES) do
         if roles and roles[role[3]] then words[#words + 1] = role[4] end
@@ -295,6 +341,17 @@ local function message(listing)
         invite and roleFor(listing) or myRoles())
 end
 
+local ASKED = 600 -- seconds a request to join is taken as waiting for its answer
+
+-- whether what this player writes answers my request to join their group (not once they are listed alone)
+function F.answersMe(name)
+    if not (asks[name] and GetTime() - asks[name] < ASKED) then return false end
+    for _, listing in ipairs(listings) do
+        if listing.name == name then return listing.solo == nil end
+    end
+    return true
+end
+
 -- what the button for a listing does, or why it does nothing
 local function action(listing)
     if listing.own then return nil, "Yours" end
@@ -306,7 +363,7 @@ local function action(listing)
         if F.canInvite and F.canInvite() then return "invite", "Invite" end
         return "whisper", "Whisper"
     end
-    if asks[listing.name] and GetTime() - asks[listing.name] < 600 then return nil, "Sent" end
+    if asks[listing.name] and GetTime() - asks[listing.name] < ASKED then return nil, "Sent" end
     return "ask", "Ask"
 end
 
@@ -502,7 +559,7 @@ local function places()
     local list = {}
     for _, id in ipairs(ids) do
         local at = activity(id)
-        if at then list[#list + 1] = at end
+        if at and fits(at) then list[#list + 1] = at end
     end
     table.sort(list, function(a, b)
         if a.low ~= b.low then return a.low < b.low end
@@ -552,7 +609,17 @@ local function drawPlaces()
 end
 
 local function drawRoles()
-    local roles = C_LFGListRoles and C_LFGListRoles.GetRoles and C_LFGListRoles.GetRoles()
+    local roles = F.mine()
+    local class, shown = myClass(), {}
+    for _, b in ipairs(window.roles) do
+        b:SetShown(F.can(class, b.role))
+        if F.can(class, b.role) then shown[#shown + 1] = b end
+    end
+    -- only my class's roles, kept in the middle of the column
+    for i, b in ipairs(shown) do
+        b:ClearAllPoints()
+        b:SetPoint("TOP", window, "TOPRIGHT", -124 + (i - (#shown + 1) / 2) * 64, -108)
+    end
     for _, b in ipairs(window.roles) do
         local on = roles and roles[b.key] and true or false
         b.icon:SetDesaturated(not on)
@@ -564,9 +631,7 @@ end
 -- a click takes a role on or off; one is always left
 local function toggleRole(key)
     if not (C_LFGListRoles and C_LFGListRoles.GetRoles and C_LFGListRoles.SetRoles) then return end
-    local now = C_LFGListRoles.GetRoles() or {}
-    local new = { tank = now.tank and true or false, healer = now.healer and true or false,
-        dps = now.dps and true or false }
+    local new = F.mine() or { tank = false, healer = false, dps = false }
     new[key] = not new[key]
     if not (new.tank or new.healer or new.dps) then return end
     C_LFGListRoles.SetRoles(new)
@@ -635,8 +700,22 @@ local function drawDetail(listing)
     drawWaiting(side)
 end
 
+-- the eye looks around while my group is listed, as the game's own does; else it rests
+local function drawEye()
+    local listed = C_LFGList.HasActiveEntryInfo and C_LFGList.HasActiveEntryInfo() and true or false
+    local eye = window.eye
+    eye.still:SetShown(not listed)
+    eye.moving:SetShown(listed)
+    if not listed then
+        eye.loop:Stop()
+    elseif not eye.loop:IsPlaying() then
+        eye.loop:Play()
+    end
+end
+
 function refresh()
     if not window or not window:IsShown() then return end
+    drawEye()
     local max = math.max(0, #listings - ROWS)
     offset = math.max(0, math.min(offset, max))
     local selected
@@ -833,6 +912,19 @@ local function build()
     eye:SetAtlas("groupfinder-eye-single")
     eye:SetSize(46, 46)
     eye:SetPoint("CENTER", ring)
+    local moving = window:CreateTexture(nil, "ARTWORK", nil, 1)
+    moving:SetAtlas("groupfinder-eye-flipbook-searching")
+    moving:SetSize(46, 46)
+    moving:SetPoint("CENTER", ring)
+    moving:Hide()
+    local loop = moving:CreateAnimationGroup()
+    loop:SetLooping("REPEAT")
+    local frames = loop:CreateAnimation("FlipBook")
+    frames:SetDuration(2)
+    frames:SetFlipBookRows(8)
+    frames:SetFlipBookColumns(11)
+    frames:SetFlipBookFrames(80)
+    window.eye = { still = eye, moving = moving, loop = loop }
     local close = CreateFrame("Button", nil, window)
     close:SetSize(30, 30)
     close:SetPoint("TOPRIGHT", -18, -14)
@@ -897,7 +989,7 @@ local function build()
         local b = CreateFrame("Button", nil, window)
         b:SetSize(56, 46)
         b:SetPoint("TOP", window, "TOPRIGHT", -188 + (i - 1) * 64, -108)
-        b.key = info[3]
+        b.key, b.role = info[3], info[1]
         b.icon = role(b, 30)
         Art.roleArt(b.icon, info[2])
         b.icon:SetPoint("TOP")
@@ -1007,6 +1099,9 @@ local function build()
             if part.show then part.show() end
         end
         if window.layers then layersLabel() end
+        -- a role ticked elsewhere that my class cannot take: taken off, so that the game does not send it
+        local mine, wrong = F.mine()
+        if wrong and C_LFGListRoles.SetRoles then C_LFGListRoles.SetRoles(mine) end
         gather()
         refresh()
     end)
@@ -1065,6 +1160,8 @@ UI.Module("skinsocial", function()
     if UI.OpenGroup then UI.OpenGroup.Start() end
     SLASH_MONRAFINDER1 = "/mgf"
     SlashCmdList.MONRAFINDER = function() open() end
+    -- another group finder picked in "Who does what": the key and the menu button are left to it
+    if UI.Yields and UI.Yields("ui.groupfinder") then return end
     UI.Kit.Keys({ { "TOGGLEGROUPFINDER", "MonraFinderToggle", function() open() end, padOff } })
     local over = UI.Kit.Cover("LFDMicroButton", function() open() end)
     if over then

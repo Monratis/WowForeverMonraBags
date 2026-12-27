@@ -2,7 +2,7 @@
 -- collecting a group asks the game about the group a few times per redraw, not once per listing, and the game's own
 -- window is never shown or hidden by the addon (that taints its panels).
 local sim = require("modules")
-local widget = sim.widgets()
+local widget, _, made = sim.widgets()
 
 local asked, frames = 0, {}
 local results, areas = {}, {}
@@ -144,3 +144,58 @@ assert(not cover.shown, "and so does the button")
 window.shown = true
 theirsHidden()
 assert(not window.shown, "their window opens: ours steps aside")
+
+-- only the roles my class can take, and only the places of my level
+env.UnitClass = function() return "Hunter", "HUNTER" end
+local mine, wrong = UI.Finder.mine()
+assert(mine.dps and not mine.tank and not mine.healer and wrong, "a hunter is damage only, whatever was ticked")
+assert(not UI.Finder.can("HUNTER", "TANK") and not UI.Finder.can("HUNTER", "HEALER") and UI.Finder.can(nil, "TANK"))
+local function placeShown() UI.Finder.refresh() return window.places[2]:IsShown() end
+window:Show()
+env.UnitLevel = function() return 20 end
+assert(placeShown(), "a place of my level is listed")
+env.UnitLevel = function() return 16 end
+assert(not placeShown(), "a place above my level is hidden")
+env.UnitLevel = function() return 25 end
+UI.Finder.chosen()[7] = true
+UI.Finder.regather()
+assert(not placeShown() and not UI.Finder.chosen()[7], "an outgrown place is hidden and picked no more")
+
+-- the eye moves while the group is listed
+UI.Finder.refresh()
+assert(window.eye.moving:IsShown() and not window.eye.still:IsShown(), "a listed group has a moving eye")
+env.C_LFGList.HasActiveEntryInfo = function() return false end
+UI.Finder.refresh()
+assert(window.eye.still:IsShown() and not window.eye.moving:IsShown(), "else the eye rests")
+
+-- asking to join, then collecting my own group: the leader's refusal is not somebody who wants in
+env.C_LFGList.HasActiveEntryInfo = function() return true end
+env.C_LFGList.GetSearchResultInfo = function(id)
+    return { leaderName = "Player" .. id, numMembers = 3, activityIDs = { 7 }, age = id }
+end
+env.C_LFGList.GetSearchResultMemberCounts = function() return { TANK = 1, HEALER = 0, DAMAGER = 2 } end
+env.UnitLevel, env.UI = function() return 20 end, nil
+UI.Try = function(fn, ...) fn(...) return true end
+env.ChatFrameUtil = { SendTell = function() end }
+UI.Finder.regather()
+UI.Finder.refresh()
+local row = window.rows[1]
+local leader = row.listing.name
+row.go.scripts.OnClick(row.go)
+assert(UI.Finder.answersMe(leader), "the request to join waits for its answer")
+local listener
+for _, w in ipairs(made) do if w.events.CHAT_MSG_WHISPER then listener = w end end
+local function written(text)
+    for _, w in ipairs(made) do if w.words == text then return true end end
+    return false
+end
+listener.scripts.OnEvent(listener, "CHAT_MSG_WHISPER", "sorry, full", leader)
+assert(not written("sorry, full"), "a refusal is not listed as somebody who wants in")
+listener.scripts.OnEvent(listener, "CHAT_MSG_WHISPER", "inv dps", "Newcomer")
+assert(written("inv dps") and written("Newcomer"), "somebody else who writes is listed")
+UI.Finder.invite("Newcomer", "Damage")
+listener.scripts.OnEvent(listener, "CHAT_MSG_WHISPER", "no thanks", "Newcomer")
+UI.Finder.refresh()
+local suggested = 0
+for _, w in ipairs(made) do if w.words == "Newcomer" then suggested = suggested + 1 end end
+assert(suggested == 1, "an invited player who answers is listed, not suggested again, got " .. suggested)

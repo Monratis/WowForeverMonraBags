@@ -205,7 +205,8 @@ end
 ---------------------------------------------------------------------------
 -- The middle: what the player's own frame does not show, and the player's cast bar
 ---------------------------------------------------------------------------
-local ORB, ORB_GAP, ORBS = 26, 6, 5
+local ORB, ORB_GAP, ORBS = 18, 6, 5
+local MANA_HEIGHT = 8
 local ORB_ART = "Interface\\AddOns\\MonraUIUnitFrames\\media\\orb"
 
 -- Five seconds after mana is spent, spirit starts to restore it again. A spark runs along each mana bar meanwhile.
@@ -268,15 +269,14 @@ local function regenSparks(...)
 end
 
 -- Health and the current power are on the player frame. Here: combo points as five star orbs, and the mana a druid
--- keeps while a form shows rage or energy.
+-- keeps while a form shows rage or energy. They hang under the player's frame, the mana bar as wide as its bars.
 local function createResources()
     local width = ORBS * ORB + (ORBS - 1) * ORB_GAP
     local block = CreateFrame("Frame", nil, UIParent)
-    block:SetSize(width, ORB + 11)
+    block:SetSize(width, MANA_HEIGHT + 2 + ORB)
 
     local combo = CreateFrame("Frame", nil, block)
     combo:SetSize(width, ORB)
-    combo:SetPoint("TOP")
     -- each orb is a bar from i-1 to i: the count goes in unread
     local points = {}
     for i = 1, ORBS do
@@ -292,8 +292,9 @@ local function createResources()
     end
 
     local mana = bar(block)
-    mana:SetSize(width, 8)
-    mana:SetPoint("BOTTOM")
+    mana:SetHeight(MANA_HEIGHT)
+    mana:SetPoint("TOPLEFT")
+    mana:SetPoint("TOPRIGHT")
     mana:SetStatusBarColor(0.18, 0.50, 0.88)
     border(mana)
 
@@ -305,14 +306,16 @@ local function createResources()
         local known = type(token) ~= "nil" and not UI.Secret(token)
         -- rogues, and druids as cats
         local showCombo = known and token == "ENERGY" or false
+        local showMana = druid and known and token ~= "MANA" or false
         combo:SetShown(showCombo)
         if showCombo then
+            -- without a mana bar the orbs move up against the frame
+            combo:SetPoint("TOP", 0, showMana and -(MANA_HEIGHT + 2) or -2)
             -- (the count may be secret: never asked whether it is there)
             local count
             if GetComboPoints then count = GetComboPoints("player", "target") else count = UnitPower("player", 4) end
             for _, p in ipairs(points) do p:SetValue(count) end
         end
-        local showMana = druid and known and token ~= "MANA" or false
         mana:SetShown(showMana)
         if showMana then
             mana:SetMinMaxValues(0, UnitPowerMax("player", 0))
@@ -348,8 +351,15 @@ end
 
 local function createCore(width, top)
     local resources = createResources()
-    UI.Movable(resources, "combo", "Combo points and mana", 0, top - 11)
-    local own = Units.single.player and Units.single.player.power
+    local player = Units.single.player
+    -- "resources", not the old "combo": a place saved while it floated on its own must not keep it apart
+    UI.Movable(resources, "resources", "Combo points and mana", 0, top - 11, {
+        stick = function(frame)
+            -- one line up: the two borders make one
+            frame:SetPoint("TOPLEFT", player, "BOTTOMLEFT", 0, 1)
+            frame:SetPoint("TOPRIGHT", player, "BOTTOMRIGHT", 0, 1)
+        end })
+    local own = player.power
     if own then
         own.showsMana = function()
             local _, token = UnitPowerType("player")

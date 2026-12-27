@@ -20,6 +20,9 @@ local PARTS = {
     { ours = "skinsystem", feature = "ui.skin.system", label = "Menus and tooltips" },
     { ours = "skinhud", feature = "ui.skin.hud", label = "Minimap and buffs" },
     { ours = "skinmail", feature = "ui.mail", label = "Mail" },
+    -- our large window, part of the social windows but asked about on its own: no setting of its own, it steps
+    -- aside only while the other finder is picked and loaded (UI.Yields)
+    { ours = "skinsocial", feature = "ui.groupfinder", label = "Group finder", noSetting = true },
 }
 
 local WINDOWS_LABEL = "New look of the game's windows"
@@ -49,6 +52,7 @@ local WHOLE = {
     { "ui.mail", "Posty_Forever", "Posty" },
     { "ui.skin.social", "EllesmereUIFriends", "EllesmereUI Friends" },
     { "ui.skin.social", "EllesmereUIGroupFinder", "EllesmereUI Group Finder" },
+    { "ui.groupfinder", "LFGForever", "LFG Forever" },
     { WINDOWS, "EllesmereUIBlizzardSkin", "EllesmereUI Blizzard Skin", "ui.skin@EllesmereUIBlizzardSkin" },
     { WINDOWS, "ControllerForever_WindowSkins", "Controller Forever window skins",
         "ui.skin@ControllerForever_WindowSkins" },
@@ -68,7 +72,7 @@ for _, part in ipairs(PARTS) do
         label = part.label,
         core = true, -- built at login: a new pick needs a reload
         on = function() local db = UI.DB() return UI.builders[part.ours] and db[part.ours] end,
-        set = function(on) UI.DB()[part.ours] = on end,
+        set = not part.noSetting and function(on) UI.DB()[part.ours] = on end or nil,
     }
 end
 for _, w in ipairs(WHOLE) do
@@ -139,12 +143,18 @@ events:SetScript("OnEvent", function(self)
     UI.RegisterConflicts()
 end)
 
+-- whether another addon was picked for a part, so that ours stays quiet
+function UI.Yields(feature)
+    UI.RegisterConflicts()
+    return conflicts and conflicts:Yields(feature) or false
+end
+
 -- The player switched a part of ours on after picking the other addon: forget that pick, so the window asks again
 -- (and can turn their module off).
 function UI.PartSwitchedOn(ours)
     if not conflicts then return end
     for _, part in ipairs(PARTS) do
-        if part.ours == ours then
+        if part.ours == ours and not part.noSetting then
             for _, rule in ipairs(rules) do
                 local does = type(rule.feature) == "table" and rule.feature or { rule.feature }
                 local same = false

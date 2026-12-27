@@ -1,6 +1,5 @@
--- How long a flight takes, and a bar that counts it down while you are on it. The game tells neither, so every flight
--- is timed and remembered; a route not flown yet is guessed from its length in yards, at the speed of a flight path or
--- of the flights already timed.
+-- How long a flight takes, and a bar that counts it down while you are on it. The game tells neither: the time is the
+-- length of every hop the flight really makes (FlightData.lua) at the speed of a flight, and once flown, the time it took.
 local UI = MonraUI.UI
 local Kit = UI.Kit
 local text, tex, color = Kit.Text, Kit.Tex, Kit.Color
@@ -9,62 +8,48 @@ local Flight = {}
 UI.Flight = Flight
 
 local WIDTH = 320
-local SPEED = 32 -- yards a second on a flight path, until a flight of one's own says otherwise
-local BENDS = 1.15 -- how much longer than the straight line a path runs, when the game does not give its hops
+local SPEED = 30.4 -- yards a second on a flight
 local TAKEOFF_WAIT = 10 -- seconds: a flight that has not begun by then was refused
 local bar, ride, clock
-
-local function routeKey(mapID, fromName, toName)
-    return tostring(mapID or "") .. ":" .. fromName .. ">" .. toName
-end
 
 local function store()
     local db = UI.DB()
     db.flights = db.flights or {}
     db.flights.times = db.flights.times or {}
+    -- (learned from straight lines and keyed by the two ends only: neither holds for the flight's real hops)
+    if db.flights.pace or not db.flights.byPath then
+        db.flights.pace, db.flights.byPath, db.flights.times = nil, true, {}
+    end
     return db.flights
 end
 
--- how much longer the hops of a path are than the straight line between its ends
-local function bends(slot)
-    if not (GetNumRoutes and TaxiGetSrcX and TaxiGetDestX) then return BENDS end
-    local hops = GetNumRoutes(slot) or 0
-    local sum, x0, y0, x, y = 0, nil, nil, nil, nil
-    for hop = 1, hops do
-        local x1, y1 = TaxiGetSrcX(slot, hop), TaxiGetSrcY(slot, hop)
-        local x2, y2 = TaxiGetDestX(slot, hop), TaxiGetDestY(slot, hop)
-        if not (x1 and y1 and x2 and y2) then return BENDS end
-        if hop == 1 then x0, y0 = x1, y1 end
-        x, y = x2, y2
-        sum = sum + math.sqrt((x2 - x1) ^ 2 + (y2 - y1) ^ 2)
+-- The flight points the game will fly through to reach `slot`: their numbers, "23>25>80", and the yards of it all
+-- (nil where a hop is not in our data). nil, nil when the game does not tell the hops.
+local function path(mapID, slot)
+    if not (slot and GetNumRoutes and TaxiGetNodeSlot and C_TaxiMap) then return nil end
+    local ids = {}
+    for _, node in ipairs(C_TaxiMap.GetAllTaxiNodes(mapID) or {}) do ids[node.slotIndex] = node.nodeID end
+    local stops, yards = {}, 0
+    for hop = 1, GetNumRoutes(slot) or 0 do
+        local a, b = ids[TaxiGetNodeSlot(slot, hop, true)], ids[TaxiGetNodeSlot(slot, hop, false)]
+        if not (a and b) then return nil end
+        if hop == 1 then stops[1] = a end
+        stops[#stops + 1] = b
+        local leg = UI.FlightLegs[a] and UI.FlightLegs[a][b]
+        yards = leg and yards and yards + leg or nil
     end
-    local straight = x0 and math.sqrt((x - x0) ^ 2 + (y - y0) ^ 2) or 0
-    return straight > 0 and math.max(1, sum / straight) or BENDS
+    if #stops == 0 then return nil end
+    return table.concat(stops, ">"), yards
 end
 
-local function world(mapID, at)
-    if not (C_Map.GetWorldPosFromMapPos and CreateVector2D and at and at.x) then return nil end
-    local ok, _, point = pcall(C_Map.GetWorldPosFromMapPos, mapID, CreateVector2D(at.x, at.y))
-    if ok and point then return point:GetXY() end
-end
-
--- the yards of a flight: between two places on the flight map { x, y }, along the path's bends
-local function yards(mapID, from, to, slot)
-    local x1, y1 = world(mapID, from)
-    local x2, y2 = world(mapID, to)
-    if not (x1 and x2) then return nil end
-    return math.sqrt((x2 - x1) ^ 2 + (y2 - y1) ^ 2) * bends(slot)
-end
-
--- seconds, and whether they were measured. from, to: { name, x, y } on the flight map mapID
-function Flight.Time(from, to, slot, mapID, far)
-    if not (from and from.name and to and to.name) then return nil end
-    local saved = store()
-    local known = saved.times[routeKey(mapID, from.name, to.name)]
-    if known then return known, true end
-    far = far or yards(mapID, from, to, slot)
-    if far then return far * (saved.pace or 1 / SPEED), false end
-    return nil
+-- seconds, whether they were measured, and the path they are for
+function Flight.Time(mapID, slot)
+    local key, yards = path(mapID, slot)
+    if not key then return nil end
+    local known = store().times[key]
+    if known then return known, true, key end
+    if yards then return yards / SPEED, false, key end
+    return nil, nil, key
 end
 
 function Flight.Clock(seconds)
@@ -72,12 +57,11 @@ function Flight.Clock(seconds)
     return ("%d:%02d"):format(math.floor(seconds / 60), seconds % 60)
 end
 
--- The flight about to be taken, told by the window before the game is asked.
-function Flight.Expect(from, to, slot, mapID)
-    if not (from and from.name and to and to.name) then return end
-    local far = yards(mapID, from, to, slot)
-    ride = { from = from.name, to = to.name, mapID = mapID, far = far, asked = GetTime() }
-    ride.time, ride.measured = Flight.Time(from, to, slot, mapID, far)
+-- The flight about to be taken, told by the window before the game is asked. to: its short name.
+function Flight.Expect(to, slot, mapID)
+    if not to then return end
+    ride = { to = to, asked = GetTime() }
+    ride.time, ride.measured, ride.path = Flight.Time(mapID, slot)
     if clock then clock:Show() end
 end
 
@@ -145,14 +129,7 @@ end
 
 local function landed()
     local took = GetTime() - ride.began
-    if not ride.cut and took > 5 then
-        local saved = store()
-        saved.times[routeKey(ride.mapID, ride.from, ride.to)] = took
-        if ride.far and ride.far > 0 then
-            local pace = took / ride.far
-            saved.pace = saved.pace and (saved.pace * 0.7 + pace * 0.3) or pace
-        end
-    end
+    if ride.path and not ride.cut and took > 5 then store().times[ride.path] = took end
     ride = nil
     if bar then bar:Hide() end
     if clock then clock:Hide() end

@@ -814,7 +814,9 @@ local function roleData(row, id)
         for i, info in ipairs(ROLE_ICONS) do
             local on = roles[info[3]]
             if UI.Secret(on) then return end
-            values[i] = on and 1 or 0
+            local class = player.classFilename
+            if UI.Secret(class) then class = nil end
+            values[i] = on and (not UI.Finder or UI.Finder.can(class, info[1])) and 1 or 0
         end
         return values, false, data.Solo
     end

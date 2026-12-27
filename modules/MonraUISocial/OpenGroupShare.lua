@@ -85,8 +85,10 @@ local function groupOf(id, now)
     if size <= 1 then
         local member = C_LFGList.GetSearchResultPlayerInfo(id, 1)
         local roles = member and plain(member.lfgRoles) or {}
-        if plain(roles.tank) then need = need + P.TANK end
-        if plain(roles.healer) then need = need + P.HEALER end
+        local class = member and plain(member.classFilename)
+        local function can(role) return not UI.Finder or not UI.Finder.can or UI.Finder.can(class, role) end
+        if plain(roles.tank) and can("TANK") then need = need + P.TANK end
+        if plain(roles.healer) and can("HEALER") then need = need + P.HEALER end
         if plain(roles.dps) then need = need + P.DAMAGE end
     elseif size < 5 then
         local counts = C_LFGList.GetSearchResultMemberCounts(id)

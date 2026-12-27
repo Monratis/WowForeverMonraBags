@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.2.1.103
+
+- Flight times are far more accurate: counted along the real path of every hop the flight makes, not a straight line. Times learned the old way are forgotten.
+- Group finder: only the roles your class can take are offered, shown and sent. Places outside your level are left off the list.
+- Group finder: the eye looks around while your group is listed, and it sits by the minimap while you are listed or queued.
+- Group finder: somebody answering your own request is not taken for a player who wants in, each player is suggested for an invite once, and their words get two lines.
+- Group finder: with LFG Forever installed, "Who does what" asks which of the two you want.
+- Minimap: the zone's level range shows again.
+- Unit frames: combo points and a druid's mana hang under your own frame, with smaller orbs. If you had moved them, move them again.
+- Map window: nothing sticks out past its edges any more, the tabs moved into the header and the close button is bigger, in the corner.
+- Restart the game after this update: it adds a new file.
+
 ## 0.2.1.102
 
 - Bags: pinned items show an "x" to unpin them. A middle-click pins or unpins without using or equipping the item, and with a gamepad A / X pin in pin mode.

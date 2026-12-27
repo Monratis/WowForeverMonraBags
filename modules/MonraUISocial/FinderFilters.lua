@@ -9,12 +9,6 @@ if not F then return end
 local CLASSES = { "WARRIOR", "PALADIN", "HUNTER", "ROGUE", "PRIEST", "SHAMAN", "MAGE", "WARLOCK", "DRUID" }
 local FULL = { TANK = 1, HEALER = 1, DAMAGER = 3 } -- in a group of five
 
--- what each class can be asked to do
-F.CAN = { WARRIOR = { TANK = true, DAMAGER = true }, PALADIN = { TANK = true, HEALER = true, DAMAGER = true },
-    HUNTER = { DAMAGER = true }, ROGUE = { DAMAGER = true }, PRIEST = { HEALER = true, DAMAGER = true },
-    SHAMAN = { TANK = true, HEALER = true, DAMAGER = true }, MAGE = { DAMAGER = true },
-    WARLOCK = { DAMAGER = true }, DRUID = { TANK = true, HEALER = true, DAMAGER = true } }
-
 local function bans()
     local db = UI.DB()
     db.finderBan = db.finderBan or {}

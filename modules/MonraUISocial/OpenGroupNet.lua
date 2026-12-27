@@ -228,7 +228,9 @@ end
 local function roleBits()
     local bits = 0
     local group = IsInGroup() and UI.Finder and UI.Finder.missing and UI.Finder.missing()
-    local own = not group and C_LFGListRoles and C_LFGListRoles.GetRoles and C_LFGListRoles.GetRoles() or {}
+    local ticked = C_LFGListRoles and C_LFGListRoles.GetRoles and C_LFGListRoles.GetRoles()
+    -- (only what my class can take)
+    local own = not group and (UI.Finder and UI.Finder.mine() or ticked) or {}
     if group and group.TANK or own.tank then bits = bits + P.TANK end
     if group and group.HEALER or own.healer then bits = bits + P.HEALER end
     if group and group.DAMAGER or own.dps then bits = bits + P.DAMAGE end

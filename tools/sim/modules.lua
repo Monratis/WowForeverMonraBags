@@ -35,6 +35,14 @@ function M.widgets()
         made[#made + 1] = w
         function w:SetScript(name, fn) self.scripts[name] = fn end
         function w:CreateTexture() return widget() end
+        function w:CreateAnimationGroup()
+            local group = widget()
+            function group:CreateAnimation() return widget() end
+            function group:Play() self.playing = true end
+            function group:Stop() self.playing = false end
+            function group:IsPlaying() return self.playing == true end
+            return group
+        end
         function w:CreateFontString() return widget() end
         function w:SetShown(shown) self.shown = shown and true or false end
         function w:Show() self.shown = true end

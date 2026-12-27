@@ -125,7 +125,7 @@ end
 
 local function fly(place)
     if not place.open then return Kit.Say("You cannot fly there from here.") end
-    UI.Flight.Expect(place.from, place.stop, place.slot, place.mapID)
+    UI.Flight.Expect(place.stop, place.slot, place.mapID)
     TakeTaxiNode(place.slot)
 end
 
@@ -310,17 +310,9 @@ local places = {
             all[#all + 1] = place
             if not place.here then items[#items + 1] = place end
         end
-        -- each end of a flight as the timer wants it: the stop's short name and its spot on the flight map
-        local from
-        for _, place in ipairs(all) do
-            place.stop = { name = place.name:match("^([^,]+)") or place.name, x = place.x, y = place.y }
-            if place.here then from = place.stop end
-        end
         for _, place in ipairs(items) do
-            place.from, place.mapID = from, mapID
-            if place.open then
-                place.time, place.measured = UI.Flight.Time(from, place.stop, place.slot, mapID)
-            end
+            place.stop, place.mapID = place.name:match("^([^,]+)") or place.name, mapID
+            if place.open then place.time, place.measured = UI.Flight.Time(mapID, place.slot) end
         end
         table.sort(items, function(a, b)
             if a.open ~= b.open then return a.open end
