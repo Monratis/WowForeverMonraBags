@@ -73,4 +73,13 @@ UI.HubPage(function(api, parent)
         UI.PadCopy.Show()
     end, "Shows where each skill would land before it moves it.", true))
     if Glow then adviceRows(api, page, layout, C) end
+    if UI.SpellRanks then
+        C.check("spell_ranks_auto", "Warn about lower spell ranks on bars",
+            function() return UI.SpellRanks.AutoEnabled() end,
+            function(on) UI.SpellRanks.SetAutoEnabled(on) end,
+            "Checks your bars after login and when learning new spells.")
+        layout:AddInitializer(api.CreateSettingsButtonInitializer("Spell rank check", "Check", function()
+            UI.SpellRanks.Report()
+        end, "Lists action bar slots that use an older rank (/mui ranks).", true))
+    end
 end)

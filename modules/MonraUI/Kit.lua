@@ -353,7 +353,7 @@ end
 local function header(window)
     window.title = text(window, 24, TEXT)
     window.title:SetPoint("TOPLEFT", 22, -14)
-    window.title:SetWidth(#window.opts.pages > 1 and 300 or 700)
+    window.title:SetWidth(#window.opts.pages > 1 and 300 or math.min(700, window:GetWidth() - 70))
     window.sub = text(window, 12, MUTED)
     window.sub:SetPoint("TOPLEFT", 23, -46)
 
@@ -459,7 +459,8 @@ end
 
 function Kit.Window(opts)
     local window = CreateFrame("Frame", opts.name, UIParent)
-    window:SetSize(Kit.W, Kit.H)
+    local width = opts.width or Kit.W
+    window:SetSize(width, Kit.H)
     window:SetPoint("CENTER")
     window:SetFrameStrata("HIGH")
     window:SetToplevel(true)
@@ -515,7 +516,7 @@ function Kit.Window(opts)
     linkVersion = linkVersion + 1
     window:SetScript("OnShow", function(self)
         links(self)
-        self:SetScale(math.max(0.5, math.min(1, (UIParent:GetHeight() - 110) / Kit.H, (UIParent:GetWidth() - 40) / Kit.W)))
+        self:SetScale(math.max(0.5, math.min(1, (UIParent:GetHeight() - 110) / Kit.H, (UIParent:GetWidth() - 40) / width)))
         refresh(self)
         marks(self)
         PlaySound(SOUNDKIT.IG_CHARACTER_INFO_OPEN)

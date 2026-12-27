@@ -33,6 +33,21 @@
 
 ---
 
+### Sections in the crafting window (`modules/MonraUICharacter/CraftWindow.lua`)
+
+Another addon adds its own lines under "Where to get it" with one function in a global table. Load order does not
+matter; the window reads the table each time it draws.
+
+```lua
+MonraCraftSections = MonraCraftSections or {}
+MonraCraftSections["My Addon"] = function(recipeID, outputItemID)
+    return { "a line", { text = "a line to click", onClick = function() end } }
+end
+```
+
+Up to 10 lines per addon; a function that errors is reported and skipped. `MonraCraftFrame:Refresh()` redraws after
+the addon's data changes (the frame exists once the window module has loaded).
+
 ## 2. Conflict Handling & Canonical Shared Library
 
 ### Sibling Automatic Hand-Over vs External Choice (`src/Conflicts.lua`)

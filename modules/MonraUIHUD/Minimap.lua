@@ -1,18 +1,33 @@
--- New look: Minimap, what the common dressing (MonraUI/Skin.lua) does not reach.
--- The common dressing (Skin.Frame("Minimap", "minimap")) makes the square and its line. This adds: the header over the
--- map in the bar colour with the zone name in the heading colour, the clock in the text colour, and the round buttons
--- round the map (tracking, calendar, mail, world map, zoom, difficulty, queue) as flat square plates.
+-- New look: Minimap in Monra UI's painted style (dark translucent chrome, warm gold hairlines, soft shadow lettering).
+-- Owns the minimap frame, header/footer strips inside the edges (so nothing spills over neighbouring frames), a
+-- compact vertical rail of matching rounded buttons on the left (addon tray toggle, tracking, calendar), and the
+-- expandable addon button tray. OpenMap - MiniMap keeps its own shape/layout when installed.
 local UI = MonraUI.UI
 local STYLE, Skin = UI.STYLE, UI.Skin
+local P = UI.Painted
+local MEDIA = "Interface\\AddOns\\MonraUI\\media\\"
+local GOLD = { 0.89, 0.75, 0.47 }
 
 local made = setmetatable({}, { __mode = "k" }) -- game region/frame -> what we made for it
+local Ours = Skin.Ours
+
+local function mine(...)
+    for i = 1, select("#", ...) do
+        local obj = select(i, ...)
+        if obj ~= nil then Ours[obj] = true end
+    end
+end
 
 -- the game's ring and frame art on a button: never its icon
 local RING = { "border", "ring", "background" }
 
 local function matches(region, list)
     local art = region.GetAtlas and region:GetAtlas()
-    if type(art) ~= "string" then art = region.GetTexture and region:GetTexture() end
+    if UI.Secret(art) then return false end
+    if type(art) ~= "string" then
+        art = region.GetTexture and region:GetTexture()
+        if UI.Secret(art) then return false end
+    end
     if type(art) ~= "string" and type(art) ~= "number" then return false end
     art = tostring(art):lower()
     for _, pattern in ipairs(list) do
@@ -26,7 +41,11 @@ local function isType(object, kind)
 end
 
 local function clear(region)
-    if region and region.SetAlpha and not MonraUI.UI.Skin.Ours[region] then region:SetAlpha(0) end
+    if region and region.SetAlpha and not Ours[region] then region:SetAlpha(0) end
+end
+
+local function openMapLoaded()
+    return C_AddOns and C_AddOns.IsAddOnLoaded and C_AddOns.IsAddOnLoaded("OpenMap_MiniMap") and true or false
 end
 
 -- the text of a frame's regions takes a colour
@@ -37,68 +56,97 @@ local function ink(frame, color)
     end
 end
 
--- a round game button: its ring and pictures off, a flat square plate, the icon kept in full colour
+-- Connected GW2/Monra tab frame: black, gold, black, open towards the map so its gold line merges flush into the map's
+-- gold border (out = 1 outside map). Subtle paint.tga texture matches the painted brush style.
+local function tabArt(f)
+    local ground = f:CreateTexture(nil, "BACKGROUND", nil, -6)
+    ground:SetColorTexture(0.05, 0.045, 0.038, 0.96)
+    ground:SetAllPoints()
+    local wash = f:CreateTexture(nil, "BACKGROUND", nil, -5)
+    wash:SetTexture(MEDIA .. "paint.tga")
+    wash:SetVertexColor(0.28, 0.25, 0.20, 0.28)
+    wash:SetAllPoints()
+    mine(ground, wash)
+    local edges = {}
+    local function edge(color, from, to, x1, y1, x2, y2, flat, alpha)
+        local t = f:CreateTexture(nil, "BORDER", nil, 0)
+        t:SetColorTexture(color[1], color[2], color[3], alpha or 1)
+        t:SetPoint(from, f, from, x1, y1)
+        t:SetPoint(to, f, to, x2, y2)
+        if flat then t:SetHeight(1) else t:SetWidth(1) end
+        mine(t)
+        return t
+    end
+    for i, color in ipairs({ { 0, 0, 0 }, GOLD, { 0, 0, 0 } }) do
+        local d = i - 1
+        local reach = i == 2 and 1 or 0 -- the gold line joins the minimap's own gold rim
+        local a = i == 2 and 0.85 or 0.95
+        edges[#edges + 1] = edge(color, "TOPLEFT", "TOPRIGHT", d, -d, reach, -d, true, a)
+        edges[#edges + 1] = edge(color, "BOTTOMLEFT", "BOTTOMRIGHT", d, d, reach, d, true, a)
+        edges[#edges + 1] = edge(color, "TOPLEFT", "BOTTOMLEFT", d, -d, d, d, false, a)
+    end
+    return {
+        SetLit = function(_, lit)
+            local c = lit and { 1, 0.90, 0.62 } or GOLD
+            local a = lit and 1 or 0.85
+            for idx = 4, 6 do edges[idx]:SetColorTexture(c[1], c[2], c[3], a) end
+        end,
+    }
+end
+
+local function paintedSlot(frame)
+    return tabArt(frame)
+end
+
+-- Strips the game's circular ring/border/background art from a minimap button without hiding its icon.
+local function stripRing(b)
+    if not b then return end
+    for _, region in ipairs({ b:GetRegions() }) do
+        if isType(region, "Texture") and matches(region, RING) then clear(region) end
+    end
+    for _, get in ipairs({ "GetPushedTexture", "GetDisabledTexture" }) do
+        clear(b[get] and b[get](b))
+    end
+    for _, key in ipairs({ "Border", "Background" }) do clear(b[key]) end
+    local normal = b.GetNormalTexture and b:GetNormalTexture()
+    if normal and matches(normal, RING) then clear(normal) end
+end
+
+-- a round game button outside our left rail: ring off, painted rounded plate, icon kept clean
 local function flatButton(b)
     if not isType(b, "Button") then return end
     local ours = made[b]
     if not ours then
         ours = {}
         made[b] = ours
-        for _, region in ipairs({ b:GetRegions() }) do
-            if isType(region, "Texture") and matches(region, RING) then clear(region) end
-        end
-        for _, get in ipairs({ "GetPushedTexture", "GetDisabledTexture" }) do
-            clear(b[get] and b[get](b))
-        end
-        for _, key in ipairs({ "Border", "Background" }) do clear(b[key]) end
-        local normal = b.GetNormalTexture and b:GetNormalTexture()
-        if normal and matches(normal, RING) then clear(normal) end
+        stripRing(b)
         local hover = b.GetHighlightTexture and b:GetHighlightTexture()
         if hover then
-            hover:SetColorTexture(1, 1, 1, 0.08)
+            hover:SetColorTexture(1, 0.93, 0.73, 0.12)
             hover:ClearAllPoints()
-            hover:SetAllPoints(b)
+            hover:SetPoint("TOPLEFT", 2, -2)
+            hover:SetPoint("BOTTOMRIGHT", -2, 2)
         end
-        ours.plate = Skin.Plate(b, STYLE.panel, nil, 2, STYLE.trim, 0.55)
+        ours.slot = paintedSlot(b, 6, 0.30, false)
     end
-    -- the icon (the game's own texture of the button, or its first picture) in the text colour, not the gold
     local icon = b.Icon or (b.GetNormalTexture and b:GetNormalTexture())
     if icon and isType(icon, "Texture") and not (icon.GetAtlas and matches(icon, RING)) then
         icon:SetDesaturated(true)
-        UI.Tint(icon, STYLE.text, 1)
+        UI.Tint(icon, P.CREAM, 0.92)
     end
 end
 
--- the header over the map: bar colour, the zone's name in the heading colour
-local function header(cluster)
-    local top = cluster.BorderTop
-    if not top then return end
-    if not made[top] then
-        for _, region in ipairs({ top:GetRegions() }) do
-            if isType(region, "Texture") then
-                -- the game's border pieces; the plate under it is the common dressing's
-                if matches(region, RING) or matches(region, { "border", "edge", "frame" }) then clear(region) end
-            end
-        end
-        made[top] = true
-    end
-    local plate = Skin.Plate(top, STYLE.bar, 1, nil, STYLE.trim, 0.5)
-    if plate and plate.bg then UI.Paint(plate.bg, STYLE.bar, 1) end
-    ink(cluster.ZoneTextButton, STYLE.heading)
-    ink(top.ZoneTextButton, STYLE.heading)
-end
-
--- the buttons the game puts round the map
-local GOLD = { 0.80, 0.64, 0.32 }
-local ROUND = { "MiniMapTracking", "GameTimeFrame", "MiniMapMailFrame", "MiniMapWorldMapButton", "MinimapZoomIn",
+-- the buttons the game puts round the map (Tracking and Calendar live in our left rail slots instead)
+local ROUND = { "MiniMapMailFrame", "MiniMapWorldMapButton", "MinimapZoomIn",
     "MinimapZoomOut", "QueueStatusButton", "MiniMapInstanceDifficulty", "GuildInstanceDifficulty",
     "MiniMapChallengeMode" }
 
 ---------------------------------------------------------------------------
--- The tray: the buttons other addons hang round the map, gathered behind one button in its corner
+-- The tray: the buttons other addons hang round the map, gathered behind one button on the left rail
 ---------------------------------------------------------------------------
 local CELL, SPACE, COLUMNS = 30, 4, 5
-local tray, toggle
+local RAIL_W, RAIL_H, RAIL_TOGGLE_H, RAIL_GAP, RAIL_OUT = 24, 26, 34, 4, 1
+local tray, toggle, toggleSlot
 local collected = {} -- button -> true once it is ours to place
 
 local function addonButton(child)
@@ -109,7 +157,9 @@ end
 
 local function gather(map)
     for _, child in ipairs({ map:GetChildren() }) do
-        if child ~= toggle and addonButton(child) and not (child.IsForbidden and child:IsForbidden()) then
+        if child ~= toggle and addonButton(child)
+            and not (child.IsForbidden and child:IsForbidden())
+            and not (child.IsProtected and child:IsProtected()) then
             collected[child] = true
         end
     end
@@ -119,10 +169,11 @@ end
 local lastTrayW, lastTrayH, lastEmptyShown
 local function arrange()
     local list = {}
+    local inCombat = InCombatLockdown()
     for button in pairs(collected) do
-        -- a protected or forbidden button cannot be moved in a fight
-        if not (button.IsForbidden and button:IsForbidden()) and button:IsShown()
-            and not (InCombatLockdown() and button.IsProtected and button:IsProtected()) then
+        -- Never touch or reparent forbidden/protected buttons (toggles tray in combat safely).
+        if not (button.IsForbidden and button:IsForbidden()) and not (button.IsProtected and button:IsProtected())
+            and button:IsShown() then
             list[#list + 1] = button
         end
     end
@@ -130,7 +181,7 @@ local function arrange()
     local trayStrata = tray:GetFrameStrata()
     local trayLevel = tray:GetFrameLevel() + 2
     for i, button in ipairs(list) do
-        if button:GetParent() ~= tray and not (InCombatLockdown() and button:IsProtected()) then
+        if not inCombat and button:GetParent() ~= tray then
             button:SetParent(tray)
             button:RegisterForDrag() -- dragging would send it back round the map
         end
@@ -143,7 +194,9 @@ local function arrange()
         local column, row = (i - 1) % COLUMNS, math.floor((i - 1) / COLUMNS)
         local x = SPACE + CELL / 2 + column * (CELL + SPACE)
         local y = -(SPACE + CELL / 2 + row * (CELL + SPACE))
-        if button.lastTrayX ~= x or button.lastTrayY ~= y or button.lastTrayParent ~= tray then
+        -- one still on the map (collected in a fight) waits for the fight to end
+        if button:GetParent() == tray
+            and (button.lastTrayX ~= x or button.lastTrayY ~= y or button.lastTrayParent ~= tray) then
             button.lastTrayX, button.lastTrayY, button.lastTrayParent = x, y, tray
             button:ClearAllPoints()
             button:SetPoint("CENTER", tray, "TOPLEFT", x, y)
@@ -155,59 +208,88 @@ local function arrange()
         lastEmptyShown = empty
         tray.empty:SetShown(empty)
     end
-    local w = empty and 150 or (SPACE + columns * (CELL + SPACE))
-    local h = empty and CELL or (SPACE + rows * (CELL + SPACE))
+    local w = empty and 140 or (SPACE + columns * (CELL + SPACE))
+    local h = empty and (CELL + SPACE * 2) or (SPACE + rows * (CELL + SPACE))
     if lastTrayW ~= w or lastTrayH ~= h then
         lastTrayW, lastTrayH = w, h
         tray:SetSize(w, h)
     end
 end
 
--- The frame's own lines on a tab: black, gold, black, open towards the map
-local function tabArt(f)
-    local ground = f:CreateTexture(nil, "BACKGROUND")
-    ground:SetColorTexture(0.05, 0.045, 0.035, 1)
-    ground:SetAllPoints()
-    local function edge(color, from, to, x1, y1, x2, y2, flat)
-        local t = f:CreateTexture(nil, "BORDER")
-        t:SetColorTexture(color[1], color[2], color[3], 1)
-        t:SetPoint(from, f, from, x1, y1)
-        t:SetPoint(to, f, to, x2, y2)
-        if flat then t:SetHeight(1) else t:SetWidth(1) end
+-- Left rail slots: tray opener at the bottom, then Tracking and Calendar stacked tightly with no gaps when one hides.
+local tabs = {}
+local tabOrder = { "tracking", "calendar" }
+
+local function railSlot(map, key)
+    local tab = tabs[key]
+    if not tab then
+        tab = CreateFrame("Frame", nil, map)
+        tab:SetSize(RAIL_W, RAIL_H)
+        tab:SetFrameStrata("HIGH")
+        if tab.SetIgnoreParentAlpha then tab:SetIgnoreParentAlpha(true) end
+        tab.slot = paintedSlot(tab)
+        tabs[key] = tab
     end
-    for i, color in ipairs({ { 0, 0, 0 }, GOLD, { 0, 0, 0 } }) do
-        local d = i - 1
-        local reach = i == 2 and 1 or 0 -- the gold runs on into the frame's gold
-        edge(color, "TOPLEFT", "TOPRIGHT", d, -d, reach, -d, true)
-        edge(color, "BOTTOMLEFT", "BOTTOMRIGHT", d, d, reach, d, true)
-        edge(color, "TOPLEFT", "BOTTOMLEFT", d, -d, d, d)
+    return tab
+end
+
+local function layoutRail(map)
+    local y = 8 + RAIL_TOGGLE_H + RAIL_GAP
+    for _, key in ipairs(tabOrder) do
+        local tab = tabs[key]
+        if tab and tab.lastShown then
+            if tab.lastRailY ~= y then
+                tab.lastRailY = y
+                tab:ClearAllPoints()
+                tab:SetPoint("BOTTOMRIGHT", map, "BOTTOMLEFT", -RAIL_OUT, y)
+            end
+            y = y + RAIL_H + RAIL_GAP
+        end
     end
 end
 
--- The game's own pieces, each on a tab of its own above the tray's button: tracking and calendar.
--- The list of addons joins the tray, the mail sits inside the map.
-local tabs = {}
-local function seat(map, index, piece, size)
-    if not (piece and piece.SetPoint) or (piece.IsForbidden and piece:IsForbidden()) then return end
-    if InCombatLockdown() and piece.IsProtected and piece:IsProtected() then return end
-    local tab = tabs[index]
-    if not tab then
-        tab = CreateFrame("Frame", nil, map)
-        tab:SetSize(22, 28)
-        tab:SetPoint("BOTTOMRIGHT", map, "BOTTOMLEFT", -1, 58 + (index - 1) * 32)
-        tab:SetFrameStrata("HIGH")
-        if tab.SetIgnoreParentAlpha then tab:SetIgnoreParentAlpha(true) end
-        tabArt(tab)
-        tabs[index] = tab
+local function seat(map, key, piece, iconSize)
+    if not (piece and piece.SetPoint) or (piece.IsForbidden and piece:IsForbidden()) then
+        if tabs[key] then
+            tabs[key].lastShown = false
+            tabs[key]:Hide()
+        end
+        return
     end
-    local shown = piece:IsShown()
+    if InCombatLockdown() and piece.IsProtected and piece:IsProtected() then return end
+    local tab = railSlot(map, key)
+    local shown = piece:IsShown() and true or false
     if tab.lastShown ~= shown then
         tab.lastShown = shown
-        tab:SetShown(shown) -- no empty tab for a piece the game keeps away
+        tab:SetShown(shown)
+    end
+    if not made[piece] then
+        made[piece] = { rail = true }
+        stripRing(piece)
+        if piece.Button then stripRing(piece.Button) end
+        local hover = piece.GetHighlightTexture and piece:GetHighlightTexture()
+        if hover then
+            hover:SetColorTexture(1, 0.93, 0.73, 0.14)
+            hover:ClearAllPoints()
+            hover:SetPoint("TOPLEFT", tab, "TOPLEFT", 2, -2)
+            hover:SetPoint("BOTTOMRIGHT", tab, "BOTTOMRIGHT", -2, 2)
+        end
+    end
+    local icon = piece.Icon or (piece.GetNormalTexture and piece:GetNormalTexture())
+        or (piece.Button and piece.Button.StateTexture)
+    if icon and isType(icon, "Texture") and not (icon.GetAtlas and matches(icon, RING)) then
+        -- Keep the calendar readable (gold tint) and tracking consistent with our cream palette
+        if key == "tracking" then
+            icon:SetDesaturated(true)
+            UI.Tint(icon, P.CREAM, 0.95)
+        else
+            icon:SetDesaturated(true)
+            UI.Tint(icon, GOLD, 1)
+        end
     end
     local width = piece:GetWidth()
-    if width and width > 0 then
-        local scale = size / width
+    if type(width) == "number" and not UI.Secret(width) and width > 4 then
+        local scale = math.max(0.5, math.min(1.5, iconSize / width))
         if piece.lastSeatScale ~= scale then
             piece.lastSeatScale = scale
             piece:SetScale(scale)
@@ -227,8 +309,9 @@ end
 local function seatPieces(map)
     local cluster = _G.MinimapCluster
     if not cluster or (cluster.IsForbidden and cluster:IsForbidden()) then return end
-    seat(map, 1, cluster.Tracking or _G.MiniMapTracking, 17)
-    seat(map, 2, _G.GameTimeFrame, 17)
+    seat(map, "tracking", cluster.Tracking or _G.MiniMapTracking, 20)
+    seat(map, "calendar", _G.GameTimeFrame, 20)
+    layoutRail(map)
     -- day and night is not shown: the clock tells the time
     local diel = cluster.DielFrame
     if diel and not (diel.IsForbidden and diel:IsForbidden()) and not InCombatLockdown() then
@@ -250,80 +333,101 @@ local function seatPieces(map)
         if mail.lastMap ~= map then
             mail.lastMap = map
             mail:ClearAllPoints()
-            mail:SetPoint("TOPLEFT", map, "TOPLEFT", 4, -14)
+            mail:SetPoint("TOPLEFT", map, "TOPLEFT", 5, -24)
         end
     end
-    -- the game writes the player's place under the map as well; ours stands by the clock
+    -- the game writes the player's place under the map as well; ours stands inside the bottom strip
     local coords = cluster.MinimapContainer and cluster.MinimapContainer.PlayerCoords
     if coords and not (coords.IsForbidden and coords:IsForbidden()) then
         local alpha = coords:GetAlpha()
         if UI.Secret(alpha) or alpha ~= 0 then coords:SetAlpha(0) end
     end
-    if _G.AddonCompartmentFrame and not (_G.AddonCompartmentFrame.IsForbidden and _G.AddonCompartmentFrame:IsForbidden()) then
-        collected[_G.AddonCompartmentFrame] = true
+    local addonComp = _G.AddonCompartmentFrame
+    if addonComp and not (addonComp.IsForbidden and addonComp:IsForbidden()) then
+        collected[addonComp] = true
     end
 end
 
--- The names must not read as a minimap button: OpenMap - MiniMap would lay ours round the edge with the others. It
--- also fades the map's terrain, and these stay seen.
 local function createTray(map)
     tray = CreateFrame("Frame", "MonraUI_MapTray", map)
     tray:SetFrameStrata("DIALOG")
-        tray:EnableMouse(true)
+    tray:EnableMouse(true)
     if tray.SetIgnoreParentAlpha then tray:SetIgnoreParentAlpha(true) end
-    Skin.Plate(tray, STYLE.bg, 0.97, nil, STYLE.trim, 0.55)
-    tray.empty = UI.Font(tray, 11, "CENTER")
+    local bg = P.slice(tray, "box6.tga", 8, "BACKGROUND", -6)
+    bg:SetAllPoints()
+    bg:SetVertexColor(0.06, 0.055, 0.052, 0.96)
+    local line = P.slice(tray, "box6line.tga", 8, "BORDER", 0)
+    line:SetAllPoints()
+    line:SetVertexColor(GOLD[1], GOLD[2], GOLD[3], 0.45)
+    local topGlow = tray:CreateTexture(nil, "BACKGROUND", nil, -5)
+    topGlow:SetTexture(UI.WHITE)
+    topGlow:SetPoint("TOPLEFT", 2, -1)
+    topGlow:SetPoint("TOPRIGHT", -2, -1)
+    topGlow:SetHeight(16)
+    topGlow:SetGradient("VERTICAL",
+        CreateColor(GOLD[1], GOLD[2], GOLD[3], 0), CreateColor(GOLD[1], GOLD[2], GOLD[3], 0.08))
+    mine(bg, line, topGlow)
+    tray.empty = P.words(tray, 11.5, P.MUTED, false, "CENTER")
     tray.empty:SetPoint("CENTER")
     tray.empty:SetText("No addon buttons")
     tray:Hide()
 
     toggle = CreateFrame("Button", "MonraUI_MapTrayOpener", map)
-    -- a tab grown out of the frame's left side, drawn with the frame's own lines: black, gold, black. It ends on
-    -- the frame's gold line, so the two read as one piece.
-    toggle:SetSize(22, 46)
-    toggle:SetPoint("BOTTOMRIGHT", map, "BOTTOMLEFT", -1, 8)
-    tray:SetPoint("BOTTOMRIGHT", toggle, "BOTTOMLEFT", -4, 0)
+    toggle:SetSize(RAIL_W, RAIL_TOGGLE_H)
+    toggle:SetPoint("BOTTOMRIGHT", map, "BOTTOMLEFT", -RAIL_OUT, 8)
     toggle:SetFrameStrata("HIGH")
     if toggle.SetIgnoreParentAlpha then toggle:SetIgnoreParentAlpha(true) end
-    tabArt(toggle)
-    -- four small squares
+    toggleSlot = paintedSlot(toggle)
+    tray:SetPoint("BOTTOMRIGHT", toggle, "BOTTOMLEFT", -6, 0)
+    -- four small cream squares centered neatly inside the tray tab
     for i = 0, 3 do
         local dot = toggle:CreateTexture(nil, "ARTWORK")
         dot:SetSize(5, 5)
-        dot:SetPoint("CENTER", -2 + (i % 2) * 7, 3 - math.floor(i / 2) * 7)
-        dot:SetColorTexture(0.96, 0.87, 0.67, 1)
+        dot:SetPoint("CENTER", -2.5 + (i % 2) * 7, 3.5 - math.floor(i / 2) * 7)
+        dot:SetColorTexture(P.CREAM[1], P.CREAM[2], P.CREAM[3], 0.95)
+        mine(dot)
     end
     local hover = toggle:CreateTexture(nil, "HIGHLIGHT")
-    hover:SetAllPoints()
-    hover:SetColorTexture(1, 1, 1, 0.12)
+    hover:SetPoint("TOPLEFT", 2, -2)
+    hover:SetPoint("BOTTOMRIGHT", -2, 2)
+    hover:SetColorTexture(1, 0.93, 0.73, 0.10)
+    mine(hover)
+    local function syncToggleLit()
+        toggleSlot:SetLit(toggle.hovered or tray:IsShown())
+    end
     toggle:SetScript("OnClick", function()
         gather(map)
         arrange()
         tray:SetShown(not tray:IsShown())
+        syncToggleLit()
     end)
     toggle:SetScript("OnEnter", function(self)
+        self.hovered = true
+        syncToggleLit()
         GameTooltip:SetOwner(self, "ANCHOR_LEFT")
         GameTooltip:SetText("Addon buttons")
         GameTooltip:Show()
     end)
-    toggle:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    toggle:SetScript("OnLeave", function(self)
+        self.hovered = nil
+        syncToggleLit()
+        GameTooltip:Hide()
+    end)
 end
 
 ---------------------------------------------------------------------------
--- The map's window after Guild Wars 2, painted like our health bars: a soft shadow and a thin gold line round the
--- map, the zone's name and the clock each on a stroke of ink across its edge. Everything is our own and anchored to the map; OpenMap - MiniMap keeps what is its own.
+-- Map frame: soft outer shadow, thin dark bezel + warm gold hairline, header and footer strips seated cleanly inside
+-- the map edges so nothing spills out or collides with neighbouring frames.
 ---------------------------------------------------------------------------
-local SHADOW = 9
+local SHADOW = 7
 local art
 
--- a frame of the art's own: seen also while the map's terrain is faded
 local function layer(map)
     local f = CreateFrame("Frame", nil, map)
     if f.SetIgnoreParentAlpha then f:SetIgnoreParentAlpha(true) end
     return f
 end
 
--- one-pixel lines round the frame, `out` pixels outside it
 local function ring(f, out, alpha, color)
     local function line(from, to, x1, y1, x2, y2, flat)
         local t = f:CreateTexture(nil, "BACKGROUND")
@@ -331,6 +435,7 @@ local function ring(f, out, alpha, color)
         t:SetPoint(from, f, from, x1, y1)
         t:SetPoint(to, f, to, x2, y2)
         if flat then t:SetHeight(1) else t:SetWidth(1) end
+        mine(t)
     end
     line("TOPLEFT", "TOPRIGHT", -out, out, out, out, true)
     line("BOTTOMLEFT", "BOTTOMRIGHT", -out, -out, out, -out, true)
@@ -338,65 +443,113 @@ local function ring(f, out, alpha, color)
     line("TOPRIGHT", "BOTTOMRIGHT", out, out - 1, out, -out + 1)
 end
 
--- a stroke of ink across the map's edge with words on it
-local function stroke(parent, point, width, height, size)
+-- Our signature ink brush stroke (3-slice ink.tga with ragged ends), registered in Ours so Skin.lua keeps it.
+local INK_END, INK_CUT = 24, 0.18
+local function inkStroke(parent, width, height, padX, padY)
     local box = CreateFrame("Frame", nil, parent)
     box:SetFrameLevel(parent:GetFrameLevel() + 1)
     box:SetSize(width, height)
-    box:SetPoint("CENTER", parent, point)
-    UI.Frames.plate(box)
-    local text = UI.Font(box, size, "CENTER")
-    text:SetPoint("CENTER", 0, 0)
-    text:SetWidth(width)
-    text:SetWordWrap(false)
-    return text
+    local function piece(from, to)
+        local t = box:CreateTexture(nil, "BACKGROUND", nil, -4)
+        t:SetTexture(MEDIA .. "ink.tga")
+        t:SetTexCoord(from, to, 0, 1)
+        mine(t)
+        return t
+    end
+    local left, middle, right = piece(0, INK_CUT), piece(INK_CUT, 1 - INK_CUT), piece(1 - INK_CUT, 1)
+    left:SetPoint("TOPLEFT", -padX, padY)
+    left:SetPoint("BOTTOMLEFT", -padX, -padY)
+    left:SetWidth(INK_END)
+    right:SetPoint("TOPRIGHT", padX, padY)
+    right:SetPoint("BOTTOMRIGHT", padX, -padY)
+    right:SetWidth(INK_END)
+    middle:SetPoint("TOPLEFT", left, "TOPRIGHT")
+    middle:SetPoint("BOTTOMRIGHT", right, "BOTTOMLEFT")
+    return box
 end
 
 local function createArt(map)
     art = {}
     art.shadow = layer(map)
     art.shadow:SetAllPoints(map)
-    ring(art.shadow, 0, 1)
-    for i = 1, SHADOW do ring(art.shadow, i, 0.55 * (1 - i / (SHADOW + 1))) end
-
+    for i = 1, SHADOW do
+        ring(art.shadow, 2 + i, 0.42 * (1 - i / (SHADOW + 1)))
+    end
 
     art.words = layer(map)
     art.words:SetAllPoints(map)
     art.words:SetFrameLevel(map:GetFrameLevel() + 5)
+    -- dark inner hairline, warm gold trim, dark outer edge
     ring(art.words, 0, 1)
     ring(art.words, 1, 0.85, GOLD)
     ring(art.words, 2, 1)
-    art.zone = stroke(art.words, "TOP", map:GetWidth() - 40, 18, 13)
-    art.clock = stroke(art.words, "BOTTOM", 160, 14, 11)
+
+    local mapW = map:GetWidth() or 190
+    if UI.Secret(mapW) or mapW < 100 then mapW = 190 end
+
+    -- Top zone name on a ragged ink brush stroke seated flush inside the top edge (symmetrical with bottom bar).
+    local topBar = inkStroke(art.words, math.max(120, mapW - 44), 20, 16, 2)
+    topBar:SetPoint("TOP", art.words, "TOP", 0, -3)
+    art.zone = P.words(topBar, 13, P.CREAM, true, "CENTER")
+    art.zone:SetPoint("LEFT", topBar, "LEFT", 4, 0)
+    art.zone:SetPoint("RIGHT", topBar, "RIGHT", -4, 0)
+
+    -- Bottom clock + coords on a ragged ink brush stroke seated FLUSH inside the bottom edge so it never spills down
+    -- onto Quest Tracker Pro or anything placed below the minimap.
+    local botBar = inkStroke(art.words, math.max(132, mapW - 36), 17, 12, 2)
+    botBar:SetPoint("BOTTOM", art.words, "BOTTOM", 0, 3)
+    art.clock = P.words(botBar, 11, P.TEXT, false, "LEFT")
+    art.clock:SetPoint("LEFT", botBar, "LEFT", 8, 0)
+    art.coords = P.words(botBar, 11, GOLD, false, "RIGHT")
+    art.coords:SetPoint("RIGHT", botBar, "RIGHT", -8, 0)
+    art.topBar, art.botBar = topBar, botBar
+    art.lastMapW = mapW
 end
 
-local ZONE_COLORS = { sanctuary = { 0.41, 0.80, 0.94 }, friendly = { 0.35, 0.95, 0.35 },
-    contested = { 1.00, 0.75, 0.20 }, hostile = { 1.00, 0.30, 0.25 } }
+local ZONE_COLORS = {
+    sanctuary = { 0.48, 0.82, 0.94 },
+    friendly = { 0.46, 0.88, 0.46 },
+    contested = { 0.95, 0.77, 0.34 },
+    hostile = { 0.92, 0.38, 0.34 },
+}
 
 -- what follows the zone, the time and the player's place
-local lastZone, lastZonePvp, lastClock, lastSquare
+local lastZone, lastZonePvp, lastClock, lastCoords, lastSquare, lastHasCoords
 local function refreshArt()
     -- a round map (OpenMap's choice) has its own ring: the square art stays away
     local square = not GetMinimapShape or GetMinimapShape() == "SQUARE"
-    local words = square
     if lastSquare ~= square then
         lastSquare = square
         art.shadow:SetShown(square)
-        art.words:SetShown(words)
+        art.words:SetShown(square)
     end
-    -- the game's header says the same: unseen while ours is up, not hidden
-    if words or art.veiled then
+    -- the game's header says the same: unseen while ours is up, not hidden (disable mouse so clicks don't leak)
+    if square or art.veiled then
         local cluster = _G.MinimapCluster
-        -- any of them may be missing on a client: pairs, so one gap does not end the list
-        local wantAlpha = words and 0 or 1
-        for _, region in pairs({ top = cluster and cluster.BorderTop, zone = cluster and cluster.ZoneTextButton,
-            clock = _G.TimeManagerClockButton }) do
+        local wantAlpha = square and 0 or 1
+        local inCombat = InCombatLockdown()
+        for _, region in pairs({
+            top = cluster and cluster.BorderTop,
+            zone = cluster and cluster.ZoneTextButton,
+            clock = _G.TimeManagerClockButton,
+        }) do
             local alpha = region:GetAlpha()
             if UI.Secret(alpha) or alpha ~= wantAlpha then region:SetAlpha(wantAlpha) end
+            if region.EnableMouse and not inCombat
+                and not (region.IsForbidden and region:IsForbidden())
+                and not (region.IsProtected and region:IsProtected()) then
+                region:EnableMouse(not square)
+            end
         end
-        art.veiled = words
+        art.veiled = square
     end
-    if not words then return end
+    if not square then return end
+    local curW = art.words:GetWidth()
+    if type(curW) == "number" and not UI.Secret(curW) and curW >= 100 and curW ~= art.lastMapW then
+        art.lastMapW = curW
+        art.topBar:SetWidth(math.max(120, curW - 44))
+        art.botBar:SetWidth(math.max(132, curW - 36))
+    end
     local zoneText = GetMinimapZoneText()
     if UI.Secret(zoneText) or zoneText ~= lastZone then
         lastZone = not UI.Secret(zoneText) and zoneText or nil
@@ -406,63 +559,80 @@ local function refreshArt()
     local pvpKey = (not UI.Secret(pvp) and pvp) or false
     if lastZonePvp ~= pvpKey then
         lastZonePvp = pvpKey
-        local color = pvpKey and ZONE_COLORS[pvpKey] or { 1, 0.92, 0.70 }
+        local color = pvpKey and ZONE_COLORS[pvpKey] or P.CREAM
         art.zone:SetTextColor(color[1], color[2], color[3])
     end
     local zone = C_Map and C_Map.GetBestMapForUnit and C_Map.GetBestMapForUnit("player")
+    if UI.Secret(zone) then zone = nil end
     local place = zone and C_Map.GetPlayerMapPosition and C_Map.GetPlayerMapPosition(zone, "player")
     local x, y
     if place then x, y = place:GetXY() end
-    -- an instance gives no place
-    local clockText
+    local hasCoords = type(x) ~= "nil" and type(y) ~= "nil" and not UI.Secret(x) and not UI.Secret(y)
     local now = date(UI.Clock() == "12" and "%I:%M %p" or "%H:%M")
-    if type(x) ~= "nil" and type(y) ~= "nil" and not UI.Secret(x) and not UI.Secret(y) then
-        clockText = string.format("%s   %.1f, %.1f", now, x * 100, y * 100)
-    else
-        clockText = now
+    if lastClock ~= now then
+        lastClock = now
+        art.clock:SetText(now)
     end
-    if lastClock ~= clockText then
-        lastClock = clockText
-        art.clock:SetText(clockText)
+    local coordText = hasCoords and string.format("%.1f, %.1f", x * 100, y * 100) or ""
+    if lastCoords ~= coordText then
+        lastCoords = coordText
+        art.coords:SetText(coordText)
+    end
+    if lastHasCoords ~= hasCoords then
+        lastHasCoords = hasCoords
+        art.clock:ClearAllPoints()
+        if hasCoords then
+            art.clock:SetJustifyH("LEFT")
+            art.clock:SetPoint("LEFT", art.botBar, "LEFT", 8, 0)
+        else
+            art.clock:SetJustifyH("CENTER")
+            art.clock:SetPoint("CENTER", art.botBar, "CENTER", 0, 0)
+        end
     end
 end
 
-local ticker
+local masked
 local function paintMap(map)
+    if not masked then
+        masked = true
+        -- Keep OpenMap - MiniMap's chosen shape when it is installed; otherwise default to a square minimap.
+        if not openMapLoaded() then
+            map:SetMaskTexture(UI.WHITE)
+            GetMinimapShape = function() return "SQUARE" end
+        end
+    end
     if not art then createArt(map) end
     refreshArt()
 end
 
+-- Skin.lua calls dress() every SLOW_EVERY (1 s), so no second ticker is needed here.
 local function dress(frame)
     if not frame then return end
     paintMap(frame)
     if not tray then createTray(frame) end
-    if not ticker then
-        -- one ticker refreshes art, re-seats game pieces, and gathers late addon buttons
-        ticker = C_Timer.NewTicker(1, function()
-            refreshArt()
-            seatPieces(frame)
-            gather(frame)
-            arrange()
-        end)
-    end
     seatPieces(frame)
     gather(frame)
     arrange()
-    -- the square and its line come from the common dressing; the map keeps its mask there
-    -- the game's round metal ring inside the square, and the ring on its header
-    for _, name in ipairs({ "MinimapBorder", "MinimapBorderTop", "MinimapCompassTexture" }) do clear(_G[name]) end
-    for _, region in ipairs({ frame:GetRegions() }) do
-        if isType(region, "Texture") and matches(region, { "minimapborder", "minimap-border", "ring" }) then clear(region) end
+    -- the game's round metal ring inside the square, and the ring on its header (leave alone on round OpenMap maps)
+    if not GetMinimapShape or GetMinimapShape() == "SQUARE" then
+        for _, name in ipairs({ "MinimapBorder", "MinimapBorderTop", "MinimapCompassTexture" }) do clear(_G[name]) end
+        for _, region in ipairs({ frame:GetRegions() }) do
+            if isType(region, "Texture") and matches(region, { "minimapborder", "minimap-border", "ring" }) then
+                clear(region)
+            end
+        end
     end
     local cluster = _G.MinimapCluster
     if cluster then
-        header(cluster)
+        ink(cluster.ZoneTextButton, STYLE.heading)
         ink(_G.TimeManagerClockButton, STYLE.text)
+        local tracking = cluster.Tracking or _G.MiniMapTracking
+        local calendar = _G.GameTimeFrame
         for _, name in ipairs(ROUND) do flatButton(_G[name]) end
         for _, child in ipairs({ cluster:GetChildren() }) do
             if isType(child, "Button") and child:IsShown() and not (child.IsForbidden and child:IsForbidden())
-                and child.GetNormalTexture and child:GetNormalTexture() and child ~= _G.MinimapCluster.ZoneTextButton then
+                and child.GetNormalTexture and child:GetNormalTexture()
+                and child ~= cluster.ZoneTextButton and child ~= tracking and child ~= calendar then
                 flatButton(child)
             end
         end

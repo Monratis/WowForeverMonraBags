@@ -419,7 +419,7 @@ local function updateName(f)
         if badge.rim then
             if con then badge.rim:SetVertexColor(lr, lg, lb) else badge.rim:SetVertexColor(1, 1, 1) end
         end
-        badge:SetShown(f.set and f.set.portrait and known or false)
+        badge:SetShown((f.withLevel and f.set and f.set.portrait and known) and true or false)
     end
     if f.withLevel and not (badge and badge:IsShown()) then
         if type(name) == "nil" then
@@ -655,10 +655,10 @@ local function drawPortrait(holder, event, who)
 end
 
 -- the level in a small circle at the foot of a portrait
-function Frames.Badge(holder)
+function Frames.Badge(holder, right)
     local badge = CreateFrame("Frame", nil, holder)
     badge:SetSize(26, 26)
-    badge:SetPoint("CENTER", holder, "BOTTOMLEFT", 9, 9)
+    badge:SetPoint("CENTER", holder, right and "BOTTOMRIGHT" or "BOTTOMLEFT", right and -9 or 9, 9)
     badge:SetFrameLevel(holder:GetFrameLevel() + 2)
     local ground = circle(badge, "BACKGROUND", 21)
     ground:SetColorTexture(0.05, 0.045, 0.035, 1)

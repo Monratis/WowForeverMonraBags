@@ -36,9 +36,13 @@ local function open(window, key)
     if window.nav then window.nav.SetIndex(1) end
 end
 
+-- the game's professions window: while it is up, ours stays away, or the player sees the profession twice
+local function gameShown()
+    return ProfessionsFrame and ProfessionsFrame:IsShown()
+end
+
 local function pickRow(row)
-    row.pick = tex(row, "BACKGROUND", 1, GOLD[1], GOLD[2], GOLD[3], 0.22)
-    row.pick:SetAllPoints()
+    row.pick = Kit.Picked(row)
     row.icon = tex(row, "ARTWORK", 0)
     row.icon:SetSize(22, 22)
     row.icon:SetPoint("LEFT", 6, 0)
@@ -53,77 +57,691 @@ end
 ---------------------------------------------------------------------------
 -- Crafting
 ---------------------------------------------------------------------------
-local X = 330
+-- narrower than our other windows: it stands beside bags and the game's own frames
+local WIDTH, X = 760, 310
+local WIDE = 420 -- the right-hand column
+-- the game's difficulty colours: how likely a craft is to raise the skill
+local DIFFICULTY = {
+    [0] = { "ff8040", "Orange: a skill point every time" },
+    [1] = { "ffff00", "Yellow: a skill point most of the time" },
+    [2] = { "40bf40", "Green: a skill point now and then" },
+    [3] = { "9d9d9d", "Grey: no more skill points" },
+}
+local GREY = 3
+local AH_CUT = 0.05 -- the faction auction house keeps this much of a sale
+local SORTS = { "Category", "Name", "Skill-up", "Can make", "Profit", "Skill needed" }
+local FILTERS = {
+    { "onlyCan", "Can make now" },
+    { "onlyUp", "Gives a skill point" },
+    { "onlyFav", "Favourites only" },
+    { "onlyProfit", "Makes a profit" },
+    { "hideUnlearned", "Hide what I have not learned" },
+}
 
-local function needed(recipeID)
-    local list, ids = {}, {}
-    local schematic = C_TradeSkillUI.GetRecipeSchematic(recipeID, false)
+-- What an item costs: Monra - Libraries' price (the published auction data with our own scans over it), else what
+-- Auctionator or TSM has seen, or a vendor's when lower. Returns that and the auction price alone.
+local function priceOf(itemID)
+    local auction, vendor
+    if MonraAHData then auction = MonraAHData.Price(itemID) end
+    local api = Auctionator and Auctionator.API and Auctionator.API.v1
+    if api then
+        if not auction then
+            local ok, value = pcall(api.GetAuctionPriceByItemID, "MonraUI", itemID)
+            if ok then auction = value end
+        end
+        local ok, value = pcall(api.GetVendorPriceByItemID, "MonraUI", itemID)
+        if ok then vendor = value end
+    end
+    if not auction and TSM_API and TSM_API.GetCustomPriceValue then
+        local ok, value = pcall(TSM_API.GetCustomPriceValue, "DBMarket", "i:" .. itemID)
+        if ok then auction = value end
+    end
+    if vendor and (not auction or vendor < auction) then return vendor, auction end
+    return auction, auction
+end
+
+-- SkillUp Forever's public answers (recipes, skill levels, trainers, drops), when it is installed
+local function skillUp(method, id)
+    local api = SkillUpForever and SkillUpForever.API
+    if not (api and api[method] and id) then return nil end
+    local ok, value = pcall(api[method], id)
+    if ok then return value end
+end
+
+local function coins(amount)
+    return (amount < 0 and "-" or "") .. Kit.Coins(math.abs(amount))
+end
+
+local function itemName(itemID)
+    local name = safeStr(C_Item.GetItemNameByID(itemID), "")
+    return name ~= "" and name or "..."
+end
+
+local function itemLink(itemID)
+    local _, link = C_Item.GetItemInfo(itemID)
+    return link
+end
+
+-- what a recipe takes and makes: from the game, or from SkillUp Forever for one the game does not describe
+local function ingredients(id)
+    local list, output, quantity = {}, 0, 1
+    local schematic = C_TradeSkillUI.GetRecipeSchematic(id, false)
     for _, slot in ipairs(schematic and schematic.reagentSlotSchematics or {}) do
         local reagent = slot.reagents and slot.reagents[1]
         local need = safeNum(slot.quantityRequired, 0)
         if reagent and not UI.Secret(reagent.itemID) and reagent.itemID and slot.required ~= false and need > 0 then
-            local have = safeNum(C_Item.GetItemCount(reagent.itemID, true), 0)
-            local name = safeStr(C_Item.GetItemNameByID(reagent.itemID), "...")
-            ids[reagent.itemID] = true
-            list[#list + 1] = { id = reagent.itemID, need = need, have = have,
-                name = name ~= "" and name or "...",
-                icon = C_Item.GetItemIconByID(reagent.itemID) }
+            list[#list + 1] = { id = reagent.itemID, need = need }
         end
     end
-    return list, ids
+    if schematic then
+        output, quantity = safeNum(schematic.outputItemID, 0), math.max(1, safeNum(schematic.quantityMin, 1))
+    end
+    if #list == 0 then
+        local known = skillUp("Recipe", id)
+        for _, reagent in ipairs(known and known.reagents or {}) do
+            list[#list + 1] = { id = reagent.itemID, need = reagent.quantity }
+        end
+        if known and known.output then output, quantity = known.output.itemID, known.output.quantity end
+    end
+    return list, output, quantity
+end
+
+-- materials for one craft, and what a vendor and the auction house (after its cut) pay for the result; nil for what
+-- no price is known of
+local function worth(id)
+    local list, output, quantity = ingredients(id)
+    local cost = #list > 0 and 0 or nil
+    for _, item in ipairs(list) do
+        local price = priceOf(item.id)
+        cost = cost and price and cost + price * item.need or nil
+    end
+    local vendor, auction
+    if output > 0 then
+        local each = safeNum(select(11, C_Item.GetItemInfo(output)), 0)
+        if each > 0 then vendor = each * quantity end
+        local _, price = priceOf(output)
+        if price then auction = math.floor(price * quantity * (1 - AH_CUT)) end
+    end
+    return cost, vendor, auction
+end
+
+-- the better of the two ways to sell, less the materials; false when that cannot be told
+local function profit(recipe)
+    if recipe.gain == nil then
+        local cost, vendor, auction = worth(recipe.id)
+        local sale = auction and vendor and math.max(auction, vendor) or auction or vendor
+        recipe.gain = cost and sale and sale - cost or false
+    end
+    return recipe.gain
+end
+
+-- what each way of selling leaves; the better one is lit
+local function drawProfit(page, chosen, cost, vendor, auction, times)
+    page.vendorCard:SetShown(chosen ~= nil)
+    page.auctionCard:SetShown(chosen ~= nil)
+    if not chosen then return end
+    local byVendor = cost and vendor and (vendor - cost) * times or nil
+    local byAuction = cost and auction and (auction - cost) * times or nil
+    local function note(sale) return sale and "sells for " .. coins(sale * times) or "no price known" end
+    page.vendorCard:Set("Vendor", byVendor, note(vendor),
+        byVendor ~= nil and byVendor > 0 and (not byAuction or byVendor > byAuction))
+    page.auctionCard:Set("Auction house (5% cut)", byAuction, note(auction),
+        byAuction ~= nil and byAuction > 0 and (not byVendor or byAuction >= byVendor))
+end
+
+-- a profit short enough for the list: "+1.6g", "-7c"
+local function shortGain(amount)
+    local n = math.abs(amount)
+    local words = n >= 10000 and ("%.1fg"):format(n / 10000) or n >= 100 and ("%ds"):format(math.floor(n / 100))
+        or ("%dc"):format(n)
+    return (amount >= 0 and "|cff73d973+" or "|cffd96a5a-") .. words .. "|r"
+end
+
+local function category(info, output)
+    local found = info and info.categoryID and C_TradeSkillUI.GetCategoryInfo
+        and C_TradeSkillUI.GetCategoryInfo(info.categoryID)
+    if found and safeStr(found.name, "") ~= "" then return found.name, safeNum(found.uiOrder, 999) end
+    if output and output > 0 then
+        local _, _, kind = C_Item.GetItemInfoInstant(output)
+        if safeStr(kind, "") ~= "" then return kind, 1000 end
+    end
+    return "Other", 2000
+end
+
+-- every recipe of the open profession: the learned ones, and the rest as far as the game or SkillUp Forever know them
+local function allRecipes()
+    local list, seen = {}, {}
+    local function add(id)
+        if seen[id] then return end
+        seen[id] = true
+        local info = C_TradeSkillUI.GetRecipeInfo(id)
+        local known = skillUp("Recipe", id)
+        local output = known and known.output and known.output.itemID
+        local name = safeStr(info and info.name, "")
+        if name == "" and C_Spell and C_Spell.GetSpellName then name = safeStr(C_Spell.GetSpellName(id), "") end
+        if name == "" then return end
+        local learned = info and info.learned and true or false
+        local group, order = category(info, output)
+        local need = skillUp("RecipeRequirement", id)
+        list[#list + 1] = {
+            id = id, name = name, learned = learned, category = group, order = order,
+            icon = info and info.icon or (C_Spell and C_Spell.GetSpellTexture and C_Spell.GetSpellTexture(id)),
+            can = learned and safeNum(info.numAvailable, 0) or 0,
+            difficulty = learned and safeNum(info.relativeDifficulty, -1) or -1,
+            favorite = info and info.favorite and true or false,
+            skill = need and need.skill,
+        }
+    end
+    local every = C_TradeSkillUI.GetAllRecipeIDs or C_TradeSkillUI.GetFilteredRecipeIDs
+    for _, id in ipairs(every() or {}) do add(id) end
+    local base = C_TradeSkillUI.GetBaseProfessionInfo and C_TradeSkillUI.GetBaseProfessionInfo()
+    local line = base and safeNum(base.professionID, 0) or 0
+    if line > 0 then
+        for _, id in ipairs(skillUp("Recipes", line) or {}) do add(id) end
+    end
+    return list
+end
+
+local function wanted(page, recipe)
+    if page.onlyCan and recipe.can <= 0 then return false end
+    if page.onlyUp and not (recipe.difficulty >= 0 and recipe.difficulty < GREY) then return false end
+    if page.onlyFav and not recipe.favorite then return false end
+    if page.hideUnlearned and not recipe.learned then return false end
+    if page.hidden[recipe.category] then return false end
+    if page.search ~= "" and not recipe.name:lower():find(page.search, 1, true) then return false end
+    if page.onlyProfit then
+        local gain = profit(recipe)
+        if not (gain and gain > 0) then return false end
+    end
+    return true
+end
+
+local function before(sort)
+    return function(a, b)
+        if sort == "Category" then
+            if a.order ~= b.order then return a.order < b.order end
+            if a.category ~= b.category then return a.category < b.category end
+        end
+        if a.learned ~= b.learned then return a.learned end
+        if sort == "Category" or sort == "Can make" then
+            if (a.can > 0) ~= (b.can > 0) then return a.can > 0 end
+            if sort == "Can make" and a.can ~= b.can then return a.can > b.can end
+        elseif sort == "Skill-up" then
+            local x, y = a.difficulty < 0 and 9 or a.difficulty, b.difficulty < 0 and 9 or b.difficulty
+            if x ~= y then return x < y end
+        elseif sort == "Profit" then
+            local x, y = profit(a) or -math.huge, profit(b) or -math.huge
+            if x ~= y then return x > y end
+        elseif sort == "Skill needed" then
+            local x, y = a.skill or 9999, b.skill or 9999
+            if x ~= y then return x < y end
+        end
+        return a.name < b.name
+    end
+end
+
+-- the rows of the list: recipes, under their categories when sorted so
+local function rowsFor(page, found)
+    local sort = SORTS[page.sort]
+    table.sort(found, before(sort))
+    if sort ~= "Category" then return found end
+    local rows, head = {}, nil
+    for _, recipe in ipairs(found) do
+        if not head or head.header ~= recipe.category then
+            head = { header = recipe.category, count = 0 }
+            rows[#rows + 1] = head
+        end
+        head.count = head.count + 1
+        if not page.collapsed[recipe.category] then rows[#rows + 1] = recipe end
+    end
+    return rows
+end
+
+-- the list while picking filters: the switches, then every category
+local function filterRows(page, all)
+    local rows = { { done = true, label = "Back to recipes" }, { reset = true, label = "Show everything" } }
+    for _, filter in ipairs(FILTERS) do
+        rows[#rows + 1] = { key = filter[1], label = filter[2], on = page[filter[1]] }
+    end
+    local names, seen = {}, {}
+    for _, recipe in ipairs(all) do
+        if not seen[recipe.category] then
+            seen[recipe.category] = true
+            names[#names + 1] = recipe.category
+        end
+    end
+    table.sort(names)
+    for _, name in ipairs(names) do
+        rows[#rows + 1] = { category = name, label = "Show: " .. name, on = not page.hidden[name] }
+    end
+    return rows
+end
+
+local function filterCount(page)
+    local n = 0
+    for _, filter in ipairs(FILTERS) do
+        if page[filter[1]] then n = n + 1 end
+    end
+    for _ in pairs(page.hidden) do n = n + 1 end
+    return n
+end
+
+local function clearFilters(page)
+    for _, filter in ipairs(FILTERS) do page[filter[1]] = false end
+    wipe(page.hidden)
+end
+
+local function sellsFor(itemID)
+    local price, auction = priceOf(itemID)
+    if auction then return ", AH " .. coins(auction) end
+    if price then return ", vendor " .. coins(price) end
+    return ""
+end
+
+local KNOWN = { 0.45, 0.85, 0.45 }
+-- where a recipe comes from: the game's own words, then trainer, pattern, vendors, quests and drops
+local function sources(recipe)
+    local lines = {}
+    local function add(words, go) lines[#lines + 1] = { words = words, go = go } end
+    local where = UI.CraftWhere
+    local base = C_TradeSkillUI.GetBaseProfessionInfo and C_TradeSkillUI.GetBaseProfessionInfo()
+    local profession = base and safeStr(base.professionName, "") or ""
+    if recipe.learned then lines[1] = { words = "You know this recipe.", color = KNOWN } end
+    local own = C_TradeSkillUI.GetRecipeSourceText and safeStr(C_TradeSkillUI.GetRecipeSourceText(recipe.id), "")
+    if own and own ~= "" then add(own) end
+    local need = skillUp("RecipeRequirement", recipe.id)
+    local from = skillUp("RecipeSources", recipe.id)
+    if need and need.source == "trainer" then
+        add(("Trainer, skill %d%s"):format(need.skill,
+            need.trainerFee and need.trainerFee > 0 and ", costs " .. coins(need.trainerFee) or ""),
+            profession ~= "" and function() where.Trainer(profession, need.skill) end or nil)
+    end
+    local scroll = need and need.recipeItem or from and from.itemID
+    if scroll then
+        add(("Recipe item: %s%s%s"):format(itemName(scroll), need and need.skill and ", skill " .. need.skill or "",
+            sellsFor(scroll)))
+    end
+    for _, npc in ipairs(from and from.vendors or {}) do
+        if npc.usable ~= false then
+            add(("Sold by %s, %s"):format(npc.name, npc.zone or "?"), function() where.Npc(npc.npcID, npc.name) end)
+        end
+    end
+    for _, quest in ipairs(from and from.quests or {}) do
+        if quest.usable ~= false then
+            add("Quest: " .. quest.title, function() where.Quest(quest.questID, quest.title) end)
+        end
+    end
+    local drops = 0
+    for _, npc in ipairs(from and from.drops or {}) do
+        if npc.usable ~= false and drops < 8 then
+            drops = drops + 1
+            add(("Drops from %s, %s%s"):format(npc.name, npc.zone or "?",
+                npc.chance and (" (%g%%)"):format(npc.chance) or ""), function() where.Npc(npc.npcID, npc.name) end)
+        end
+    end
+    if from and from.world then add("World drop") end
+    if not (SkillUpForever and SkillUpForever.API) then
+        add("Install SkillUp Forever to see trainers, vendors and drops here.")
+    elseif #lines == 0 then
+        add("No source known.")
+    end
+    return lines
+end
+
+-- Room for other addons under the sources. Each puts one function into the global table, whenever it loads:
+--   MonraCraftSections = MonraCraftSections or {}
+--   MonraCraftSections["My Addon"] = function(recipeID, outputItemID)
+--       return { "a line", { text = "a line to click", onClick = function() end } }
+--   end
+local ADDON_LINES = 10 -- the most one addon may add
+
+local function addonSections(lines, recipeID)
+    local names = {}
+    for name, provider in pairs(MonraCraftSections or {}) do
+        if type(name) == "string" and type(provider) == "function" then names[#names + 1] = name end
+    end
+    table.sort(names)
+    if #names == 0 then return end
+    local _, output = ingredients(recipeID)
+    for _, name in ipairs(names) do
+        local ok, given = pcall(MonraCraftSections[name], recipeID, output > 0 and output or nil)
+        if not ok then
+            geterrorhandler()(given)
+        elseif type(given) == "table" and #given > 0 then
+            lines[#lines + 1] = { words = name, color = Kit.GOLD_TEXT }
+            for i = 1, math.min(#given, ADDON_LINES) do
+                local entry = type(given[i]) == "table" and given[i] or { text = given[i] }
+                local words, click = safeStr(entry.text, ""), entry.onClick
+                if words ~= "" then
+                    lines[#lines + 1] = { words = words, go = type(click) == "function" and function()
+                        local done, err = pcall(click)
+                        if not done then geterrorhandler()(err) end
+                    end or nil }
+                end
+            end
+        end
+    end
+end
+
+-- shift-click puts the link into the chat line
+local function linked(link)
+    if not (IsModifiedClick("CHATLINK") and not UI.Secret(link) and link) then return false end
+    ChatEdit_InsertLink(link)
+    return true
+end
+
+-- Shift-click on a material while the auction house is open searches it there, in our window or the game's. With a
+-- chat line being typed, shift-click still puts the link into it.
+local function auctionOpen()
+    local house = AuctionHouseFrame
+    return house ~= nil and house:IsShown()
+end
+
+local function findAtAuction(name)
+    if not (IsShiftKeyDown() and auctionOpen()) or name == "..." then return false end
+    if ChatEdit_GetActiveWindow and ChatEdit_GetActiveWindow() then return false end
+    if UI.Auction and UI.Auction.FindItem and UI.Auction.FindItem(name) then return true end
+    local bar = AuctionHouseFrame.SearchBar
+    if not (bar and bar:IsVisible()) then return false end
+    bar.SearchBox:SetText(name)
+    bar:StartSearch()
+    return true
+end
+
+local function recipeTip(owner, recipeID)
+    GameTooltip:SetOwner(owner, "ANCHOR_RIGHT")
+    if pcall(GameTooltip.SetRecipeResultItem, GameTooltip, recipeID) then GameTooltip:Show() end
+end
+
+local function tracked(recipeID)
+    return recipeID and C_TradeSkillUI.IsRecipeTracked and C_TradeSkillUI.IsRecipeTracked(recipeID, false) or false
+end
+
+local function searchBox(page)
+    local box = CreateFrame("EditBox", nil, page)
+    box:SetPoint("TOPLEFT", 22, -100)
+    box:SetSize(264, 24)
+    box:SetAutoFocus(false)
+    box:SetFontObject(ChatFontNormal)
+    box:SetTextInsets(8, 8, 0, 0)
+    box.padSkip = true
+    local back = tex(box, "BACKGROUND", 0, 0, 0, 0, 0.55)
+    back:SetAllPoints()
+    Kit.Lines(box, GOLD[1], GOLD[2], GOLD[3], 0.35)
+    local hint = text(box, 12, MUTED)
+    hint:SetPoint("LEFT", 8, 0)
+    hint:SetText("Search")
+    box:SetScript("OnTextChanged", function(self)
+        local words = self:GetText() or ""
+        hint:SetShown(words == "")
+        page.search, page.choosing = words:lower(), false
+        page.list.offset = 0
+        craft:Refresh()
+    end)
+    box:SetScript("OnEscapePressed", box.ClearFocus)
+    box:SetScript("OnEnterPressed", box.ClearFocus)
+    box:SetScript("OnHide", box.ClearFocus)
+end
+
+local function listRow(row)
+    pickRow(row)
+    row.icon:SetPoint("LEFT", 10, 0)
+    row.name:SetWidth(180)
+    row.rule = tex(row, "ARTWORK", 0)
+    Kit.Fade(row.rule, "HORIZONTAL", GOLD[1], GOLD[2], GOLD[3], 0.45, 0.05)
+    row.rule:SetHeight(1)
+    row.rule:SetPoint("LEFT", row.name, "RIGHT", 8, 0)
+    row.rule:SetPoint("RIGHT", -34, 0)
+end
+
+local function drawHeading(page, row, item)
+    row.name:SetWidth(0)
+    row.name:SetText(item.header)
+    Kit.Color(row.name, Kit.GOLD_TEXT)
+    local shut = page.collapsed[item.header]
+    row.note:SetText(shut and "+ " .. item.count or tostring(item.count))
+end
+
+local function drawRow(page, row, item)
+    local recipe = item.id ~= nil
+    row.icon:SetShown(recipe)
+    row.pick:SetShown(recipe and page.picked == item.id)
+    row.rule:SetShown(item.header ~= nil)
+    row.band:SetShown(recipe)
+    row.band:SetPoint("BOTTOMLEFT", 38, -1)
+    row.name:SetAlpha(1)
+    row.name:SetWidth(recipe and 178 or 210)
+    Kit.Color(row.name, TEXT)
+    row.name:ClearAllPoints()
+    row.name:SetPoint("LEFT", recipe and 38 or 8, 0)
+    if item.header then
+        drawHeading(page, row, item)
+    elseif not recipe then
+        row.name:SetText(item.label)
+        row.note:SetText(item.on == nil and "" or item.on and "|cff73d973on|r" or "|cff888888off|r")
+    else
+        row.icon:SetTexture(item.icon or 134400)
+        row.icon:SetDesaturated(not item.learned)
+        local c = DIFFICULTY[item.difficulty]
+        local words = (item.favorite and "* " or "") .. item.name
+        row.name:SetText(c and ("|cff" .. c[1] .. words .. "|r") or words)
+        row.name:SetAlpha(item.learned and (item.can > 0 and 1 or 0.7) or 0.45)
+        if item.can > 0 then row.name:SetText(row.name:GetText() .. " [" .. item.can .. "]") end
+        local gain = profit(item)
+        if not item.learned then
+            row.note:SetText(item.skill and "skill " .. item.skill or "new")
+        else
+            row.note:SetText(gain and shortGain(gain) or "")
+        end
+    end
+end
+
+local function clickRow(page, item)
+    if item.header then
+        page.collapsed[item.header] = not page.collapsed[item.header]
+    elseif item.done then
+        page.choosing, page.list.offset = false, 0
+    elseif item.reset then
+        clearFilters(page)
+    elseif item.key then
+        page[item.key] = not page[item.key]
+    elseif item.category then
+        page.hidden[item.category] = not page.hidden[item.category] or nil
+    else
+        if linked(C_TradeSkillUI.GetRecipeItemLink(item.id)) then return end
+        page.picked = item.id
+    end
+    craft:Refresh()
+end
+
+local function detail(page, chosen)
+    local id = chosen and chosen.id
+    if id ~= page.shown then
+        page.shown, page.count = id, 1
+        page.places.offset = 0
+    end
+    page.result:SetShown(chosen ~= nil)
+    page.result.icon:SetTexture(chosen and chosen.icon or 134400)
+    page.name:SetText(chosen and chosen.name or "")
+    local c = chosen and DIFFICULTY[chosen.difficulty]
+    local words = c and ("|cff" .. c[1] .. c[2] .. "|r") or chosen and not chosen.learned and "Not learned" or ""
+    local levels = skillUp("RecipeSkill", id)
+    if levels and levels.orange and levels.yellow and levels.green and levels.grey then
+        words = words .. ("     |cffff8040%d|r  |cffffff00%d|r  |cff40bf40%d|r  |cff9d9d9d%d|r"):format(
+            levels.orange, levels.yellow, levels.green, levels.grey)
+    end
+    page.skill:SetText(words)
+
+    local list = chosen and ingredients(id) or {}
+    local ids, lacking, unpriced = {}, 0, false
+    for _, item in ipairs(list) do
+        ids[item.id] = true
+        item.have = safeNum(C_Item.GetItemCount(item.id, true), 0)
+        item.price = priceOf(item.id)
+        item.name, item.icon = itemName(item.id), C_Item.GetItemIconByID(item.id)
+        local short = math.max(0, item.need - item.have)
+        if item.price then lacking = lacking + short * item.price elseif short > 0 then unpriced = true end
+    end
+    local _, output = ingredients(id or 0)
+    if output > 0 then ids[output] = true end -- its vendor price arrives with the item's data
+    page.reagentIDs = ids
+    page.materials:Set(list)
+
+    page.most = chosen and chosen.can or 0
+    page.count = math.max(1, math.min(page.most, page.count))
+    local cost, vendor, auction
+    if chosen then cost, vendor, auction = worth(id) end
+    local times = page.count
+    drawProfit(page, chosen, cost, vendor, auction, times)
+    local head = cost and "Materials " .. coins(cost * times) or ""
+    if head ~= "" and times > 1 then head = head .. " for " .. times .. " crafts" end
+    if lacking > 0 and not unpriced then head = head .. "      still to buy " .. coins(lacking) end
+    page.money:SetText(chosen and head or "")
+    local places = chosen and sources(chosen) or {}
+    if chosen then addonSections(places, id) end
+    page.places:Set(places)
+
+    page.less:SetShown(page.most > 1)
+    page.more:SetShown(page.most > 1)
+    page.amount:SetText(page.most > 1 and page.count or "")
+    page.one:SetShown(page.most > 0)
+    page.one:SetText(page.count > 1 and "Create " .. page.count or "Create")
+    page.all:SetShown(page.most > 1)
+    if page.most > 1 then page.all:SetText("Create all (" .. page.most .. ")") end
+    page.track:SetShown(chosen ~= nil and C_TradeSkillUI.SetRecipeTracked ~= nil)
+    page.track:SetText(tracked(id) and "Untrack" or "Track")
+    page.favorite:SetShown(chosen ~= nil and chosen.learned and C_TradeSkillUI.SetRecipeFavorite ~= nil)
+    page.favorite:SetText(chosen and chosen.favorite and "Unfavourite" or "Favourite")
 end
 
 local recipes = {
     key = "craft", label = "Recipes",
-    events = { "TRADE_SKILL_LIST_UPDATE", "BAG_UPDATE_DELAYED" },
+    events = { "TRADE_SKILL_LIST_UPDATE", "BAG_UPDATE_DELAYED", "TRACKED_RECIPE_UPDATE" },
     prompts = { { key = "A", label = "Select" }, { key = "B", label = "Close" } },
     build = function(page)
-        Kit.Panel(page, 14, -92, 300, 494)
-        Kit.Panel(page, 322, -92, 582, 494)
-        page.list = Kit.List(page, { x = 22, y = -100, width = 280, rows = 17, height = 28, build = pickRow,
-            draw = function(row, recipe)
-                row.icon:SetTexture(recipe.icon or 134400)
-                row.name:SetText(recipe.can > 0 and recipe.name or ("|cff888888" .. recipe.name .. "|r"))
-                row.note:SetText(recipe.can > 0 and tostring(recipe.can) or "")
-                row.pick:SetShown(page.picked == recipe.id)
-            end,
-            click = function(recipe)
-                page.picked = recipe.id
-                craft:Refresh()
-            end })
-        page.lists[1] = page.list
-        page.empty = text(page, 13, MUTED, "CENTER")
-        page.empty:SetPoint("CENTER", page, "TOPLEFT", 162, -300)
+        Kit.Panel(page, 14, -92, 280, 494)
+        Kit.Panel(page, 302, -92, 444, 494)
+        page.search, page.count, page.sort = "", 1, 1
+        page.hidden, page.collapsed = {}, {}
 
-        Kit.Heading(page, X, -136, 566, "Needs")
+        page.filter = Kit.Button(page, "Filters", 129, function()
+            page.choosing = not page.choosing
+            page.list.offset = 0
+            craft:Refresh()
+        end)
+        page.filter:SetPoint("TOPLEFT", 22, -130)
+        page.order = Kit.Button(page, "Sort", 129, function()
+            page.sort = page.sort % #SORTS + 1
+            page.list.offset, page.choosing = 0, false
+            craft:Refresh()
+        end)
+        page.order:SetPoint("TOPLEFT", 157, -130)
+        page.list = Kit.List(page, { x = 22, y = -162, width = 264, rows = 15, height = 28, build = listRow,
+            draw = function(row, item) drawRow(page, row, item) end,
+            click = function(item) clickRow(page, item) end,
+            enter = function(row, item) if item.id then recipeTip(row, item.id) end end })
+        page.lists[1] = page.list
+        searchBox(page)
+        page.empty = text(page, 13, MUTED, "CENTER")
+        page.empty:SetPoint("CENTER", page, "TOPLEFT", 154, -300)
+
+        local result = CreateFrame("Button", nil, page)
+        result:SetPoint("TOPLEFT", X, -100)
+        result:SetSize(42, 42)
+        result.icon = tex(result, "ARTWORK", 0)
+        result.icon:SetPoint("TOPLEFT", 1, -1)
+        result.icon:SetPoint("BOTTOMRIGHT", -1, 1)
+        Kit.Lines(result, GOLD[1], GOLD[2], GOLD[3], 0.7)
+        result.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
+        result:SetScript("OnEnter", function(self) if page.picked then recipeTip(self, page.picked) end end)
+        result:SetScript("OnLeave", GameTooltip_Hide)
+        result:SetScript("OnClick", function()
+            if page.picked then linked(C_TradeSkillUI.GetRecipeItemLink(page.picked)) end
+        end)
+        page.result = result
         page.name = text(page, 18, Kit.GOLD_TEXT)
-        page.name:SetPoint("TOPLEFT", X, -102)
-        page.reagents = Kit.List(page, { x = X, y = -164, width = 560, rows = 8, height = 30, build = pickRow,
-            draw = function(row, item)
-                row.pick:Hide()
-                row.icon:SetTexture(item.icon or 134400)
-                row.name:SetText(item.name)
-                row.note:SetText((item.have >= item.need and "|cff73d973" or "|cffd96a5a") .. item.have .. " / " ..
-                    item.need .. "|r")
+        page.name:SetPoint("TOPLEFT", X + 52, -102)
+        page.name:SetWidth(264)
+        page.skill = text(page, 12, MUTED)
+        page.skill:SetPoint("TOPLEFT", X + 52, -127)
+        page.skill:SetWidth(WIDE - 52)
+        page.favorite = Kit.Button(page, "Favourite", 100, function()
+            local info = page.picked and C_TradeSkillUI.GetRecipeInfo(page.picked)
+            if not info then return end
+            C_TradeSkillUI.SetRecipeFavorite(page.picked, not info.favorite)
+            craft:Refresh()
+        end)
+        page.favorite:SetPoint("TOPLEFT", X + WIDE - 100, -98)
+
+        local Cards = UI.CraftCards
+        Cards.Heading(page, X, -154, WIDE, "Materials")
+        page.materials = Cards.Tiles(page, X, -180, WIDE, {
+            click = function(item)
+                if not findAtAuction(item.name) then linked(itemLink(item.id)) end
             end,
-            click = function() end,
-            enter = function(row, item)
-                GameTooltip:SetOwner(row, "ANCHOR_RIGHT")
-                if pcall(GameTooltip.SetItemByID, GameTooltip, item.id) then GameTooltip:Show() end
+            enter = function(tile, item)
+                GameTooltip:SetOwner(tile, "ANCHOR_RIGHT")
+                if pcall(GameTooltip.SetItemByID, GameTooltip, item.id) then
+                    if item.price then GameTooltip:AddLine("Each: " .. coins(item.price), 1, 1, 1) end
+                    if auctionOpen() then GameTooltip:AddLine("Shift-click: search the auction house", 0.5, 0.8, 1) end
+                    GameTooltip:Show()
+                end
             end })
+        local half = math.floor((WIDE - 10) / 2)
+        page.vendorCard = Cards.Profit(page, X, -270, half, 78)
+        page.auctionCard = Cards.Profit(page, X + half + 10, -270, half, 78)
+        page.money = text(page, 12, MUTED)
+        page.money:SetPoint("TOPLEFT", X + 2, -356)
+        page.money:SetWidth(WIDE - 4)
+        Cards.Heading(page, X, -380, WIDE, "Where to get it")
+        page.places = Kit.List(page, { x = X, y = -404, width = WIDE - 8, rows = 5, height = 26,
+            build = function(row)
+                row.name = text(row, 12, TEXT)
+                row.name:SetPoint("LEFT", 6, 0)
+                row.name:SetWidth(WIDE - 70)
+                row.note = text(row, 11, Kit.GOLD_TEXT, "RIGHT")
+                row.note:SetPoint("RIGHT", -8, 0)
+            end,
+            draw = function(row, line)
+                row.name:SetText(line.words)
+                Kit.Color(row.name, line.color or TEXT)
+                row.note:SetText(line.go and "Show >" or "")
+            end,
+            click = function(line) if line.go then line.go() end end,
+            enter = function(row, line)
+                GameTooltip:SetOwner(row, "ANCHOR_RIGHT")
+                GameTooltip:SetText(line.words, 1, 1, 1, 1, true)
+                if line.go then GameTooltip:AddLine("Click to follow.", GOLD[1], GOLD[2], GOLD[3]) end
+                GameTooltip:Show()
+            end })
+        page.lists[2] = page.places
 
         local function button(x, width, label, act)
             local b = Kit.Button(page, label, width, act)
             b:SetPoint("TOPLEFT", x, -542)
             return b
         end
-        page.one = button(X, 130, "Create", function()
-            if page.picked then C_TradeSkillUI.CraftRecipe(page.picked, 1) end
+        local function step(by)
+            page.count = math.max(1, math.min(page.most, page.count + by))
+            craft:Refresh()
+        end
+        page.less = button(X, 24, "-", function() step(-1) end)
+        page.amount = text(page, 13, TEXT, "CENTER")
+        page.amount:SetPoint("CENTER", page, "TOPLEFT", X + 38, -555)
+        page.more = button(X + 52, 24, "+", function() step(1) end)
+        page.one = button(X + 80, 80, "Create", function()
+            if page.picked then C_TradeSkillUI.CraftRecipe(page.picked, page.count) end
         end)
-        page.all = button(X + 138, 160, "Create all", function()
+        Kit.Picked(page.one):SetShown(true)
+        page.all = button(X + 164, 104, "Create all", function()
             if page.picked and page.most > 0 then C_TradeSkillUI.CraftRecipe(page.picked, page.most) end
         end)
-        button(X + 390, 176, "Game window", function()
+        page.track = button(X + 272, 62, "Track", function()
+            if not (page.picked and C_TradeSkillUI.SetRecipeTracked) then return end
+            C_TradeSkillUI.SetRecipeTracked(page.picked, not tracked(page.picked), false)
+            craft:Refresh()
+        end)
+        button(X + 338, 94, "Game window", function()
             if not gameProfessions then return end
             if InCombatLockdown() then return Kit.Say(ERR_NOT_IN_COMBAT or "Not in combat.") end
             useGameProfessions = true
@@ -143,35 +761,32 @@ local recipes = {
         end)
     end,
     refresh = function(page)
-        local items, chosen = {}, nil
-        for _, id in ipairs(C_TradeSkillUI.GetFilteredRecipeIDs() or {}) do
-            local info = C_TradeSkillUI.GetRecipeInfo(id)
-            if info and info.learned then
-                local name = safeStr(info.name, "?")
-                local can = safeNum(info.numAvailable, 0)
-                local recipe = { id = id, name = name, icon = info.icon, can = can }
-                items[#items + 1] = recipe
-                if id == page.picked then chosen = recipe end
-            end
+        local all = allRecipes()
+        local found, chosen = {}, nil
+        for _, recipe in ipairs(all) do
+            if wanted(page, recipe) then found[#found + 1] = recipe end
+            -- what is being looked at stays on the right even when a filter takes it off the list
+            if recipe.id == page.picked then chosen = recipe end
         end
-        table.sort(items, function(a, b)
-            if (a.can > 0) ~= (b.can > 0) then return a.can > 0 end
-            return a.name < b.name
-        end)
-        chosen = chosen or items[1]
-        page.picked, page.most = chosen and chosen.id, chosen and chosen.can or 0
-        page.list:Set(items)
-        page.empty:SetText(#items == 0 and "No recipes learned yet." or "")
-        page.name:SetText(chosen and chosen.name or "")
-        local reagents, ids = {}, {}
-        if chosen then reagents, ids = needed(chosen.id) end
-        page.reagentIDs = ids
-        page.reagents:Set(reagents)
-        page.one:SetShown(page.most > 0)
-        page.all:SetShown(page.most > 1)
-        if page.most > 1 then page.all:SetText("Create all (" .. page.most .. ")") end
+        local rows = rowsFor(page, found)
+        if not chosen then
+            for _, row in ipairs(rows) do
+                if row.id then chosen = row break end
+            end
+            -- (a recipe asked for while the game still loads its profession stays wanted)
+            local loading = C_TradeSkillUI.IsDataSourceChanging and C_TradeSkillUI.IsDataSourceChanging()
+            if chosen and not loading then page.picked = chosen.id end
+        end
+        page.list:Set(page.choosing and filterRows(page, all) or rows)
+        page.empty:SetText((page.choosing or #rows > 0) and "" or #all == 0 and "No recipes learned yet."
+            or "Nothing matches.")
+        local n = filterCount(page)
+        page.filter:SetText(page.choosing and "Done" or n > 0 and "Filters (" .. n .. ")" or "Filters")
+        page.order:SetText("Sort: " .. SORTS[page.sort])
+        detail(page, chosen)
     end,
-    hidden = function()
+    hidden = function(page)
+        page.choosing = false
         if not craft._closing then C_TradeSkillUI.CloseTradeSkill() end
     end,
 }
@@ -254,7 +869,7 @@ local pets = {
 
 UI.Module("skinchar", function()
     if craft then return end
-    craft = Kit.Window({ name = "MonraCraftFrame", pages = { recipes }, alone = true, title = function()
+    craft = Kit.Window({ name = "MonraCraftFrame", pages = { recipes }, alone = true, width = WIDTH, title = function()
         local info = C_TradeSkillUI.GetBaseProfessionInfo and C_TradeSkillUI.GetBaseProfessionInfo()
         if not info then return "Professions", "" end
         local profName = safeStr(info.professionName, "Professions")
@@ -274,6 +889,8 @@ UI.Module("skinchar", function()
         -- ProfessionsFrame:Hide() triggers OnHide -> CloseTradeSkill, so pass through only when requested. Not in a
         -- fight: the game's function called from here would be blocked and blamed on us.
         ShowProfessionsFrame = function(...)
+            -- the game calls this again for every profession opened from its own window (its side tabs, a cast)
+            if gameShown() then return leave(craft) end
             if InCombatLockdown() then
                 C_TradeSkillUI.CloseTradeSkill()
                 return Kit.Say(ERR_NOT_IN_COMBAT or "Not in combat.")
@@ -282,12 +899,31 @@ UI.Module("skinchar", function()
             open(craft, "craft")
         end
     end
+    -- and the game may show its window without asking (the objective tracker, other addons): ours goes then
+    local function watch()
+        if not ProfessionsFrame then return false end
+        ProfessionsFrame:HookScript("OnShow", function() leave(craft) end)
+        return true
+    end
+    if not watch() then
+        local wait = CreateFrame("Frame")
+        wait:RegisterEvent("ADDON_LOADED")
+        wait:SetScript("OnEvent", function(self)
+            if watch() then self:UnregisterAllEvents() end
+        end)
+    end
     local events = CreateFrame("Frame")
-    for _, event in ipairs({ "TRADE_SKILL_CLOSE", "PET_STABLE_SHOW", "PET_STABLE_CLOSED" }) do
+    for _, event in ipairs({ "TRADE_SKILL_CLOSE", "OPEN_RECIPE_RESPONSE", "PET_STABLE_SHOW", "PET_STABLE_CLOSED" }) do
         pcall(events.RegisterEvent, events, event)
     end
-    events:SetScript("OnEvent", function(_, event)
-        if event == "PET_STABLE_SHOW" then open(stable, "pets")
+    events:SetScript("OnEvent", function(_, event, recipeID)
+        if event == "OPEN_RECIPE_RESPONSE" then
+            -- (whatever asked: another addon, the tracker; a search or filter must not keep it off the screen)
+            local page = craft:Page("craft")
+            if UI.Secret(recipeID) or not recipeID then return end
+            page.picked, page.choosing = recipeID, false
+            craft:Refresh()
+        elseif event == "PET_STABLE_SHOW" then open(stable, "pets")
         elseif event == "PET_STABLE_CLOSED" then leave(stable)
         else leave(craft) end
     end)

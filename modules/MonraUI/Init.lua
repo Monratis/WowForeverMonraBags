@@ -113,7 +113,7 @@ local function missing(part, name)
     return true
 end
 
-function UI.Command(rest)
+function UI.Command(rest, typed)
     local word, value = rest:match("^(%S*)%s*(%S*)")
     local db = UI.DB()
     if word == "" or word == "config" then
@@ -131,6 +131,15 @@ function UI.Command(rest)
         UI.Say("back with the keyboard: " .. (UI.InputMode.SwitchesBack() and "on" or "off"))
     elseif word == "conflicts" then
         UI.ShowConflicts()
+    elseif word == "wheel" then
+        if missing(UI.QuickWheel, "Automatic Gamepad UI") then return end
+        UI.QuickWheel.Toggle(value ~= "" and value or nil)
+    elseif word == "ranks" then
+        if missing(UI.SpellRanks, "Action Bars") then return end
+        UI.SpellRanks.Report()
+    elseif word == "paddle" then
+        if missing(UI.Paddles, "Automatic Gamepad UI") then return end
+        UI.Paddles.Command((typed or rest):match("^%S+%s*(.*)$") or "")
     elseif word == "bar" then
         -- /mui bar 4 on | off | buttons 8 | row 4 | size 36
         if missing(UI.Bars, "Action Bars") then return end
@@ -155,7 +164,7 @@ function UI.Command(rest)
     elseif word == "reset" then
         UI.ResetPlaces()
     else
-        UI.Say("/mui (settings) | easybags | units | group | healer | buffs | chat | plates | autopad | padback | bars | skinchar | skintrade | skinworld | skinsocial | skinsystem | skinhud | skinmail | pad | portraits | bar N ... | edit | reset | conflicts")
+        UI.Say("/mui (settings) | easybags | units | group | healer | buffs | chat | plates | autopad | padback | wheel | paddle | ranks | bars | skinchar | skintrade | skinworld | skinsocial | skinsystem | skinhud | skinmail | pad | portraits | bar N ... | edit | reset | conflicts")
     end
 end
 

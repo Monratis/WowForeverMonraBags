@@ -151,6 +151,11 @@ A.Open()
 local window = env.MonraAuctionFrame
 assert(window and window.shown and house.alpha == 0 and house.shown, "ours opens, the game's stays open unseen")
 
+house:SetPoint("TOPLEFT", env.UIParent, "TOPLEFT", 16, -116) -- a panel opened beside it
+assert(house.point[4] == 16)
+while #timers > 0 do table.remove(timers, 1)() end
+assert(house.point[4] == -10000 and #timers == 0, "the game window is out of sight again, once")
+
 -- the game's own page changes are not another addon's
 house:SetDisplayMode({ "BrowseResultsFrame" })
 assert(window.shown, "a page of the game's leaves ours up")

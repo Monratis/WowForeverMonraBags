@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.2.1.96
+
+- New crafting window: categories, search, filters and sorting; the profit of every craft at a vendor and at the auction house; where a recipe comes from, with a waypoint to the trainer, vendor, quest or monster; a place for other addons. The profession no longer shows twice.
+- Shift-click a material while the auction house is open to search for it there.
+- Controller: back paddles, long-press shortcuts (off by default) and a quick wheel for marks, party and items (`/mui wheel`).
+- A check for action buttons that hold an old spell rank (`/mui ranks`).
+- The minimap frame and its buttons are restyled and fixed.
+- The auction house has new tabs, round item icons and panel backgrounds.
+- The controller button for your own buffs is now off by default.
+- The level badge on unit frames follows its setting, also in the preview.
+- Addons that do the same job with a controller are recognised.
+- Restart the game after this update: it adds new files.
+
 ## 0.2.1.95
 
 - Action bars, the pet bar and the stance bar can be rotated and put in reverse order (Edit UI, or the Action bars page).

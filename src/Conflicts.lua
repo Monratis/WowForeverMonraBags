@@ -134,6 +134,8 @@ local EXTERNAL = {
     { feature = "bags.window", folder = "AdiBags", name = "AdiBags", whole = true },
     { feature = "bags.window", folder = "ArkInventory", name = "ArkInventory", whole = true },
     { feature = "bags.window", folder = "BetterBags", name = "BetterBags", whole = true },
+    { feature = "bags.window", folder = "ControllerForever_Bags", name = "Controller Forever Bags", whole = true },
+    { feature = "bags.window", folder = "ControllerCompanion_Bags", name = "Controller Companion Bags", whole = true },
     { feature = "bags.window", folder = "ElvUI", name = "ElvUI", suite = "bags",
         option = Option(function() return Bool(Read("ElvUI", 1, "private", "bags", "enable")) end) },
     { feature = "bags.window", folder = "Tukui", name = "Tukui", suite = "bags",

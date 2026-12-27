@@ -35,5 +35,6 @@ end)
 SLASH_MONRAUI1 = "/mui"
 SLASH_MONRAUI2 = "/monraui"
 SlashCmdList.MONRAUI = function(msg)
-    ns.UI.Command((msg or ""):lower():match("^%s*(.-)%s*$"))
+    local typed = (msg or ""):match("^%s*(.-)%s*$")
+    ns.UI.Command(typed:lower(), typed)
 end

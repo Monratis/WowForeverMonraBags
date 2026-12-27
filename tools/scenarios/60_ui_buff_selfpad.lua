@@ -121,7 +121,11 @@ sim.load("modules/MonraUIBuffs/Buffs.lua", env)
 builders.buffs()
 
 local Buffs = env.MonraUI.UI.Buffs
-assert(Buffs.PadKey() == "PADRSHOULDER", "default held button is right bumper")
+assert(Buffs.PadKey() == nil, "no button is taken by default")
+db.buffSettings = db.buffSettings or {}
+db.buffSettings.selfPad = "PADRSHOULDER"
+assert(Buffs.PadKey() == "PADRSHOULDER", "the chosen button is held")
+Buffs.Refresh()
 
 -- Find the owner frame (the anonymous frame with PADRSHOULDER bound)
 local function ownerOf(key)

@@ -520,6 +520,7 @@ function Units.Preview(parent)
     f.percent = font(top, 16, "RIGHT")
     f.percent:SetPoint("RIGHT", -7, 0)
     portrait(f)
+    Frames.Badge(f.portrait)
     local cast = bar(f)
     border(cast)
     cast:SetStatusBarColor(0.88, 0.65, 0.15)
@@ -562,8 +563,24 @@ function Units.Preview(parent)
             self.power:SetMinMaxValues(0, 100)
             self.power:SetValue(60)
         end
+        local badge = self.portrait.badge
+        local showBadge = (set.level and set.portrait and not spec.center) and true or false
+        if badge then
+            badge:ClearAllPoints()
+            badge:SetPoint("CENTER", self.portrait, spec.right and "BOTTOMRIGHT" or "BOTTOMLEFT",
+                spec.right and -9 or 9, 9)
+            badge.text:SetText("18")
+            if unit == "target" then
+                badge.text:SetTextColor(1, 0.5, 0.25)
+                if badge.rim then badge.rim:SetVertexColor(1, 0.5, 0.25) end
+            else
+                badge.text:SetTextColor(0.96, 0.87, 0.67)
+                if badge.rim then badge.rim:SetVertexColor(1, 1, 1) end
+            end
+            badge:SetShown(showBadge)
+        end
         local name = unit == "player" and UnitName("player") or spec.label
-        if set.level and not set.portrait then
+        if set.level and not showBadge then
             self.name:SetText((unit == "target" and "|cffff804018|r " or "18 ") .. name)
         else
             self.name:SetText(name)
@@ -590,7 +607,7 @@ function Units.CreateSingles(pad)
                 stick = host and function(frame) frame:SetPoint("TOPLEFT", host, "BOTTOMLEFT", 12, -18) end })
         RegisterUnitWatch(f)
         portrait(f, spec.right)
-        if not spec.center then Frames.Badge(f.portrait) end
+        if not spec.center then Frames.Badge(f.portrait, spec.right) end
         watchMarks(f)
         Units.single[spec.unit] = f
         if spec.unit == "target" then UI.Dots.Attach(f) end

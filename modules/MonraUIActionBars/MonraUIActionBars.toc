@@ -3,7 +3,7 @@
 ## Category: Monra Addons
 ## Group: MonraUI
 ## Notes: Action bars and a gamepad cross bar.
-## Version: 0.2.1.95
+## Version: 0.2.1.96
 ## Author: Monratis
 ## X-License: MIT
 ## LoadOnDemand: 1
@@ -14,4 +14,5 @@ Bars.lua
 PadCross.lua
 PadCopy.lua
 Advice.lua
+SpellRanks.lua
 HubPage.lua

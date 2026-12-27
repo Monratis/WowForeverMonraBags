@@ -46,6 +46,7 @@ end
 
 -- Keep scale untouched while tucked away: shrinking the game window to 0.001 breaks font-width math for addons
 -- that build LibAHTab buttons during AUCTION_HOUSE_SHOW (stretching tabs across the entire screen).
+local tucking -- our own anchoring, not the game's
 local function tuckAway()
     if not saved then
         saved = {
@@ -61,7 +62,9 @@ local function tuckAway()
     if house.SetClampedToScreen then house:SetClampedToScreen(false) end
     if house.ClearAllPoints and house.SetPoint then
         house:ClearAllPoints()
+        tucking = true
         house:SetPoint("TOPLEFT", UIParent, "TOPLEFT", -10000, 10000)
+        tucking = false
     end
 end
 
@@ -478,6 +481,18 @@ function A.Attach(frame)
 
     frame:HookScript("OnShow", function() A.Open() end)
     frame:HookScript("OnHide", closed)
+    -- the game lays its panels out anew (the character window beside it): out of sight again
+    if frame.SetPoint then
+        local queued
+        hooksecurefunc(frame, "SetPoint", function()
+            if tucking or queued or not saved then return end
+            queued = true
+            C_Timer.After(0, function()
+                queued = false
+                if saved then tuckAway() end
+            end)
+        end)
+    end
     -- another addon opening its page asks the game for no page of its own (Auctionator's start tab, a slash command);
     -- returning to Buy, Sell or Auctions brings Monra view right back on that tab.
     if frame.SetDisplayMode then

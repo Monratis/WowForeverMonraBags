@@ -506,7 +506,7 @@ local selfPad
 -- the button to hold, nil where there is none: not a controller, switched off, or the walk over the group has it
 function Buffs.PadKey()
     if not (MonraGamepad and MonraGamepad.IsGamepadStyle()) then return nil end
-    local key = settings().selfPad or "PADRSHOULDER"
+    local key = settings().selfPad or "off" -- no button is taken until the player picks one
     if key == "off" or key == UI.Selector.DB().hold then return nil end
     return key
 end
@@ -740,7 +740,7 @@ UI.HubPage(function(api, parent)
             Buffs.Refresh()
         end)
     C.choice("buff_selfpad", "Pad: hold for your own buffs", HOLD,
-        function() return settings().selfPad or "PADRSHOULDER" end,
+        function() return settings().selfPad or "off" end,
         function(value)
             settings().selfPad = value
             Buffs.Refresh()

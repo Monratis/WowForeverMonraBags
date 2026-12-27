@@ -220,10 +220,10 @@ local function buildLeft(frame)
     y = line(2, "Quality")
     ui.quality = value(y, QUALITIES[filters.quality], A.GOLD, function(_, mouse) cycleQuality(mouse == "RightButton") end)
     y = line(3, "Usable by me")
-    value(y, "No", A.MUTED, function(words) toggle("usable", words) end)
+    ui.usable = value(y, "No", A.MUTED, function(words) toggle("usable", words) end)
     if hasUpgradeFilter() then
         y = line(4, "Only upgrades")
-        value(y, "No", A.MUTED, function(words) toggle("upgrades", words) end)
+        ui.upgrades = value(y, "No", A.MUTED, function(words) toggle("upgrades", words) end)
     end
 
     A.button(frame, 40, 590, 150, 30, "Search", { main = true, click = function() page.search() end })
@@ -766,6 +766,25 @@ end
 function A.TakeSearch(value)
     if A.Current() ~= "buy" then A.Select("buy") end
     ui.search:SetText(value or "")
+end
+
+-- Another window asks for an item by name (a material in the crafting window). The picked category and the filters
+-- would hide it, so they go back to their start. False when our window is not the one on screen.
+function A.FindItem(name)
+    if not page.frame then return false end
+    A.TakeSearch(name)
+    if not page.frame:IsVisible() then return false end
+    path, filters = {}, { quality = 1, usable = false, upgrades = false }
+    ui.low:SetText("")
+    ui.high:SetText("")
+    ui.quality:SetText(QUALITIES[1])
+    for _, words in pairs({ ui.usable, ui.upgrades }) do
+        words:SetText("No")
+        A.color(words, A.MUTED)
+    end
+    drawCategories()
+    page.search()
+    return true
 end
 
 -- a new visit starts clean

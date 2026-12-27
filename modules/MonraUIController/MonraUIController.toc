@@ -2,8 +2,8 @@
 ## Title: Monra UI: Automatic Gamepad UI
 ## Category: Monra Addons
 ## Group: MonraUI
-## Notes: The game's Gamepad UI follows what you play with: controller, or keyboard.
-## Version: 0.2.1.95
+## Notes: Automatic Gamepad UI, back paddles, tap/hold triggers, and a contextual quick wheel.
+## Version: 0.2.1.96
 ## Author: Monratis
 ## X-License: MIT
 ## LoadOnDemand: 1
@@ -11,3 +11,7 @@
 ## IconTexture: Interface/AddOns/MonraUIBags/icon.tga
 
 Controller.lua
+QuickWheel.lua
+Paddles.lua
+SmartTriggers.lua
+HubPage.lua
