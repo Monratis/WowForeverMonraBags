@@ -3,7 +3,7 @@
 ## Category: Monra Addons
 ## Group: MonraUI
 ## Notes: New look: merchant, auction house, trade with a player, trainer and loot.
-## Version: 0.2.1.97
+## Version: 0.2.1.98
 ## Author: Monratis
 ## X-License: MIT
 ## LoadOnDemand: 1
@@ -16,6 +16,7 @@ AuctionHouse.lua
 AuctionKit.lua
 AuctionWindow.lua
 AuctionBuy.lua
+AuctionLists.lua
 AuctionSell.lua
 AuctionMine.lua
 Trainer.lua

@@ -519,6 +519,9 @@ function A.Attach(frame)
     if frame:IsShown() then A.Open() end
 end
 
+-- with a controller the game's window is left alone
+function A.Used() return not padOn() end
+
 UI.Module("skintrade", function()
     UI.Skin.When("AuctionHouseFrame", function() A.Attach(AuctionHouseFrame) end)
 end)

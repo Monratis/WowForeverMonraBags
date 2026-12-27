@@ -80,25 +80,7 @@ local FILTERS = {
 
 -- What an item costs: Monra - Libraries' price (the published auction data with our own scans over it), else what
 -- Auctionator or TSM has seen, or a vendor's when lower. Returns that and the auction price alone.
-local function priceOf(itemID)
-    local auction, vendor
-    if MonraAHData then auction = MonraAHData.Price(itemID) end
-    local api = Auctionator and Auctionator.API and Auctionator.API.v1
-    if api then
-        if not auction then
-            local ok, value = pcall(api.GetAuctionPriceByItemID, "MonraUI", itemID)
-            if ok then auction = value end
-        end
-        local ok, value = pcall(api.GetVendorPriceByItemID, "MonraUI", itemID)
-        if ok then vendor = value end
-    end
-    if not auction and TSM_API and TSM_API.GetCustomPriceValue then
-        local ok, value = pcall(TSM_API.GetCustomPriceValue, "DBMarket", "i:" .. itemID)
-        if ok then auction = value end
-    end
-    if vendor and (not auction or vendor < auction) then return vendor, auction end
-    return auction, auction
-end
+local function priceOf(itemID) return UI.Shopping.Price(itemID) end
 
 -- SkillUp Forever's public answers (recipes, skill levels, trainers, drops), when it is installed
 local function skillUp(method, id)
@@ -440,10 +422,11 @@ local function auctionOpen()
     return house ~= nil and house:IsShown()
 end
 
-local function findAtAuction(name)
-    if not (IsShiftKeyDown() and auctionOpen()) or name == "..." then return false end
+local function findAtAuction(name, asked)
+    if not ((asked or IsShiftKeyDown()) and auctionOpen()) or name == "..." then return false end
     if ChatEdit_GetActiveWindow and ChatEdit_GetActiveWindow() then return false end
     if UI.Auction and UI.Auction.FindItem and UI.Auction.FindItem(name) then return true end
+    if UI.Shopping.SearchAuctionator(name) then return true end
     local bar = AuctionHouseFrame.SearchBar
     if not (bar and bar:IsVisible()) then return false end
     bar.SearchBox:SetText(name)
@@ -613,6 +596,7 @@ local function detail(page, chosen)
     if page.most > 1 then page.all:SetText("Create all (" .. page.most .. ")") end
     page.track:SetShown(chosen ~= nil and C_TradeSkillUI.SetRecipeTracked ~= nil)
     page.track:SetText(tracked(id) and "Untrack" or "Track")
+    page.toList:SetShown(chosen ~= nil)
     page.favorite:SetShown(chosen ~= nil and chosen.learned and C_TradeSkillUI.SetRecipeFavorite ~= nil)
     page.favorite:SetText(chosen and chosen.favorite and "Unfavourite" or "Favourite")
 end
@@ -675,6 +659,16 @@ local recipes = {
             craft:Refresh()
         end)
         page.favorite:SetPoint("TOPLEFT", X + WIDE - 100, -98)
+        -- the materials of as many crafts as the amount says, onto this recipe's shopping list
+        page.toList = Kit.Button(page, "To list", 100, function()
+            if not page.picked then return end
+            local items = {}
+            for _, item in ipairs(ingredients(page.picked)) do items[item.id] = item.need * page.count end
+            if not next(items) then return end
+            UI.Shopping.Add(page.name:GetText() or "Recipe", items)
+            craft:Go("shop")
+        end)
+        page.toList:SetPoint("TOPLEFT", X + WIDE - 100, -124)
 
         local Cards = UI.CraftCards
         Cards.Heading(page, X, -154, WIDE, "Materials")
@@ -873,7 +867,13 @@ local pets = {
 
 UI.Module("skinchar", function()
     if craft then return end
-    craft = Kit.Window({ name = "MonraCraftFrame", pages = { recipes }, alone = true, width = WIDTH, title = function()
+    local levelling, shopping = UI.CraftLevel.Pages({
+        priceOf = priceOf, itemName = itemName, findAtAuction = findAtAuction,
+        linked = function(itemID) linked(itemLink(itemID)) end,
+        refresh = function() craft:Refresh() end,
+        open = function(key) craft:Go(key) end,
+    })
+    craft = Kit.Window({ name = "MonraCraftFrame", pages = { recipes, levelling, shopping }, alone = true, width = WIDTH, title = function()
         local info = C_TradeSkillUI.GetBaseProfessionInfo and C_TradeSkillUI.GetBaseProfessionInfo()
         if not info then return "Professions", "" end
         local profName = safeStr(info.professionName, "Professions")

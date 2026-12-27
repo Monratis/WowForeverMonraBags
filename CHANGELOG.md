@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.1.98
+
+- Crafting window: a Levelling page with the cheapest or most profitable route to the next rank, from current prices and the materials in your bags and bank; a material cheaper made than bought is made.
+- Shopping lists of the materials of a route, a step or a recipe, showing what you still miss and what was bought but waits in the mail.
+- Buy a list in our auction window: pick a material and it is searched with the missing amount filled in. With Auctionator instead, the list is handed over to it; with neither, materials are searched in the game's auction house.
+- Trainer skills and fees are written down at every trainer visit; until then they come from CMaNGOS classic-db.
+
 ## 0.2.1.97
 
 - Crafting window: a click on the trainer line leads to the nearest trainer of the profession even when no trainer's title says it teaches that far, and the next click is instant.

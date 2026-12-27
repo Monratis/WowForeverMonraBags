@@ -23,6 +23,9 @@ local offers, offerFrom, offerPick = {}, 0, 1
 local quantity = 1
 local searched = false
 local ui = {}
+-- a material a shopping list asked for: searched now, picked when the search answers
+local wanted
+local shopping -- the list the material on the right is bought for: { list, itemID }
 
 ---------------------------------------------------------------------------
 -- Asking the server
@@ -71,7 +74,7 @@ function page.search()
     local list = filterList()
     if node and node.implicitFilter then list[#list + 1] = node.implicitFilter end
     searched, shownFrom = true, 0
-    picked, pickedInfo, offers = nil, nil, {}
+    picked, pickedInfo, offers, wanted, shopping = nil, nil, {}, nil, nil
     C_AuctionHouse.SendBrowseQuery({
         searchString = ui.search:GetText() or "",
         sorts = sorts(sort.key, sort.key == "Name" and "Price" or "Name"),
@@ -331,6 +334,7 @@ local function buildMiddle(frame)
                 local link = select(2, C_Item.GetItemInfo(self.result.itemKey.itemID))
                 if link and HandleModifiedItemClick(link) then return end
             end
+            wanted, shopping = nil, nil -- the player picked something else
             pick(self.result)
         end)
         row.bar = A.box(row, nil, nil, nil, nil, 1, 0.93, 0.73, 1)
@@ -469,7 +473,8 @@ function drawPanel()
     if have and goods then
         local available = basket(math.huge)
         if available > 0 and quantity > available then ui.amount:SetText(tostring(available)) end
-        quantity = math.max(1, math.min(quantity, math.max(1, available)))
+        -- while the offers are on the way, the amount asked for stands
+        quantity = math.max(1, available > 0 and math.min(quantity, available) or quantity)
         local got, total = basket(quantity)
         price = got > 0 and total or nil
         note = got == 0 and (#offers > 0 and "Only your own are on sale." or "Loading offers...") or nil
@@ -529,6 +534,7 @@ end
 -- Paying
 ---------------------------------------------------------------------------
 local purchase -- a commodity purchase under way: itemID, quantity, total
+local paying -- one confirmed, whose answer is still to come even if its question was closed
 
 local function confirm(title, price, act, extra)
     local d = {
@@ -549,6 +555,8 @@ local function buyCommodity()
     order.dialog = confirm("Buy this item?", total, function()
         C_AuctionHouse.ConfirmCommoditiesPurchase(order.itemID, order.quantity)
         order.sent = true
+        order.list = shopping and shopping.itemID == order.itemID and shopping.list or nil
+        paying = order
     end, { name = name, waiting = true, note = "Asking for the price...", cancel = function()
         if purchase == order then
             purchase = nil
@@ -657,9 +665,28 @@ local function fresh()
 end
 
 local function listen()
+    -- the searched material, once it is among the results, goes on the right with the amount the list still needs
+    local function takeWanted()
+        if not wanted then return end
+        for _, result in ipairs(results) do
+            if result.itemKey.itemID == wanted.itemID then
+                local want = wanted
+                pick(result)
+                if picked ~= result then return end -- its name is still on the way
+                wanted, shopping = nil, want
+                quantity = want.count
+                ui.amount:SetText(tostring(quantity))
+                drawPanel()
+                return
+            end
+        end
+    end
     local function browse()
         results = C_AuctionHouse.GetBrowseResults() or {}
-        if fresh() then draw() end
+        if fresh() then
+            draw()
+            takeWanted()
+        end
     end
     A.on("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED", function()
         searched = true
@@ -668,10 +695,16 @@ local function listen()
     -- only what is new: another addon's full scan sends thousands
     A.on("AUCTION_HOUSE_BROWSE_RESULTS_ADDED", function(added)
         for _, result in ipairs(added or {}) do results[#results + 1] = result end
-        if fresh() then draw() end
+        if fresh() then
+            draw()
+            takeWanted()
+        end
     end)
     A.on("ITEM_KEY_ITEM_INFO_RECEIVED", function()
-        if fresh() then draw() end
+        if fresh() then
+            draw()
+            takeWanted()
+        end
     end)
     local function answered(match)
         if not picked or not fresh() or not match then return end
@@ -731,6 +764,7 @@ local function listen()
         end
     end)
     local function refused()
+        paying = nil
         local order = purchase
         if not order then return end
         order.dialog.act = nil
@@ -740,16 +774,41 @@ local function listen()
     A.on("COMMODITY_PRICE_UNAVAILABLE", refused)
     A.on("COMMODITY_PURCHASE_FAILED", refused)
     A.on("COMMODITY_PURCHASE_SUCCEEDED", function()
-        if not purchase then return end
-        purchase = nil
+        local order = paying or purchase
+        if not order then return end
+        purchase, paying = nil, nil
         A.CloseDialog()
+        if order.list then
+            UI.Shopping.Bought(order.list, order.itemID, order.quantity)
+            A.ListsBought()
+            -- the amount on the right is what the list still misses, never what was just paid for
+            if shopping and shopping.itemID == order.itemID then
+                local short = 0
+                for _, row in ipairs((UI.Shopping.Rows(order.list))) do
+                    if row.id == order.itemID then short = row.short end
+                end
+                if short > 0 then
+                    quantity = short
+                    ui.amount:SetText(tostring(short))
+                else
+                    A.ClearPick()
+                end
+            end
+        end
         if picked then ask(true) end
     end)
 end
 
+local function cover(frame)
+    local part = CreateFrame("Frame", nil, frame)
+    part:SetAllPoints()
+    return part
+end
+
 function page.build(frame)
-    buildLeft(frame)
-    buildMiddle(frame)
+    ui.browseLeft, ui.browseMiddle = cover(frame), cover(frame)
+    buildLeft(ui.browseLeft)
+    buildMiddle(ui.browseMiddle)
     buildRight(frame)
     listen()
 end
@@ -765,6 +824,7 @@ end
 -- a name shift-clicked into the search while the window is open
 function A.TakeSearch(value)
     if A.Current() ~= "buy" then A.Select("buy") end
+    if A.ShowLists then A.ShowLists(false) end
     ui.search:SetText(value or "")
 end
 
@@ -774,6 +834,7 @@ function A.FindItem(name)
     if not page.frame then return false end
     A.TakeSearch(name)
     if not page.frame:IsVisible() then return false end
+    A.ShowLists(false)
     path, filters = {}, { quality = 1, usable = false, upgrades = false }
     ui.low:SetText("")
     ui.high:SetText("")
@@ -787,7 +848,39 @@ function A.FindItem(name)
     return true
 end
 
+function A.BrowseShown(on)
+    ui.browseLeft:SetShown(on)
+    ui.browseMiddle:SetShown(on)
+end
+
+-- nothing on the right: a list row without a search must not leave the last material ready to buy
+function A.ClearPick()
+    picked, pickedInfo, offers, wanted, shopping = nil, nil, {}, nil, nil
+    quantity = 1
+    A.CloseDialog()
+    draw()
+    drawPanel()
+end
+
+-- A shopping list's material: searched by its name, without the category and filters, which would hide it.
+function A.BuyFor(list, itemID, name, count)
+    if name == "..." then return end
+    path, filters = {}, { quality = 1, usable = false, upgrades = false }
+    ui.search:SetText(name)
+    ui.low:SetText("")
+    ui.high:SetText("")
+    ui.quality:SetText(QUALITIES[1])
+    for _, words in pairs({ ui.usable, ui.upgrades }) do
+        words:SetText("No")
+        A.color(words, A.MUTED)
+    end
+    drawCategories()
+    page.search()
+    wanted = { list = list, itemID = itemID, count = count }
+end
+
 -- a new visit starts clean
 function page.reset()
     results, picked, pickedInfo, offers, searched, shownFrom, purchase = {}, nil, nil, {}, false, 0, nil
+    wanted, shopping, paying = nil, nil, nil
 end
