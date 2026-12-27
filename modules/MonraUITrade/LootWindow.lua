@@ -3,17 +3,25 @@
 -- With auto loot on, everything is taken as soon as the game has the list, and the window only comes up for what
 -- could not be taken.
 local UI = MonraUI.UI
-local Kit = UI.Kit
-local text, tex = Kit.Text, Kit.Tex
-local TEXT, MUTED = Kit.TEXT, Kit.MUTED
+local Kit, P, Shell = UI.Kit, UI.Painted, UI.Shell
+local tex = Kit.Tex
+local TEXT = P.TEXT
 
-local WIDTH, ROW, TOP, ROWS = 300, 42, -52, 10
-local FOOT = 44
+local WIDTH, ROW, TOP, ROWS = 320, 50, -50, 10
+local FOOT = 56
 -- how long nothing has to leave the corpse before what is left is shown (longer than a slow connection's answer)
 local SETTLE = 0.6
 local window
 -- the loot that is open now: nil until the game says whether it is auto loot; the wait before the window shows
 local auto, waiting
+
+-- the torn canvas, the corpse's name on a gold stroke
+local function dress(frame)
+    Shell.canvas(frame)
+    Shell.img(frame, "brush.tga", 8, 16, 220, 21, Shell.BRUSH, 0.75, "BORDER")
+    frame.title = Shell.words(frame, 17, 18, 14, P.TEXT, true, WIDTH - 62)
+    Shell.close(frame, WIDTH - 38, 8)
+end
 
 -- what the thing is, under its name: its kind and sort as the game names them
 local function kind(link)
@@ -48,10 +56,10 @@ local function paint(row, slot)
     if row.washFine ~= fine or row.washR ~= r or row.washG ~= g or row.washB ~= b then
         row.washFine, row.washR, row.washG, row.washB = fine, r, g, b
         if fine then
-            row.ring:SetColorTexture(r, g, b, 1)
+            row.ring:SetVertexColor(r, g, b, 1)
             row.wash:SetGradient("HORIZONTAL", CreateColor(r, g, b, 0.13), CreateColor(r, g, b, 0))
         else
-            row.ring:SetColorTexture(0.32, 0.30, 0.28, 1)
+            row.ring:SetVertexColor(P.GOLD[1], P.GOLD[2], P.GOLD[3], 0.7)
         end
     end
     row.wash:SetShown(fine)
@@ -71,40 +79,36 @@ local function paint(row, slot)
     local note = isQuest and (ITEM_BIND_QUEST or "Quest item") or (isLocked and (LOCKED or "Locked")) or kind(link)
     row.note:SetText(note)
     row.name:ClearAllPoints()
-    row.name:SetPoint("LEFT", 48, note ~= "" and 7 or 0)
-    row.name:SetPoint("RIGHT", -6, note ~= "" and 7 or 0)
+    row.name:SetPoint("LEFT", 60, note ~= "" and 8 or 0)
+    row.name:SetPoint("RIGHT", -8, note ~= "" and 8 or 0)
 end
 
 local function makeRow(i)
     local row = CreateFrame("Button", nil, window)
     row:SetSize(WIDTH - 20, ROW)
     row:SetPoint("TOPLEFT", 10, TOP - (i - 1) * ROW)
+    local ink = Shell.img(row, "ink.tga", nil, nil, nil, nil, nil, 0.9, "BACKGROUND", 0)
+    ink:SetPoint("TOPLEFT", -6, 1)
+    ink:SetPoint("BOTTOMRIGHT", 6, -1)
     row.wash = tex(row, "BACKGROUND", 1)
-    row.wash:SetPoint("TOPLEFT", 38, -3)
-    row.wash:SetPoint("BOTTOMRIGHT", 0, 3)
+    row.wash:SetPoint("TOPLEFT", 50, -6)
+    row.wash:SetPoint("BOTTOMRIGHT", -6, 6)
     row.wash:SetTexture("Interface\\Buttons\\WHITE8X8")
-    local line = tex(row, "BACKGROUND", 2, 1, 1, 1, 0.07)
-    line:SetPoint("BOTTOMLEFT", 48, 0)
-    line:SetPoint("BOTTOMRIGHT")
-    line:SetHeight(1)
-    row.ring = tex(row, "BORDER", 0)
-    row.ring:SetSize(36, 36)
-    row.ring:SetPoint("LEFT")
     row.icon = tex(row, "ARTWORK", 0)
-    row.icon:SetSize(34, 34)
-    row.icon:SetPoint("CENTER", row.ring)
+    row.icon:SetSize(36, 36)
+    row.icon:SetPoint("LEFT", 13, 0)
     row.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
-    row.count = text(row, 12, TEXT, "RIGHT")
-    row.count:SetPoint("BOTTOMRIGHT", row.icon, -1, 2)
-    row.count:SetShadowColor(0, 0, 0, 1)
-    row.count:SetShadowOffset(1, -1)
-    row.name = text(row, 13, TEXT)
-    row.name:SetJustifyH("LEFT")
-    row.name:SetWordWrap(false)
-    row.note = text(row, 11, MUTED)
-    row.note:SetPoint("TOPLEFT", row.name, "BOTTOMLEFT", 0, -2)
+    row.ring = P.slice(row, "box4line.tga", 6, "OVERLAY", 0)
+    row.ring:SetPoint("TOPLEFT", row.icon, -1, 1)
+    row.ring:SetPoint("BOTTOMRIGHT", row.icon, 1, -1)
+    row.count = P.words(row, 11, TEXT, false, "RIGHT")
+    row.count:SetPoint("BOTTOMRIGHT", row.icon, -2, 3)
+    row.name = P.words(row, 13, TEXT)
+    row.note = P.words(row, 11, P.MUTED)
+    row.note:SetPoint("TOPLEFT", row.name, "BOTTOMLEFT", 0, -3)
     local hi = tex(row, "HIGHLIGHT", 0, 0.89, 0.75, 0.47, 0.14)
-    hi:SetAllPoints()
+    hi:SetPoint("TOPLEFT", 4, -3)
+    hi:SetPoint("BOTTOMRIGHT", -4, 3)
     row:SetScript("OnClick", function(self)
         -- a modified click links the item in chat, as in the game's own window
         if not self.slot then return end
@@ -291,7 +295,7 @@ end
 
 UI.Module("skintrade", function()
     if window then return end
-    window = Kit.Small({ name = "MonraLootFrame", width = WIDTH, title = LOOT or "Loot",
+    window = Kit.Small({ name = "MonraLootFrame", width = WIDTH, dress = dress,
         prompts = { { key = "A", label = "Take" }, { key = "X", label = "Take all" }, { key = "B", label = "Close" } },
         onX = takeAll,
         onHide = function()
@@ -312,14 +316,14 @@ UI.Module("skintrade", function()
     window.thumb:SetWidth(3)
     window.thumb:Hide()
 
-    window.scrollInfo = text(window, 11, MUTED, "CENTER")
-    window.scrollInfo:SetPoint("BOTTOM", window, "BOTTOM", 0, 42)
+    window.scrollInfo = P.words(window, 11, P.MUTED, false, "CENTER")
+    window.scrollInfo:SetPoint("BOTTOM", window, "BOTTOM", 0, 52)
     window.scrollInfo:Hide()
 
     window.prevBtn = CreateFrame("Button", nil, window)
     window.prevBtn:SetSize(24, 18)
-    window.prevBtn:SetPoint("BOTTOMLEFT", window, "BOTTOMLEFT", 12, 39)
-    local prevLabel = text(window.prevBtn, 14, TEXT, "CENTER")
+    window.prevBtn:SetPoint("BOTTOMLEFT", window, "BOTTOMLEFT", 12, 49)
+    local prevLabel = P.words(window.prevBtn, 14, TEXT, false, "CENTER")
     prevLabel:SetPoint("CENTER")
     prevLabel:SetText("▲")
     window.prevBtn:SetScript("OnClick", function() scrollBy(-ROWS) end)
@@ -327,8 +331,8 @@ UI.Module("skintrade", function()
 
     window.nextBtn = CreateFrame("Button", nil, window)
     window.nextBtn:SetSize(24, 18)
-    window.nextBtn:SetPoint("BOTTOMRIGHT", window, "BOTTOMRIGHT", -12, 39)
-    local nextLabel = text(window.nextBtn, 14, TEXT, "CENTER")
+    window.nextBtn:SetPoint("BOTTOMRIGHT", window, "BOTTOMRIGHT", -12, 49)
+    local nextLabel = P.words(window.nextBtn, 14, TEXT, false, "CENTER")
     nextLabel:SetPoint("CENTER")
     nextLabel:SetText("▼")
     window.nextBtn:SetScript("OnClick", function() scrollBy(ROWS) end)
@@ -339,12 +343,13 @@ UI.Module("skintrade", function()
         scrollBy(delta > 0 and -2 or 2)
     end)
 
-    window.errText = text(window, 11, { 1, 0.35, 0.3 }, "CENTER")
-    window.errText:SetPoint("BOTTOM", window, "TOP", 0, 4)
+    window.errText = P.words(window, 11, { 1, 0.35, 0.3 }, false, "CENTER")
+    window.errText:SetPoint("BOTTOM", window, "TOP", 0, 11)
     window.errText:Hide()
 
-    window.all = Kit.Button(window, "Take all", WIDTH - 20, takeAll)
-    window.all:SetPoint("BOTTOM", 0, 10)
+    window.all = P.button(window, 14, 0, WIDTH - 28, 30, "Take all", { main = true, click = takeAll })
+    window.all:ClearAllPoints()
+    window.all:SetPoint("BOTTOM", 0, 12)
     UI.Movable(window, "loot", "Loot", -360, 80)
     UI.HideGameFrame("LootFrame", true)
 

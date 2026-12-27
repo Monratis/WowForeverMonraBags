@@ -1,9 +1,8 @@
 -- Our own flight master and book windows (with "New look: world windows"): a list of places to fly to, and a page to
 -- read. The flights come with their map.
 local UI = MonraUI.UI
-local Kit = UI.Kit
-local text, tex = Kit.Text, Kit.Tex
-local TEXT, MUTED = Kit.TEXT, Kit.MUTED
+local Kit, P, Shell = UI.Kit, UI.Painted, UI.Shell
+local tex = Kit.Tex
 
 local taxi, book
 
@@ -28,19 +27,12 @@ end
 -- Flight paths
 ---------------------------------------------------------------------------
 -- the map of the flight master's land, cut down to the places you know, with a pin for each
-local VIEW_X, VIEW_W, VIEW_H = 322, 582, 474
+local WIDTH, HEIGHT = 920, 600
+local VIEW_W, VIEW_H = 888, 510
+local LIST_W = 274 -- the list lies over the map's left edge
+local READ_W, READ_H = 460, 640
 
-local function reachable(state) return state == (Enum.FlightPathState and Enum.FlightPathState.Reachable or 1) end
-local function here(state) return state == (Enum.FlightPathState and Enum.FlightPathState.Current or 0) end
-
-local function spot(node)
-    local at = node.position
-    if not at then return nil end
-    if at.GetXY then return at:GetXY() end
-    return at.x, at.y
-end
-
----------------------------------------------------------------------------------------------------------------------------------------------
+---------------------------------------------------------------------------
 -- Zeppelins, ships and the tram. The stops are world positions { continent, x, y } from the client's own transport
 -- paths, as Quest Buddy has them (Levelling/Walk.lua there); who may ride: "" = anyone.
 ---------------------------------------------------------------------------
@@ -96,36 +88,87 @@ local function stops(mapID)
     return out
 end
 
-local function lit(page, slot)
-    if page.lit ~= slot then
-        page.lit = slot
-        page.list:Draw() -- its row is lit with the pin
+-- the look of a pin and its words, by what can be done there
+local PINS = {
+    here = { size = 22, color = { 0.55, 1, 0.55 } },
+    open = { size = 19, color = { 1, 1, 1 } },
+    cut = { size = 18, color = { 1, 0.42, 0.34 } },
+    locked = { size = 15, color = { 0.8, 0.82, 0.9 }, grey = true, alpha = 0.9 },
+}
+
+-- what is said about a place in its card: name, words
+local function about(place)
+    if place.status == "here" then return place.name, "You are here." end
+    if place.status ~= "open" then return place.name, place.why end
+    local time = place.time and ((place.measured and "" or "~") .. UI.Flight.Clock(place.time) .. "    ") or ""
+    local words = time .. Kit.Coins(place.price)
+    if place.short then words = words .. "\n|cffff6055Not enough money|r" end
+    return place.name, words
+end
+
+-- the flights the way to `place` is made of: the game's own hops, else the way our data knows
+local function hops(page, place)
+    local out = {}
+    if place.status == "open" and GetNumRoutes and TaxiGetNodeSlot then
+        for hop = 1, GetNumRoutes(place.slot) or 0 do
+            local a, b = page.bySlot[TaxiGetNodeSlot(place.slot, hop, true)],
+                page.bySlot[TaxiGetNodeSlot(place.slot, hop, false)]
+            if a and b then out[#out + 1] = { a, b } end
+        end
+    elseif place.way then
+        for i = 2, #place.way do out[#out + 1] = { page.byID[place.way[i - 1]], page.byID[place.way[i]] } end
     end
-    local from = page.from
-    for _, pin in ipairs(page.pins) do
-        if pin:IsShown() and pin.place then
-            local on = pin.place.slot == slot and not pin.place.kind
-            local size = on and 26 or (pin.place.open or pin.place.here) and 19 or 14
-            pin.icon:SetSize(size, size)
-            if on then
-                pin.label:SetText(pin.place.name)
-                page.tag:ClearAllPoints()
-                page.tag:SetPoint("BOTTOM", pin, "TOP", 0, 2)
-                page.tag:SetWidth(pin.label:GetStringWidth() + 16)
-                page.tag:Show()
-                if from then
-                    page.line:SetStartPoint("TOPLEFT", page.canvas, from[1], from[2])
-                    page.line:SetEndPoint("TOPLEFT", page.canvas, pin.x, pin.y)
-                    page.line:Show()
-                end
+    if #out == 0 and place.status == "open" and page.here then out[1] = { page.here, place } end
+    return out
+end
+
+local function drawRoute(page, place)
+    local used = 0
+    for _, hop in ipairs(place and hops(page, place) or {}) do
+        local a, b = hop[1], hop[2]
+        if a.px and b.px then
+            used = used + 1
+            local line = page.lines[used]
+            if not line then
+                line = page.canvas:CreateLine(nil, "ARTWORK")
+                page.lines[used] = line
             end
+            if place.status == "open" then
+                line:SetColorTexture(1, 0.86, 0.45, 0.95)
+                line:SetThickness(3)
+            else
+                line:SetColorTexture(0.85, 0.45, 0.38, 0.55)
+                line:SetThickness(2)
+            end
+            line:SetStartPoint("TOPLEFT", page.canvas, a.px, a.py)
+            line:SetEndPoint("TOPLEFT", page.canvas, b.px, b.py)
+            line:Show()
         end
     end
+    for i = used + 1, #page.lines do page.lines[i]:Hide() end
+end
+
+local function lit(page, id)
+    if page.lit ~= id then
+        page.lit = id
+        page.list:Draw() -- its row is lit with the pin
+    end
+    local found
+    for _, pin in ipairs(page.pins) do
+        if pin:IsShown() and pin.place and not pin.place.kind then
+            local on = pin.place.id == id
+            local size = PINS[pin.place.status].size + (on and 7 or 0)
+            pin.icon:SetSize(size, size)
+            if on then found = pin end
+        end
+    end
+    drawRoute(page, found and found.place)
+    if found then page.tag:Say(found, about(found.place)) end
 end
 
 local function fly(place)
-    if not place.open then return Kit.Say("You cannot fly there from here.") end
-    UI.Flight.Expect(place.stop, place.slot, place.mapID)
+    if place.status ~= "open" or place.short then return Kit.Say(place.why) end
+    UI.Flight.Expect(place.name, place.slot, place.mapID)
     TakeTaxiNode(place.slot)
 end
 
@@ -137,18 +180,15 @@ local function pin(page, i)
     p.padSkip = true -- the pad chooses in the list beside the map
     p.icon = tex(p, "ARTWORK", 1)
     p.icon:SetPoint("CENTER")
-    p.label = page.tag.text
     p:SetScript("OnEnter", function(self)
-        if not self.place.kind then return lit(page, self.place.slot) end
+        if not self.place.kind then return lit(page, self.place.id) end
         -- a zeppelin, a ship, the tram: only said where it goes
-        page.tag.text:SetText(self.place.name)
-        page.tag:ClearAllPoints()
-        page.tag:SetPoint("BOTTOM", self, "TOP", 0, 2)
-        page.tag:SetWidth(page.tag.text:GetStringWidth() + 16)
-        page.tag:Show()
+        page.tag:Say(self, self.place.name, "")
     end)
     p:SetScript("OnLeave", function(self) if self.place.kind then page.tag:Hide() end end)
-    p:SetScript("OnClick", function(self) if not self.place.kind then fly(self.place) end end)
+    p:SetScript("OnClick", function(self)
+        if not self.place.kind and self.place.status ~= "here" then fly(self.place) end
+    end)
     page.pins[i] = p
     return p
 end
@@ -159,16 +199,15 @@ local function drawMap(page, mapID, places)
     local files = layer and C_Map.GetMapArtLayerTextures(mapID, 1)
     for _, t in ipairs(page.tiles) do t:Hide() end
     for _, p in ipairs(page.pins) do p:Hide() end
-    page.line:Hide()
+    drawRoute(page)
     page.tag:Hide()
-    page.from = nil
+    for _, place in ipairs(places) do place.px, place.py = nil, nil end
     if not files then return end
     local W, H = layer.layerWidth, layer.layerHeight
     if not (W and H and W > 0 and H > 0 and layer.tileWidth and layer.tileWidth > 0) then return end
-
-    -- the whole continent, as large as the view takes it, in its middle
+    -- the whole continent, against the right edge: what the map does not fill lies under the list
     local scale = math.min(VIEW_W / W, VIEW_H / H)
-    local x0, y0 = (W - VIEW_W / scale) / 2, (H - VIEW_H / scale) / 2
+    local x0, y0 = W - VIEW_W / scale, (H - VIEW_H / scale) / 2
 
     local columns = math.ceil(W / layer.tileWidth)
     for i, file in ipairs(files) do
@@ -188,18 +227,17 @@ local function drawMap(page, mapID, places)
         local p = pin(page, used)
         p.place = place
         p.x, p.y = (place.x * W - x0) * scale, -(place.y * H - y0) * scale
+        place.px, place.py = p.x, p.y
         p:ClearAllPoints()
         p:SetPoint("CENTER", page.canvas, "TOPLEFT", p.x, p.y)
         p.icon:SetTexture(Kit.MEDIA .. "map-" .. (place.kind or "flight") .. ".tga")
-        -- the one you stand at in green, the ones with no path grey and small
-        local far = not (place.kind or place.open or place.here)
-        p.icon:SetDesaturated(far)
-        p.icon:SetAlpha(far and 0.6 or 1)
-        if place.here then p.icon:SetVertexColor(0.55, 1, 0.55) else p.icon:SetVertexColor(1, 1, 1) end
-        local size = far and 14 or 19
-        p.icon:SetSize(size, size)
-        p:SetFrameLevel(page.canvas:GetFrameLevel() + (far and 1 or place.kind and 2 or 3))
-        if place.here then page.from = { p.x, p.y } end
+        local look = PINS[place.kind and "open" or place.status]
+        p.icon:SetDesaturated(look.grey or false)
+        p.icon:SetAlpha(look.alpha or 1)
+        p.icon:SetVertexColor(look.color[1], look.color[2], look.color[3])
+        p.icon:SetSize(look.size, look.size)
+        local level = place.kind and 2 or place.status == "locked" and 1 or place.status == "cut" and 3 or 4
+        p:SetFrameLevel(page.canvas:GetFrameLevel() + level)
         p:Show()
     end
     for _, place in ipairs(places) do
@@ -211,126 +249,162 @@ local function drawMap(page, mapID, places)
         shown[stop.kind] = true
     end
     local words = {}
-    for _, entry in ipairs({ { "flight", "Flight path" }, { "zeppelin", "Zeppelin" }, { "ship", "Ship" },
-        { "tram", "Tram" } }) do
-        if entry[1] == "flight" or shown[entry[1]] then
-            words[#words + 1] = ("|T%smap-%s.tga:16|t %s"):format(Kit.MEDIA, entry[1], entry[2])
+    for _, entry in ipairs({ { "zeppelin", "Zeppelin" }, { "ship", "Ship" }, { "tram", "Tram" } }) do
+        if shown[entry[1]] then
+            words[#words + 1] = ("|T%smap-%s.tga:14|t %s"):format(Kit.MEDIA, entry[1], entry[2])
         end
     end
-    page.legend:SetText(table.concat(words, "     "))
+    page.rides:SetText(table.concat(words, "   "))
 end
 
+local GROUPS = { open = "Flights", cut = "No connection", locked = "Not unlocked" }
+
 local places = {
-    key = "fly", label = "Flights",
+    key = "fly", label = "Flights", events = { "TAXI_NODE_STATUS_CHANGED" },
     prompts = { { key = "A", label = "Fly" }, { key = "B", label = "Close" } },
     build = function(page)
-        Kit.Panel(page, 14, -92, 300, 494)
-        page.list = Kit.List(page, { x = 22, y = -100, width = 280, rows = 17, height = 28,
+        local canvas = CreateFrame("Frame", nil, page)
+        P.place(canvas, page, 16, 74, VIEW_W, VIEW_H)
+        canvas:SetClipsChildren(true)
+        -- under the map's own tiles
+        Shell.ground(canvas, 0, 0, VIEW_W, VIEW_H, 0.75, -8)
+        page.canvas, page.tiles, page.pins, page.lines = canvas, {}, {}, {}
+
+        -- a dark card on the map: a name and what there is to say
+        local function card(level)
+            local f = CreateFrame("Frame", nil, canvas)
+            f:SetFrameLevel(canvas:GetFrameLevel() + level)
+            local back = P.slice(f, "box6.tga", 9, "BACKGROUND", 0)
+            back:SetAllPoints()
+            back:SetVertexColor(0.024, 0.027, 0.043, 0.95)
+            f.name = P.words(f, 14, P.CREAM, true)
+            f.name:SetPoint("TOPLEFT", 12, -8)
+            f.note = P.words(f, 11, P.TEXT)
+            f.note:SetPoint("TOPLEFT", 12, -30)
+            f.note:SetWordWrap(true)
+            f:Hide()
+            function f:Fill(name, note, most)
+                self.name:SetText(name)
+                self.note:SetWidth(0)
+                self.note:SetText(note)
+                local width = math.min(most, self.note:GetStringWidth())
+                self.note:SetWidth(width + 2)
+                width = math.max(width, self.name:GetStringWidth()) + 26
+                self:SetSize(width, note ~= "" and 40 + self.note:GetStringHeight() or 30)
+                self:Show()
+                return width
+            end
+            return f
+        end
+        page.tag = card(10)
+        function page.tag:Say(pinned, name, note)
+            local width = self:Fill(name, note, 230)
+            self:ClearAllPoints()
+            if (pinned.x or 0) + width + 20 > VIEW_W then
+                self:SetPoint("RIGHT", pinned, "LEFT", -4, 0)
+            else
+                self:SetPoint("LEFT", pinned, "RIGHT", 4, 0)
+            end
+        end
+        -- said over the map when there is nowhere to fly from here
+        page.alone = card(12)
+        page.alone:SetPoint("BOTTOMRIGHT", -12, 12) -- over the sea, clear of the flight points
+
+        local side = CreateFrame("Frame", nil, page)
+        side:SetAllPoints(page)
+        side:SetFrameLevel(canvas:GetFrameLevel() + 20)
+        side.padSkip = true
+        Shell.ground(side, 24, 82, 266, 494, 0.9)
+        page.list = Kit.List(side, { x = 30, y = -88, width = 252, rows = 12, height = 38,
             build = function(row)
-                row.pick = Kit.Picked(row)
-                -- the heads of the two groups
-                row.group = text(row, 12, Kit.GOLD)
+                row.pick = Shell.picked(row)
+                -- the heads of the groups
+                row.group = P.words(row, 13, P.CREAM, true)
                 row.group:SetPoint("LEFT", 8, -2)
-                row.rule = tex(row, "ARTWORK", 0, Kit.GOLD[1], Kit.GOLD[2], Kit.GOLD[3], 0.30)
+                row.stroke = Shell.img(row, "brush.tga", nil, nil, nil, nil, Shell.BRUSH, 0.65, "BORDER")
+                row.stroke:SetPoint("LEFT", 0, -3)
+                row.stroke:SetSize(130, 15)
+                row.rule = Shell.rule(row, 0.6)
                 row.rule:SetPoint("LEFT", row.group, "RIGHT", 8, 0)
                 row.rule:SetPoint("RIGHT", -8, 0)
-                row.rule:SetHeight(1)
-                row.name = text(row, 13, TEXT)
-                row.name:SetPoint("LEFT", 10, 0)
-                row.name:SetWidth(144)
-                row.time = text(row, 11, MUTED, "RIGHT")
-                row.time:SetPoint("RIGHT", -82, 0)
-                row.cost = text(row, 11, TEXT, "RIGHT")
-                row.cost:SetPoint("RIGHT", -8, 0)
+                row.name = P.words(row, 13, P.TEXT)
+                row.name:SetPoint("TOPLEFT", 10, -5)
+                row.name:SetWidth(156)
+                row.under = P.words(row, 11, P.MUTED)
+                row.under:SetPoint("TOPLEFT", 10, -22)
+                row.under:SetWidth(232)
+                row.cost = P.words(row, 11, P.TEXT, false, "RIGHT")
+                row.cost:SetPoint("TOPRIGHT", -8, -6)
             end,
             draw = function(row, place)
                 local head = place.header
                 row.group:SetText(head or "")
+                row.stroke:SetShown(head ~= nil)
                 row.rule:SetShown(head ~= nil)
                 row.band:SetShown(head == nil)
                 row:EnableMouse(head == nil)
                 row.padSkip = head ~= nil
-                row.pick:SetShown(head == nil and page.lit == place.slot)
+                row.pick:SetShown(head == nil and page.lit == place.id)
                 if head then
                     row.name:SetText("")
                     row.cost:SetText("")
-                    row.time:SetText("")
+                    row.under:SetText("")
                     return
                 end
-                local short = place.name:match("^([^,]+)") or place.name
-                row.name:SetText(place.open and short or ("|cff888888" .. short .. "|r"))
-                row.cost:SetText(place.cost)
-                row.time:SetText(place.time and ((place.measured and "" or "~") .. UI.Flight.Clock(place.time)) or "")
+                local open = place.status == "open"
+                row.name:SetText(place.name)
+                P.color(row.name, open and P.TEXT or Shell.DIM)
+                row.cost:SetText(open and Kit.Coins(place.price) or "")
+                local under = place.note
+                if open then
+                    under = place.short and "|cffff6055Not enough money|r"
+                        or place.time and ((place.measured and "" or "~") .. UI.Flight.Clock(place.time)) or ""
+                end
+                row.under:SetText(under)
             end,
             click = function(place) if not place.header then fly(place) end end,
-            enter = function(_, place) if not place.header then lit(page, place.slot) end end })
+            enter = function(_, place) if not place.header then lit(page, place.id) end end })
         page.lists[1] = page.list
 
-        local canvas = CreateFrame("Frame", nil, page)
-        canvas:SetPoint("TOPLEFT", VIEW_X, -100)
-        canvas:SetSize(VIEW_W, VIEW_H)
-        canvas:SetClipsChildren(true)
-        tex(canvas, "BACKGROUND", -8, 0, 0, 0, 0.6):SetAllPoints()
-        page.canvas, page.tiles, page.pins = canvas, {}, {}
-        page.line = canvas:CreateLine(nil, "ARTWORK")
-        page.line:SetColorTexture(1, 0.9, 0.5, 0.9)
-        page.line:SetThickness(2)
-        local tag = CreateFrame("Frame", nil, canvas)
-        tag:SetHeight(20)
-        tag:SetFrameLevel(canvas:GetFrameLevel() + 10)
-        tex(tag, "BACKGROUND", 0, 0, 0, 0, 0.85):SetAllPoints()
-        tag.text = text(tag, 12, TEXT, "CENTER")
-        tag.text:SetPoint("CENTER")
-        page.tag = tag
-        local legend = CreateFrame("Frame", nil, canvas)
-        legend:SetPoint("BOTTOMLEFT", 8, 6)
-        legend:SetSize(VIEW_W - 16, 18)
-        legend:SetFrameLevel(canvas:GetFrameLevel() + 8)
-        page.legend = text(legend, 11, TEXT)
-        page.legend:SetPoint("LEFT")
-        Kit.Lines(canvas, Kit.GOLD[1], Kit.GOLD[2], Kit.GOLD[3], 0.35)
-
-        page.empty = text(page, 13, MUTED, "CENTER")
-        page.empty:SetPoint("CENTER", page, "TOPLEFT", 162, -300)
+        page.legend = P.words(side, 10, P.MUTED)
+        page.legend:SetPoint("TOPLEFT", page, "TOPLEFT", 34, -548)
+        page.legend:SetText("|cff8cff8cHere|r   |cffe8c262Flight|r   |cffff806bNo connection|r   "
+            .. "|cff8a90a0Not unlocked|r")
+        page.rides = P.words(side, 10, P.MUTED)
+        page.rides:SetPoint("TOPLEFT", page, "TOPLEFT", 34, -561)
     end,
     refresh = function(page)
-        local items, all = {}, {}
         local mapID = GetTaxiMapID()
         if not mapID then return end -- the window is drawn once at login: no flight master then
-        for _, node in ipairs(C_TaxiMap.GetAllTaxiNodes(mapID) or {}) do
-            local x, y = spot(node)
-            local place = { name = safeText(node.name), slot = node.slotIndex, x = x, y = y, here = here(node.state),
-                open = reachable(node.state) }
-            -- the game prices a path with hops only once it has worked the hops out
-            if place.open and GetNumRoutes then GetNumRoutes(node.slotIndex) end
-            local cost = place.open and TaxiNodeCost(node.slotIndex) or 0
-            -- no price, no way there from here, though the place itself is known
-            place.open = cost > 0
-            place.cost = cost > 0 and Kit.Coins(cost) or ""
-            all[#all + 1] = place
-            if not place.here then items[#items + 1] = place end
+        local found, here, byID = UI.FlightPaths.Read(mapID)
+        page.here, page.byID, page.bySlot = here, byID, {}
+        local count = {}
+        for _, place in ipairs(found) do
+            count[place.status] = (count[place.status] or 0) + 1
+            place.mapID = mapID
+            if place.status == "open" then place.time, place.measured = UI.Flight.Time(mapID, place.slot) end
         end
-        for _, place in ipairs(items) do
-            place.stop, place.mapID = place.name:match("^([^,]+)") or place.name, mapID
-            if place.open then place.time, place.measured = UI.Flight.Time(mapID, place.slot) end
-        end
-        table.sort(items, function(a, b)
-            if a.open ~= b.open then return a.open end
-            return a.name < b.name
-        end)
-        local open = 0
-        for _, place in ipairs(items) do
-            if place.open then open = open + 1 end
-        end
-        local rows = {}
-        for i, place in ipairs(items) do
-            if i == 1 and open > 0 then rows[#rows + 1] = { header = "Flights  " .. open } end
-            if i == open + 1 then rows[#rows + 1] = { header = "Not from here  " .. (#items - open) } end
+        local rows, last = {}, nil
+        for _, place in ipairs(found) do
+            if place.status ~= last then
+                last = place.status
+                rows[#rows + 1] = { header = GROUPS[last] .. "  " .. count[last] }
+            end
             rows[#rows + 1] = place
         end
         page.list:Set(rows)
-        page.empty:SetText(#items == 0 and "No flight paths known from here." or "")
+        local all = { here }
+        for _, place in ipairs(found) do all[#all + 1] = place end
+        for _, place in pairs(byID) do
+            if place.slot then page.bySlot[place.slot] = place end
+        end
+        page.window.sub:SetText((here and here.name .. " · " or "") .. "you have " .. Kit.Coins(GetMoney() or 0))
         drawMap(page, mapID, all)
+        if count.open then
+            page.alone:Hide()
+        else
+            page.alone:Fill("No flights from here yet", UI.FlightPaths.Alone(here, byID), 190)
+        end
         if page.lit then lit(page, page.lit) end
     end,
     hidden = function(page)
@@ -351,18 +425,19 @@ local reading = {
     key = "read", label = "Read",
     prompts = { { key = "A", label = "Select" }, { key = "B", label = "Close" } },
     build = function(page)
-        Kit.Panel(page, 130, -92, 660, 448)
-        page.sheet = Kit.Sheet(page, 150, -104, 624, 424)
-        page.back = Kit.Button(page, "Previous page", 190, function() turn(-1) end)
-        page.back:SetPoint("TOPLEFT", 130, -550)
-        page.on = Kit.Button(page, "Next page", 190, function() turn(1) end)
-        page.on:SetPoint("TOPLEFT", 600, -550)
-        page.number = text(page, 12, MUTED, "CENTER")
-        page.number:SetPoint("CENTER", page, "TOPLEFT", 460, -562)
+        Shell.img(page, "popup.tga", 8, 70, READ_W - 16, 510, { 1, 0.925, 0.78 }, 1, "BACKGROUND", 1)
+        page.sheet = Kit.Sheet(page, 44, -108, READ_W - 82, 436, 14)
+        local y = READ_H - 46
+        page.back = P.button(page, 14, y, 150, 30, "Previous", { size = 12, click = function() turn(-1) end })
+        page.on = P.button(page, READ_W - 164, y, 150, 30, "Next",
+            { size = 12, main = true, click = function() turn(1) end })
+        page.number = P.words(page, 12, P.CREAM, true, "CENTER")
+        page.number:SetPoint("CENTER", page, "TOPLEFT", READ_W / 2, -y - 15)
     end,
     refresh = function(page)
         local body = plain(ItemTextGetText())
         local by = ItemTextGetCreator and safeText(ItemTextGetCreator()) or ""
+        page.window.sub:SetText(by ~= "" and "from " .. by or "")
         if by ~= "" then body = body .. "\n\n- " .. by end
         page.sheet:Write({ { "body", body } })
         local at, more = ItemTextGetPage() or 1, ItemTextHasNextPage()
@@ -385,9 +460,10 @@ end
 
 UI.Module("skinworld", function()
     if taxi then return end
-    taxi = Kit.Window({ name = "MonraTaxiFrame", pages = { places }, alone = true,
-        title = function() return "Flight master", "You have " .. Kit.Coins(GetMoney() or 0) end })
-    book = Kit.Window({ name = "MonraBookFrame", pages = { reading }, alone = true,
+    taxi = Kit.Window({ name = "MonraTaxiFrame", pages = { places }, alone = true, width = WIDTH, height = HEIGHT,
+        dress = Shell.dress("flight", "canvas_wide.tga"), title = function() return "Flight master", "" end })
+    book = Kit.Window({ name = "MonraBookFrame", pages = { reading }, alone = true, width = READ_W, height = READ_H,
+        dress = Shell.dress("book"),
         title = function() return safeText(ItemTextGetItem()), "" end })
 
     local events = CreateFrame("Frame")
@@ -415,8 +491,7 @@ UI.Module("skinworld", function()
         elseif event == "ITEM_TEXT_CLOSED" then leave(book)
         elseif event == "TAXIMAP_OPENED" then open(taxi, "fly")
         elseif event == "TAXIMAP_CLOSED" then leave(taxi)
-        elseif event == "PLAYER_MONEY" and taxi:IsShown() and taxi.sub then
-            taxi.sub:SetText("You have " .. Kit.Coins(GetMoney() or 0))
+        elseif event == "PLAYER_MONEY" then taxi:Refresh()
         end
     end)
 end)

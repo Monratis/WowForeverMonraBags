@@ -242,10 +242,12 @@ local function links(window)
     local function rank(entry) return ORDER[entry.name] or ORDER.MonraSpellFrame + 0.5 end
     table.sort(others, function(a, b) return rank(a) < rank(b) end)
     window.links = window.links or {}
+    local narrow = math.floor(((window.opts.width or Kit.W) + 4) / #others) - 4
+    local wide = math.min(104, narrow)
     for i, entry in ipairs(others) do
         local button = window.links[i]
         if not button then
-            button = Kit.Button(window, NAMES[entry.name] or entry.name, 104, function(self)
+            button = Kit.Button(window, NAMES[entry.name] or entry.name, wide, function(self)
                 window:Hide()
                 if self.target.open then self.target.open() else self.target.window:Show() end
             end)
@@ -256,7 +258,7 @@ local function links(window)
         button.target = entry
         button:SetText(NAMES[entry.name] or entry.name)
         button:ClearAllPoints()
-        button:SetPoint("TOPRIGHT", window, "BOTTOMRIGHT", -(#others - i) * 108, -4)
+        button:SetPoint("TOPRIGHT", window, "BOTTOMRIGHT", -(#others - i) * (wide + 4), -4 - (window.opts.foot or 0))
         button:Show()
     end
     for i = #others + 1, #window.links do window.links[i]:Hide() end
@@ -267,6 +269,8 @@ end
 -- opts: name (global), pages = { { key, label, build(page), refresh(page), events = {}, onX(page, widget),
 --   onCancel(page) -> handled, onPage(page, dir), root(page), prompts, lists filled by build } },
 --   title() -> name, subline
+--   a window with a look of its own: height, dress(window) in place of the canvas and header (it sets title, sub,
+--   close and tabs; a tab may have :SetOn(key)), foot = how far that look hangs below the window
 ---------------------------------------------------------------------------
 local function canvas(window)
     local base = tex(window, "BACKGROUND", -8, 0.055, 0.062, 0.082, 0.98)
@@ -336,13 +340,18 @@ end
 local function select(window, index, skipRefresh)
     unmark(window)
     window.at = index
+    local key = window.pages[index].def.key
     for i, page in ipairs(window.pages) do
         page:SetShown(i == index)
         local tab = window.tabs[i]
         if tab then
-            tab.on = i == index
-            color(tab.label, tab.on and TEXT or MUTED)
-            for _, line in ipairs(tab.under) do line:SetShown(tab.on) end
+            if tab.SetOn then
+                tab:SetOn(key)
+            else
+                tab.on = i == index
+                color(tab.label, tab.on and TEXT or MUTED)
+                for _, line in ipairs(tab.under) do line:SetShown(tab.on) end
+            end
         end
     end
     if not skipRefresh then refresh(window) end
@@ -416,6 +425,11 @@ local function pad(window)
     for _, page in ipairs(window.pages) do
         local prompts = page.def.prompts or { { key = "A", label = "Select" }, { key = "B", label = "Close" } }
         page.help = G.CreatePromptBar(window, prompts, { height = 22, below = true })
+        -- under the look's own tabs and the links to the other windows
+        if page.help and window.opts.foot then
+            page.help:ClearAllPoints()
+            page.help:SetPoint("TOPLEFT", window, "BOTTOMLEFT", 0, -34 - window.opts.foot)
+        end
     end
     window.nav = G.AttachNav(window, {
         auto = true,
@@ -459,21 +473,26 @@ end
 
 function Kit.Window(opts)
     local window = CreateFrame("Frame", opts.name, UIParent)
-    local width = opts.width or Kit.W
-    window:SetSize(width, Kit.H)
+    local width, height, foot = opts.width or Kit.W, opts.height or Kit.H, opts.foot or 0
+    window:SetSize(width, height)
     window:SetPoint("CENTER")
     window:SetFrameStrata("HIGH")
     window:SetToplevel(true)
     window:EnableMouse(true)
     window:SetMovable(true)
     window:SetClampedToScreen(true)
+    if foot > 0 then window:SetClampRectInsets(0, 0, 0, -foot) end
     window:RegisterForDrag("LeftButton")
     window:SetScript("OnDragStart", window.StartMoving)
     window:SetScript("OnDragStop", window.StopMovingOrSizing)
     window:Hide()
     window.opts, window.at, window.pages = opts, 1, {}
-    canvas(window)
-    header(window)
+    if opts.dress then
+        opts.dress(window)
+    else
+        canvas(window)
+        header(window)
+    end
 
     local events = {}
     for i, def in ipairs(opts.pages) do
@@ -516,7 +535,7 @@ function Kit.Window(opts)
     linkVersion = linkVersion + 1
     window:SetScript("OnShow", function(self)
         links(self)
-        self:SetScale(math.max(0.5, math.min(1, (UIParent:GetHeight() - 110) / Kit.H, (UIParent:GetWidth() - 40) / width)))
+        self:SetScale(math.max(0.5, math.min(1, (UIParent:GetHeight() - 110) / (height + foot), (UIParent:GetWidth() - 40) / width)))
         refresh(self)
         marks(self)
         PlaySound(SOUNDKIT.IG_CHARACTER_INFO_OPEN)
@@ -562,54 +581,19 @@ end
 
 -- The game's keys for a window open ours, in and out of combat. keys = { { "TOGGLECHARACTER0", "MonraXToggle", fn } }
 ---------------------------------------------------------------------------
--- A small window of ours (loot, a choice): the same surface and header as the large ones, sized to what it holds
--- opts: name, width, title, prompts, onHide, onX(widget)
+-- A small window of ours (loot, a choice), sized to what it holds
+-- opts: name, width, dress(window) (its surface and header), prompts, onHide, onX(widget)
 ---------------------------------------------------------------------------
 function Kit.Small(opts)
     local window = CreateFrame("Frame", opts.name, UIParent)
-    local width = opts.width
-    window:SetSize(width, 160)
+    window:SetSize(opts.width, 160)
     window:SetFrameStrata("HIGH")
     window:SetToplevel(true)
     window:EnableMouse(true)
     window:SetClampedToScreen(true)
     window:Hide()
-    local base = tex(window, "BACKGROUND", -8, 0.055, 0.062, 0.082, 0.98)
-    base:SetAllPoints()
-    local paint = tex(window, "BACKGROUND", -7)
-    paint:SetTexture(MEDIA .. "paint.tga")
-    paint:SetVertexColor(0.30, 0.30, 0.31, 0.35)
-    paint:SetAllPoints()
-    local shade = tex(window, "BORDER", 0)
-    fade(shade, "VERTICAL", 0.015, 0.018, 0.027, 0.55, 0.96)
-    shade:SetPoint("TOPLEFT")
-    shade:SetPoint("TOPRIGHT")
-    shade:SetHeight(46)
-    local stroke = tex(window, "BORDER", 1)
-    stroke:SetTexture(MEDIA .. "stroke.tga")
-    stroke:SetVertexColor(0.015, 0.018, 0.027, 0.9)
-    stroke:SetPoint("TOPLEFT", 0, -36)
-    stroke:SetPoint("TOPRIGHT", 0, -36)
-    stroke:SetHeight(20)
-    lines(window, 1, 1, 1, 0.13)
-    window.title = text(window, 20, TEXT)
-    window.title:SetPoint("TOPLEFT", 14, -13)
-    window.title:SetPoint("RIGHT", -40, 0)
-    window.title:SetJustifyH("LEFT")
-    window.title:SetWordWrap(false)
-    window.title:SetText(opts.title or "")
-
-    local close = CreateFrame("Button", nil, window)
-    close:SetSize(30, 30)
-    close:SetPoint("TOPRIGHT", -6, -8)
-    local cross = text(close, 20, MUTED, "CENTER")
-    cross:SetPoint("CENTER")
-    cross:SetText("×")
-    close:SetScript("OnEnter", function() color(cross, TEXT) end)
-    close:SetScript("OnLeave", function() color(cross, MUTED) end)
-    close:SetScript("OnClick", function() window:Hide() end)
-    close.padSkip = true
     tinsert(UISpecialFrames, opts.name)
+    opts.dress(window)
 
     local G = MonraGamepad
     if G then
@@ -810,7 +794,8 @@ local STYLES = {
     done = { 13, { 0.45, 0.85, 0.45 }, 4 }, goal = { 13, TEXT, 4 }, note = { 11, MUTED, 10 },
 }
 
-function Kit.Sheet(parent, x, y, width, height)
+-- body: the size of the running text, where a window is made for reading
+function Kit.Sheet(parent, x, y, width, height, body)
     local scroll = CreateFrame("ScrollFrame", nil, parent)
     scroll:SetPoint("TOPLEFT", x, y)
     scroll:SetSize(width, height)
@@ -837,7 +822,7 @@ function Kit.Sheet(parent, x, y, width, height)
                 used[kind] = (used[kind] or 0) + 1
                 local f = parts[kind][used[kind]]
                 if not f then
-                    f = Kit.Paragraph(child, style[1], width - 16, style[2])
+                    f = Kit.Paragraph(child, kind == "body" and body or style[1], width - 16, style[2])
                     parts[kind][used[kind]] = f
                 end
                 if kind == "head" then top = top + 8 end

@@ -23,7 +23,7 @@ do
 
     local start, pages
     local Kit = blank({
-        Window = function(opts) pages = opts.pages return blank() end,
+        Window = function(opts) pages = opts.pages return blank({ title = blank(), sub = blank() }) end,
         List = function() return blank() end,
         Button = function() return blank() end,
         Paragraph = function() return blank({ GetStringHeight = function() return 10 end }) end,
@@ -31,8 +31,16 @@ do
         Text = function() return blank() end,
         Tex = function() return blank() end,
     })
+    -- the painted pieces: widgets that take anything
+    local function widget() return blank({ words = blank(), line = blank(),
+        GetText = function() return "" end }) end
+    local Look = blank({ W = 420, list = function(page) page.list, page.empty = blank(), blank() end,
+        drawer = function() end, showDrawer = function() end, words = widget, field = widget, ground = widget,
+        img = widget, subtabs = function() end, menu = function() end })
+    local Painted = blank({ button = widget, words = widget, slice = widget, place = function() end,
+        color = function() end })
     local env = environment({
-        MonraUI = { UI = blank({ Kit = Kit, Secret = function() return false end,
+        MonraUI = { UI = blank({ Kit = Kit, SocialLook = Look, Painted = Painted, Secret = function() return false end,
             Module = function(_, fn) start = fn end }) },
         CreateFrame = function(kind)
             if kind == "ScrollingMessageFrame" then return log end

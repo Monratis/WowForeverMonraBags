@@ -137,3 +137,36 @@ Built in 0.2.1.90 (`modules/MonraUITrade/Auction*.lua`): layout A with these but
 - Accepted: layout A (`a_painted.png`), one canvas for the trees and the path column on the right.
 - Rejected: the planner on flat boxed columns; small dark talents without a rank; kind of square pictures inside a round ring (tree icons are round); gold lettering on a gold stroke and small grey print (unreadable).
 - The column must not cost legibility: the window slides left first and shrinks only when it still cannot fit.
+
+## Social window (mockups in `D:\ai\visuals\social`, accepted 2026-12-27)
+
+- The user wanted our brush style and a shape close to the game's friends window: narrow and tall, the icon in a ring,
+  status and BattleTag bar, two lines a row with "+" to invite, two buttons under the list, the pages as ink tabs
+  hanging under the window, details and the rarer actions in a drawer beside it.
+- Replaced: the wide window with a list on the left and a fixed column of buttons on the right.
+- Code: `modules/MonraUISocial/SocialLook.lua` (pieces) and `SocialWindow.lua` (pages).
+
+## Pet training (mockup `D:\ai\visuals\windows\pettrain.png`, built 2026-12-27, awaiting the in-game verdict)
+
+- The painted frame with the paw, free training points large in the top right corner.
+- Left: one list under section strokes (teach now, later, learn in the wild, known); only what can be taught now is lit.
+- Right, three dark panels: the picked ability, "Spend your points" (Damage / Tank / PvP) and "Where to tame".
+- Stands in for the game's trainer window for the pet only; "Game window" brings that one back for the visit.
+- With a controller the game's window stays: it holds the pad's focus.
+- "Best beasts" page (added at the user's request, not mocked up first): the list by level on the left (S / A by
+  attack speed; Forever's secret cat Ta'shkal is added by hand in the generator), one panel on the right with how to get the beast.
+- Code: `modules/MonraUICharacter/PetWindow.lua`, `PetBeasts.lua`, `PetTraining.lua`; data via `tools/gen_pet_data.py`.
+
+## Inspect, stable, flight master, book, loot
+
+Accepted as mockups (2026-12-27). All share the painted frame in `modules/MonraUI/Shell.lua`: torn canvas, a picture
+in a ring, the title on a gold stroke, thin outline buttons.
+
+- Inspect: the game's paper doll (figure in the middle, slots on both sides, weapons under it), the average item level
+  in the header. Not a long table of slots.
+- Stable: one narrow column; the pet's figure above, "With you" and "In the stable" under it, portraits in rings.
+- Flight master: the map fills the window, the list lies over its left edge, a small card stands beside the pin.
+  The whole continent is shown. Every flight point of it is listed and pinned, and one that cannot be flown to says
+  why (not unlocked, no connection from here, not enough money); nothing to fly to at all is said over the map.
+- Book: one narrow page like the game's, larger letters, short lines, page buttons at the bottom.
+- Loot: a small torn canvas, each thing on a stroke of ink.

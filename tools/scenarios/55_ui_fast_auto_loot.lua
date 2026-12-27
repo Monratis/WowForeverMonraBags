@@ -40,6 +40,10 @@ env.C_PartyInfo = { GetLootMethod = function() return 3 end }
 env.Enum = { LootMethod = { Masterlooter = 2, Group = 3, Needbeforegreed = 4 } }
 env.ERR_INV_FULL = "full"
 env.MonraUI = { UI = {
+    Painted = { TEXT = { 1, 1, 1 }, MUTED = { 1, 1, 1 }, GOLD = { 1, 1, 1 }, words = function() return widget() end,
+        slice = function() return widget() end, button = function() return widget() end },
+    Shell = { BRUSH = { 1, 1, 1 }, img = function() return widget() end, words = function() return widget() end,
+        canvas = function() end, close = function() end },
     Secret = function() return false end,
     Module = function(_, fn) module = fn end,
     Movable = function() end,

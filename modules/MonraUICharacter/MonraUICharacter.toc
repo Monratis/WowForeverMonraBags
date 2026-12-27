@@ -2,8 +2,8 @@
 ## Title: Monra UI: Character windows
 ## Category: Monra Addons
 ## Group: MonraUI
-## Notes: New look: character, spellbook, talents, professions, inspect, dressing room, macros and pet stable.
-## Version: 0.2.1.103
+## Notes: New look: character, spellbook, talents, professions, inspect, dressing room, macros, pet stable and pet training.
+## Version: 0.2.1.104
 ## Author: Monratis
 ## X-License: MIT
 ## LoadOnDemand: 1
@@ -24,6 +24,12 @@ CraftSources.lua
 CraftPlan.lua
 CraftLevel.lua
 CraftWindow.lua
+StableWindow.lua
+PetData.lua
+PetTraining.lua
+PetTrack.lua
+PetBeasts.lua
+PetWindow.lua
 SpellBook.lua
 Talents.lua
 TalentPlanText.lua

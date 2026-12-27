@@ -21,6 +21,7 @@ function Where.Known(npcID)
     return npc[1], info and info.name or "in a dungeon"
 end
 
+-- x, y in percent of that map
 local function go(map, x, y, title)
     if TomTom and TomTom.AddWaypoint then TomTom:AddWaypoint(map, x / 100, y / 100, { title = title }) end
     if C_Map.SetUserWaypoint and UiMapPoint and (not C_Map.CanSetUserWaypointOnMap
@@ -33,6 +34,8 @@ local function go(map, x, y, title)
     local info = C_Map.GetMapInfo(map)
     say(("Leading you to %s - %s %.0f, %.0f"):format(title, info and info.name or "?", x, y))
 end
+
+Where.Go = go
 
 function Where.Npc(npcID)
     local npc = UI.CraftNPCs and UI.CraftNPCs[npcID]

@@ -1,18 +1,20 @@
 -- Our own inspect window (with "New look: character windows"): the other player, their gear. The game's own window
 -- is told not to open. Their talents and honor are not shown here.
 local UI = MonraUI.UI
-local Kit = UI.Kit
-local text, tex = Kit.Text, Kit.Tex
-local TEXT, MUTED = Kit.TEXT, Kit.MUTED
+local Kit, P, Shell = UI.Kit, UI.Painted, UI.Shell
 
+local WIDTH = 640
 local window
 local unit, guid
 local suppressedInspect
 
-local SLOTS = { { 1, "Head" }, { 2, "Neck" }, { 3, "Shoulders" }, { 15, "Back" }, { 5, "Chest" }, { 4, "Shirt" },
-    { 19, "Tabard" }, { 9, "Wrists" }, { 10, "Hands" }, { 6, "Waist" }, { 7, "Legs" }, { 8, "Feet" },
-    { 11, "Ring" }, { 12, "Ring" }, { 13, "Trinket" }, { 14, "Trinket" }, { 16, "Main hand" }, { 17, "Off hand" },
-    { 18, "Ranged" } }
+-- the paper doll, as in the game: two columns beside the figure, the weapons under it
+local LEFT = { { 1, "Head" }, { 2, "Neck" }, { 3, "Shoulders" }, { 15, "Back" }, { 5, "Chest" }, { 4, "Shirt" },
+    { 19, "Tabard" }, { 9, "Wrists" } }
+local RIGHT = { { 10, "Hands" }, { 6, "Waist" }, { 7, "Legs" }, { 8, "Feet" }, { 11, "Ring" }, { 12, "Ring" },
+    { 13, "Trinket" }, { 14, "Trinket" } }
+local BOTTOM = { { 16, "Main hand" }, { 17, "Off hand" }, { 18, "Ranged" } }
+local UNCOUNTED = { [4] = true, [19] = true } -- shirt and tabard do not count towards the item level
 
 local function safeGUID(u)
     if not (u and UnitExists and UnitExists(u) and UnitGUID) then return nil end
@@ -34,66 +36,121 @@ local function restoreInspectFrame()
     suppressedInspect = nil
 end
 
+-- an item's name, level and quality; nil while the game still loads it
+local function about(link)
+    local name, _, quality, level = C_Item.GetItemInfo(link)
+    if UI.Secret(name) or not name then name = link:match("%[(.-)%]") end
+    if UI.Secret(quality) or type(quality) ~= "number" then quality = nil end
+    if UI.Secret(level) or type(level) ~= "number" then level = nil end
+    return name, level, quality
+end
+
+local function averageLevel()
+    local sum, count = 0, 0
+    for _, group in ipairs({ LEFT, RIGHT, BOTTOM }) do
+        for _, slot in ipairs(group) do
+            local link = not UNCOUNTED[slot[1]] and GetInventoryItemLink(unit, slot[1])
+            if not UI.Secret(link) and link then
+                local _, level = about(link)
+                if level and level > 0 then sum, count = sum + level, count + 1 end
+            end
+        end
+    end
+    return count > 0 and math.floor(sum / count + 0.5) or nil
+end
+
+-- the game's quality colours are too deep for small words on dark paint: lifted towards white
+local function qualityColor(quality)
+    local c = quality and ITEM_QUALITY_COLORS and ITEM_QUALITY_COLORS[quality]
+    if not c then return P.TEXT[1], P.TEXT[2], P.TEXT[3] end
+    return c.r * 0.75 + 0.25, c.g * 0.75 + 0.25, c.b * 0.75 + 0.25
+end
+
+local function tip(self)
+    if not (self.full and unit and matchesGUID(unit, guid)) then return end
+    GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+    if pcall(GameTooltip.SetInventoryItem, GameTooltip, unit, self.id) then
+        GameTooltip:Show()
+    else
+        GameTooltip:Hide()
+    end
+end
+
+-- a slot: the icon in a rim of its quality, the name and level beside it (`side` "left"/"right") or under it
+local function slotButton(page, slot, x, y, side)
+    local b = CreateFrame("Button", nil, page)
+    P.place(b, page, x, y, 38, 38)
+    b.id, b.empty = slot[1], slot[2]
+    local back = P.slice(b, "box4.tga", 6, "BACKGROUND", 0)
+    back:SetAllPoints()
+    back:SetVertexColor(0.012, 0.015, 0.025, 0.9)
+    b.icon = b:CreateTexture(nil, "ARTWORK")
+    b.icon:SetPoint("TOPLEFT", 1, -1)
+    b.icon:SetPoint("BOTTOMRIGHT", -1, 1)
+    b.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
+    b.rim = P.slice(b, "box4line.tga", 6, "OVERLAY", 0)
+    b.rim:SetAllPoints()
+    b.name = P.words(b, 11, P.TEXT, false, side == "left" and "LEFT" or side == "right" and "RIGHT" or "CENTER")
+    b.level = P.words(b, 10, P.MUTED, false, side == "left" and "LEFT" or side == "right" and "RIGHT" or "CENTER")
+    if side == "left" then
+        b.name:SetPoint("LEFT", b, "RIGHT", 8, 7)
+        b.level:SetPoint("LEFT", b, "RIGHT", 8, -9)
+    elseif side == "right" then
+        b.name:SetPoint("RIGHT", b, "LEFT", -8, 7)
+        b.level:SetPoint("RIGHT", b, "LEFT", -8, -9)
+    else
+        b.name:SetPoint("TOP", b, "BOTTOM", 0, -6)
+        b.level:SetPoint("TOP", b.name, "BOTTOM", 0, -3)
+    end
+    b.name:SetWidth(side and 160 or 120)
+    b:SetScript("OnEnter", tip)
+    b:SetScript("OnLeave", GameTooltip_Hide)
+    b:SetScript("OnClick", function(self)
+        if self.link and HandleModifiedItemClick then HandleModifiedItemClick(self.link) end
+    end)
+    return b
+end
+
+local function paintSlot(b)
+    local link = GetInventoryItemLink(unit, b.id)
+    local icon = GetInventoryItemTexture(unit, b.id)
+    b.full = icon ~= nil
+    b.link = not UI.Secret(link) and link or nil
+    b.icon:SetShown(icon ~= nil)
+    if icon then b.icon:SetTexture(icon) end
+    b.padSkip = not b.full
+    local name, level, quality
+    if b.link then name, level, quality = about(b.link) end
+    b.name:SetText(name or (icon and "..." or b.empty))
+    b.level:SetText(level and level > 0 and ("item level %d"):format(level) or "")
+    local r, g, blue = qualityColor(quality)
+    if not icon then r, g, blue = Shell.DIM[1], Shell.DIM[2], Shell.DIM[3] end
+    b.name:SetTextColor(r, g, blue)
+    if quality and quality > 1 then
+        b.rim:SetVertexColor(r, g, blue, 1)
+    else
+        b.rim:SetVertexColor(P.GOLD[1], P.GOLD[2], P.GOLD[3], icon and 0.7 or 0.25)
+    end
+end
+
 local gear = {
     key = "gear", label = "Gear", events = { "GET_ITEM_INFO_RECEIVED" },
     prompts = { { key = "B", label = "Close" } },
     build = function(page)
-        Kit.Panel(page, 322, -92, 582, 494)
+        Shell.ground(page, 14, 74, WIDTH - 28, 532)
+        Shell.img(page, "glow.tga", 170, 80, 300, 440, { 0.6, 0.47, 0.31 }, 0.35, "BACKGROUND", 2)
         local model = CreateFrame("PlayerModel", nil, page)
-        model:SetPoint("TOPLEFT", 16, -96)
-        model:SetSize(296, 480)
+        P.place(model, page, 190, 90, 260, 420)
         page.model = model
-        page.list = Kit.List(page, { x = 330, y = -96, width = 566, rows = 19, height = 25,
-            build = function(row)
-                row.slot = text(row, 11, MUTED)
-                row.slot:SetPoint("LEFT", 8, 0)
-                row.icon = tex(row, "ARTWORK", 0)
-                row.icon:SetSize(20, 20)
-                row.icon:SetPoint("LEFT", 96, 0)
-                row.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
-                row.name = text(row, 12, TEXT)
-                row.name:SetPoint("LEFT", 124, 0)
-                row.name:SetWidth(360)
-                row.level = text(row, 11, MUTED, "RIGHT")
-                row.level:SetPoint("RIGHT", -10, 0)
-            end,
-            draw = function(row, item)
-                row.slot:SetText(item.slot)
-                row.icon:SetShown(item.icon ~= nil)
-                if item.icon then row.icon:SetTexture(item.icon) end
-                row.name:SetText(item.name)
-                row.level:SetText(item.level and item.level > 0 and tostring(item.level) or "")
-            end,
-            enter = function(row, item)
-                if not (item.icon and unit and matchesGUID(unit, guid)) then return end
-                GameTooltip:SetOwner(row, "ANCHOR_RIGHT")
-                if pcall(GameTooltip.SetInventoryItem, GameTooltip, unit, item.id) then
-                    GameTooltip:Show()
-                else
-                    GameTooltip:Hide()
-                end
-            end })
-        page.lists[1] = page.list
+        page.slots = {}
+        local function add(slot, x, y, side) page.slots[#page.slots + 1] = slotButton(page, slot, x, y, side) end
+        for i, slot in ipairs(LEFT) do add(slot, 24, 86 + (i - 1) * 52, "left") end
+        for i, slot in ipairs(RIGHT) do add(slot, WIDTH - 62, 86 + (i - 1) * 52, "right") end
+        for i, slot in ipairs(BOTTOM) do add(slot, 175 + (i - 1) * 126, 524) end
     end,
     refresh = function(page)
         if not (unit and matchesGUID(unit, guid)) then return end
-        local items = {}
-        for _, slot in ipairs(SLOTS) do
-            local link = GetInventoryItemLink(unit, slot[1])
-            local item = { id = slot[1], slot = slot[2], name = "|cff555555empty|r" }
-            item.icon = GetInventoryItemTexture(unit, slot[1])
-            if not UI.Secret(link) and link then
-                item.name = link:gsub("%[", ""):gsub("%]", "")
-                local level = select(4, C_Item.GetItemInfo(link))
-                if not UI.Secret(level) and level and type(level) == "number" then
-                    item.level = level
-                end
-            elseif item.icon then
-                item.name = "..."
-            end
-            items[#items + 1] = item
-        end
-        page.list:Set(items)
+        for _, b in ipairs(page.slots) do paintSlot(b) end
     end,
     hidden = function()
         if unit and ClearInspectPlayer then ClearInspectPlayer() end
@@ -112,12 +169,16 @@ local function title()
     if UI.Secret(race) then race = "" end
     if UI.Secret(name) then name = "" end
     if UI.Secret(level) or type(level) ~= "number" then level = 0 end
-    return name or "", ("Level %s %s %s"):format(level > 0 and level or "??", race or "", class or "")
+    local line = ("Level %s %s %s"):format(level > 0 and level or "??", race or "", class or "")
+    local average = averageLevel()
+    if average then line = line .. " · item level " .. average end
+    return name or "", line
 end
 
 UI.Module("skinchar", function()
     if window or not InspectUnit then return end
-    window = Kit.Window({ name = "MonraInspectFrame", pages = { gear }, title = title, alone = true })
+    window = Kit.Window({ name = "MonraInspectFrame", pages = { gear }, title = title, alone = true, width = WIDTH,
+        height = 620, dress = Shell.dress("glass") })
     local askedGUID, askedUnit
     hooksecurefunc("InspectUnit", function(who)
         -- temporarily hold off the game's window until our inspect closes

@@ -36,6 +36,16 @@ their authors' names and class. **Ask** on a group from another layer sends its 
 After switching off, goodbyes keep going out for a minute or two. With OpenGroup installed, Monra UI sends nothing and only shows
 OpenGroup's lists.
 
+## Pet training
+
+Monra UI's pet training window shows which beasts teach a wild ability and where they live. That data comes from
+[Tamed](https://github.com/moody/Tamed) (MIT License, Copyright (c) 2021-2026 moody, see
+[TAMED-LICENSE.txt](modules/MonraUICharacter/TAMED-LICENSE.txt)). The best beasts to tame are picked by attack speed
+from [BeastAndBow](https://github.com/MrDesolass/BeastAndBow) (MIT License, Copyright (c) 2025 MrDesolass, see
+[BEASTANDBOW-LICENSE.txt](modules/MonraUICharacter/BEASTANDBOW-LICENSE.txt)) and placed on the map with
+[pfQuest](https://github.com/shagu/pfQuest) (MIT License, Copyright (c) 2017-2021 Eric Mauser, see
+[PFQUEST-LICENSE.txt](modules/MonraUICharacter/PFQUEST-LICENSE.txt)). Thank you to their authors.
+
 ## Commands
 
 - `/eb` (or `/easybags`) - toggle your bags

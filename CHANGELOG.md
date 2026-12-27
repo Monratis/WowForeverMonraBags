@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.1.104
+
+- New Social window: narrow like the game's friends window, with the message of the day, last online, ready check, your own status and a side drawer for details.
+- New Inspect, Pet stable, Flight master, Book and Loot windows in the painted style.
+- Flight master: every flight point of the continent is listed, and one you cannot fly to says why. Open the flight map once on each continent so yours are read.
+- Hunters: a new pet training window: what you can teach now, where to tame the missing ranks, how to spend the points, and the best beasts for your level. A tracked beast shows in the quest tracker.
+- Restart the game after this update: it adds new files.
+
 ## 0.2.1.103
 
 - Flight times are far more accurate: counted along the real path of every hop the flight makes, not a straight line. Times learned the old way are forgotten.
