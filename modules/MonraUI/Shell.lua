@@ -63,6 +63,21 @@ function Shell.picked(row)
     end }
 end
 
+-- a place for an icon: glow lights it up, edge is its outline (tinted by the window)
+function Shell.slot(place)
+    local glow = P.slice(place, "box6.tga", 9, "BACKGROUND", -2)
+    glow:SetPoint("TOPLEFT", -5, 5)
+    glow:SetPoint("BOTTOMRIGHT", 5, -5)
+    glow:SetVertexColor(P.GOLD[1], P.GOLD[2], P.GOLD[3], 0.75)
+    local back = P.slice(place, "box4.tga", 6, "BACKGROUND", 0)
+    back:SetAllPoints()
+    back:SetVertexColor(0.015, 0.018, 0.03, 0.95)
+    local edge = P.slice(place, "box4line.tga", 6, "OVERLAY", -1)
+    edge:SetAllPoints()
+    edge:SetVertexColor(P.GOLD[1], P.GOLD[2], P.GOLD[3], 0.35)
+    return glow, edge
+end
+
 -- a section name on a stroke with its line: :Set(words) , :Place(x, y, width)
 function Shell.section(parent)
     local stroke = img(parent, "brush.tga", nil, nil, nil, nil, BRUSH, 0.65, "ARTWORK")
@@ -87,6 +102,21 @@ local function dot(window, x, y, width, height, color, sub)
 end
 
 local EMBLEMS = {
+    pad = function(window)
+        local function part(x, y, width, height, margin)
+            local piece = P.slice(window, "round.tga", margin, "BORDER", 1)
+            P.place(piece, window, x, y, width, height)
+            piece:SetVertexColor(P.GOLD[1], P.GOLD[2], P.GOLD[3])
+        end
+        part(17, 25, 32, 17, 8)
+        part(17, 32, 12, 17, 6)
+        part(37, 32, 12, 17, 6)
+        for _, at in ipairs({ { 25, 33 }, { 40, 30 }, { 43, 36 } }) do
+            dot(window, at[1] - 2, at[2] - 2, 4, 4, { 0.05, 0.055, 0.08 }, 2)
+        end
+    end,
+    -- the ring is left empty: the window puts its own picture there
+    picture = function() end,
     people = function(window)
         for _, head in ipairs({ { 20, 18, 14 }, { 34, 22, 12 } }) do
             local x, y, size = head[1], head[2], head[3]

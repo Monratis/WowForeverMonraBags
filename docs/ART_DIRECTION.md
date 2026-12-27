@@ -149,10 +149,11 @@ Built in 0.2.1.90 (`modules/MonraUITrade/Auction*.lua`): layout A with these but
 ## Pet training (mockup `D:\ai\visuals\windows\pettrain.png`, built 2026-12-27, awaiting the in-game verdict)
 
 - The painted frame with the paw, free training points large in the top right corner.
-- Left: one list under section strokes (teach now, later, learn in the wild, known); only what can be taught now is lit.
-- Right, three dark panels: the picked ability, "Spend your points" (Damage / Tank / PvP) and "Where to tame".
-- Stands in for the game's trainer window for the pet only; "Game window" brings that one back for the visit.
-- With a controller the game's window stays: it holds the pad's focus.
+- The look is the first painted one (list left, three panels right, Teach bottom right); the user rejected the game
+window showing inside ours ("as close to the previous version as possible", 2026-12-27). The game's window lies under
+ours at alpha 0 and takes the clicks on its rows, filter and Train button; `PetGameWindow.lua` paints on top without
+the mouse. There is no other way: the game refuses `BuyTrainerService` from an addon.
+With a controller only the game's window shows: it holds the pad's focus.
 - "Best beasts" page (added at the user's request, not mocked up first): the list by level on the left (S / A by
   attack speed; Forever's secret cat Ta'shkal is added by hand in the generator), one panel on the right with how to get the beast.
 - Code: `modules/MonraUICharacter/PetWindow.lua`, `PetBeasts.lua`, `PetTraining.lua`; data via `tools/gen_pet_data.py`.

@@ -24,7 +24,8 @@ local function on() return UI.DB().afflictions ~= false end
 local function markOf(f)
     if f.affliction then return f.affliction end
     local mark = CreateFrame("Frame", nil, f)
-    local size = math.max(16, math.floor(f:GetHeight() * 0.7))
+    -- a party frame is large: its mark stays well inside the health bar
+    local size = f.party and math.floor(f:GetHeight() * 0.45) or math.max(16, math.floor(f:GetHeight() * 0.7))
     mark:SetSize(size, size)
     mark:SetPoint("CENTER")
     mark:SetFrameLevel(f:GetFrameLevel() + 7)
@@ -45,8 +46,11 @@ end
 local function find(unit)
     local get = C_UnitAuras and C_UnitAuras.GetAuraDataByIndex
     for _, filter in ipairs(FILTERS) do
-        local ok, aura = pcall(get or error, unit, 1, filter)
-        if ok and aura then return aura end
+        for index = 1, 40 do
+            local ok, aura = pcall(get or error, unit, index, filter)
+            if not ok or not aura then break end
+            if not UI.Auras.Lasting(aura) then return aura end
+        end
     end
 end
 
@@ -90,6 +94,7 @@ UI.HubPage(function(api, parent)
         for i, sample in ipairs({ { 1, 136071 }, { 4, 136016 } }) do
             local f = CreateFrame("Frame", nil, frame)
             f:SetSize(110, 44)
+            f.party = true
             f:SetPoint("TOP", (i * 2 - 3) * 64, -4)
             UI.Fill(f, "BACKGROUND", 0.45, 0.82, 0.08, 0.5):SetAllPoints()
             local mark = markOf(f)
@@ -132,6 +137,7 @@ local function build()
             f:HookScript("OnShow", update)
         end
     end
+    for _, f in pairs(group.party) do f.party = true end
     if not InCombatLockdown() then
         for _, f in ipairs(buttons) do markOf(f) end
     end

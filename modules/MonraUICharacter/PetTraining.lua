@@ -41,28 +41,6 @@ end
 Pet.Str, Pet.Num = str, num
 
 ---------------------------------------------------------------------------
--- The trainer's type filters: all three on while our window reads the list, then back as the player had them
----------------------------------------------------------------------------
-local saved
-
-function Pet.ShowAll()
-    if saved or not (GetTrainerServiceTypeFilter and SetTrainerServiceTypeFilter) then return end
-    saved = {}
-    for _, filter in ipairs(FILTERS) do
-        saved[filter] = GetTrainerServiceTypeFilter(filter) and true or false
-        if not saved[filter] then SetTrainerServiceTypeFilter(filter, true) end
-    end
-end
-
-function Pet.RestoreFilters()
-    if not saved then return end
-    for _, filter in ipairs(FILTERS) do
-        if not saved[filter] then SetTrainerServiceTypeFilter(filter, false) end
-    end
-    saved = nil
-end
-
----------------------------------------------------------------------------
 -- The trainer's list
 ---------------------------------------------------------------------------
 local wildNames -- the game's name of a wild ability -> our key
@@ -105,23 +83,18 @@ local function service(index)
     }
 end
 
+-- The list holds only what the game window's filter lets through. We only read the filter: setting it from here would
+-- have the game redraw its window on our behalf, and its Train button could then be refused.
+local function shown(filter)
+    return not GetTrainerServiceTypeFilter or GetTrainerServiceTypeFilter(filter) and true or false
+end
+
 function Pet.Services()
     local list = {}
     for i = 1, num(GetNumTrainerServices()) do
         list[#list + 1] = service(i)
     end
     return list
-end
-
--- the list is re-read before it is bought from: its numbers move when the game filters or trains
-function Pet.Train(item)
-    for _, now in ipairs(Pet.Services()) do
-        if now.name == item.name and now.rank == item.rank and now.kind == "available" then
-            BuyTrainerService(now.index)
-            return true
-        end
-    end
-    return false
 end
 
 ---------------------------------------------------------------------------
@@ -370,11 +343,18 @@ local function sorted(services, free)
     return teach, values(later), values(known)
 end
 
+-- where a skill of the trainer's list stands for this pet
+function Pet.Group(item, free)
+    if item.kind == "used" then return "known" end
+    return item.kind == "available" and item.cost <= free and "now" or "later"
+end
+
 -- atTrainer: a pet trainer's window, not Beast Training
 function Pet.Read(atTrainer)
     local pet = Pet.Info()
     local services = Pet.Services()
-    local data = { pet = pet }
+    local data = { pet = pet, services = services, knownHidden = not shown("used") }
+    for _, filter in ipairs(FILTERS) do data.filtered = data.filtered or not shown(filter) end
     data.now, data.later, data.known = sorted(services, pet.free)
     local known = learnedByHunter(services, atTrainer)
     if not pet.family then

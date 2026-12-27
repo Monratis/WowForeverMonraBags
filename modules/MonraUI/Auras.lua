@@ -24,6 +24,20 @@ local CC = "HARMFUL|CROWD_CONTROL|INCLUDE_NAME_PLATE_ONLY"
 local MINE = "HARMFUL|PLAYER|INCLUDE_NAME_PLATE_ONLY"
 local BUFFS = "HELPFUL|INCLUDE_NAME_PLATE_ONLY"
 
+-- An effect of half an hour or more, like the bonus experience one, is nothing to act on: the corner by the map
+-- shows it, the unit frames do not. A time the game hides cannot be judged, so what was judged once is remembered.
+local LASTING = 1800
+local lasting = {}
+function Auras.Lasting(aura)
+    local id, duration = aura.auraInstanceID, aura.duration
+    if not UI.Secret(duration) and type(duration) == "number" then
+        local long = duration >= LASTING
+        if not UI.Secret(id) and id then lasting[id] = long or nil end
+        return long
+    end
+    return not UI.Secret(id) and id ~= nil and lasting[id] == true
+end
+
 local function iconSize(list, kind)
     return math.floor(list.size * SCALE[kind])
 end

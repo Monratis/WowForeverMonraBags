@@ -158,10 +158,10 @@ end
 ---------------------------------------------------------------------------
 local ICON = 30
 local LAYERS = {
-    { base = 8, keys = { "PADLTRIGGER" }, x = 20, y = -92 },
-    { base = 16, keys = { "PADRTRIGGER" }, x = 262, y = -92 },
-    { base = 0, keys = {}, x = 20, y = -212 },
-    { base = 24, keys = { "PADLTRIGGER", "PADRTRIGGER" }, x = 262, y = -212 },
+    { base = 8, keys = { "PADLTRIGGER" }, x = 20, y = -106 },
+    { base = 16, keys = { "PADRTRIGGER" }, x = 262, y = -106 },
+    { base = 0, keys = {}, x = 20, y = -226 },
+    { base = 24, keys = { "PADLTRIGGER", "PADRTRIGGER" }, x = 262, y = -226 },
 }
 local PLACE = { { -1, 0 }, { 0, 1 }, { 1, 0 }, { 0, -1 } }
 
@@ -170,18 +170,10 @@ local function glyph(key, size)
     return key
 end
 
-local function textButton(parent, label, width, onClick)
-    local b = CreateFrame("Button", nil, parent)
-    b:SetSize(width, 30)
-    UI.Fill(b, "BACKGROUND", UI.STYLE.field, 1):SetAllPoints()
-    UI.Border(b)
-    local hover = b:CreateTexture(nil, "HIGHLIGHT")
-    hover:SetAllPoints()
-    hover:SetColorTexture(1, 1, 1, 0.08)
-    b.text = UI.Font(b, 12, "CENTER")
-    b.text:SetPoint("CENTER", 8, 0)
-    b.text:SetText(label)
-    b:SetScript("OnClick", onClick)
+local function textButton(parent, label, width, onClick, main)
+    local b = UI.Painted.button(parent, 0, 0, width, 30, label, { click = onClick, main = main, size = 12 })
+    b:ClearAllPoints()
+    b.words:SetPoint("CENTER", 8, 0)
     return b
 end
 
@@ -190,12 +182,13 @@ local window
 local function cell(parent)
     local c = CreateFrame("Frame", nil, parent)
     c:SetSize(ICON, ICON)
-    UI.Fill(c, "BACKGROUND", UI.STYLE.field, 1):SetAllPoints()
+    local glow
+    glow, c.edge = UI.Shell.slot(c)
+    glow:Hide()
     c.icon = c:CreateTexture(nil, "ARTWORK")
     c.icon:SetPoint("TOPLEFT", 2, -2)
     c.icon:SetPoint("BOTTOMRIGHT", -2, 2)
     c.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-    c.edges = UI.Border(c)
     return c
 end
 
@@ -204,40 +197,41 @@ local function paint(replace)
     for id, c in pairs(window.cells) do
         local what = plan.slots[id]
         c.icon:SetTexture(what and what.icon or nil)
-        for _, edge in ipairs(c.edges) do
-            if plan.new[id] then UI.Paint(edge, UI.STYLE.accent) else edge:SetColorTexture(0, 0, 0, 1) end
+        if plan.new[id] then
+            c.edge:SetVertexColor(1, 0.93, 0.73, 1)
+        else
+            c.edge:SetVertexColor(0.91, 0.76, 0.38, 0.25)
         end
     end
     local text = ("%d to add (framed)"):format(plan.added)
     if plan.there > 0 then text = text .. (", %d already there"):format(plan.there) end
     if plan.over > 0 then text = text .. (", %d do not fit"):format(plan.over) end
     window.status:SetText(text)
-    window.page:SetText(("Keyboard bars > gamepad page %d. Change the page or your form for another set."):format(plan.page))
+    window.pageLine:SetText(("Keyboard bars > gamepad page %d. Change page or form for another set."):format(plan.page))
     window.undo:SetAlpha(undo and 1 or 0.4)
 end
 
 local function build()
     local f = CreateFrame("Frame", "MonraUIPadCopy", UIParent)
     window = f
-    f:SetSize(504, 380)
+    f:SetSize(504, 394)
     f:SetPoint("CENTER", 0, 60)
     f:SetFrameStrata("DIALOG")
     f:SetToplevel(true)
     f:EnableMouse(true)
     f:SetClampedToScreen(true)
-    UI.Fill(f, "BACKGROUND", UI.STYLE.bg, 0.97):SetAllPoints()
-    UI.Border(f)
-    local title = UI.Font(f, 16)
-    title:SetPoint("TOPLEFT", 20, -14)
-    title:SetText("Skills to the gamepad")
-    f.page = UI.Font(f, 11)
-    f.page:SetPoint("TOPLEFT", 20, -40)
+    local P, Shell = UI.Painted, UI.Shell
+    Shell.head(f, 504, "pad")
+    f.title:SetText("Skills to the gamepad")
+    f.pageLine = f.sub
     f.status = UI.Font(f, 12)
     f.status:SetPoint("BOTTOMLEFT", 20, 58)
 
     f.cells = {}
     for _, layer in ipairs(LAYERS) do
-        local label = UI.Font(f, 12)
+        Shell.ground(f, layer.x - 6, -layer.y - 32, 228, 108)
+        Shell.img(f, "brush.tga", layer.x, -layer.y - 28, 150, 17, Shell.BRUSH, 0.6, "BORDER")
+        local label = P.words(f, 12, P.CREAM, true)
         label:SetPoint("TOPLEFT", layer.x, layer.y + 26)
         local names = {}
         for _, key in ipairs(layer.keys) do names[#names + 1] = glyph(key, 22) end
@@ -254,7 +248,7 @@ local function build()
     local function add() Copy.Apply(false) paint(false) end
     local function replace() Copy.Apply(true) paint(false) end
     local function back() Copy.Undo() paint(false) end
-    f.add = textButton(f, "Add to empty slots", 160, add)
+    f.add = textButton(f, "Add to empty slots", 160, add, true)
     f.add:SetPoint("BOTTOMLEFT", 20, 16)
     f.replace = textButton(f, "Replace all", 112, replace)
     f.replace:SetPoint("LEFT", f.add, "RIGHT", 6, 0)
@@ -263,8 +257,8 @@ local function build()
     f.close = textButton(f, "Close", 88, function() f:Hide() end)
     f.close:SetPoint("LEFT", f.undo, "RIGHT", 6, 0)
     -- "replace all" shows what it would do before it is pressed
-    f.replace:SetScript("OnEnter", function() paint(true) end)
-    f.replace:SetScript("OnLeave", function() paint(false) end)
+    f.replace:HookScript("OnEnter", function() paint(true) end)
+    f.replace:HookScript("OnLeave", function() paint(false) end)
 
     f:SetScript("OnShow", function()
         local pad = MonraGamepad and MonraGamepad.IsGamepadStyle() or false

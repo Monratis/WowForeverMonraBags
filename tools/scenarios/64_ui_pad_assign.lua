@@ -31,6 +31,11 @@ end
 local db = {}
 local UI = { STYLE = {}, DB = function() return db end, Say = function(msg) _G.padSaid = msg end,
     Fill = widget, Font = widget, Border = function() return {} end }
+-- the painted pieces the panel is drawn with: art only
+UI.Painted = { slice = widget, fade = function() end, words = widget,
+    button = function() local b = widget() b.words = widget() return b end }
+UI.Shell = { ROUND = "round", ground = widget, img = widget, slot = function() return widget(), widget() end,
+    head = function(window) window.title, window.sub = widget(), widget() end }
 local cursor, slots, combat = nil, {}, false
 local stateDrivers, clearedOverrides = {}, 0
 local named = {}

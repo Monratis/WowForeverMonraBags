@@ -420,7 +420,8 @@ local function paint()
     end
     for _, chip in ipairs(panel.chips) do
         local on = chip.base == base
-        chip.back:SetColorTexture(1, 0.78, 0.35, on and 0.3 or 0.06)
+        chip.light:SetShown(on)
+        chip.edge:SetVertexColor(0.91, 0.76, 0.38, on and 0.85 or 0.3)
         chip.text:SetAlpha(on and 1 or 0.45)
     end
     if placed then
@@ -532,15 +533,11 @@ end
 local function cell(parent, i)
     local c = CreateFrame("Button", nil, parent)
     c:SetSize(SLOT, SLOT)
-    c.glow = UI.Fill(c, "BACKGROUND", 1, 0.8, 0.3, 1)
-    c.glow:SetPoint("TOPLEFT", -5, 5)
-    c.glow:SetPoint("BOTTOMRIGHT", 5, -5)
-    UI.Fill(c, "BORDER", 0.17, 0.18, 0.21, 1):SetAllPoints()
+    c.glow = UI.Shell.slot(c)
     c.icon = c:CreateTexture(nil, "ARTWORK")
     c.icon:SetPoint("TOPLEFT", 3, -3)
     c.icon:SetPoint("BOTTOMRIGHT", -3, 3)
     c.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-    UI.Border(c)
     -- every place says which button it is: in the middle while empty, in the corner over a spell
     c.middle = UI.Font(c, 22, "CENTER")
     c.middle:SetPoint("CENTER")
@@ -577,18 +574,14 @@ local function build()
     f:SetClampedToScreen(true)
     f.padSkip = true -- the window underneath does not walk onto these places
     f.turnNo = 0
-    UI.Fill(f, "BACKGROUND", 0.04, 0.045, 0.06, 1):SetAllPoints()
-    UI.Border(f)
-
-    f.spell = f:CreateTexture(nil, "ARTWORK")
-    f.spell:SetSize(60, 60)
-    f.spell:SetPoint("TOPLEFT", 24, -20)
-    f.spell:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-    f.title = UI.Font(f, 24)
-    f.title:SetPoint("TOPLEFT", 98, -26)
-    local sub = UI.Font(f, 13)
-    sub:SetPoint("TOPLEFT", 99, -58)
-    sub:SetText("Choose the buttons that will cast this spell")
+    local P, Shell = UI.Painted, UI.Shell
+    Shell.head(f, 620, "picture")
+    f.spell = f:CreateTexture(nil, "BORDER", nil, 3)
+    f.spell:SetSize(46, 46)
+    f.spell:SetPoint("TOPLEFT", 10, -10)
+    f.spell:SetMask(Shell.ROUND)
+    f.sub:SetText("Choose the buttons that will cast this spell")
+    Shell.ground(f, 14, 148, 592, 236)
 
     f.chips = {}
     for n, layer in ipairs(LAYERS) do
@@ -596,8 +589,15 @@ local function build()
         chip:SetSize(137, 40)
         chip:SetPoint("TOPLEFT", 24 + (n - 1) * 145, -98)
         chip.base = layer.base
-        chip.back = UI.Fill(chip, "BACKGROUND", 1, 1, 1, 0.06)
-        chip.back:SetAllPoints()
+        local back = P.slice(chip, "box4.tga", 6, "BACKGROUND", -6)
+        back:SetAllPoints()
+        back:SetVertexColor(0.035, 0.038, 0.052, 0.8)
+        chip.light = chip:CreateTexture(nil, "BACKGROUND", nil, -5)
+        chip.light:SetPoint("TOPLEFT", 1, -1)
+        chip.light:SetPoint("BOTTOMRIGHT", -1, 1)
+        P.fade(chip.light, "HORIZONTAL", 0.46, 0.05)
+        chip.edge = P.slice(chip, "box4line.tga", 6, "BORDER", 0)
+        chip.edge:SetAllPoints()
         chip.text = UI.Font(chip, 15, "CENTER")
         chip.text:SetPoint("CENTER")
         local names = {}

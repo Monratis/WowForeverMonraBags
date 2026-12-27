@@ -100,7 +100,7 @@ local PINS = {
 local function about(place)
     if place.status == "here" then return place.name, "You are here." end
     if place.status ~= "open" then return place.name, place.why end
-    local time = place.time and ((place.measured and "" or "~") .. UI.Flight.Clock(place.time) .. "    ") or ""
+    local time = place.time and (UI.Flight.Clock(place.time) .. "    ") or ""
     local words = time .. Kit.Coins(place.price)
     if place.short then words = words .. "\n|cffff6055Not enough money|r" end
     return place.name, words
@@ -358,7 +358,7 @@ local places = {
                 local under = place.note
                 if open then
                     under = place.short and "|cffff6055Not enough money|r"
-                        or place.time and ((place.measured and "" or "~") .. UI.Flight.Clock(place.time)) or ""
+                        or place.time and (UI.Flight.Clock(place.time)) or ""
                 end
                 row.under:SetText(under)
             end,

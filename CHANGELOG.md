@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.2.1.105
+
+- A running tauren (Horde) or gnome (Alliance) leads the flight bar, and flight times no longer carry a "~".
+- NPC talk: a long text no longer cuts off the answers below it.
+- Pet training: our window now lies over the trainer's own, so Train works without an "action blocked" error. The skills stand in the game's order, under its filters.
+- Pet bar: skills can be dragged off and rearranged again, and right click turns auto-cast on and off.
+- Party and raid frames no longer show effects of 30 minutes or more (the bonus experience one among them), and the mark on party frames is smaller.
+- The "you will be removed from the instance" box is a small card with the countdown at the bottom.
+- Painted: the controller windows, ready check, stack split, colour picker, loot rolls, raid info, role poll, cinematic close and quick keybind.
+- With Who Won That on, its roll windows are left alone.
+- Restart the game after this update: it adds new files.
+
 ## 0.2.1.104
 
 - New Social window: narrow like the game's friends window, with the message of the day, last online, ready check, your own status and a side drawer for details.

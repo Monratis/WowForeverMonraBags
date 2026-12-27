@@ -1,5 +1,6 @@
 -- Our pet training window: the trainer's list sorted and advised on, wild ranks and their beasts from our data, and
--- the game's window stepped aside for the pet only.
+-- the game's window inside ours, which alone does the learning.
+local unpack = unpack or table.unpack
 local sim = require("modules")
 local widget = sim.widgets()
 
@@ -13,7 +14,7 @@ local offered = {
     { "Claw", "used", 4, 24, 0 },
     { "Cower", "available", 3, 25, 13 },
 }
-local filters = { available = true, unavailable = true, used = false }
+local filters = { available = true, unavailable = true, used = true }
 local function visible()
     local list = {}
     for _, s in ipairs(offered) do
@@ -23,7 +24,7 @@ local function visible()
 end
 
 local module, window
-local bought, closed, trainerType, npc, pad = {}, 0, 3, false, false
+local trainerType, npc, pad = 3, false, false
 local db, events = {}, {}
 
 local UI = sim.blank({
@@ -42,6 +43,8 @@ UI.Kit = {
     Window = function(opts)
         window = widget()
         window.shown, window.sub = false, widget()
+        window.GetWidth, window.GetHeight = function() return 760 end, function() return 620 end
+        window.close = widget()
         local pages, at = {}, 1
         for i, def in ipairs(opts.pages) do
             local page = widget()
@@ -91,12 +94,36 @@ end
 UI.Shell = { DIM = { 1, 1, 1 }, BRUSH = { 1, 1, 1 }, img = made, rule = made, ground = made, words = made,
     picked = made, section = section, dress = function() end }
 
-local theirs = widget()
-theirs.scale, theirs.alpha = 1, 1
-function theirs:GetScale() return self.scale end
-function theirs:SetScale(v) self.scale = v end
-function theirs:SetAlpha(v) self.alpha = v end
+-- the game's window: it may be faded, raised and two buttons moved, never hidden, resized or written to
+local function part(strata)
+    local p = widget()
+    p.strata, p.alpha, p.points = strata, 1, { { "BOTTOMRIGHT" } }
+    function p:GetFrameStrata() return self.strata end
+    function p:SetFrameStrata(v) self.strata = v end
+    function p:GetAlpha() return self.alpha end
+    function p:SetAlpha(v) self.alpha = v end
+    function p:GetNumPoints() return #self.points end
+    function p:GetPoint(i) return unpack(self.points[i]) end
+    function p:ClearAllPoints() self.points = {} end
+    function p:SetPoint(...) self.points[#self.points + 1] = { ... } end
+    function p:GetSize() return 80, 22 end
+    function p:GetScale() return 1 end
+    function p:GetHeight() return 330 end
+    function p:IsEnabled() return true end
+    function p:IsMouseOver() return false end
+    return p
+end
+local theirs = part("MEDIUM")
+theirs.ScrollBox, theirs.ScrollBar = part("HIGH"), part("HIGH")
+theirs.TrainButton, theirs.CloseButton = part("MEDIUM"), part("MEDIUM")
+local theirRow = part("HIGH")
+theirRow.buttonContext = "ButtonContext_TrainerUISkill"
+theirRow.shown, theirRow.GetID, theirRow.IsShown = true, function() return 1 end, function() return true end
+theirs.ScrollBox.ScrollTarget = { GetChildren = function() return theirRow end }
+theirs.SetPoint = function() error("their window is never moved") end
+theirs.Hide = function() error("their window is never hidden") end
 
+local selected = 4
 local names = { [16827] = "Claw", [17253] = "Bite", [23099] = "Dash", [1742] = "Cower" }
 local env = sim.environment({
     MonraUI = { UI = UI },
@@ -109,7 +136,8 @@ local env = sim.environment({
     C_Trainer = { GetTrainerType = function() return trainerType end },
     C_Timer = { After = function(_, fn) fn() end, NewTicker = function() return { Cancel = function() end } end },
     ClassTrainerFrame = theirs,
-    CloseTrainer = function() closed = closed + 1 end,
+    GetTrainerSelectionIndex = function() return selected end,
+    CloseTrainer = function() error("closing our helper ends nothing") end,
     GetNumTrainerServices = function() return #visible() end,
     GetTrainerServiceInfo = function(i)
         local s = visible()[i]
@@ -118,8 +146,8 @@ local env = sim.environment({
     GetTrainerServiceCost = function(i) return visible()[i][5] end,
     GetTrainerServiceDescription = function() return "What it does." end,
     GetTrainerServiceTypeFilter = function(f) return filters[f] end,
-    SetTrainerServiceTypeFilter = function(f, on) filters[f] = on end,
-    BuyTrainerService = function(i) bought[#bought + 1] = visible()[i] end,
+    SetTrainerServiceTypeFilter = function() error("the filter is the player's to set") end,
+    BuyTrainerService = function() error("protected: the game alone may call it") end,
     UnitExists = function(unit) return unit == "pet" or npc end,
     UnitName = function(unit) return unit == "pet" and "Broken Tooth" or "Hunter" end,
     UnitLevel = function(unit) return unit == "pet" and 37 or 38 end,
@@ -147,6 +175,7 @@ sim.load("modules/MonraUICharacter/PetData.lua", env)
 sim.load("modules/MonraUICharacter/PetTraining.lua", env)
 sim.load("modules/MonraUICharacter/PetTrack.lua", env)
 sim.load("modules/MonraUICharacter/PetBeasts.lua", env)
+sim.load("modules/MonraUICharacter/PetGameWindow.lua", env)
 sim.load("modules/MonraUICharacter/PetWindow.lua", env)
 local Pet = UI.PetTraining
 
@@ -163,8 +192,7 @@ for _, beast in ipairs(UI.PetBeasts) do
     end
 end
 
--- the list is read with all filters on, and they go back afterwards
-Pet.ShowAll()
+-- the list as the game window's filter shows it
 local data = Pet.Read(false)
 assert(row(data.known, "Growl").rank == 4, "what the pet has, though the player had it filtered out")
 assert(row(data.now, "Great Stamina").petRank == 2 and #data.now == 3, "three to teach now")
@@ -175,8 +203,11 @@ assert(row(data.wild, "Dash").rank == 1 and row(data.wild, "Bite").rank == 5, "o
 assert(row(data.wild, "Cower").rank == 4, "above what the trainer's list has, the next rank is still in the wild")
 assert(not row(data.wild, "Claw 4") and not row(data.wild, "Growl"), "what the trainer teaches is not tamed for")
 assert(not row(data.wild, "Charge"), "only boars charge")
-Pet.RestoreFilters()
-assert(filters.used == false and filters.available == true, "the player's filters are back")
+assert(not data.filtered and not data.knownHidden)
+filters.used = false
+local hidden = Pet.Read(false)
+assert(hidden.filtered and hidden.knownHidden and #hidden.known == 0, "what the filter hides is told")
+filters.used = true
 
 -- advice: within the free points, the rest kept for what comes later
 local picks, save, left = Pet.Suggest(data, "damage")
@@ -224,12 +255,26 @@ local function fire(event) frame.scripts.OnEvent(frame, event) end
 
 fire("TRAINER_SHOW")
 local page = window.page
-assert(window.shown and theirs.alpha == 0 and theirs.scale < 0.01, "ours stands for the game's")
-assert(filters.used, "the whole list is read")
-assert(page.picked.name == "Great Stamina" and page.picked.group == "now", "the first one advised is picked")
-assert(page.teach.off == false, "and can be taught")
-page.teach.click()
-assert(bought[1][1] == page.picked.name and bought[1][3] == page.picked.rank, "the picked one is bought")
+assert(window.shown, "ours opens over the game's")
+assert(theirs.strata == "HIGH" and theirs.alpha == 0, "theirs unseen under ours, its buttons still clicked")
+assert(theirs.TrainButton.points[1][2] == window, "their Train button lies where ours is painted")
+page.scripts.OnUpdate(page)
+local painted = page.look.rows[1]
+assert(painted and painted.name.words == "Growl" and painted.under.words == "on your pet", "our row over theirs")
+assert(page.detail.name.words == "Great Stamina", "what is picked in their list is told about")
+selected = 5
+page.scripts.OnUpdate(page)
+assert(page.detail.name.words == "Natural Armor", "and follows their pick")
+assert(page.picked == page.list.items[1] and page.picked.wild, "the first wild rank has its beasts")
+filters.used = false
+window:Refresh()
+assert(page.hint.words:find("Used"), "what the filter keeps from us is told")
+filters.used = true
+page.scripts.OnHide(page)
+assert(theirs.strata == "LOW" and theirs.ScrollBox.strata == "LOW", "another page covers theirs")
+assert(theirs.CloseButton.strata == "HIGH", "their cross still closes the trainer")
+window:Refresh()
+assert(theirs.strata == "HIGH")
 
 window:Go("beasts")
 local beasts = window.beasts
@@ -256,22 +301,23 @@ assert(beasts.detail.track.label == "Stop tracking", "the button says what it wi
 print("PASS tracking a beast")
 
 window:Hide()
-assert(closed == 1 and theirs.alpha == 1 and theirs.scale == 1 and not filters.used, "closing ends the visit")
-
+assert(theirs.strata == "MEDIUM" and theirs.alpha == 1 and theirs.ScrollBox.strata == "HIGH", "all given back")
+assert(theirs.TrainButton.points[1][1] == "BOTTOMRIGHT", "and its Train button is back in its place")
 fire("TRAINER_SHOW")
+assert(window.shown)
 fire("TRAINER_CLOSED")
-assert(not window.shown and closed == 1 and theirs.alpha == 1 and not filters.used, "the game closed it")
+assert(not window.shown, "the game closed the trainer")
 
 trainerType = 0
 fire("TRAINER_SHOW")
-assert(not window.shown and theirs.alpha == 1 and filters.used == false, "a class trainer keeps the game's window")
+assert(not window.shown, "nothing of ours at a class trainer")
 
 trainerType, pad = 3, true
 fire("TRAINER_SHOW")
-assert(not window.shown and theirs.alpha == 1, "with a controller the game's window stays")
+assert(not window.shown, "with a controller the game's window stays alone")
 -- no pet out: the game's window stays
 pad = false
 env.UnitExists = function(unit) return unit ~= "pet" end
 fire("TRAINER_SHOW")
-assert(not window.shown and theirs.alpha == 1, "nothing of ours to show without a pet")
+assert(not window.shown, "nothing of ours to show without a pet")
 print("PASS pet training window")

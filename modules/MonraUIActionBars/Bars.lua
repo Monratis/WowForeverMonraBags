@@ -467,6 +467,19 @@ local function smallBar(key, name, list, kind, count, command)
             b.autoCast:SetAllPoints(b.icon)
             b.autoCast:SetFrameLevel(b:GetFrameLevel() + 3)
             b.autoCast:Hide()
+            -- right click switches auto-cast: the game's own (hidden) button does it, securely, in a fight too
+            b:SetAttribute("*type2", "click")
+            b:SetAttribute("*clickbutton2", _G["PetActionButton" .. i])
+            b:SetAttribute("shift-type1", "") -- shift-drag moves the spell and casts nothing
+            b:RegisterForDrag("LeftButton", "RightButton")
+            b:SetScript("OnDragStart", function()
+                if InCombatLockdown() then return end
+                if GetCVarBool("lockActionBars") and not IsModifiedClick("PICKUPACTION") then return end
+                PickupPetAction(i)
+            end)
+            b:SetScript("OnReceiveDrag", function()
+                if not InCombatLockdown() and GetCursorInfo() == "petaction" then PickupPetAction(i) end
+            end)
         end
         -- the game's own (hidden) button: casting the form's spell would never take the form off again
         if kind == "click" then b:SetAttribute("clickbutton", _G["StanceButton" .. i]) end

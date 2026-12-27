@@ -19,7 +19,7 @@ end
 
 -- The box itself: a dark painted panel with brushed edges, and behind the buttons a shaded band under a thin gold
 -- line that runs out to both sides.
-local painted = setmetatable({}, { __mode = "k" }) -- popup -> true
+local painted = setmetatable({}, { __mode = "k" }) -- popup -> the regions of its big panel
 local function layer(frame, sub, file)
     local t = frame:CreateTexture(nil, "BACKGROUND", nil, sub)
     Skin.Ours[t] = true
@@ -45,15 +45,17 @@ local function paint(frame)
     end
     if frame.Separator then hide(frame.Separator) end
     if painted[frame] then return end
-    painted[frame] = true
     local panel = layer(frame, -6, MEDIA .. "popup.tga")
     panel:SetPoint("TOPLEFT", -8, 6)
     panel:SetPoint("BOTTOMRIGHT", 8, -6)
+    painted[frame] = { panel }
     local row = frame.ButtonContainer
     if not row then return end
     local shade = fading(frame, -5, 40, 0, 0, 0, 0.5)
     local line = fading(frame, -4, 1, GOLD[1], GOLD[2], GOLD[3], 0.75)
     for side, t in pairs(shade) do
+        table.insert(painted[frame], t)
+        table.insert(painted[frame], line[side])
         local far = side == "LEFT" and "RIGHT" or "LEFT"
         t:SetPoint(side, frame, side, side == "LEFT" and 6 or -6, 0)
         t:SetPoint(far, frame, "CENTER")
@@ -170,9 +172,64 @@ local function buttons(frame)
     end
 end
 
+-- "You will be removed from the instance" needs no big box: a small card at the top of the popup says why, and the
+-- seconds count down at its bottom. The game keeps rewriting and resizing its own box, so that one is only blanked.
+local cards = setmetatable({}, { __mode = "k" }) -- popup -> its card
+
+local function blank(frame, yes)
+    frame.Text:SetAlpha(yes and 0 or 1)
+    for _, region in ipairs(painted[frame]) do region:SetShown(not yes) end
+end
+
+local function words(parent, font, color, point, y)
+    local text = parent:CreateFontString(nil, "OVERLAY", font)
+    text:SetPoint(point, 0, y)
+    text:SetWidth(280)
+    UI.Color(text, color)
+    return text
+end
+
+local function newCard(frame)
+    local card = CreateFrame("Frame", nil, frame)
+    card:SetSize(310, 92)
+    card:SetPoint("TOP")
+    local panel = layer(card, -6, MEDIA .. "popup.tga")
+    panel:SetPoint("TOPLEFT", -8, 6)
+    panel:SetPoint("BOTTOMRIGHT", 8, -6)
+    local why = words(card, "GameFontHighlight", LIGHT, "TOP", -12)
+    -- the first sentence of the game's own line, in the player's language; the rest of it is the countdown
+    why:SetText((INSTANCE_BOOT_TIMER or ""):match("^(.-%.)") or "You are not in this instance's group.")
+    words(card, "GameFontNormalSmall", STYLE.dim, "BOTTOM", 34):SetText("Teleport to the graveyard in")
+    card.count = words(card, "GameFontNormalHuge", GOLD, "BOTTOM", 9)
+    card:SetScript("OnUpdate", function(self)
+        if frame.which ~= "INSTANCE_BOOT" then
+            -- the game has given this popup to another question
+            self:Hide()
+            blank(frame, false)
+            return
+        end
+        self.count:SetFormattedText("%d s", math.ceil(frame.timeleft or 0))
+    end)
+    return card
+end
+
+local function boot(frame)
+    local card = cards[frame]
+    if frame.which == "INSTANCE_BOOT" then
+        card = card or newCard(frame)
+        cards[frame] = card
+        card:Show()
+        blank(frame, true)
+    elseif card and card:IsShown() then
+        card:Hide()
+        blank(frame, false)
+    end
+end
+
 local function dress(frame)
     if not frame then return end
     paint(frame)
+    boot(frame)
     -- hierarchy: the message in the light lettering, the question gold, the small print dim
     ink(frame.Text, LIGHT)
     ink(frame.ConfirmText, STYLE.heading)

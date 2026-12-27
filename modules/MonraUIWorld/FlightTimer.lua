@@ -8,6 +8,10 @@ local Flight = {}
 UI.Flight = Flight
 
 local WIDTH = 320
+-- who runs at the end of the filled part: a tauren or a gnome, drawn smaller. (NPC looks: those carry their skin and
+-- clothes, a player race's own display comes out white)
+local RUNNERS = { Horde = { display = 2084, size = 48 }, Alliance = { display = 1832, size = 38 } }
+local RUN = 5 -- the run animation
 local SPEED = 30.4 -- yards a second on a flight
 local TAKEOFF_WAIT = 10 -- seconds: a flight that has not begun by then was refused
 local bar, ride, clock
@@ -67,7 +71,7 @@ end
 
 local function build()
     local f = CreateFrame("Frame", "MonraFlightBar", UIParent)
-    f:SetSize(WIDTH, 46)
+    f:SetSize(WIDTH, 78)
     f:SetFrameStrata("MEDIUM")
     f:SetClampedToScreen(true)
     f:SetMovable(true)
@@ -99,9 +103,22 @@ local function build()
     Kit.Fade(f.fill, "HORIZONTAL", Kit.GOLD[1], Kit.GOLD[2], Kit.GOLD[3], 0.55, 1)
     f.fill:SetPoint("TOPLEFT", track)
     f.fill:SetPoint("BOTTOMLEFT", track)
-    f.spark = tex(f, "OVERLAY", 0, 1, 0.93, 0.73, 1)
-    f.spark:SetSize(2, 10)
-    f.spark:SetPoint("CENTER", f.fill, "RIGHT")
+    local who = RUNNERS[UnitFactionGroup("player")] or RUNNERS.Alliance
+    local runner = CreateFrame("PlayerModel", nil, f)
+    runner:SetSize(who.size, who.size)
+    runner:SetPoint("BOTTOM", f.fill, "RIGHT", 0, -6)
+    local function run()
+        runner:SetFacing(math.pi / 2) -- side on, heading the way the bar fills
+        runner:SetAnimation(RUN)
+    end
+    -- (the game loads a model when it pleases and forgets its pose while it is hidden)
+    runner:SetScript("OnModelLoaded", run)
+    runner:SetScript("OnShow", function()
+        runner:SetDisplayInfo(who.display)
+        run()
+    end)
+    runner:Hide()
+    f.runner = runner
     f:Hide()
     return f
 end
@@ -114,7 +131,7 @@ local function draw(elapsed)
         local left = ride.time - elapsed
         part = math.min(1, elapsed / ride.time)
         -- a guess says so; one that ran out stays at "landing"
-        bar.left:SetText(left <= 0 and "landing" or (ride.measured and "" or "~") .. Flight.Clock(left))
+        bar.left:SetText(left <= 0 and "landing" or Flight.Clock(left))
         color(bar.left, ride.measured and Kit.TEXT or Kit.MUTED)
     else
         bar.left:SetText(Flight.Clock(elapsed))
@@ -122,7 +139,7 @@ local function draw(elapsed)
     end
     -- no length known yet: nothing to fill, the clock counts up
     bar.fill:SetShown(part ~= nil)
-    bar.spark:SetShown(part ~= nil)
+    bar.runner:SetShown(part ~= nil)
     if part then bar.fill:SetWidth(math.max(1, (WIDTH - 20) * part)) end
     bar:Show()
 end

@@ -167,20 +167,23 @@ end
 
 -- An aura's picture, stacks and time may be secret: they are only handed to widgets.
 local function updateAuras(row)
-    local unit, shown = row.unit, 0
+    local unit, shown, index = row.unit, 0, 0
     local get = C_UnitAuras and C_UnitAuras.GetAuraDataByIndex
     while get and shown < row.count and UnitExists(unit) do
-        local ok, aura = pcall(get, unit, shown + 1, row.filter)
+        index = index + 1
+        local ok, aura = pcall(get, unit, index, row.filter)
         if not ok or not aura then break end
-        shown = shown + 1
-        local icon = auraIcon(row, shown)
-        icon.texture:SetTexture(aura.icon)
-        local id = aura.auraInstanceID
-        local counted, count = pcall(C_UnitAuras.GetAuraApplicationDisplayCount, unit, id, 2)
-        if counted and type(count) ~= "nil" then icon.count:SetText(count) else icon.count:SetText("") end
-        local timed, duration = pcall(C_UnitAuras.GetAuraDuration, unit, id)
-        if timed and duration then icon.cooldown:SetCooldownFromDurationObject(duration) else icon.cooldown:Clear() end
-        icon:Show()
+        if not UI.Auras.Lasting(aura) then
+            shown = shown + 1
+            local icon = auraIcon(row, shown)
+            icon.texture:SetTexture(aura.icon)
+            local id = aura.auraInstanceID
+            local counted, count = pcall(C_UnitAuras.GetAuraApplicationDisplayCount, unit, id, 2)
+            if counted and type(count) ~= "nil" then icon.count:SetText(count) else icon.count:SetText("") end
+            local timed, duration = pcall(C_UnitAuras.GetAuraDuration, unit, id)
+            if timed and duration then icon.cooldown:SetCooldownFromDurationObject(duration) else icon.cooldown:Clear() end
+            icon:Show()
+        end
     end
     for i = shown + 1, #row.icons do row.icons[i]:Hide() end
 end

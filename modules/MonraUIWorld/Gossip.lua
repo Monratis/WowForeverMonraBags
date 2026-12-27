@@ -106,8 +106,9 @@ end
 local function fit(frame)
     local panel = frame.GreetingPanel
     local box, scroll = panel and panel.ScrollBox, panel and panel.ScrollBar
-    if not (box and box.ScrollTarget) then return end
-    local content = box.ScrollTarget:GetHeight()
+    if not (box and box.GetDerivedExtent) then return end
+    -- the length of the whole list, rows out of sight too (the list's own scroll target is only 1 high)
+    local content = box:GetDerivedExtent()
     if UI.Secret(content) or not content or content <= 0 then return end
     local room = math.min(math.max(content + 12, LEAST), FULL - HEAD - FOOT)
     local current = frame:GetHeight()
