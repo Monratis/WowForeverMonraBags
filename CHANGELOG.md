@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.1.97
+
+- Crafting window: a click on the trainer line leads to the nearest trainer of the profession even when no trainer's title says it teaches that far, and the next click is instant.
+- Crafting window: sorting and filtering by profit no longer prices every recipe again on each keystroke.
+
 ## 0.2.1.96
 
 - New crafting window: categories, search, filters and sorting; the profit of every craft at a vendor and at the auction house; where a recipe comes from, with a waypoint to the trainer, vendor, quest or monster; a place for other addons. The profession no longer shows twice.

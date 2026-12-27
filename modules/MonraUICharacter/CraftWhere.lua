@@ -102,27 +102,50 @@ local function trainerRank(title, stem)
     return title:find("Trainer", 1, true) and 2 or nil
 end
 
+-- the trainers of a profession: reading every NPC's title takes a moment, so it is done once
+local trainers = {}
+local function trainersOf(stem)
+    if trainers[stem] then return trainers[stem] end
+    local list = {}
+    for _, id in ipairs(db().Npc.GetAllIds() or {}) do
+        local rank = trainerRank(field("Npc", id, "subName"), stem)
+        if rank then list[#list + 1] = { id = id, rank = rank } end
+    end
+    if #list > 0 then trainers[stem] = list end
+    return list
+end
+
+-- the nearest of them on the player's side whose rank is at least the one needed
+local function nearest(list, needed, side)
+    local best, bestAway
+    for _, trainer in ipairs(list) do
+        local friend = trainer.rank >= needed and field("Npc", trainer.id, "friendlyToFaction")
+        if friend == side or friend == "AH" then
+            local map, x, y = spot(trainer.id)
+            local away = map and distance(map, x, y)
+            if map and (not best or away < bestAway) then
+                best, bestAway = { map = map, x = x, y = y, name = field("Npc", trainer.id, "name") or "Trainer" }, away
+            end
+        end
+    end
+    return best
+end
+
 -- the nearest trainer of the player's side who teaches that far into the profession
 function Where.Trainer(profession, skill)
-    local lib = db()
-    if not lib then return say("Install QuestieDB to be led there.") end
+    if not db() then return say("Install QuestieDB to be led there.") end
     -- "Leatherworking" and "Expert Leatherworker", "Alchemy" and "Alchemist"
     local stem = profession:gsub("ing$", ""):gsub("y$", "")
     local needed = skill > 225 and 4 or skill > 150 and 3 or skill > 75 and 2 or 1
     local side = UnitFactionGroup("player") == "Horde" and "H" or "A"
-    local best, bestAway
-    for _, id in ipairs(lib.Npc.GetAllIds() or {}) do
-        local rank = trainerRank(field("Npc", id, "subName"), stem)
-        local friend = rank and rank >= needed and field("Npc", id, "friendlyToFaction")
-        if friend == side or friend == "AH" then
-            local map, x, y = spot(id)
-            local away = map and distance(map, x, y)
-            if map and (not best or away < bestAway) then
-                best, bestAway = { map = map, x = x, y = y, name = field("Npc", id, "name") or "Trainer" }, away
-            end
-        end
+    local list = trainersOf(stem)
+    local best = nearest(list, needed, side)
+    if not best then
+        -- many titles name no rank ("Cooking Trainer"): the nearest of the profession, and say so
+        best = nearest(list, 0, side)
+        if not best then return say("No " .. profession .. " trainer found.") end
+        say("No trainer is known to teach skill " .. skill .. "; this is the nearest " .. profession .. " trainer.")
     end
-    if not best then return say("No " .. profession .. " trainer found for skill " .. skill .. ".") end
     go(best.map, best.x, best.y, best.name)
 end
 

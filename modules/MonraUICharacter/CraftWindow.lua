@@ -165,14 +165,17 @@ local function worth(id)
     return cost, vendor, auction
 end
 
--- the better of the two ways to sell, less the materials; false when that cannot be told
+-- the better of the two ways to sell, less the materials; false when that cannot be told. Kept for a while: every
+-- keystroke in the search redraws the list, and sorting by profit prices every recipe of the profession.
+local gains, KEEP = {}, 10
 local function profit(recipe)
-    if recipe.gain == nil then
-        local cost, vendor, auction = worth(recipe.id)
-        local sale = auction and vendor and math.max(auction, vendor) or auction or vendor
-        recipe.gain = cost and sale and sale - cost or false
-    end
-    return recipe.gain
+    local kept = gains[recipe.id]
+    if kept and GetTime() - kept.at < KEEP then return kept.gain end
+    local cost, vendor, auction = worth(recipe.id)
+    local sale = auction and vendor and math.max(auction, vendor) or auction or vendor
+    local gain = cost and sale and sale - cost or false
+    gains[recipe.id] = { gain = gain, at = GetTime() }
+    return gain
 end
 
 -- what each way of selling leaves; the better one is lit
@@ -582,7 +585,7 @@ local function detail(page, chosen)
         local short = math.max(0, item.need - item.have)
         if item.price then lacking = lacking + short * item.price elseif short > 0 then unpriced = true end
     end
-    local _, output = ingredients(id or 0)
+    local output = chosen and select(2, ingredients(id)) or 0
     if output > 0 then ids[output] = true end -- its vendor price arrives with the item's data
     page.reagentIDs = ids
     page.materials:Set(list)
@@ -756,6 +759,7 @@ local recipes = {
         itemInfo:SetScript("OnEvent", function(_, _, itemID)
             if craft and craft:IsShown() and not UI.Secret(itemID) and itemID
                 and page.reagentIDs and page.reagentIDs[itemID] then
+                wipe(gains) -- a price the list was waiting for
                 craft:Refresh()
             end
         end)
