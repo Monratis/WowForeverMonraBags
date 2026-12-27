@@ -257,8 +257,10 @@ local function Bind()
     local item = focused and IsItem(focused) and focused:GetName() or nil
     local holding = CursorHasItem() and true or false
     local typing = BagWindow.SearchHasFocus()
+    -- pin, junk and the other marking modes: the item buttons mark instead of picking up or using
+    local marking = ns.Select.IsActive()
     local key = (typing and "t" or "") .. (item or "") .. (holding and "+" or "") .. (besides and ">" or "") .. (menu:IsShown() and "m" or "")
-        .. (ShownExtra() and "x" or "") .. (Bank() and "b" or "") .. (InGuildBank(focused) and "g" or "")
+        .. (ShownExtra() and "x" or "") .. (Bank() and "b" or "") .. (InGuildBank(focused) and "g" or "") .. (marking and "s" or "")
     if key == bound then return end
     bound = key
     ClearOverrideBindings(owner)
@@ -267,8 +269,9 @@ local function Bind()
     end
     local noop = ClickOf("MonraBagPadNothing")
     local open = menu:IsShown()
-    SetOverrideBinding(owner, true, "PAD1", item and not open and ClickOf(item) or ClickOf("MonraBagPadConfirm"))
-    SetOverrideBinding(owner, true, "PAD3", item and not open and ClickOf(item, "RightButton")
+    local mark = item and not open and marking and ClickOf("MonraBagPadMark")
+    SetOverrideBinding(owner, true, "PAD1", mark or item and not open and ClickOf(item) or ClickOf("MonraBagPadConfirm"))
+    SetOverrideBinding(owner, true, "PAD3", mark or item and not open and ClickOf(item, "RightButton")
         or not open and InGuildBank(focused) and ClickOf("MonraBagPadTake") or noop)
     SetOverrideBinding(owner, true, "PAD4", item and ClickOf("MonraBagPadMenu") or noop)
     SetOverrideBinding(owner, true, "PADLSHOULDER", ClickOf("MonraBagPadPrevious"))
@@ -284,7 +287,7 @@ local function Bind()
     local bags = GameBags()
     local alone = asked and not (bags and bags:IsShown())
     SetOverrideBinding(owner, true, "PAD2",
-        (holding or open or ShownExtra() or Bank() or alone) and ClickOf("MonraBagPadCancel") or "OPENALLBAGS")
+        (holding or open or marking or ShownExtra() or Bank() or alone) and ClickOf("MonraBagPadCancel") or "OPENALLBAGS")
 end
 
 local function HideTooltip()
@@ -353,7 +356,7 @@ local function Actions(bag, slot, info)
         list[#list + 1] = { label = label, run = run, confirm = confirm }
     end
     local widget = focused
-    Add(L("pad_pin"), function() widget:Click("MiddleButton") end)
+    Add(L("pad_pin"), function() ns.Slots.TogglePinOf(widget) end)
     if (info.stackCount or 1) > 1 then
         -- left / right choose how many come off the stack
         local split
@@ -755,6 +758,7 @@ end)
 MakeButton("MonraBagPadTake", function()
     if focused and InGuildBank(focused) then focused:Click("RightButton") end
 end)
+MakeButton("MonraBagPadMark", function() ns.Select.ApplyToButton(focused) end)
 MakeButton("MonraBagPadMenu", function() if active then OpenMenu() end end)
 MakeButton("MonraBagPadPrevious", function() Jump(-1) end)
 MakeButton("MonraBagPadNext", function() Jump(1) end)
@@ -772,6 +776,8 @@ MakeButton("MonraBagPadCancel", function()
         ShowTooltip()
     elseif CursorHasItem() then
         ClearCursor()
+    elseif ns.Select.IsActive() then
+        ns.Select.ExitMode()
     elseif ShownExtra() then
         ShownExtra():Hide()
     elseif Bank() then

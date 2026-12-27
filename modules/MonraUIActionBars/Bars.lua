@@ -186,6 +186,7 @@ local function actionButton(name, header, slot, command)
     b:HookScript("OnAttributeChanged", function(self, attribute)
         if attribute == "action" then refresh(self) end
     end)
+    UI.Flyout.Attach(b)
     buttons[#buttons + 1] = b
     return b
 end
@@ -420,10 +421,13 @@ local pet, stance = {}, {}
 
 local function updatePet()
     for i, b in ipairs(pet) do
-        local name, texture, isToken, isActive = GetPetActionInfo(i)
+        local name, texture, isToken, isActive, autoAllowed, autoOn = GetPetActionInfo(i)
         if not UI.Secret(isToken) and isToken and not UI.Secret(texture) and texture then texture = _G[texture] end
         b.icon:SetTexture((not UI.Secret(name) and name) and texture or nil)
         Bars.SetActive(b, not UI.Secret(isActive) and isActive)
+        -- the game's own marks: corners on what may cast by itself, moving lights on what does
+        b.autoCast:SetShown(not UI.Secret(autoAllowed) and autoAllowed and true or false)
+        b.autoCast:ShowAutoCastEnabled(not UI.Secret(autoOn) and autoOn and true or false)
         local start, length = GetPetActionCooldown(i)
         if start and length and not UI.Secret(start) and not UI.Secret(length) then
             b.cooldown:SetCooldown(start, length)
@@ -457,7 +461,13 @@ local function smallBar(key, name, list, kind, count, command)
         lively(b)
         b:RegisterForClicks("AnyUp", "AnyDown")
         b:SetAttribute("type", kind)
-        if kind == "pet" then b:SetAttribute("action", i) end
+        if kind == "pet" then
+            b:SetAttribute("action", i)
+            b.autoCast = CreateFrame("Frame", nil, b, "AutoCastOverlayTemplate")
+            b.autoCast:SetAllPoints(b.icon)
+            b.autoCast:SetFrameLevel(b:GetFrameLevel() + 3)
+            b.autoCast:Hide()
+        end
         -- the game's own (hidden) button: casting the form's spell would never take the form off again
         if kind == "click" then b:SetAttribute("clickbutton", _G["StanceButton" .. i]) end
         b.command = command .. i

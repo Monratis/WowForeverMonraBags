@@ -109,6 +109,29 @@ assert(destroyed == 1, "another item in the slot is never destroyed")
 c.setItem(bag, slot, old)
 env.DeleteCursorItem, env.C_Container.PickupContainerItem, env.CursorHasItem = realDelete, realPickup, realHas
 env.GetCursorInfo = realInfo
+-- pin mode: A and X mark the item instead of picking it up or using it, and B ends the mode
+ns.Pad.Check()
+local standing = ns.Pad.Focused()
+local pinBag, pinSlot = standing:GetParent():GetID(), standing:GetID()
+local pinID = env.C_Container.GetContainerItemID(pinBag, pinSlot)
+ns.Select.EnterPinSelectMode()
+ns.Pad.Check()
+assert(Keys().PAD1 == "CLICK MonraBagPadMark:LeftButton" and Keys().PAD3 == Keys().PAD1, "A and X mark")
+assert(Keys().PAD2 == "CLICK MonraBagPadCancel:LeftButton", "B ends the mode")
+Press("MonraBagPadMark")
+assert(ns.IsItemPinned(nil, pinID), "the first press pins")
+ns.Pad.Check()
+-- the item moved to the pinned strip: mark it there (the simulator lays nothing out to walk to it)
+for _, frame in ipairs(c.frames) do
+    if (frame:GetName() or ""):find("^MonraBagItemBtn%d") and frame:GetID() == pinSlot
+        and frame:GetParent():GetID() == pinBag then ns.Select.ApplyToButton(frame) end
+    if not ns.IsItemPinned(nil, pinID) then break end
+end
+assert(not ns.IsItemPinned(nil, pinID), "the second press unpins")
+Press("MonraBagPadCancel")
+ns.Pad.Check()
+assert(not ns.Select.IsActive() and Keys().PAD1 ~= "CLICK MonraBagPadMark:LeftButton", "the mode is over")
+
 Press("MonraBagPadNext")
 Press("MonraBagPadPrevious")
 

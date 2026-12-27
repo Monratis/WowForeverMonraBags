@@ -370,14 +370,14 @@ end
 -- The single frames
 ---------------------------------------------------------------------------
 local SINGLE = {
-    { unit = "player", label = "Player", x = -260, w = 210, h = 52, power = 8, text = "percent", font = 14, auras = true,
+    { unit = "player", label = "Player", x = -260, w = 188, h = 52, power = 8, text = "percent", font = 14, auras = true,
         cast = 26, level = true },
-    { unit = "target", label = "Target", x = 260, w = 210, h = 52, power = 8, text = "percent", font = 14, cast = 18,
+    { unit = "target", label = "Target", x = 260, w = 188, h = 52, power = 8, text = "percent", font = 14, cast = 18,
         level = true, auras = true, right = true },
     -- under the target's cast bar, right side
     { unit = "targettarget", label = "Target of target", x = 305, y = -332, w = 120, h = 32, center = true },
     -- the player's frame in small, hanging under it until placed elsewhere
-    { unit = "pet", label = "Pet", x = -285, dy = -50, w = 150, h = 39, power = 5, text = "percent", font = 12,
+    { unit = "pet", label = "Pet", x = -285, dy = -50, w = 134, h = 39, power = 5, text = "percent", font = 12,
         under = "player" },
     -- right of the centre column, below the target's cast bar
     { unit = "focus", label = "Focus", x = 524, y = -308, w = 164, h = 38, power = 5, text = "percent", cast = 18 },
@@ -410,6 +410,14 @@ function Units.Settings(unit)
         for _, key in ipairs({ "player", "target" }) do
             local old = db.frames[key]
             if old and old.w == 260 then old.w = Units.SPECS[key].w end
+        end
+    end
+    -- once: a little narrower again; only a width still at the last default moves
+    if not db.slimmer then
+        db.slimmer = true
+        for key, width in pairs({ player = 210, target = 210, pet = 150 }) do
+            local old = db.frames[key]
+            if old and old.w == width then old.w = Units.SPECS[key].w end
         end
     end
     -- once: a pet frame nobody resized is the old plain strip; it takes the new small copy of the player's

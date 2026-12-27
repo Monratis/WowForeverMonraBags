@@ -446,6 +446,64 @@ end
 --  Strip default Blizzard rounded slot textures cleanly
 -------------------------------------------------------------------------------
 
+-- One "x" for all slots: it sits on the corner of the pinned item under the mouse.
+local _unpin
+
+local function HideUnpin(btn)
+    if _unpin and (not btn or _unpin.owner == btn) then
+        _unpin.owner = nil
+        _unpin:Hide()
+    end
+end
+
+local function UnpinCross()
+    if _unpin then return _unpin end
+    local b = CreateFrame("Button", nil, UIParent)
+    local bg = b:CreateTexture(nil, "BACKGROUND")
+    bg:SetAllPoints(b)
+    bg:SetColorTexture(0.55, 0.10, 0.08, 0.95)
+    local label = b:CreateFontString(nil, "OVERLAY")
+    label:SetPoint("CENTER", 0, 0)
+    b.label = label
+    b:SetScript("OnEnter", function(self)
+        if not GameTooltip then return end
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:SetText(ns.L("unpin_tip"))
+        GameTooltip:Show()
+    end)
+    b:SetScript("OnLeave", function(self)
+        if GameTooltip then GameTooltip:Hide() end
+        if not (self.owner and self.owner:IsMouseOver()) then HideUnpin() end
+    end)
+    b:SetScript("OnClick", function(self)
+        local owner = self.owner
+        HideUnpin()
+        if GameTooltip then GameTooltip:Hide() end
+        -- (only ever unpins: the slot may have been repainted with another item)
+        local meta = owner and _meta[owner]
+        if meta and meta.data and meta.data.pinned then Slots.TogglePinOf(owner) end
+    end)
+    b:Hide()
+    _unpin = b
+    return b
+end
+
+local function ShowUnpin(btn)
+    local meta = _meta[btn]
+    if not (meta and meta.data and meta.data.pinned) or meta.isReadOnly then return end
+    local b = UnpinCross()
+    local size = math.max(14, math.floor((meta._size or 36) * 0.42 + 0.5))
+    b.owner = btn
+    b:SetParent(meta.wrapper or btn)
+    b:SetFrameLevel(btn:GetFrameLevel() + 10)
+    b:SetSize(size, size)
+    b:ClearAllPoints()
+    b:SetPoint("TOPRIGHT", btn, "TOPRIGHT", 3, 3)
+    Theme.SetFont(b.label, size - 2, "OUTLINE")
+    b.label:SetText("×")
+    b:Show()
+end
+
 local function SkinBlizzardItemButton(btn)
     local m = Meta(btn)
     if m.skinned then return end
@@ -479,9 +537,14 @@ local function SkinBlizzardItemButton(btn)
         btn.Cooldown:SetPoint("BOTTOMRIGHT", btn, "BOTTOMRIGHT", -2, 2)
     end
 
+    -- The game's click handler treats every button but the left one as "use", so the middle button
+    -- must never be a click of this button: it pins from the mouse-up instead.
     if btn.RegisterForClicks then
-        btn:RegisterForClicks("LeftButtonUp", "RightButtonUp", "MiddleButtonUp")
+        btn:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     end
+    btn:HookScript("OnMouseUp", function(self, mouseBtn)
+        if mouseBtn == "MiddleButton" and self:IsMouseOver() then Slots.TogglePinOf(self) end
+    end)
 
     btn:HookScript("PreClick", function(self, mouseBtn)
         local meta = _meta[self]
@@ -513,19 +576,13 @@ local function SkinBlizzardItemButton(btn)
             Slots.BroadcastFlashFind(itemID)
             return
         end
-        if mouseBtn == "MiddleButton" and itemID then
-            local nowPinned = Data.TogglePin(meta.data and meta.data.itemLink, itemID)
-            if ns.BagWindow and ns.BagWindow.RefreshIfShown then ns.BagWindow.RefreshIfShown() end
-            if ns.BankWindow and ns.BankWindow.RefreshIfShown then ns.BankWindow.RefreshIfShown() end
-                if ns.GuildBankWindow and ns.GuildBankWindow.RefreshIfShown then ns.GuildBankWindow.RefreshIfShown() end
-            if nowPinned then
-                Slots.FlashPinFeedback(self, true)
-            end
-            return
-        end
     end)
 
+    btn:HookScript("OnLeave", function(self)
+        if _unpin and _unpin.owner == self and not _unpin:IsMouseOver() then HideUnpin() end
+    end)
     btn:HookScript("OnEnter", function(self)
+        ShowUnpin(self)
         local meta = _meta[self]
         if not meta or meta.isReadOnly or meta.bag == nil or meta.slot == nil then return end
         if C_NewItems and C_NewItems.IsNewItem and C_NewItems.RemoveNewItem and C_NewItems.IsNewItem(meta.bag, meta.slot) then
@@ -540,6 +597,18 @@ local function SkinBlizzardItemButton(btn)
     end)
 
     EnsureOverlay(btn)
+end
+
+-- Pins or unpins the item of a live slot, without clicking the slot.
+function Slots.TogglePinOf(btn)
+    local meta = _meta[btn]
+    local itemID = meta and meta.data and meta.data.info and meta.data.info.itemID
+    if not itemID then return end
+    local nowPinned = Data.TogglePin(meta.data.itemLink, itemID)
+    if ns.BagWindow and ns.BagWindow.RefreshIfShown then ns.BagWindow.RefreshIfShown() end
+    if ns.BankWindow and ns.BankWindow.RefreshIfShown then ns.BankWindow.RefreshIfShown() end
+    if ns.GuildBankWindow and ns.GuildBankWindow.RefreshIfShown then ns.GuildBankWindow.RefreshIfShown() end
+    if nowPinned then Slots.FlashPinFeedback(btn, true) end
 end
 
 function Slots.FlashPinFeedback(btn, pinned)
@@ -702,6 +771,7 @@ local function ClearSlotState(m)
 end
 
 local function HideReleasedButton(m, btn)
+    HideUnpin(btn)
     HideOverlayBadges(m)
     m.paintedBag, m.paintedSlot = nil, nil
     btn:SetAlpha(1)
@@ -1205,6 +1275,7 @@ function ApplyUpgradeArrows(btn, m)
 end
 
 function Slots.UpdateItemSlot(btn, data, opts)
+    if data and not data.pinned then HideUnpin(btn) end
     opts = opts or {}
     local m = Meta(btn)
     local ov = EnsureOverlay(btn)

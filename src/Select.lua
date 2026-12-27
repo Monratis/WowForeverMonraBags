@@ -151,6 +151,19 @@ local function ApplyActionToSlot(data)
     end
 end
 
+-- The pad's buttons never pass through the overlay, so they hand their slot over directly.
+function Selector.ApplyToButton(btn)
+    if _mode == "none" then return end
+    for _, scope in ipairs(SLOT_SCOPES) do
+        for _, entry in ipairs(_registeredSlots[scope]) do
+            if entry.btn == btn then
+                ApplyActionToSlot(entry.data)
+                return
+            end
+        end
+    end
+end
+
 -------------------------------------------------------------------------------
 --  Overlay banner & hover box
 -------------------------------------------------------------------------------
@@ -300,7 +313,7 @@ function Selector.EnterPinSelectMode()
     local ov = EnsureOverlay()
     _mode = "pin"
     _targetCatIdx = nil
-    SetBannerText(L("pin_hint"))
+    SetBannerText(L(ns.Pad and ns.Pad.IsActive() and "pad_pin_hint" or "pin_hint"))
     SetInsetBorderColor(_banner._border, Theme.Accent())
     ov:Show()
     NotifyRefresh()

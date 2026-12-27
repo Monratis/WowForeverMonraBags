@@ -46,7 +46,7 @@ local function spellIcon(id)
 end
 
 -- The skill a trainer asks for and the fee are not in the game's tables. Every visit to a trainer writes them down
--- (by recipe name); until then SkillUp Forever is asked, when it is installed.
+-- (by recipe name), over the bundled numbers.
 local function learnedAt()
     local db = UI.DB()
     db.trainerRecipes = db.trainerRecipes or {}
@@ -73,13 +73,6 @@ watch:SetScript("OnEvent", function()
     local ok, err = pcall(readTrainer)
     if not ok and geterrorhandler then geterrorhandler()(err) end
 end)
-
-local function trainerSkill(id)
-    local api = SkillUpForever and SkillUpForever.API
-    if not (api and api.RecipeRequirement) then return 0 end
-    local ok, need = pcall(api.RecipeRequirement, id)
-    return ok and need and number(need.skill, 0) or 0
-end
 
 -- What one of an item costs at its cheapest: bought, or made by a recipe of this profession the player knows.
 -- Returns the price and, when making it wins, the recipe. seen stops two recipes that make each other's material.
@@ -113,7 +106,6 @@ local function candidates(line)
             -- what a trainer showed this player beats the bundled numbers
             local told = learnedAt()[spellName(id)]
             if told then learn, fee = told.skill, told.fee
-            elseif learn == 0 then learn = trainerSkill(id)
             elseif taughtFee > 0 then fee = taughtFee end
         end
         local recipe = { id = id, learned = learned, learn = learn, yellow = yellow, grey = grey, needs = needs,
@@ -276,8 +268,7 @@ local levelling = {
             end,
             click = function(step)
                 if step.rank then
-                    local _, name = profession()
-                    return UI.CraftWhere.Trainer(name, step.rank + 1)
+                    return UI.CraftWhere.Trainer((profession()), step.rank + 1)
                 end
                 page.picked = step.recipe.id
                 h.refresh()

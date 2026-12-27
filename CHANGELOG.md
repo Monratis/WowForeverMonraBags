@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.2.1.102
+
+- Bags: pinned items show an "x" to unpin them. A middle-click pins or unpins without using or equipping the item, and with a gamepad A / X pin in pin mode.
+- Professions: a recipe whose materials you have can be made even where the game counts none (Mooncloth).
+- Professions: under "Needs and where to get it" each tool and place a recipe asks for has its own line, leading to the nearest one, a vendor or the recipe that makes it. What is missing is named over the buttons.
+- Professions: timed crafts show their cooldown, and you are told when one is ready again.
+- Professions: trainers, vendors, quests and drops come with the addon; SkillUp Forever and QuestieDB are no longer used. The "Game window" button is gone.
+- Action bars: teleport and portal flyouts work (they ended in a "blocked action" error).
+- Action bars: the pet bar shows which abilities are on auto cast.
+- Unit frames: player, target and pet are a little narrower (a width you set yourself stays).
+- Game menu: our look is there as soon as the menu opens.
+- The game's Options window keeps the game's own look, and our separate quest log window is gone.
+- Restart the game after this update: it adds new files.
+
 ## 0.2.1.101
 
 - Controller: the "Bags are full" window works with the pad as soon as it shows: X twice destroys, B keeps, left / right shows another item; A stays with the loot window, to pick the item up. Quick repeated presses of X do nothing, so "Loot All" cannot destroy an item.

@@ -1,5 +1,4 @@
--- Our own crafting window and pet stable (with "New look: character windows"). The game's professions window is one
--- button away, for what ours does not do (enchanting a chosen item, recrafting, orders).
+-- Our own crafting window and pet stable (with "New look: character windows").
 -- our own question boxes (Monra - Libraries), never the game's StaticPopup: it taints the game's dialogs
 local Popup = MonraPopup or { Dialogs = {}, Show = function()
     if DEFAULT_CHAT_FRAME then DEFAULT_CHAT_FRAME:AddMessage("Monra: please update Monra - Libraries.") end
@@ -10,8 +9,6 @@ local text, tex = Kit.Text, Kit.Tex
 local GOLD, TEXT, MUTED = Kit.GOLD, Kit.TEXT, Kit.MUTED
 
 local craft, stable
-local gameProfessions
-local useGameProfessions
 
 local function safeNum(val, fallback)
     if UI.Secret(val) or val == nil or type(val) ~= "number" then return fallback or 0 end
@@ -82,14 +79,6 @@ local FILTERS = {
 -- Auctionator or TSM has seen, or a vendor's when lower. Returns that and the auction price alone.
 local function priceOf(itemID) return UI.Shopping.Price(itemID) end
 
--- SkillUp Forever's public answers (recipes, skill levels, trainers, drops), when it is installed
-local function skillUp(method, id)
-    local api = SkillUpForever and SkillUpForever.API
-    if not (api and api[method] and id) then return nil end
-    local ok, value = pcall(api[method], id)
-    if ok then return value end
-end
-
 local function coins(amount)
     return (amount < 0 and "-" or "") .. Kit.Coins(math.abs(amount))
 end
@@ -104,7 +93,19 @@ local function itemLink(itemID)
     return link
 end
 
--- what a recipe takes and makes: from the game, or from SkillUp Forever for one the game does not describe
+-- the profession the game has open: 0 when it asked for its window without one (the professions key or button)
+local function openLine()
+    local base = C_TradeSkillUI.GetBaseProfessionInfo and C_TradeSkillUI.GetBaseProfessionInfo()
+    return base and safeNum(base.professionID, 0) or 0
+end
+
+-- our own data of a recipe of the open profession (CraftData.lua)
+local function craftData(line, id)
+    local lineData = UI.CraftData and UI.CraftData[line]
+    return lineData and id and lineData[id]
+end
+
+-- what a recipe takes and makes: from the game, or from our own data for one the game does not describe
 local function ingredients(id)
     local list, output, quantity = {}, 0, 1
     local schematic = C_TradeSkillUI.GetRecipeSchematic(id, false)
@@ -118,14 +119,31 @@ local function ingredients(id)
     if schematic then
         output, quantity = safeNum(schematic.outputItemID, 0), math.max(1, safeNum(schematic.quantityMin, 1))
     end
-    if #list == 0 then
-        local known = skillUp("Recipe", id)
-        for _, reagent in ipairs(known and known.reagents or {}) do
-            list[#list + 1] = { id = reagent.itemID, need = reagent.quantity }
-        end
-        if known and known.output then output, quantity = known.output.itemID, known.output.quantity end
+    local data = #list == 0 and craftData(openLine(), id)
+    if data then
+        for i = 1, #data[7], 2 do list[#list + 1] = { id = data[7][i], need = data[7][i + 1] } end
+        output, quantity = data[4], math.max(1, data[5])
     end
     return list, output, quantity
+end
+
+-- how many of a material a craft may use: the game's own count for crafting
+local function held(itemID)
+    if ItemUtil and ItemUtil.GetCraftingReagentCount then
+        return safeNum(ItemUtil.GetCraftingReagentCount(itemID), 0)
+    end
+    return safeNum(C_Item.GetItemCount(itemID, true), 0)
+end
+
+-- How many can be made. The game's numAvailable reads 0 for some recipes with every material in the bags
+-- (Mooncloth), so the materials are counted too, as the game's own window does.
+local function craftable(id, told)
+    local most
+    for _, item in ipairs(ingredients(id)) do
+        local fits = math.floor(held(item.id) / item.need)
+        most = most and math.min(most, fits) or fits
+    end
+    return math.max(told, most or 0)
 end
 
 -- materials for one craft, and what a vendor and the auction house (after its cut) pay for the result; nil for what
@@ -199,45 +217,39 @@ local function seasonal(id, output)
     return id >= 400000 and id < 1240000 and (output or 0) < 270000
 end
 
-local function craftData(line, id)
-    local lineData = UI.CraftData and UI.CraftData[line]
-    return lineData and id and lineData[id]
+-- seconds until a recipe can be made again, 0 when it can now
+local function cooling(id)
+    return id and C_TradeSkillUI.GetRecipeCooldown and safeNum(C_TradeSkillUI.GetRecipeCooldown(id), 0) or 0
 end
 
--- every recipe of the open profession: the learned ones, and the rest from the game, SkillUp Forever and our own data
+-- every recipe of the open profession: the learned ones, and the rest from the game and our own data
 local function allRecipes()
     local list, seen = {}, {}
-    local base = C_TradeSkillUI.GetBaseProfessionInfo and C_TradeSkillUI.GetBaseProfessionInfo()
-    local line = base and safeNum(base.professionID, 0) or 0
+    local line = openLine()
     local function add(id)
         if seen[id] then return end
         seen[id] = true
         local info = C_TradeSkillUI.GetRecipeInfo(id)
-        local known = skillUp("Recipe", id)
         local data = craftData(line, id)
-        local output = known and known.output and known.output.itemID or data and data[4]
+        local output = data and data[4]
         local name = safeStr(info and info.name, "")
         if name == "" and C_Spell and C_Spell.GetSpellName then name = safeStr(C_Spell.GetSpellName(id), "") end
         if name == "" then return end
         local learned = info and info.learned and true or false
         if not learned and seasonal(id, output or select(2, ingredients(id))) then return end
         local group, order = category(info, output)
-        local need = skillUp("RecipeRequirement", id)
         list[#list + 1] = {
             id = id, name = name, learned = learned, category = group, order = order,
             icon = info and info.icon or (C_Spell and C_Spell.GetSpellTexture and C_Spell.GetSpellTexture(id)),
-            can = learned and safeNum(info.numAvailable, 0) or 0,
+            can = learned and craftable(id, safeNum(info.numAvailable, 0)) or 0,
             difficulty = learned and safeNum(info.relativeDifficulty, -1) or -1,
             favorite = info and info.favorite and true or false,
-            skill = need and need.skill or data and data[1] > 0 and data[1] or nil,
+            skill = data and data[1] > 0 and data[1] or nil,
         }
     end
     local every = C_TradeSkillUI.GetAllRecipeIDs or C_TradeSkillUI.GetFilteredRecipeIDs
     for _, id in ipairs(every() or {}) do add(id) end
-    if line > 0 then
-        for _, id in ipairs(skillUp("Recipes", line) or {}) do add(id) end
-        for id in pairs(UI.CraftData and UI.CraftData[line] or {}) do add(id) end
-    end
+    for id in pairs(UI.CraftData and UI.CraftData[line] or {}) do add(id) end
     return list
 end
 
@@ -339,52 +351,133 @@ local function sellsFor(itemID)
 end
 
 local KNOWN = { 0.45, 0.85, 0.45 }
--- where a recipe comes from: the game's own words, then trainer, pattern, vendors, quests and drops
-local function sources(recipe)
+-- what the game says a craft asks for: { name, met, type }, only those with a name
+local function asked(id)
+    local list = {}
+    if not (id and C_TradeSkillUI.GetRecipeRequirements) then return list end
+    for _, need in ipairs(C_TradeSkillUI.GetRecipeRequirements(id) or {}) do
+        local name = safeStr(need.name, "")
+        if name ~= "" then list[#list + 1] = { name = name, met = need.met and true or false, type = need.type } end
+    end
+    return list
+end
+
+-- the tools and places a craft asks for, as the game tells them: the missing ones in red
+local function requirements(id)
+    local words = {}
+    for _, need in ipairs(asked(id)) do
+        words[#words + 1] = (need.met and "|cff73d973" or "|cffd96a5a") .. need.name .. "|r"
+    end
+    return #words > 0 and "Needs: " .. table.concat(words, ", ") or ""
+end
+
+local MET, UNMET = { 0.45, 0.85, 0.45 }, { 0.85, 0.42, 0.35 }
+-- the names of the places, for when the game gives none
+local PLACES = { [1] = "Anvil", [3] = "Forge", [4] = "Cooking Fire", [543] = "Black Forge", [623] = "Black Anvil",
+    [663] = "Alchemy Lab", [883] = "Moonwell", [1362] = "Icebellow Anvil" }
+local COOKING_FIRE = 4
+
+-- a row for each place and tool a recipe asks for, and how to get what is missing. pick(recipeID) shows the recipe
+-- that makes it.
+local function needs(recipe, add, pick)
+    local where, data = UI.CraftWhere, UI.CraftNeeds and UI.CraftNeeds[recipe.id]
+    local told = asked(recipe.id)
+    local function take(match)
+        for i, need in ipairs(told) do
+            if match(need) then return table.remove(told, i) end
+        end
+    end
+    local function row(name, met, words, go)
+        add("Needs " .. name .. (words ~= "" and ": " .. words or ""), go, met and MET or met == false and UNMET or nil)
+    end
+    -- the recipe of this profession that makes a thing, by the item or by its name
+    local function maker(itemID, name)
+        for spell, made in pairs(UI.CraftData and UI.CraftData[openLine()] or {}) do
+            if spell ~= recipe.id and (itemID and made[4] == itemID
+                or not itemID and C_Spell and C_Spell.GetSpellName and C_Spell.GetSpellName(spell) == name) then
+                return function() pick(spell) end
+            end
+        end
+    end
+    for i = 2, data and #data or 1 do
+        local item = data[i]
+        local name = itemName(item)
+        local game = take(function(need) return need.name == name end)
+        local met = game and game.met or safeNum(C_Item.GetItemCount(item), 0) > 0
+        local words, go = "you have it", nil
+        if not met then
+            if safeNum(C_Item.GetItemCount(item, true), 0) > 0 then
+                words = "it is in your bank"
+            elseif UI.CraftToolVendors and UI.CraftToolVendors[item] then
+                words, go = "buy it from a vendor", function() where.Vendor(item) end
+            else
+                go = maker(item)
+                words = go and "make it: click for the recipe" or "you do not have it"
+            end
+        end
+        row(name, met, words, go)
+    end
+    local focus = data and data[1] or 0
+    if focus > 0 then
+        local game = take(function(need) return need.type == 0 or need.name == PLACES[focus] end)
+        local name = game and game.name or PLACES[focus] or "a special place"
+        local met = game and game.met
+        local known = UI.CraftPlaces and UI.CraftPlaces[focus]
+        local words = met and "you are there" or known and "Show leads to the nearest" or "not here"
+        if focus == COOKING_FIRE and not met then words = "or cast Basic Campfire (Simple Wood, Flint and Tinder)" end
+        row(name, met, words, not met and known and function() where.Place(focus, name) end or nil)
+    end
+    -- what only the game knows of (Forever's camp things)
+    for _, need in ipairs(told) do
+        local words, go = need.met and "ready" or "", nil
+        if not need.met then
+            if safeNum(C_Item.GetItemCount(need.name), 0) > 0 then
+                words = "it is in your bags: use it to set it up"
+            else
+                go = maker(nil, need.name)
+                words = go and "you can make it: click for the recipe" or "not here"
+            end
+        end
+        row(need.name, need.met, words, go)
+    end
+end
+
+-- where a recipe comes from: the game's own words, then trainer, pattern, vendors, quests and drops (our own data)
+local function sources(recipe, pick)
     local lines = {}
-    local function add(words, go) lines[#lines + 1] = { words = words, go = go } end
-    local where = UI.CraftWhere
-    local base = C_TradeSkillUI.GetBaseProfessionInfo and C_TradeSkillUI.GetBaseProfessionInfo()
-    local profession = base and safeStr(base.professionName, "") or ""
-    if recipe.learned then lines[1] = { words = "You know this recipe.", color = KNOWN } end
+    local function add(words, go, color) lines[#lines + 1] = { words = words, go = go, color = color } end
+    local where, line = UI.CraftWhere, openLine()
+    needs(recipe, add, pick)
+    local wanted_ = #lines
+    if recipe.learned then add("You know this recipe.", nil, KNOWN) end
     local own = C_TradeSkillUI.GetRecipeSourceText and safeStr(C_TradeSkillUI.GetRecipeSourceText(recipe.id), "")
     if own and own ~= "" then add(own) end
-    local need = skillUp("RecipeRequirement", recipe.id)
-    local from = skillUp("RecipeSources", recipe.id)
-    if need and need.source == "trainer" then
-        add(("Trainer, skill %d%s"):format(need.skill,
-            need.trainerFee and need.trainerFee > 0 and ", costs " .. coins(need.trainerFee) or ""),
-            profession ~= "" and function() where.Trainer(profession, need.skill) end or nil)
+    local data = craftData(line, recipe.id)
+    local skill, scroll, fee = data and data[1] or 0, data and data[6] or 0, data and data[8] or 0
+    if scroll == 0 and (fee > 0 or UI.CraftTaught and UI.CraftTaught[recipe.id]) then
+        add(("Trainer%s%s"):format(skill > 0 and ", skill " .. skill or "",
+            fee > 0 and ", costs " .. coins(fee) or ""), function() where.Trainer(line, skill) end)
     end
-    local scroll = need and need.recipeItem or from and from.itemID
-    if scroll then
-        add(("Recipe item: %s%s%s"):format(itemName(scroll), need and need.skill and ", skill " .. need.skill or "",
+    if scroll > 0 then
+        add(("Recipe item: %s%s%s"):format(itemName(scroll), skill > 0 and ", skill " .. skill or "",
             sellsFor(scroll)))
     end
-    for _, npc in ipairs(from and from.vendors or {}) do
-        if npc.usable ~= false then
-            add(("Sold by %s, %s"):format(npc.name, npc.zone or "?"), function() where.Npc(npc.npcID, npc.name) end)
+    local from = scroll > 0 and UI.CraftSources and UI.CraftSources[scroll] or {}
+    for _, npc in ipairs(from.v or {}) do
+        local name, zone = where.Known(npc)
+        if name then add(("Sold by %s, %s"):format(name, zone), function() where.Npc(npc) end) end
+    end
+    for _, quest in ipairs(from.q or {}) do
+        add("Quest: " .. quest[3], function() where.Quest(quest[1], quest[3], quest[2]) end)
+    end
+    for _, drop in ipairs(from.d or {}) do
+        local name, zone = where.Known(drop[1])
+        if name then
+            add(("Drops from %s, %s (%g%%)"):format(name, zone, drop[2]), function() where.Npc(drop[1]) end)
         end
     end
-    for _, quest in ipairs(from and from.quests or {}) do
-        if quest.usable ~= false then
-            add("Quest: " .. quest.title, function() where.Quest(quest.questID, quest.title) end)
-        end
-    end
-    local drops = 0
-    for _, npc in ipairs(from and from.drops or {}) do
-        if npc.usable ~= false and drops < 8 then
-            drops = drops + 1
-            add(("Drops from %s, %s%s"):format(npc.name, npc.zone or "?",
-                npc.chance and (" (%g%%)"):format(npc.chance) or ""), function() where.Npc(npc.npcID, npc.name) end)
-        end
-    end
-    if from and from.world then add("World drop") end
-    if not (SkillUpForever and SkillUpForever.API) then
-        add("Install SkillUp Forever to see trainers, vendors and drops here.")
-    elseif #lines == 0 then
-        add("No source known.")
-    end
+    if from.w then add("World drop") end
+    if #lines == wanted_ then add("No source known.") end
     return lines
 end
 
@@ -428,6 +521,11 @@ local function linked(link)
     if not (IsModifiedClick("CHATLINK") and not UI.Secret(link) and link) then return false end
     ChatEdit_InsertLink(link)
     return true
+end
+
+-- asked only on a shift-click: a plain click must pick the recipe whatever the link functions do
+local function linkedRecipe(id)
+    return IsModifiedClick("CHATLINK") and linked(C_TradeSkillUI.GetRecipeLink(id))
 end
 
 -- Shift-click on a material while the auction house is open searches it there, in our window or the game's. With a
@@ -541,15 +639,16 @@ local function drawRow(page, row, item)
         if not item.learned then
             row.note:SetText(item.skill and "skill " .. item.skill or "new")
         else
-            row.note:SetText(gain and shortGain(gain) or "")
+            local words = gain and shortGain(gain) or ""
+            local left = cooling(item.id)
+            if left > 0 then
+                words = "|cffd96a5a" .. UI.CraftCooldowns.Span(left) .. "|r"
+            elseif UI.CraftCooldowns.Every(item.id) then
+                words = "|cff66bbffCD|r " .. words
+            end
+            row.note:SetText(words)
         end
     end
-end
-
--- the profession the game has open: 0 when it asked for its window without one (the professions key or button)
-local function openLine()
-    local base = C_TradeSkillUI.GetBaseProfessionInfo and C_TradeSkillUI.GetBaseProfessionInfo()
-    return base and safeNum(base.professionID, 0) or 0
 end
 
 -- the character's professions that have a crafting window, as the game's own side tabs pick them
@@ -591,10 +690,13 @@ local function clickRow(page, item)
     if item.line then
         page.switching, page.picked, page.list.offset = false, nil, 0
         if item.line ~= openLine() and not C_TradeSkillUI.OpenTradeSkill(item.line) then
-            Kit.Say(item.label .. " did not open: use the Game window button.")
+            Kit.Say(item.label .. " did not open.")
         end
     elseif item.header then
         page.collapsed[item.header] = not page.collapsed[item.header]
+    elseif item.id then -- before the filter rows: a recipe has a category too
+        if linkedRecipe(item.id) then return end
+        page.picked = item.id
     elseif item.done then
         page.choosing, page.list.offset = false, 0
     elseif item.reset then
@@ -603,34 +705,36 @@ local function clickRow(page, item)
         page[item.key] = not page[item.key]
     elseif item.category then
         page.hidden[item.category] = not page.hidden[item.category] or nil
-    else
-        if linked(C_TradeSkillUI.GetRecipeItemLink(item.id)) then return end
-        page.picked = item.id
     end
     craft:Refresh()
 end
 
--- SkillUp Forever's thresholds, else the game tables' (green lies halfway between yellow and grey)
+-- the game tables' thresholds (green lies halfway between yellow and grey)
 local function levelsOf(id)
-    local levels = skillUp("RecipeSkill", id)
-    if levels and levels.yellow and levels.green and levels.grey then return levels end
     local data = craftData(openLine(), id)
     if not data then return nil end
     return { orange = data[1] > 0 and data[1] or nil, yellow = data[2], green = math.floor((data[2] + data[3]) / 2),
         grey = data[3] }
 end
 
--- the tools and places a craft asks for, as the game tells them: the missing ones in red
-local function requirements(id)
-    if not (id and C_TradeSkillUI.GetRecipeRequirements) then return "" end
-    local words = {}
-    for _, need in ipairs(C_TradeSkillUI.GetRecipeRequirements(id) or {}) do
-        local name = safeStr(need.name, "")
-        if name ~= "" then
-            words[#words + 1] = (need.met and "|cff73d973" or "|cffd96a5a") .. name .. "|r"
-        end
+-- that a recipe is a timed one, and how long until it can be made again
+local function timed(id)
+    local left, every = cooling(id), UI.CraftCooldowns.Every(id)
+    if left > 0 then return "|cffd96a5aCooldown: ready in " .. UI.CraftCooldowns.Span(left) .. "|r" end
+    return every and "|cff66bbffTimed craft, once per " .. UI.CraftCooldowns.Span(every) .. "|r" or ""
+end
+
+-- the line over the buttons: what the craft asks for, and what keeps it from being made now
+local function blocked(id, list)
+    local missing = {}
+    for _, item in ipairs(list) do
+        if item.have < item.need then missing[#missing + 1] = (item.need - item.have) .. " x " .. item.name end
     end
-    return #words > 0 and "Needs: " .. table.concat(words, ", ") or ""
+    local words = requirements(id)
+    if #missing > 0 then
+        words = words .. (words ~= "" and "   " or "") .. "|cffd96a5aMissing: " .. table.concat(missing, ", ") .. "|r"
+    end
+    return words
 end
 
 local function detail(page, chosen)
@@ -647,13 +751,13 @@ local function detail(page, chosen)
     page.skill:SetText(words)
     local base = chosen and C_TradeSkillUI.GetBaseProfessionInfo and C_TradeSkillUI.GetBaseProfessionInfo()
     page.bar:Set(chosen and levelsOf(id) or nil, base and safeNum(base.skillLevel, 0) or 0)
-    page.tools:SetText(requirements(id))
+    page.tools:SetText(timed(id))
 
     local list = chosen and ingredients(id) or {}
     local ids, lacking, unpriced = {}, 0, false
     for _, item in ipairs(list) do
         ids[item.id] = true
-        item.have = safeNum(C_Item.GetItemCount(item.id, true), 0)
+        item.have = held(item.id)
         item.price = priceOf(item.id)
         item.name, item.icon = itemName(item.id), C_Item.GetItemIconByID(item.id)
         local short = math.max(0, item.need - item.have)
@@ -661,6 +765,15 @@ local function detail(page, chosen)
     end
     local output = chosen and select(2, ingredients(id)) or 0
     if output > 0 then ids[output] = true end -- its vendor price arrives with the item's data
+    local data = chosen and craftData(openLine(), id)
+    -- the names of the recipe item and of the tools
+    local named = { data and data[6] > 0 and data[6] or nil }
+    local tools = UI.CraftNeeds and id and UI.CraftNeeds[id]
+    for i = 2, tools and #tools or 1 do named[#named + 1] = tools[i] end
+    for _, item in ipairs(named) do
+        ids[item] = true
+        if C_Item.RequestLoadItemDataByID then C_Item.RequestLoadItemDataByID(item) end
+    end
     page.reagentIDs = ids
     page.materials:Set(list)
 
@@ -674,17 +787,26 @@ local function detail(page, chosen)
     if head ~= "" and times > 1 then head = head .. " for " .. times .. " crafts" end
     if lacking > 0 and not unpriced then head = head .. "      still to buy " .. coins(lacking) end
     page.money:SetText(chosen and head or "")
-    local places = chosen and sources(chosen) or {}
+    local places = chosen and sources(chosen, function(recipeID)
+        page.picked = recipeID
+        craft:Refresh()
+    end) or {}
     if chosen then addonSections(places, id) end
     page.places:Set(places)
 
     page.less:SetShown(page.most > 1)
     page.more:SetShown(page.most > 1)
     page.amount:SetText(page.most > 1 and page.count or "")
-    page.one:SetShown(page.most > 0)
+    -- a learned recipe keeps its buttons: greyed out while materials are missing or it is cooling down
+    local mine, ready = chosen ~= nil and chosen.learned, page.most > 0 and cooling(id) == 0
+    for _, button in ipairs({ page.one, page.all }) do
+        button:SetShown(mine)
+        button:SetEnabled(ready)
+        button:SetAlpha(ready and 1 or 0.4)
+    end
+    page.why:SetText(mine and blocked(id, list) or requirements(id))
     page.one:SetText(page.count > 1 and "Create " .. page.count or "Create")
-    page.all:SetShown(page.most > 1)
-    if page.most > 1 then page.all:SetText("Create all (" .. page.most .. ")") end
+    page.all:SetText(page.most > 1 and "Create all (" .. page.most .. ")" or "Create all")
     page.track:SetShown(chosen ~= nil and C_TradeSkillUI.SetRecipeTracked ~= nil)
     page.track:SetText(tracked(id) and "Untrack" or "Track")
     page.toList:SetShown(chosen ~= nil)
@@ -749,7 +871,7 @@ local recipes = {
         result:SetScript("OnEnter", function(self) if page.picked then recipeTip(self, page.picked) end end)
         result:SetScript("OnLeave", GameTooltip_Hide)
         result:SetScript("OnClick", function()
-            if page.picked then linked(C_TradeSkillUI.GetRecipeItemLink(page.picked)) end
+            if page.picked then linkedRecipe(page.picked) end
         end)
         page.result = result
         page.name = text(page, 18, Kit.GOLD_TEXT)
@@ -800,8 +922,12 @@ local recipes = {
         page.money = text(page, 12, MUTED)
         page.money:SetPoint("TOPLEFT", X + 2, -374)
         page.money:SetWidth(WIDE - 4)
-        Cards.Heading(page, X, -398, WIDE, "Where to get it")
-        page.places = Kit.List(page, { x = X, y = -422, width = WIDE - 8, rows = 4, height = 26,
+        Cards.Heading(page, X, -398, WIDE, "Needs and where to get it")
+        page.why = text(page, 12, TEXT)
+        page.why:SetPoint("TOPLEFT", X + 2, -520)
+        page.why:SetWidth(WIDE - 4)
+        page.why:SetWordWrap(false)
+        page.places = Kit.List(page, { x = X, y = -422, width = WIDE - 8, rows = 3, height = 26,
             build = function(row)
                 row.name = text(row, 12, TEXT)
                 row.name:SetPoint("LEFT", 6, 0)
@@ -836,25 +962,28 @@ local recipes = {
         page.amount = text(page, 13, TEXT, "CENTER")
         page.amount:SetPoint("CENTER", page, "TOPLEFT", X + 38, -555)
         page.more = button(X + 52, 24, "+", function() step(1) end)
-        page.one = button(X + 80, 80, "Create", function()
+        page.one = button(X + 78, 76, "Create", function()
             if page.picked then C_TradeSkillUI.CraftRecipe(page.picked, page.count) end
         end)
         Kit.Picked(page.one):SetShown(true)
-        page.all = button(X + 164, 104, "Create all", function()
+        page.all = button(X + 156, 100, "Create all", function()
             if page.picked and page.most > 0 then C_TradeSkillUI.CraftRecipe(page.picked, page.most) end
         end)
-        page.track = button(X + 272, 62, "Track", function()
+        page.track = button(X + 260, 56, "Track", function()
             if not (page.picked and C_TradeSkillUI.SetRecipeTracked) then return end
             C_TradeSkillUI.SetRecipeTracked(page.picked, not tracked(page.picked), false)
             craft:Refresh()
         end)
-        button(X + 338, 94, "Game window", function()
-            if not gameProfessions then return end
-            if InCombatLockdown() then return Kit.Say(ERR_NOT_IN_COMBAT or "Not in combat.") end
-            useGameProfessions = true
-            leave(craft) -- the profession stays open for the game's window
-            pcall(gameProfessions)
-            useGameProfessions = nil
+
+        -- walking up to an anvil fires no event: look once a second whether what the game asks for changed
+        local since, seen = 0, nil
+        page:SetScript("OnUpdate", function(_, elapsed)
+            since = since + elapsed
+            if since < 1 then return end
+            since = 0
+            local now = (page.picked or "") .. requirements(page.picked)
+            if seen and now ~= seen then craft:Refresh() end
+            seen = now
         end)
 
         -- filter GET_ITEM_INFO_RECEIVED so unrelated item lookups don't redraw the whole recipe list
@@ -1010,18 +1139,14 @@ UI.Module("skinchar", function()
         end })
 
     if ShowProfessionsFrame and C_TradeSkillUI then
-        local original = ShowProfessionsFrame
-        gameProfessions = original
-        -- ProfessionsFrame:Hide() triggers OnHide -> CloseTradeSkill, so pass through only when requested. Not in a
-        -- fight: the game's function called from here would be blocked and blamed on us.
-        ShowProfessionsFrame = function(...)
+        -- not in a fight: opening from here would be blocked and blamed on us
+        ShowProfessionsFrame = function()
             -- the game calls this again for every profession opened from its own window (its side tabs, a cast)
             if gameShown() then return leave(craft) end
             if InCombatLockdown() then
                 C_TradeSkillUI.CloseTradeSkill()
                 return Kit.Say(ERR_NOT_IN_COMBAT or "Not in combat.")
             end
-            if useGameProfessions then return original(...) end
             open(craft, "craft")
         end
     end

@@ -239,22 +239,33 @@ local function dress(frame)
     arrange(frame)
 end
 
-UI.Module("skinsystem", function()
-    UI.Skin.Frame("GameMenuFrame", function(frame)
-        -- the menu lays itself out again each time it opens: put ours back at once, not a frame later
-        if not frameArt and frame.Layout then
-            hooksecurefunc(frame, "Layout", function(self)
-                C_Timer.After(0, function() if self:IsShown() then UI.Try(dress, self) end end)
-            end)
-            if frame.InitButtons then
-                hooksecurefunc(frame, "InitButtons", function(self)
-                    if not self.buttonPool then return end
-                    for button in self.buttonPool:EnumerateActive() do
-                        if made[button] then made[button].heard = false end
-                    end
-                end)
+local function dressShown(frame)
+    if frame:IsShown() then UI.Try(dress, frame) end
+end
+
+-- Dressed inside the game's own calls, so the stock menu is never on screen. Layout runs at every opening and rebuild.
+-- OnShow ends after every hook on Layout, so buttons other addons hang there are in too; one that comes later still is
+-- picked up a frame after.
+local function follow(frame)
+    hooksecurefunc(frame, "Layout", function(self)
+        dressShown(self)
+        C_Timer.After(0, function() dressShown(self) end)
+    end)
+    frame:HookScript("OnShow", dressShown)
+    if frame.InitButtons then
+        hooksecurefunc(frame, "InitButtons", function(self)
+            if not self.buttonPool then return end
+            for button in self.buttonPool:EnumerateActive() do
+                if made[button] then made[button].heard = false end
             end
-        end
-        dress(frame)
+        end)
+    end
+end
+
+UI.Module("skinsystem", function()
+    -- hooked before the first opening: the windows' clock would only notice the menu a moment after it is up
+    UI.Skin.When("GameMenuFrame", function()
+        if GameMenuFrame.Layout then follow(GameMenuFrame) end
+        UI.Skin.Frame("GameMenuFrame", dress)
     end)
 end)

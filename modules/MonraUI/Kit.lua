@@ -215,9 +215,9 @@ end
 ---------------------------------------------------------------------------
 -- Under every window of ours: the others, so each is reached by mouse or pad, not by its key alone
 ---------------------------------------------------------------------------
-local ORDER = { MonraCharacterFrame = 1, MonraQuestFrame = 2, MonraSpellFrame = 3, MonraSocialFrame = 4, MonraMacroFrame = 5 }
-local NAMES = { MonraCharacterFrame = "Character", MonraQuestFrame = "Quests", MonraSpellFrame = "Spellbook",
-    MonraSocialFrame = "Social", MonraMacroFrame = "Macros" }
+local ORDER = { MonraCharacterFrame = 1, MonraSpellFrame = 2, MonraSocialFrame = 3, MonraMacroFrame = 4 }
+local NAMES = { MonraCharacterFrame = "Character", MonraSpellFrame = "Spellbook", MonraSocialFrame = "Social",
+    MonraMacroFrame = "Macros" }
 local made = {}
 local linkVersion = 0
 

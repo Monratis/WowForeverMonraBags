@@ -1,4 +1,4 @@
--- New look: game menu, settings, tooltips, addon list, clock and help (the work is in MonraUI/Skin.lua).
+-- New look: game menu, tooltips, addon list, clock and help (the work is in MonraUI/Skin.lua).
 local UI = MonraUI.UI
 
 UI.Module("skinsystem", function()
@@ -6,7 +6,6 @@ UI.Module("skinsystem", function()
         "ItemRefShoppingTooltip1", "ItemRefShoppingTooltip2" }) do
         UI.Skin.Frame(name, "tooltip")
     end
-    UI.Skin.Frame("SettingsPanel", "menu")
     UI.Skin.Window("AddonList", {})
     UI.Skin.Window("TimeManagerFrame", {})
     UI.Skin.Window("HelpFrame", {})
