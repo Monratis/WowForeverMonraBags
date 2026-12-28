@@ -69,10 +69,42 @@ end
 
 local draw, drawOffers, drawPanel, pick
 
+local showingFavorites -- the results are the favourites: sorting them must not turn into a search
+
+local function favorites()
+    return C_AuctionHouse.FavoritesAreAvailable ~= nil and C_AuctionHouse.FavoritesAreAvailable()
+end
+
+local function favorite(itemKey)
+    return favorites() and C_AuctionHouse.IsFavoriteItem(itemKey) or false
+end
+
+local function setFavorite(itemKey)
+    if not favorites() then return end
+    local on = not C_AuctionHouse.IsFavoriteItem(itemKey)
+    if on and C_AuctionHouse.HasMaxFavorites() then
+        return UI.Kit.Say("The favourites list is full.")
+    end
+    C_AuctionHouse.SetFavoriteItem(itemKey, on)
+    draw()
+end
+
+local function searchFavorites()
+    if not favorites() then return end
+    showingFavorites = true
+    searched, shownFrom = true, 0
+    picked, pickedInfo, offers, wanted, shopping = nil, nil, {}, nil, nil
+    C_AuctionHouse.SearchForFavorites(sorts(sort.key, sort.key == "Name" and "Price" or "Name"))
+    results = {}
+    draw()
+    drawPanel()
+end
+
 function page.search()
     local node = category()
     local list = filterList()
     if node and node.implicitFilter then list[#list + 1] = node.implicitFilter end
+    showingFavorites = false
     searched, shownFrom = true, 0
     picked, pickedInfo, offers, wanted, shopping = nil, nil, {}, nil, nil
     C_AuctionHouse.SendBrowseQuery({
@@ -229,7 +261,12 @@ local function buildLeft(frame)
         ui.upgrades = value(y, "No", A.MUTED, function(words) toggle("upgrades", words) end)
     end
 
-    A.button(frame, 40, 590, 150, 30, "Search", { main = true, click = function() page.search() end })
+    if C_AuctionHouse.SearchForFavorites then
+        A.button(frame, 30, 590, 82, 30, "Search", { main = true, click = function() page.search() end })
+        A.button(frame, 118, 590, 82, 30, "Favourites", { size = 12, click = searchFavorites })
+    else
+        A.button(frame, 40, 590, 150, 30, "Search", { main = true, click = function() page.search() end })
+    end
 end
 
 ---------------------------------------------------------------------------
@@ -259,7 +296,7 @@ function draw()
         if result then
             local about = info(result.itemKey)
             row.icon:Set(about and about.iconFileID or 134400, about and about.quality)
-            row.name:SetText(about and about.itemName or "...")
+            row.name:SetText((favorite(result.itemKey) and "* " or "") .. (about and about.itemName or "..."))
             A.color(row.name, A.quality(about and about.quality))
             row.count:SetText(result.totalQuantity > 1 and ("\195\151" .. result.totalQuantity) or "")
             local need = needLevel(result.itemKey)
@@ -303,7 +340,7 @@ local function buildMiddle(frame)
         label:SetPoint(anchor, b, anchor)
         b:SetScript("OnClick", function()
             if sort.key == key then sort.reverse = not sort.reverse else sort.key, sort.reverse = key, false end
-            if searched then page.search() else draw() end
+            if showingFavorites then searchFavorites() elseif searched then page.search() else draw() end
         end)
         local mark = CreateFrame("Frame", nil, b)
         mark:SetSize(9, 6)
@@ -328,8 +365,9 @@ local function buildMiddle(frame)
     ui.rows = {}
     for i = 1, ROWS do
         local y = 115 + (i - 1) * STEP
-        local row = A.row(frame, 236, y - 17, 592, STEP, function(self)
+        local row = A.row(frame, 236, y - 17, 592, STEP, function(self, mouse)
             if not self.result then return end
+            if mouse == "RightButton" then return setFavorite(self.result.itemKey) end
             if IsModifiedClick() then
                 local link = select(2, C_Item.GetItemInfo(self.result.itemKey.itemID))
                 if link and HandleModifiedItemClick(link) then return end
@@ -348,8 +386,14 @@ local function buildMiddle(frame)
         row.price = A.coins(row, 11):At(588, 17)
         local line = A.box(row, 0, STEP - 1, 592, 1, 1, 0.94, 0.82, 0.065)
         line:SetDrawLayer("BORDER")
+        row:RegisterForClicks("LeftButtonUp", "RightButtonUp")
         row:SetScript("OnEnter", function(self)
-            if self.result then A.tooltip(self, self.result.itemKey) end
+            if not self.result then return end
+            A.tooltip(self, self.result.itemKey)
+            if favorites() then
+                GameTooltip:AddLine("Right-click: add to or take off favourites", 0.5, 0.8, 1)
+                GameTooltip:Show()
+            end
         end)
         row:SetScript("OnLeave", GameTooltip_Hide)
         row:EnableMouseWheel(true)
@@ -602,9 +646,23 @@ local function buildRight(frame)
     ui.offersHead:SetAllPoints()
     A.caption(ui.offersHead, 866, 248, 190, "Offers")
 
+    -- the server sends the offers in parts: the next one is asked for near the end of what is here
+    local function moreOffers()
+        if not picked or offerFrom + OFFERS * 2 < #offers then return end
+        local key = picked.itemKey
+        if commodity() then
+            if C_AuctionHouse.HasFullCommoditySearchResults
+                and not C_AuctionHouse.HasFullCommoditySearchResults(key.itemID) then
+                C_AuctionHouse.RequestMoreCommoditySearchResults(key.itemID)
+            end
+        elseif C_AuctionHouse.HasFullItemSearchResults and not C_AuctionHouse.HasFullItemSearchResults(key) then
+            C_AuctionHouse.RequestMoreItemSearchResults(key)
+        end
+    end
     local function scrollOffers(by)
         offerFrom = offerFrom + by
         drawOffers()
+        moreOffers()
     end
     A.wheel(frame, 852, 266, 252, OFFERS * OFFER_STEP, scrollOffers)
     ui.offers = {}
@@ -883,4 +941,5 @@ end
 function page.reset()
     results, picked, pickedInfo, offers, searched, shownFrom, purchase = {}, nil, nil, {}, false, 0, nil
     wanted, shopping, paying = nil, nil, nil
+    showingFavorites = false
 end

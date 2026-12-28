@@ -82,12 +82,13 @@ end
 -- A small menu of our own: the game's dropdowns taint
 ---------------------------------------------------------------------------
 -- entries: { label, click, on }. The same anchor again closes it.
-function Look.menu(page, anchor, entries)
+function Look.menu(page, anchor, entries, wide)
     local menu = page.menu
     if not menu then
         menu = CreateFrame("Frame", nil, page)
         menu:SetFrameLevel(page:GetFrameLevel() + 30)
         menu:EnableMouse(true)
+        menu:SetClampedToScreen(true)
         local back = menu:CreateTexture(nil, "BACKGROUND")
         back:SetPoint("TOPLEFT", 2, -2)
         back:SetPoint("BOTTOMRIGHT", -2, 2)
@@ -102,7 +103,8 @@ function Look.menu(page, anchor, entries)
     end
     if menu:IsShown() and menu.anchor == anchor then return menu:Hide() end
     menu.anchor = anchor
-    local width = math.max(anchor:GetWidth(), 130)
+    local width = wide or math.max(anchor:GetWidth(), 130)
+    local lines = math.min(#entries, 16) -- a long list goes on in further columns
     for i, entry in ipairs(entries) do
         local row = menu.rows[i]
         if not row then
@@ -120,16 +122,24 @@ function Look.menu(page, anchor, entries)
             menu.rows[i] = row
         end
         row:SetSize(width - 8, 24)
-        row:SetPoint("TOPLEFT", 4, -4 - (i - 1) * 24)
+        row:ClearAllPoints()
+        row:SetPoint("TOPLEFT", 4 + math.floor((i - 1) / 16) * width, -4 - ((i - 1) % 16) * 24)
         row.label:SetText(entry[1])
         P.color(row.label, entry[3] and CREAM or TEXT)
         row.click = entry[2]
         row:Show()
     end
     for i = #entries + 1, #menu.rows do menu.rows[i]:Hide() end
-    menu:SetSize(width, #entries * 24 + 8)
+    local height = lines * 24 + 8
+    menu:SetSize(width * math.ceil(#entries / 16), height)
     menu:ClearAllPoints()
-    menu:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -2)
+    -- upward where there is no room under the anchor
+    local bottom = anchor:GetBottom()
+    if bottom and bottom < height then
+        menu:SetPoint("BOTTOMLEFT", anchor, "TOPLEFT", 0, 2)
+    else
+        menu:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -2)
+    end
     menu:Show()
 end
 
@@ -228,6 +238,7 @@ function Look.drawer(page, actions)
     local drawer = CreateFrame("Frame", nil, page)
     drawer:SetWidth(DRAWER_W)
     drawer:EnableMouse(true)
+    drawer:SetClampedToScreen(true) -- a long one (a raid member) stays on the screen
     drawer:Hide()
     local canvas = img(drawer, "canvas.tga", nil, nil, nil, nil, nil, 1, "BACKGROUND", -8)
     canvas:SetPoint("TOPLEFT", -6, 6)
@@ -240,11 +251,12 @@ function Look.drawer(page, actions)
     drawer.facts:SetSpacing(3)
     drawer.buttons = {}
     for i, action in ipairs(actions) do
-        local button = P.button(drawer, 14, 0, DRAWER_W - 28, 28, action[1], { size = 12, click = function()
-            if page.who then action[2](page.who) end
+        local button
+        button = P.button(drawer, 14, 0, DRAWER_W - 28, 28, action[1], { size = 12, click = function()
+            if page.who then action[2](page.who, button) end
             page.window:Refresh()
         end })
-        button.wanted = action[3]
+        button.wanted, button.macro = action[3], action.macro
         drawer.buttons[i] = button
     end
     page.drawer = drawer

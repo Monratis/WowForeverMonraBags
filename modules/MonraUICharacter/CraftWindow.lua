@@ -515,7 +515,7 @@ end
 -- shift-click puts the link into the chat line
 local function linked(link)
     if not (IsModifiedClick("CHATLINK") and not UI.Secret(link) and link) then return false end
-    ChatEdit_InsertLink(link)
+    Kit.InsertLink(link)
     return true
 end
 
@@ -533,7 +533,7 @@ end
 
 local function findAtAuction(name, asked)
     if not ((asked or IsShiftKeyDown()) and auctionOpen()) or name == "..." then return false end
-    if ChatEdit_GetActiveWindow and ChatEdit_GetActiveWindow() then return false end
+    if Kit.ActiveChat() then return false end
     if UI.Auction and UI.Auction.FindItem and UI.Auction.FindItem(name) then return true end
     if UI.Shopping.SearchAuctionator(name) then return true end
     local bar = AuctionHouseFrame.SearchBar
@@ -733,6 +733,50 @@ local function blocked(id, list)
     return words
 end
 
+-- an enchant is cast onto an item: ours lists what may take it and the click picks one
+local function enchants(id)
+    local schematic = C_TradeSkillUI.GetRecipeSchematic and C_TradeSkillUI.GetRecipeSchematic(id, false)
+    local kind = schematic and schematic.recipeType
+    return C_TradeSkillUI.CraftEnchant ~= nil and not UI.Secret(kind) and Enum.TradeskillRecipeType ~= nil
+        and kind ~= nil and kind == Enum.TradeskillRecipeType.Enchant
+end
+
+local function pickEnchantTarget(anchor, id)
+    local targets = {}
+    for _, guid in ipairs(C_TradeSkillUI.GetEnchantItems(id) or {}) do
+        local location = C_Item.GetItemLocation(guid)
+        local link = location and C_Item.GetItemLink(location)
+        if not UI.Secret(link) and link then targets[#targets + 1] = { location = location, link = link } end
+    end
+    if #targets == 0 then return Kit.Say("Nothing in your bags or on you can take this enchant.") end
+    if not (MenuUtil and MenuUtil.CreateContextMenu) then return end
+    MenuUtil.CreateContextMenu(anchor, function(_, root)
+        root:CreateTitle("Enchant")
+        for _, target in ipairs(targets) do
+            local worn = target.location.IsEquipmentSlot and target.location:IsEquipmentSlot()
+            root:CreateButton(target.link .. (worn and "  |cff888888(worn)|r" or ""), function()
+                C_TradeSkillUI.CraftEnchant(id, 1, {}, target.location)
+            end)
+        end
+    end)
+end
+
+local function create(anchor, id, count)
+    if enchants(id) then return pickEnchantTarget(anchor, id) end
+    C_TradeSkillUI.CraftRecipe(id, count)
+end
+
+-- the profession's own link, into the chat line or the macro being written
+local function shareProfession()
+    local link = C_TradeSkillUI.GetTradeSkillListLink and C_TradeSkillUI.GetTradeSkillListLink()
+    if UI.Secret(link) or not link then return Kit.Say("This profession cannot be linked.") end
+    if Kit.ActiveChat() or (UI.macroText and UI.macroText:HasFocus()) then
+        Kit.InsertLink(link)
+    else
+        Kit.OpenChat(link)
+    end
+end
+
 local function detail(page, chosen)
     local id = chosen and chosen.id
     if id ~= page.shown then
@@ -792,7 +836,8 @@ local function detail(page, chosen)
 
     page.less:SetShown(page.most > 1)
     page.more:SetShown(page.most > 1)
-    page.amount:SetText(page.most > 1 and page.count or "")
+    page.amount:SetShown(page.most > 1)
+    if not page.amount:HasFocus() then page.amount:SetText(tostring(page.count)) end
     -- a learned recipe keeps its buttons: greyed out while materials are missing or it is cooling down
     local mine, ready = chosen ~= nil and chosen.learned, page.most > 0 and cooling(id) == 0
     for _, button in ipairs({ page.one, page.all }) do
@@ -851,6 +896,8 @@ local recipes = {
         page.switch = Kit.Button(page, "Change profession", 264, function() switchProfession(page) end)
         page.switch:SetPoint("TOPLEFT", 22, -558)
         searchBox(page)
+        page.share = Kit.Button(page, "Link", 70, shareProfession)
+        page.share:SetPoint("TOPRIGHT", page, "TOPLEFT", X + WIDE - 108, -98)
         page.empty = text(page, 13, MUTED, "CENTER")
         page.empty:SetPoint("CENTER", page, "TOPLEFT", 154, -300)
         page.empty:SetWidth(240)
@@ -872,7 +919,7 @@ local recipes = {
         page.result = result
         page.name = text(page, 18, Kit.GOLD_TEXT)
         page.name:SetPoint("TOPLEFT", X + 52, -102)
-        page.name:SetWidth(264)
+        page.name:SetWidth(190)
         page.skill = text(page, 12, MUTED)
         page.skill:SetPoint("TOPLEFT", X + 52, -124)
         page.skill:SetWidth(WIDE - 160)
@@ -955,15 +1002,34 @@ local recipes = {
             craft:Refresh()
         end
         page.less = button(X, 24, "-", function() step(-1) end)
-        page.amount = text(page, 13, TEXT, "CENTER")
-        page.amount:SetPoint("CENTER", page, "TOPLEFT", X + 38, -555)
+        -- how many, stepped with - and + or typed
+        local amount = CreateFrame("EditBox", nil, page)
+        amount:SetPoint("CENTER", page, "TOPLEFT", X + 38, -555)
+        amount:SetSize(28, 22)
+        amount:SetAutoFocus(false)
+        amount:SetNumeric(true)
+        amount:SetMaxLetters(4)
+        amount:SetFontObject(ChatFontNormal)
+        amount:SetJustifyH("CENTER")
+        amount.padSkip = true
+        amount:SetScript("OnTextChanged", function(self, typed)
+            local n = typed and tonumber(self:GetText())
+            if not n then return end
+            page.count = math.max(1, math.min(page.most, n))
+            craft:Refresh()
+        end)
+        amount:SetScript("OnEscapePressed", amount.ClearFocus)
+        amount:SetScript("OnEnterPressed", amount.ClearFocus)
+        amount:SetScript("OnHide", amount.ClearFocus)
+        amount:SetScript("OnEditFocusLost", function(self) self:SetText(tostring(page.count)) end)
+        page.amount = amount
         page.more = button(X + 52, 24, "+", function() step(1) end)
         page.one = button(X + 78, 76, "Create", function()
-            if page.picked then C_TradeSkillUI.CraftRecipe(page.picked, page.count) end
+            if page.picked then create(page.one, page.picked, page.count) end
         end)
         Kit.Picked(page.one):SetShown(true)
         page.all = button(X + 156, 100, "Create all", function()
-            if page.picked and page.most > 0 then C_TradeSkillUI.CraftRecipe(page.picked, page.most) end
+            if page.picked and page.most > 0 then create(page.all, page.picked, page.most) end
         end)
         page.track = button(X + 260, 56, "Track", function()
             if not (page.picked and C_TradeSkillUI.SetRecipeTracked) then return end
@@ -1013,6 +1079,7 @@ local recipes = {
         local line = openLine()
         local own = professions()
         local picking = page.switching or line == 0
+        page.share:SetShown(not picking and C_TradeSkillUI.GetTradeSkillListLink ~= nil)
         page.filter:SetShown(not picking)
         page.order:SetShown(not picking)
         page.switch:SetShown(line ~= 0 and #own > 1)

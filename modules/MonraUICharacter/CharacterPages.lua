@@ -1,4 +1,8 @@
 -- The other pages of our character window: reputation, skills, PvP rank, currency and statistics.
+-- our own question boxes (Monra - Libraries), never the game's StaticPopup: it taints the game's dialogs
+local Popup = MonraPopup or { Dialogs = {}, Show = function()
+    if DEFAULT_CHAT_FRAME then DEFAULT_CHAT_FRAME:AddMessage("Monra: please update Monra - Libraries.") end
+end }
 local UI = MonraUI.UI
 local Kit = UI.Kit
 local text, color, tex = Kit.Text, Kit.Color, Kit.Tex
@@ -92,6 +96,72 @@ local function setButton(button, label, act)
 end
 
 ---------------------------------------------------------------------------
+-- The pet: its figure, what it is, and the game's own numbers for it
+---------------------------------------------------------------------------
+local pet = {
+    key = "Pet", label = "Pet",
+    events = { "UNIT_PET", "PET_UI_UPDATE", "PET_BAR_UPDATE", "PET_UI_CLOSE", "UNIT_PET_EXPERIENCE",
+        "UNIT_HAPPINESS", "PET_STATS_UPDATE", "UNIT_PET_TRAINING_POINTS" },
+    build = function(page)
+        Kit.Panel(page, 14, -92, 612, 494)
+        Kit.Panel(page, 632, -92, 272, 494)
+        page.head = text(page, 20, GOLD_TEXT, "CENTER")
+        page.head:SetPoint("TOP", page, "TOPLEFT", 320, -104)
+        page.line = text(page, 12, TEXT, "CENTER")
+        page.line:SetPoint("TOP", page, "TOPLEFT", 320, -134)
+        page.model = CreateFrame("PlayerModel", nil, page)
+        page.model:SetPoint("TOPLEFT", 120, -156)
+        page.model:SetSize(400, 360)
+        page.experience = Kit.Bar(page, 440, 16)
+        page.experience:SetPoint("TOP", page, "TOPLEFT", 320, -530)
+        page.stats = UI.statList(page, 638, -94, 266, 23)
+        page.lists[1] = page.stats
+        page.empty = text(page, 13, MUTED, "CENTER")
+        page.empty:SetPoint("CENTER", page, "TOPLEFT", 320, -320)
+        -- a hidden model can lose its figure: it is set again when the page comes back
+        page:HookScript("OnHide", function() page.modelFor = nil end)
+    end,
+    refresh = function(page)
+        local here = UnitExists("pet") and (not HasPetUI or HasPetUI())
+        page.model:SetShown(here and true or false)
+        page.empty:SetText(here and "" or "No pet at your side.")
+        if not here then
+            page.head:SetText("")
+            page.line:SetText("")
+            page.experience:Hide()
+            page.stats:Set({})
+            return
+        end
+        -- set again only for another pet: the events that only move numbers would restart its animation
+        local who = UnitGUID("pet")
+        if UI.Secret(who) or who ~= page.modelFor then
+            page.model:SetUnit("pet")
+            page.modelFor = not UI.Secret(who) and who or nil
+        end
+        page.head:SetText(safeStr(UnitName("pet")))
+        local parts = { ("Level %d %s"):format(safeNum(UnitLevel("pet")), safeStr(UnitCreatureFamily("pet"))) }
+        local loyalty = C_PetInfo and C_PetInfo.GetPetLoyalty and safeStr(C_PetInfo.GetPetLoyalty())
+        if loyalty and loyalty ~= "" then parts[#parts + 1] = loyalty end
+        local mood = C_PetInfo and C_PetInfo.GetPetHappiness and safeNum((C_PetInfo.GetPetHappiness()))
+        if mood and mood > 0 then parts[#parts + 1] = safeStr(_G["PET_HAPPINESS" .. mood]) end
+        if C_PetInfo and C_PetInfo.GetPetTrainingPoints then
+            local total, spent = C_PetInfo.GetPetTrainingPoints()
+            total, spent = safeNum(total), safeNum(spent)
+            if total > 0 then parts[#parts + 1] = ("%d training points free"):format(total - spent) end
+        end
+        page.line:SetText(table.concat(parts, "  \194\183  "))
+        local now, most = 0, 0
+        if GetPetExperience then now, most = GetPetExperience() end
+        now, most = safeNum(now), safeNum(most)
+        page.experience:SetShown(most > 0)
+        if most > 0 then
+            page.experience:Set(now, most, ("%d / %d experience"):format(now, most), 0.35, 0.18, 0.5)
+        end
+        page.stats:Set(UI.statLines("pet"))
+    end,
+}
+
+---------------------------------------------------------------------------
 -- Reputation
 ---------------------------------------------------------------------------
 local function standing(data)
@@ -103,6 +173,15 @@ local reputation = {
     build = function(page)
         sidebar(page)
         detailButtons(page, 3)
+        if C_Reputation and C_Reputation.SetReputationSortType and Enum.ReputationSortType then
+            page.sort = Kit.Button(page, "", SIDE_W, function()
+                local types = Enum.ReputationSortType
+                local now = C_Reputation.GetReputationSortType()
+                C_Reputation.SetReputationSortType(now == types.None and types.Character or types.None)
+                page.window:Refresh()
+            end)
+            page.sort:SetPoint("TOPLEFT", SIDE_X - 2, -538)
+        end
         page.list = list(page, function(row, data, index)
             local header = data.isHeader
             paintRow(row, data.name, header, data.isChild and 14 or 0, data.isCollapsed)
@@ -150,6 +229,10 @@ local reputation = {
             end
         end
         page.list:Set(items)
+        if page.sort then
+            local none = C_Reputation.GetReputationSortType() == Enum.ReputationSortType.None
+            page.sort:SetText(none and "Order: by group" or "Order: own standing first")
+        end
         page.empty:SetText(#items == 0 and "No factions yet." or "")
         page.head:SetText(chosen and safeStr(chosen.name) or "")
         local body = ""
@@ -187,6 +270,29 @@ local reputation = {
 ---------------------------------------------------------------------------
 -- Skills
 ---------------------------------------------------------------------------
+-- unlearning a profession asks for the same typed word the game does
+local UNLEARN_WORD = UNLEARN_SKILL_CONFIRMATION or "UNLEARN"
+
+local function unlearn(box, id)
+    local typed = box and (box:GetText() or ""):upper()
+    if id and typed == UNLEARN_WORD:upper() then
+        C_SkillInfo.AbandonSkill(id)
+        return true
+    end
+end
+
+Popup.Dialogs.MONRAUI_UNLEARN_SKILL = {
+    text = "Unlearn %s? Everything learned in it is lost. Type " .. UNLEARN_WORD .. " to confirm.",
+    button1 = UNLEARN or "Unlearn", button2 = CANCEL or "Cancel", hasEditBox = true, maxLetters = 20,
+    OnAccept = function(self, id)
+        unlearn(self.GetEditBox and self:GetEditBox() or self.editBox, id)
+    end,
+    EditBoxOnEnterPressed = function(self, id)
+        if unlearn(self, id) then self:GetParent():Hide() end
+    end,
+    EditBoxOnEscapePressed = function(self) self:GetParent():Hide() end,
+    timeout = 0, whileDead = true, hideOnEscape = true,
+}
 local skills = {
     key = "SkillsFrame", label = "Skills", events = { "SKILL_LINES_CHANGED" },
     build = function(page)
@@ -221,6 +327,7 @@ local skills = {
             end
             page.window:Refresh()
         end)
+        detailButtons(page, 1)
     end,
     refresh = function(page)
         local items, chosen = {}, nil
@@ -242,6 +349,10 @@ local skills = {
         page.empty:SetText(#items == 0 and "No skills yet." or "")
         page.head:SetText(chosen and chosen.name or "")
         page.body:SetText(chosen and chosen.description or "")
+        local can = chosen and C_SkillInfo and C_SkillInfo.AbandonSkill and not UI.Secret(chosen.isAbandonable) and chosen.isAbandonable
+        setButton(page.buttons[1], can and "Unlearn" or nil, function()
+            Popup.Show("MONRAUI_UNLEARN_SKILL", safeStr(chosen.name, "?"), nil, chosen.skillID)
+        end)
     end,
 }
 
@@ -306,7 +417,7 @@ local currency = {
     key = "TokenFrame", label = "Currency", events = { "CURRENCY_DISPLAY_UPDATE" },
     build = function(page)
         sidebar(page)
-        detailButtons(page, 1)
+        detailButtons(page, 2)
         page.list = list(page, function(row, data)
             paintRow(row, data.name, data.isHeader, (data.currencyListDepth or 0) * 14, not data.isHeaderExpanded,
                 not data.isHeader and data.iconFileID or nil)
@@ -358,6 +469,9 @@ local currency = {
         page.body:SetText(body)
         setButton(page.buttons[1], chosen and (chosen.isShowInBackpack and "Remove from backpack" or "Show on backpack"),
             function() C_CurrencyInfo.SetCurrencyBackpack(chosen.index, not chosen.isShowInBackpack) end)
+        setButton(page.buttons[2], chosen and C_CurrencyInfo.SetCurrencyUnused
+            and (chosen.isTypeUnused and "Move back from unused" or "Move to unused") or nil,
+            function() C_CurrencyInfo.SetCurrencyUnused(chosen.index, not chosen.isTypeUnused) end)
     end,
 }
 
@@ -443,7 +557,7 @@ local statistics = {
     end,
 }
 
-for _, def in ipairs({ reputation, skills, pvp, currency, statistics }) do
+for _, def in ipairs({ pet, reputation, skills, pvp, currency, statistics }) do
     def.prompts = def.prompts or { { key = "A", label = "Select / open" }, { key = "B", label = "Close" } }
     table.insert(UI.CharacterPages, def)
 end

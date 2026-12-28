@@ -1,5 +1,5 @@
 -- Our own inspect window (with "New look: character windows"): the other player, their gear. The game's own window
--- is told not to open. Their talents and honor are not shown here.
+-- is told not to open. It says their guild and honor as the game's two other tabs do.
 local UI = MonraUI.UI
 local Kit, P, Shell = UI.Kit, UI.Painted, UI.Shell
 
@@ -76,6 +76,63 @@ local function tip(self)
     end
 end
 
+-- the figure turns by dragging and comes closer with the wheel, as the game's does
+local function handle(model)
+    model:EnableMouse(true)
+    model:EnableMouseWheel(true)
+    local from
+    local function stop(self)
+        from = nil
+        self:SetScript("OnUpdate", nil)
+    end
+    model:SetScript("OnMouseDown", function(self, button)
+        if button ~= "LeftButton" then return end
+        from = GetCursorPosition()
+        self:SetScript("OnUpdate", function()
+            local x = GetCursorPosition()
+            self.facing = (self.facing or 0) + (x - from) * 0.012
+            from = x
+            self:SetFacing(self.facing)
+        end)
+    end)
+    model:SetScript("OnMouseUp", stop)
+    model:SetScript("OnHide", stop)
+    model:SetScript("OnMouseWheel", function(self, delta)
+        self.zoom = math.max(0, math.min(0.8, (self.zoom or 0) + delta * 0.1))
+        self:SetPortraitZoom(self.zoom)
+    end)
+end
+
+-- everything they wear, on a figure of its own in the dressing room
+local function dressUp()
+    local list = C_TransmogCollection and C_TransmogCollection.GetInspectItemTransmogInfoList
+        and C_TransmogCollection.GetInspectItemTransmogInfoList()
+    if list and DressUpItemTransmogInfoList then DressUpItemTransmogInfoList(list) end
+end
+
+local function guildLine()
+    if not (C_PaperDollInfo and C_PaperDollInfo.GetInspectGuildInfo) then return "" end
+    local _, members, name = C_PaperDollInfo.GetInspectGuildInfo(unit)
+    if UI.Secret(name) or not name or name == "" then return "" end
+    if UI.Secret(members) or type(members) ~= "number" then return "<" .. name .. ">" end
+    return ("<%s> · %d members"):format(name, members)
+end
+
+local function honorLine()
+    if not GetInspectHonorData then return "" end
+    local today, _, _, _, lifetime, _, rank = GetInspectHonorData()
+    if UI.Secret(lifetime) or type(lifetime) ~= "number" then return "" end
+    if UI.Secret(today) or type(today) ~= "number" then today = 0 end
+    local words = ("Honorable kills: %d today, %d in all"):format(today, lifetime)
+    if not UI.Secret(rank) and type(rank) == "number" and rank > 0 then
+        local side = UnitFactionGroup(unit) == "Alliance" and "_1" or "_0"
+        local key = Enum and Enum.PvPRanks and "PVP_RANK_" .. (Enum.PvPRanks.Rank_1 + rank - 1) .. side
+        local title = key and GetText and GetText(key, UnitSex(unit))
+        words = ("Rank %d%s · %s"):format(rank, title and " " .. title or "", words)
+    end
+    return words
+end
+
 -- a slot: the icon in a rim of its quality, the name and level beside it (`side` "left"/"right") or under it
 local function slotButton(page, slot, x, y, side)
     local b = CreateFrame("Button", nil, page)
@@ -142,6 +199,13 @@ local gear = {
         local model = CreateFrame("PlayerModel", nil, page)
         P.place(model, page, 190, 90, 260, 420)
         page.model = model
+        handle(model)
+        page.guild = P.words(page, 12, P.CREAM, true, "CENTER")
+        page.guild:SetPoint("TOP", page, "TOPLEFT", WIDTH / 2, -84)
+        page.honor = P.words(page, 11, P.MUTED, false, "CENTER")
+        page.honor:SetPoint("TOP", page, "TOPLEFT", WIDTH / 2, -102)
+        page.honor:SetWidth(280)
+        P.button(page, WIDTH / 2 - 75, 478, 150, 28, "Dressing room", { size = 12, click = dressUp })
         page.slots = {}
         local function add(slot, x, y, side) page.slots[#page.slots + 1] = slotButton(page, slot, x, y, side) end
         for i, slot in ipairs(LEFT) do add(slot, 24, 86 + (i - 1) * 52, "left") end
@@ -151,6 +215,8 @@ local gear = {
     refresh = function(page)
         if not (unit and matchesGUID(unit, guid)) then return end
         for _, b in ipairs(page.slots) do paintSlot(b) end
+        page.guild:SetText(guildLine())
+        page.honor:SetText(honorLine())
     end,
     hidden = function()
         if unit and ClearInspectPlayer then ClearInspectPlayer() end
@@ -195,8 +261,12 @@ UI.Module("skinchar", function()
     events:RegisterEvent("INSPECT_READY")
     events:RegisterEvent("PLAYER_TARGET_CHANGED")
     events:RegisterEvent("UNIT_INVENTORY_CHANGED")
+    pcall(events.RegisterEvent, events, "INSPECT_HONOR_UPDATE")
     events:SetScript("OnEvent", function(_, event, arg1)
-        if event == "PLAYER_TARGET_CHANGED" then
+        if event == "INSPECT_HONOR_UPDATE" then
+            if window:IsShown() then window:Refresh() end
+            return
+        elseif event == "PLAYER_TARGET_CHANGED" then
             if unit and not matchesGUID(unit, guid) then window:Hide() end
             return
         elseif event == "UNIT_INVENTORY_CHANGED" then
@@ -219,7 +289,10 @@ UI.Module("skinchar", function()
                 return
             end
             unit, guid, askedGUID, askedUnit = resolved, answer, nil, nil
-            pcall(window.pages[1].model.SetUnit, window.pages[1].model, unit)
+            local model = window.pages[1].model
+            model.facing, model.zoom = 0, 0
+            pcall(model.SetUnit, model, unit)
+            if RequestInspectHonorData then RequestInspectHonorData() end
             window:Show()
         elseif guid and answer == guid and window:IsShown() then
             window:Refresh()

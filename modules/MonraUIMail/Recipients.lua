@@ -248,7 +248,7 @@ end
 
 -- how many lines of friends fit under our characters
 local function room()
-    local left = MailFrame:GetHeight() - 16 - R.side:GetHeight() - 4 - 32
+    local left = MailFrame:GetHeight() - 42 - R.side:GetHeight() - 4 - 32
     return math.max(3, math.floor(left / ROW_H))
 end
 
@@ -280,7 +280,7 @@ local function buildSide()
     local side = CreateFrame("Frame", nil, SendMailFrame)
     R.side, R.sideRows = side, {}
     side:SetWidth(SIDE_WIDTH)
-    side:SetPoint("TOPLEFT", MailFrame, "TOPLEFT", 8, -8)
+    side:SetPoint("TOPLEFT", MailFrame, "TOPLEFT", 8, -34) -- under the tabs
     side:EnableMouse(true)
     UI.Skin.Plate(side, S.field, 0.45, nil, S.edge, 0)
     local head = UI.Font(side, 13, "LEFT")

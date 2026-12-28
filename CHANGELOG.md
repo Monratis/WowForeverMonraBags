@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.2.1.106
+
+- Our windows now offer what the game's own ones do, so you rarely have to switch back.
+- Social: a new Group page for party and raid (groups, moving players, roles, assistants, leader, main tank and assist, loot rules, ready and role check, reset and saved instances). Notes, ignore list and guild ranks can be handled from the window.
+- Character: a Pet page, the game's own numbers on the sheet, items with a use work with a right click, and a profession can be unlearned or linked.
+- Spellbook: right click casts, or turns a pet spell's auto-cast on and off; passive spells and ranks follow the game's settings.
+- Macros: choose a name and picture, undo typing, shift-click a spell or item into the text. Edits made in a fight are saved when it ends.
+- Enchants: pick the item to enchant from a list.
+- Inspect: turn and zoom the figure, guild, honor and a dressing room button. Pet stable: drag pets between slots, turn and zoom them, loyalty, mood and experience.
+- Loot: the loot master's menu works with our window. Auction: favourite searches. Books: pictures and centred text show.
+- Mail: Inbox and Send Mail tabs moved over the list, and an opened letter is no longer hidden under the window.
+- The game's group manager on the left edge is painted and can be dragged.
+- Talent plan: points are saved the way the game's own window saves them, so auto-learn should no longer fail.
+- Restart the game after this update: it adds new files.
+
 ## 0.2.1.105
 
 - A running tauren (Horde) or gnome (Alliance) leads the flight bar, and flight times no longer carry a "~".

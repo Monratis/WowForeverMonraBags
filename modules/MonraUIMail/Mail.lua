@@ -208,10 +208,55 @@ local function wholeRow(i, row, width)
     end
 end
 
+-- Inbox and Send Mail: the game's own tabs, dressed as the mail buttons under them and set in a row over the list.
+-- The game sizes them and moves their words again when a page changes, so both are looked at on every pass.
+local TAB_WIDTH, TAB_HEIGHT = 121, 22
+
+local function paintTab(tab)
+    if not tab then return end
+    local m = look[tab]
+    if not m then
+        for _, region in ipairs({ tab:GetRegions() }) do
+            if region:GetObjectType() == "Texture" then region:SetAlpha(0) end
+        end
+        m = { box = UI.Skin.Round(tab, 1) }
+        look[tab] = m
+        tab:SetHitRectInsets(0, 0, 0, 0)
+    end
+    if math.abs(tab:GetWidth() - TAB_WIDTH) > 0.5 then tab:SetSize(TAB_WIDTH, TAB_HEIGHT) end
+    local label = tab:GetFontString()
+    local picked = tab.LeftActive and tab.LeftActive:IsShown() and true or false
+    if label then
+        local point, to, _, x, y = label:GetPoint(1)
+        if label:GetNumPoints() ~= 1 or point ~= "CENTER" or to ~= tab or x ~= 0 or y ~= 0 then
+            label:ClearAllPoints()
+            label:SetPoint("CENTER", tab, "CENTER", 0, 0)
+        end
+        UI.Color(label, picked and S.text or S.dim)
+    end
+    if m.picked ~= picked then
+        m.picked = picked
+        if picked then
+            m.box.Set({ 0.27, 0.22, 0.12 }, { 0.89, 0.75, 0.47 }, 0.95)
+        else
+            m.box.Set({ 0.16, 0.15, 0.14 }, { 0.28, 0.26, 0.22 }, 0.85)
+        end
+    end
+end
+
+local function paintTabs()
+    paintTab(_G.MailFrameTab1)
+    paintTab(_G.MailFrameTab2)
+end
+
+local seatLetter -- below, with the layout
+
 local daysText -- how long the open letter still stays, on the sender's line
 
 -- the card of the letter being read is lit, an unread one carries a gold bar; the open letter's days are written
 local function markRows()
+    seatLetter()
+    paintTabs()
     local open = _G.OpenMailFrame and OpenMailFrame:IsShown() and _G.InboxFrame and InboxFrame.openMailID or 0
     for i = 1, INBOXITEMS_TO_DISPLAY or 7 do
         local row, button = _G["MailItem" .. i], _G["MailItem" .. i .. "Button"]
@@ -339,14 +384,15 @@ end
 
 -- The letter lies on the window's right half. The game's panel manager puts it beside the window on every opening,
 -- where it has no ground of its own, so it is put back each time.
-local function seatLetter()
+function seatLetter()
     local frame, open = _G.MailFrame, _G.OpenMailFrame
     if not (layoutDone and frame and open) then return end
     local _, to, _, x = open:GetPoint(1)
     if open:GetNumPoints() ~= 1 or to ~= frame or math.abs((x or 0) - LEFT) > 0.5 then
         place(open, "TOPLEFT", frame, "TOPLEFT", LEFT, -2)
     end
-    if open:GetFrameLevel() <= frame:GetFrameLevel() then open:SetFrameLevel(frame:GetFrameLevel() + 10) end
+    if open:GetFrameStrata() ~= frame:GetFrameStrata() then open:SetFrameStrata(frame:GetFrameStrata()) end
+    if open:GetFrameLevel() < frame:GetFrameLevel() + 10 then open:SetFrameLevel(frame:GetFrameLevel() + 10) end
 end
 
 -- the game's window made wide, its own frames moved into two halves (their scripts, and what other mail addons hang
@@ -357,6 +403,8 @@ local function layout()
     if not layoutDone then
         layoutDone = true
         frame:SetSize(WIDTH, HEIGHT)
+        -- a "toplevel" window is lifted by every click in it, over the letter that lies on its right half
+        frame:SetToplevel(false)
         place(inboxFrame, "TOPLEFT", frame, "TOPLEFT", 0, 0)
         inboxFrame:SetSize(LEFT, HEIGHT)
         place(sendFrame, "TOPLEFT", frame, "TOPLEFT", LEFT - 8, 0)
@@ -364,8 +412,8 @@ local function layout()
         place(inboxFrame.PrevPageButton, "BOTTOMLEFT", inboxFrame, "BOTTOMLEFT", 10, 14)
         place(inboxFrame.NextPageButton, "BOTTOMLEFT", inboxFrame, "BOTTOMLEFT", LEFT - 42, 14)
         place(_G.OpenAllMail, "BOTTOM", inboxFrame, "BOTTOM", 0, 17)
-        -- the tabs beside the title
-        place(_G.MailFrameTab1, "TOPLEFT", frame, "TOPLEFT", 120, 34)
+        -- the tabs in a row of their own under the title, over Open selected and Return selected
+        place(_G.MailFrameTab1, "TOPLEFT", frame, "TOPLEFT", 10, -4)
         place(_G.MailFrameTab2, "LEFT", _G.MailFrameTab1, "RIGHT", 0, 0)
         if open then
             open:SetSize(WIDTH - LEFT - 6, HEIGHT - 6)
@@ -397,6 +445,7 @@ local postyHidden
 local function inbox()
     metalBars(_G.SendMailFrame)
     layout()
+    paintTabs()
     send()
     local inset = _G.MailFrameInset or (_G.MailFrame and _G.MailFrame.Inset)
     if inset and not look[inset] then
@@ -452,6 +501,8 @@ local function build()
     UI.Skin.Frame("MailFrame", inbox)
     UI.Skin.Frame("OpenMailFrame", letter)
     ns.WhenMailReady(function()
+        UI.Skin.OwnTab(_G.MailFrameTab1)
+        UI.Skin.OwnTab(_G.MailFrameTab2)
         ns.Recipients.Build()
         ns.Inbox.Build()
         ns.Send.Build()

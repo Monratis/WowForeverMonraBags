@@ -845,6 +845,84 @@ function Kit.Sheet(parent, x, y, width, height, body)
     return scroll
 end
 
+-- The chat line, under its new names: the old globals are there only with the game's fallbacks switched on.
+function Kit.ActiveChat()
+    local find = ChatFrameUtil and ChatFrameUtil.GetActiveWindow or ChatEdit_GetActiveWindow
+    return find and find() or nil
+end
+
+function Kit.InsertLink(link)
+    local insert = ChatFrameUtil and ChatFrameUtil.InsertLink or ChatEdit_InsertLink
+    if insert then insert(link) end
+end
+
+function Kit.OpenChat(words)
+    local open = ChatFrameUtil and ChatFrameUtil.OpenChat or ChatFrame_OpenChat
+    if open then open(words) end
+end
+
+-- Casting, using an item and auto-cast are the game's own to do: a secure button does the right click from a macro.
+-- It belongs to the screen and is only laid over the widget the mouse is on, out of a fight, so that our window
+-- never becomes protected. Everything else done to it is passed on to the widget's own scripts.
+function Kit.Secure(name)
+    local over
+    local secure = {}
+    local function pass(script, ...)
+        local fn = over.widget:GetScript(script)
+        if fn then fn(over.widget, ...) end
+    end
+    local function make()
+        over = CreateFrame("Button", name, UIParent, "SecureActionButtonTemplate")
+        over:SetFrameStrata("FULLSCREEN")
+        over:RegisterForClicks("AnyUp", "AnyDown")
+        over:RegisterForDrag("LeftButton")
+        over:SetAttribute("type2", "macro")
+        local hi = over:CreateTexture(nil, "HIGHLIGHT")
+        hi:SetAllPoints()
+        hi:SetColorTexture(GOLD[1], GOLD[2], GOLD[3], 0.16)
+        over:SetScript("PostClick", function(_, button, down)
+            -- a shift or ctrl right click links or tries on; the macro is for the plain one
+            -- (not where the left click is the macro's: then it has done its work)
+            if button == "LeftButton" and not down and not over.plainClick then pass("OnClick", button) end
+        end)
+        over:SetScript("OnDragStart", function() pass("OnDragStart") end)
+        over:SetScript("OnReceiveDrag", function() pass("OnReceiveDrag") end)
+        over:SetScript("OnEnter", function() pass("OnEnter") end)
+        over:SetScript("OnLeave", function(self)
+            GameTooltip_Hide()
+            if InCombatLockdown() then return end
+            self:Hide()
+            pass("OnLeave") -- after hiding: the widget asks whether it is still covered
+        end)
+        -- told just before the fight locks it
+        over:RegisterEvent("PLAYER_REGEN_DISABLED")
+        over:SetScript("OnEvent", function(self) self:Hide() end)
+    end
+    function secure.Covers(widget) return over ~= nil and over:IsShown() and over.widget == widget end
+    -- plainClick: the left click runs the macro too, not only the right one
+    function secure.Cover(widget, macro, plainClick)
+        -- the pad clicks and leaves our widget itself, so a button laid over it would only be left behind
+        if InCombatLockdown() or secure.Covers(widget) or Kit.PadOwnsPanels() then return end
+        if not over then make() end
+        local left, bottom, width, height = widget:GetRect()
+        if not left then return end
+        local scale = widget:GetEffectiveScale() / UIParent:GetEffectiveScale()
+        over.widget = widget
+        over.plainClick = plainClick
+        over:SetAttribute("macrotext2", macro)
+        over:SetAttribute("type1", plainClick and "macro" or nil)
+        over:SetAttribute("macrotext1", plainClick and macro or nil)
+        over:ClearAllPoints()
+        over:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", left * scale, bottom * scale)
+        over:SetSize(width * scale, height * scale)
+        over:Show()
+    end
+    function secure.Uncover()
+        if over and not InCombatLockdown() then over:Hide() end
+    end
+    return secure
+end
+
 function Kit.Coins(amount)
     local coins = C_CurrencyInfo and C_CurrencyInfo.GetCoinTextureString or GetMoneyString
     if coins then return coins(amount) end

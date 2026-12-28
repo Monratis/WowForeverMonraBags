@@ -416,6 +416,39 @@ local places = {
 ---------------------------------------------------------------------------
 -- Books, letters and plaques
 ---------------------------------------------------------------------------
+-- a plaque or a letter written as a web page keeps its pictures and centred lines only in the game's own widget
+local function htmlSheet(page, x, y, width, height)
+    local scroll = CreateFrame("ScrollFrame", nil, page)
+    scroll:SetPoint("TOPLEFT", x, y)
+    scroll:SetSize(width, height)
+    scroll:EnableMouseWheel(true)
+    scroll.padSkip = true
+    local html = CreateFrame("SimpleHTML", nil, scroll)
+    html:SetSize(width - 16, 10)
+    scroll:SetScrollChild(html)
+    for tag, size in pairs({ p = 14, h1 = 20, h2 = 17, h3 = 15 }) do
+        local font, _, flags = GameFontHighlight:GetFont()
+        html:SetFont(tag, font, size, flags or "")
+        local color = tag == "p" and P.TEXT or P.CREAM
+        html:SetTextColor(tag, color[1], color[2], color[3])
+    end
+    scroll.at = 0
+    function scroll:Move(by)
+        local range = math.max(0, (html:GetContentHeight() or 0) - height)
+        self.at = math.max(0, math.min(range, self.at + by))
+        self:SetVerticalScroll(self.at)
+    end
+    function scroll:Write(words)
+        html:SetText(words)
+        html:SetHeight(math.max(10, html:GetContentHeight() or 0))
+        self.at = 0
+        self:Move(0)
+    end
+    scroll:SetScript("OnMouseWheel", function(self, delta) self:Move(-delta * 40) end)
+    scroll:Hide()
+    return scroll
+end
+
 local function turn(dir)
     if dir < 0 and (ItemTextGetPage() or 1) > 1 then ItemTextPrevPage()
     elseif dir > 0 and ItemTextHasNextPage() then ItemTextNextPage() end
@@ -427,6 +460,7 @@ local reading = {
     build = function(page)
         Shell.img(page, "popup.tga", 8, 70, READ_W - 16, 510, { 1, 0.925, 0.78 }, 1, "BACKGROUND", 1)
         page.sheet = Kit.Sheet(page, 44, -108, READ_W - 82, 436, 14)
+        page.html = htmlSheet(page, 44, -108, READ_W - 82, 436)
         local y = READ_H - 46
         page.back = P.button(page, 14, y, 150, 30, "Previous", { size = 12, click = function() turn(-1) end })
         page.on = P.button(page, READ_W - 164, y, 150, 30, "Next",
@@ -435,17 +469,25 @@ local reading = {
         page.number:SetPoint("CENTER", page, "TOPLEFT", READ_W / 2, -y - 15)
     end,
     refresh = function(page)
+        local raw = safeText(ItemTextGetText())
+        local rich = raw:upper():find("<HTML", 1, true) ~= nil
         local body = plain(ItemTextGetText())
         local by = ItemTextGetCreator and safeText(ItemTextGetCreator()) or ""
         page.window.sub:SetText(by ~= "" and "from " .. by or "")
         if by ~= "" then body = body .. "\n\n- " .. by end
-        page.sheet:Write({ { "body", body } })
+        page.sheet:SetShown(not rich)
+        page.html:SetShown(rich)
+        if rich then
+            page.html:Write(raw)
+        else
+            page.sheet:Write({ { "body", body } })
+        end
         local at, more = ItemTextGetPage() or 1, ItemTextHasNextPage()
         page.back:SetShown(at > 1)
         page.on:SetShown(more and true or false)
         page.number:SetText((at > 1 or more) and ("Page " .. at) or "")
     end,
-    onPage = function(page, dir) page.sheet:Move(dir * 200) end,
+    onPage = function(page, dir) (page.html:IsShown() and page.html or page.sheet):Move(dir * 200) end,
     hidden = function()
         if not book.ending then CloseItemText() end
     end,

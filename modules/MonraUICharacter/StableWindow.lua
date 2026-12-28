@@ -27,6 +27,45 @@ Popup.Dialogs.MONRAUI_STABLE_SLOT = {
     timeout = 0, whileDead = true, hideOnEscape = true,
 }
 
+-- a pet held on the cursor, put down on a slot (the two swap)
+local function put(slot)
+    local kind, from = GetCursorInfo()
+    if kind ~= "pet" or not (slot and from) then return false end
+    ClearCursor()
+    C_StableInfo.SetPetSlot(from, slot.index)
+    return true
+end
+
+local function lift(slot)
+    if slot and slot.pet and C_StableInfo.PickupStablePet then C_StableInfo.PickupStablePet(slot.index) end
+end
+
+local function dragged(row)
+    row:RegisterForDrag("LeftButton")
+    row:SetScript("OnDragStart", function(self) lift(self.item) end)
+    row:SetScript("OnReceiveDrag", function(self) put(self.item) end)
+end
+
+-- the model turns with a drag and comes closer with the wheel
+local function handle(model)
+    local facing, zoom, from = 0, 0, nil
+    model:EnableMouse(true)
+    model:EnableMouseWheel(true)
+    model:SetScript("OnMouseDown", function() from = GetCursorPosition() end)
+    model:SetScript("OnMouseUp", function() from = nil end)
+    model:SetScript("OnHide", function() from = nil end)
+    model:SetScript("OnUpdate", function(self)
+        if not from then return end
+        local x = GetCursorPosition()
+        facing, from = facing + (x - from) / 100, x
+        self:SetFacing(facing)
+    end)
+    model:SetScript("OnMouseWheel", function(self, delta)
+        zoom = math.max(0, math.min(0.8, zoom + delta * 0.1))
+        if self.SetPortraitZoom then self:SetPortraitZoom(zoom) end
+    end)
+end
+
 -- one pet slot on `row`: the portrait in a ring, the name and level beside it
 local function buildSlot(row)
     row.pick = Shell.picked(row)
@@ -50,6 +89,7 @@ local function drawSlot(page, row, slot)
 end
 
 local function pick(slot)
+    if put(slot) then return end
     stable:Page("pets").picked = slot.index
     stable:Refresh()
 end
@@ -63,6 +103,8 @@ local pets = {
         local model = CreateFrame("PlayerModel", nil, page)
         P.place(model, page, 40, 96, 340, 254)
         page.model = model
+        handle(model)
+        page.more = Shell.words(page, 11, 28, 340, P.MUTED, false, WIDTH - 60)
         page.name = Shell.words(page, 15, 28, 86, P.CREAM, true, WIDTH - 60)
         page.about = Shell.words(page, 11, 28, 108, P.MUTED, false, WIDTH - 60)
 
@@ -73,13 +115,17 @@ local pets = {
         P.place(active, page, 22, 384, WIDTH - 44, ROW - 1)
         buildSlot(active)
         active:SetScript("OnClick", function(self) if self.item then pick(self.item) end end)
+        dragged(active)
         page.active = active
 
         local kept = Shell.section(page)
         kept:Place(20, 438, WIDTH - 40)
         kept:Set("In the stable")
         page.list = Kit.List(page, { x = 22, y = -456, width = WIDTH - 52, rows = 2, height = ROW,
-            build = buildSlot,
+            build = function(row)
+                buildSlot(row)
+                dragged(row)
+            end,
             draw = function(row, slot) drawSlot(page, row, slot) end,
             click = pick })
         page.lists[1] = page.list
@@ -125,6 +171,16 @@ local pets = {
         local family = pet and safeStr(pet.familyName)
         page.about:SetText(pet and ("level " .. safeNum(pet.level, 0)
             .. (family ~= "" and " · " .. family or "")) or "")
+        local more = {}
+        if pet then
+            local loyalty = safeStr(pet.loyaltyName)
+            if loyalty ~= "" then more[#more + 1] = loyalty end
+            local mood = safeNum(pet.happinessLevel, 0)
+            if mood > 0 then more[#more + 1] = safeStr(_G["PET_HAPPINESS" .. mood]) end
+            local next = safeNum(pet.experienceNeeded, 0)
+            if next > 0 then more[#more + 1] = ("XP %d / %d"):format(safeNum(pet.experience, 0), next) end
+        end
+        page.more:SetText(table.concat(more, " · "))
         page.model:SetShown(pet ~= nil)
         if pet and not UI.Secret(pet.displayID) and pet.displayID and pet.displayID > 0 then
             page.model:SetDisplayInfo(pet.displayID)

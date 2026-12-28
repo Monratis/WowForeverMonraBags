@@ -39,7 +39,8 @@ local FITS = {
     AmmoSlot = { INVTYPE_AMMO = true },
 }
 local window, page, flyout
-local slots, rows = {}, {}
+local secure = Kit.Secure("MonraItemUse")
+local slots = {}
 
 local function quality(q)
     local c = q and ITEM_QUALITY_COLORS and ITEM_QUALITY_COLORS[q]
@@ -242,11 +243,83 @@ Popup.Dialogs.MONRAUI_NEW_SET = {
     end,
     timeout = 0, whileDead = true, hideOnEscape = true,
 }
+Popup.Dialogs.MONRAUI_RENAME_SET = {
+    text = "New name of the set %s:", button1 = ACCEPT or "Accept", button2 = CANCEL or "Cancel",
+    hasEditBox = true, maxLetters = 31,
+    OnAccept = function(self)
+        local box = self.GetEditBox and self:GetEditBox() or self.editBox
+        local name = box and box:GetText()
+        if name and name ~= "" then C_EquipmentSet.ModifyEquipmentSet(self.data.id, name, self.data.icon) end
+    end,
+    timeout = 0, whileDead = true, hideOnEscape = true,
+}
+Popup.Dialogs.MONRAUI_DELETE_SET = {
+    text = "Delete the set %s?", button1 = YES or "Yes", button2 = NO or "No",
+    OnAccept = function(_, id) C_EquipmentSet.DeleteEquipmentSet(id) end,
+    timeout = 0, whileDead = true, hideOnEscape = true,
+}
 Popup.Dialogs.MONRAUI_SAVE_SET = {
     text = "Save what you wear over the set %s?", button1 = YES or "Yes", button2 = NO or "No",
     OnAccept = function(_, id) C_EquipmentSet.SaveEquipmentSet(id) end,
     timeout = 0, whileDead = true, hideOnEscape = true,
 }
+
+-- the slots a set leaves alone are kept by the game beside the set, and have to be told again before a save
+local function loadIgnored(id)
+    C_EquipmentSet.ClearIgnoredSlotsForSave()
+    for slot, ignored in pairs(C_EquipmentSet.GetIgnoredSlots(id) or {}) do
+        if ignored then C_EquipmentSet.IgnoreSlotForSave(slot) end
+    end
+end
+
+local function openLeftOut(anchor, id)
+    local entries = { { name = "Save what I wear into the set", color = GOLD_TEXT,
+        act = function() C_EquipmentSet.SaveEquipmentSet(id) end } }
+    for _, slot in ipairs(slots) do
+        if slot.slotName ~= "AmmoSlot" then
+            local out = C_EquipmentSet.IsSlotIgnoredForSave(slot.id)
+            entries[#entries + 1] = { name = LABELS[slot.slotName] .. (out and ": left out" or ": saved"),
+                color = out and DIM or TEXT,
+                act = function()
+                    if out then
+                        C_EquipmentSet.UnignoreSlotForSave(slot.id)
+                    else
+                        C_EquipmentSet.IgnoreSlotForSave(slot.id)
+                    end
+                    local at = flyout.offset
+                    openLeftOut(anchor, id)
+                    flyout.offset = at
+                    fillFlyout()
+                end }
+        end
+    end
+    openList(anchor, "Slots of the set", entries, "BOTTOMLEFT", "TOPLEFT", 0, 6)
+end
+
+local function openSet(anchor, id, name, icon)
+    openList(anchor, name, {
+        { name = "Wear it", act = function() C_EquipmentSet.UseEquipmentSet(id) end },
+        { name = "Save what I wear into it", act = function()
+            loadIgnored(id)
+            local popup = Popup.Show("MONRAUI_SAVE_SET", name)
+            if popup then popup.data = id end
+        end },
+        { name = "Use the picture of my weapon", act = function()
+            local picture = GetInventoryItemTexture("player", INVSLOT_MAINHAND or 16)
+            if picture then C_EquipmentSet.ModifyEquipmentSet(id, name, picture) end
+        end },
+        { name = "Choose the slots it saves", act = function() loadIgnored(id) openLeftOut(anchor, id) end },
+        { name = "Rename", act = function()
+            local popup = Popup.Show("MONRAUI_RENAME_SET", name)
+            if popup then popup.data = { id = id, icon = icon } end
+        end },
+        { name = "Pick up, for an action bar", act = function() C_EquipmentSet.PickupEquipmentSet(id) end },
+        { name = "Delete", act = function()
+            local popup = Popup.Show("MONRAUI_DELETE_SET", name)
+            if popup then popup.data = id end
+        end },
+    }, "BOTTOMLEFT", "TOPLEFT", 0, 6)
+end
 
 local function openSets(anchor)
     local entries = {}
@@ -255,19 +328,21 @@ local function openSets(anchor)
         entries[#entries + 1] = { name = name, icon = icon, color = worn and GOLD_TEXT or TEXT,
             act = function(button)
                 if button == "RightButton" then
-                    local popup = Popup.Show("MONRAUI_SAVE_SET", name)
-                    if popup then popup.data = id end
+                    openSet(anchor, id, name, icon)
                 else
                     C_EquipmentSet.UseEquipmentSet(id)
                 end
             end,
             tip = function()
                 GameTooltip:SetText(name)
-                GameTooltip:AddLine("Click to wear. Right click (X) to save what you wear into it.", 1, 1, 1, true)
+                GameTooltip:AddLine("Click to wear. Right click for more: save, rename, delete.", 1, 1, 1, true)
             end }
     end
     entries[#entries + 1] = { name = "New set from what I wear", color = MUTED,
-        act = function() Popup.Show("MONRAUI_NEW_SET") end }
+        act = function()
+            C_EquipmentSet.ClearIgnoredSlotsForSave()
+            Popup.Show("MONRAUI_NEW_SET")
+        end }
     openList(anchor, "Equipment sets", entries, "BOTTOMLEFT", "TOPLEFT", 0, 6)
 end
 
@@ -352,11 +427,18 @@ local function makeSlot(slotName, where)
     b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     b:RegisterForDrag("LeftButton")
     b:SetScript("OnClick", function(self, button)
-        if CursorHasItem() then
+        local link = GetInventoryItemLink("player", self.id)
+        -- an enchant, a poison or a stone waiting for its item, or the repair hammer: the slot takes it
+        if CursorHasItem() or (SpellIsTargeting and SpellIsTargeting()) or (InRepairMode and InRepairMode()) then
             PickupInventoryItem(self.id)
-        elseif IsModifiedClick("CHATLINK") and GetInventoryItemLink("player", self.id) then
-            ChatEdit_InsertLink(GetInventoryItemLink("player", self.id))
+        elseif IsModifiedClick() and link and HandleModifiedItemClick(link) then
+            return
         elseif button == "RightButton" then
+            -- in a fight the button that uses it is away: a use must not turn into taking the item off
+            local item = safeStr(link)
+            if InCombatLockdown() and item ~= "" and C_Item.GetItemSpell(item) then
+                return say(ERR_NOT_IN_COMBAT or "Not in combat.")
+            end
             takeOff(self.id)
         else
             openFlyout(self)
@@ -365,11 +447,14 @@ local function makeSlot(slotName, where)
     b:SetScript("OnDragStart", function(self) hideFlyout() PickupInventoryItem(self.id) end)
     b:SetScript("OnReceiveDrag", function(self) PickupInventoryItem(self.id) end)
     b:SetScript("OnEnter", function(self)
+        -- a trinket or another item with a use: the right click uses it, as on the game's sheet
+        local link = safeStr(GetInventoryItemLink("player", self.id))
+        if link and C_Item.GetItemSpell(link) then secure.Cover(self, "/use " .. self.id) end
         GameTooltip:SetOwner(self, self.side == "RIGHT" and "ANCHOR_LEFT" or "ANCHOR_RIGHT")
         if not GameTooltip:SetInventoryItem("player", self.id) then GameTooltip:SetText(LABELS[self.slotName]) end
         GameTooltip:Show()
     end)
-    b:SetScript("OnLeave", GameTooltip_Hide)
+    b:SetScript("OnLeave", function(self) if not secure.Covers(self) then GameTooltip_Hide() end end)
     slots[#slots + 1] = b
     return b
 end
@@ -377,102 +462,124 @@ end
 ---------------------------------------------------------------------------
 -- The numbers
 ---------------------------------------------------------------------------
-local function whole(n)
-    n = safeNum(n)
-    if not n then return nil end
-    local v = math.floor(n + 0.5)
-    return BreakUpLargeNumbers and BreakUpLargeNumbers(v) or v
-end
-local function percent(fn)
-    return function()
-        if not fn then return nil end
-        local v = safeNum(fn())
-        return v and ("%.1f%%"):format(v) or nil
+-- The game's own lines of the sheet: which there are for a class, their values and what they say on a mouse-over.
+-- Its functions fill a frame with a label and a value: ours, out of sight, is read back.
+local probe
+local function read(stat, unit)
+    if not probe then
+        local holder = CreateFrame("Frame")
+        holder:Hide()
+        probe = CreateFrame("Frame", nil, holder)
+        probe.Label = probe:CreateFontString(nil, "ARTWORK", "GameFontNormal")
+        probe.Value = probe:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
     end
-end
-
-local function stat(i)
-    return function()
-        local _, value = UnitStat("player", i)
-        return whole(value)
+    local info = PAPERDOLL_STATINFO and PAPERDOLL_STATINFO[stat.stat]
+    if not info then return end
+    -- the game's hover functions read fields of their own (damage, speed, unit...): nothing of the last one stays
+    for key in pairs(probe) do
+        if type(key) == "string" and key ~= "Label" and key ~= "Value" then probe[key] = nil end
     end
-end
-
-local STATS = {
-    { "General", {
-        { "Health", function() return whole(UnitHealthMax("player")) end },
-        { function() local _, token = UnitPowerType("player") return (not UI.Secret(token) and token and _G[token]) or "Power" end,
-            function() return whole(UnitPowerMax("player")) end },
-        { "Item level", function()
-            if not GetAverageItemLevel then return nil end
-            local _, worn = GetAverageItemLevel()
-            return whole(worn)
-        end },
-        { "Movement speed", function()
-            local _, run = GetUnitSpeed("player")
-            run = safeNum(run)
-            return run and ("%d%%"):format(math.floor(run / (BASE_MOVEMENT_SPEED or 7) * 100 + 0.5))
-        end },
-    } },
-    { "Attributes", {
-        { "Strength", stat(1) }, { "Agility", stat(2) }, { "Stamina", stat(3) }, { "Intellect", stat(4) },
-        { "Spirit", stat(5) },
-    } },
-    { "Combat", {
-        { "Damage", function()
-            local low, high = UnitDamage("player")
-            low, high = whole(low), whole(high)
-            return low and high and ("%s - %s"):format(low, high)
-        end },
-        { "Attack power", function()
-            local base, up, down = UnitAttackPower("player")
-            base, up, down = safeNum(base), safeNum(up) or 0, safeNum(down) or 0
-            return base and whole(base + up + down)
-        end },
-        { "Attack speed", function()
-            local speed = safeNum(UnitAttackSpeed("player"))
-            return speed and ("%.2f"):format(speed)
-        end },
-        { "Critical strike", percent(GetCritChance) },
-    } },
-    { "Defense", {
-        { "Armor", function() local _, armor = UnitArmor("player") return whole(armor) end },
-        { "Dodge", percent(GetDodgeChance) },
-        { "Parry", percent(GetParryChance) },
-        { "Block", percent(GetBlockChance) },
-    } },
-}
-
-local function makeStats()
-    local x, y, width = 640, -TOP + 2, 260
-    for _, section in ipairs(STATS) do
-        Kit.Heading(page, x, y, width, section[1])
-        y = y - 26
-        for i, entry in ipairs(section[2]) do
-            if i % 2 == 1 then Kit.Band(page, x, y, width, 21) end
-            local label, value = text(page, 12, MUTED), text(page, 12, TEXT, "RIGHT")
-            label:SetPoint("TOPLEFT", x + 12, y - 4)
-            value:SetPoint("TOPRIGHT", page, "TOPLEFT", x + width - 8, y - 4)
-            rows[#rows + 1] = { label = label, value = value, name = entry[1], read = entry[2] }
-            y = y - 21
+    probe.Label:SetText("")
+    probe.Value:SetText("")
+    probe:Show()
+    local ok, result = pcall(info.updateFunc, probe, unit)
+    if not ok or not probe:IsShown() then return end
+    local number = probe.numericValue
+    -- some leave the row empty instead of hiding it (no off hand, no ranged weapon)
+    local label = probe.Label:GetText()
+    if not UI.Secret(label) and (label == nil or label == "") then return end
+    -- the game hides a line by what the function returns, not by what it writes
+    if stat.hideAt and not UI.Secret(result) and result == stat.hideAt then return end
+    local fields = {}
+    for key, value in pairs(probe) do
+        -- those set on the row by name stay out: a secret among them must not be compared while copying
+        if type(key) == "string" and key ~= "Label" and key ~= "Value" and key ~= "tooltip" and key ~= "tooltip2"
+            and key ~= "onEnterFunc" and key ~= "numericValue" then
+            fields[key] = value
         end
-        y = y - 8
     end
+    return { label = label, value = probe.Value:GetText(), tooltip = probe.tooltip,
+        tooltip2 = probe.tooltip2, onEnterFunc = probe.onEnterFunc, numericValue = number, fields = fields }
 end
 
-local function paintStats()
-    for _, row in ipairs(rows) do
-        local ok, value = pcall(row.read)
-        if not ok or UI.Secret(value) or value == nil then value = "-" end
-        row.value:SetText(value)
-        if type(row.name) == "function" then
-            local okN, label = pcall(row.name)
-            row.label:SetText((okN and not UI.Secret(label) and label) and label or "")
-        else
-            row.label:SetText(row.name or "")
+-- resistances are not in the game's categories: its sheet adds them itself
+local SCHOOLS = { { "DAMAGE_SCHOOL7", "Arcane" }, { "DAMAGE_SCHOOL3", "Fire" }, { "DAMAGE_SCHOOL5", "Frost" },
+    { "DAMAGE_SCHOOL4", "Nature" }, { "DAMAGE_SCHOOL6", "Shadow" } }
+
+local function resistances(out, unit)
+    if not (UnitResistance and Enum.Damageclass) then return end
+    local head = { header = STAT_CATEGORY_RESISTANCE or "Resistances" }
+    for _, school in ipairs(SCHOOLS) do
+        local _, _, total = UnitResistance(unit, Enum.Damageclass[school[2]])
+        if not UI.Secret(total) and type(total) == "number" then
+            if head then out[#out + 1], head = head, nil end
+            local name, tip = _G[school[1]] or school[2], {}
+            if PaperDollFrame_SetResistanceTooltips then
+                pcall(PaperDollFrame_SetResistanceTooltips, tip, name, total, unit, Enum.Damageclass[school[2]])
+            end
+            out[#out + 1] = { label = name .. ":", value = tostring(total), tooltip = tip.tooltip,
+                tooltip2 = tip.tooltip2, fields = { tooltip3 = tip.tooltip3 } }
         end
     end
 end
+
+local function statLines(unit)
+    local out = {}
+    for _, category in ipairs(PAPERDOLL_STATCATEGORIES or {}) do
+        if category.unit == unit then
+            local head = { header = category.categoryName }
+            for _, stat in ipairs(category.stats) do
+                local line = (not stat.showFunc or stat.showFunc()) and read(stat, unit)
+                if line then
+                    if head then out[#out + 1], head = head, nil end
+                    out[#out + 1] = line
+                end
+            end
+        end
+    end
+    if unit == "player" or unit == "pet" then resistances(out, unit) end
+    return out
+end
+
+-- a scrolling column of them
+local function statList(parent, x, y, width, rows_)
+    return Kit.List(parent, { x = x, y = y, width = width, rows = rows_, height = 21,
+        build = function(row)
+            row.head = text(row, 13, GOLD_TEXT)
+            row.head:SetPoint("LEFT", 4, 0)
+            row.label = text(row, 12, MUTED)
+            row.label:SetPoint("LEFT", 12, 0)
+            row.value = text(row, 12, TEXT, "RIGHT")
+            row.value:SetPoint("RIGHT", -8, 0)
+            row:SetScript("OnLeave", GameTooltip_Hide)
+        end,
+        draw = function(row, line)
+            row.head:SetText(line.header or "")
+            row.label:SetText(line.label or "")
+            row.value:SetText(line.value or "")
+            row.padSkip = line.header ~= nil
+            row.tooltip, row.tooltip2 = line.tooltip, line.tooltip2
+            row.onEnterFunc, row.numericValue = line.onEnterFunc, line.numericValue
+            for key in pairs(row.extra or {}) do row[key] = nil end
+            row.extra = {}
+            for key, value in pairs(line.fields or {}) do
+                if row[key] == nil then row[key], row.extra[key] = value, true end
+            end
+        end,
+        enter = function(row)
+            if row.onEnterFunc then
+                pcall(row.onEnterFunc, row)
+            elseif row.tooltip then
+                GameTooltip:SetOwner(row, "ANCHOR_RIGHT")
+                GameTooltip:SetText(row.tooltip)
+                for _, more in ipairs({ "tooltip2", "tooltip3", "tooltip4" }) do
+                    if row[more] then GameTooltip:AddLine(row[more], nil, nil, nil, true) end
+                end
+                GameTooltip:Show()
+            end
+        end })
+end
+UI.statLines, UI.statList = statLines, statList
 
 ---------------------------------------------------------------------------
 -- The equipment page
@@ -491,17 +598,7 @@ local function paintAll()
         slot:ClearAllPoints()
         slot:SetPoint("BOTTOM", page, "BOTTOMLEFT", 320 + (i - (#shown + 1) / 2) * 52, 22)
     end
-    paintStats()
-    local parts = {}
-    for _, school in ipairs({ { 2, "ff7043", "Fire" }, { 3, "7ccc5a", "Nature" }, { 4, "6fc3ff", "Frost" },
-        { 5, "b39ddb", "Shadow" }, { 6, "f48fb1", "Arcane" } }) do
-        local _, value = UnitResistance("player", school[1])
-        value = safeNum(value)
-        if value and value ~= 0 then
-            parts[#parts + 1] = ("|cff%s%s %d|r"):format(school[2], school[3], math.floor(value))
-        end
-    end
-    page.resist:SetText(#parts > 0 and ("Resist: " .. table.concat(parts, "  ")) or "")
+    page.stats:Set(statLines("player"))
     if page.remodel ~= false then
         page.remodel = false
         page.model:SetUnit("player")
@@ -541,6 +638,11 @@ local function model()
         end)
     end)
     grip:SetScript("OnMouseUp", function(self) self:SetScript("OnUpdate", nil) end)
+    grip:EnableMouseWheel(true)
+    grip:SetScript("OnMouseWheel", function(_, delta)
+        m.zoom = math.max(0, math.min(0.8, (m.zoom or 0) + delta * 0.1))
+        m:SetPortraitZoom(m.zoom)
+    end)
     page.grip = grip
     page.model = m
     if MonraGamepad then
@@ -587,15 +689,14 @@ local function build(made)
         makeSlot(slotName, "RIGHT"):SetPoint("TOPLEFT", 576, -TOP - (i - 1) * STEP)
     end
     for _, slotName in ipairs(WEAPONS) do makeSlot(slotName, "BOTTOM") end
-    makeStats()
+    page.stats = statList(page, 638, -TOP + 2, 266, 21)
+    page.lists[1] = page.stats
     if C_EquipmentSet then
         Kit.Button(page, "Sets", 76, openSets):SetPoint("TOPLEFT", 22, -548)
     end
     if GetNumTitles then
         Kit.Button(page, "Titles", 76, openTitles):SetPoint("TOPLEFT", 104, -548)
     end
-    page.resist = text(page, 12, TEXT, "CENTER")
-    page.resist:SetPoint("TOP", page, "TOPLEFT", 320, -512)
 
     flyout = CreateFrame("Frame", nil, page)
     flyout:SetWidth(248)
@@ -640,6 +741,7 @@ UI.CharacterPages = {
         end,
         hidden = function(made)
             flyout:Hide()
+            secure.Uncover()
             if made and made.grip then made.grip:SetScript("OnUpdate", nil) end
         end,
         prompts = { { key = "A", label = "Change item" }, { key = "X", label = "Take off" },

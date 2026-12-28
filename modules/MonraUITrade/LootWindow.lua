@@ -2,6 +2,10 @@
 -- press to take a thing or all of them. The game's loot frame is told to stay away.
 -- With auto loot on, everything is taken as soon as the game has the list, and the window only comes up for what
 -- could not be taken.
+-- our own question boxes (Monra - Libraries), never the game's StaticPopup: it taints the game's dialogs
+local Popup = MonraPopup or { Dialogs = {}, Show = function()
+    if DEFAULT_CHAT_FRAME then DEFAULT_CHAT_FRAME:AddMessage("Monra: please update Monra - Libraries.") end
+end, Hide = function() end }
 local UI = MonraUI.UI
 local Kit, P, Shell = UI.Kit, UI.Painted, UI.Shell
 local tex = Kit.Tex
@@ -35,7 +39,12 @@ local function kind(link)
 end
 
 local function paint(row, slot)
-    local icon, name, count, _, quality, locked, quest = GetLootSlotInfo(slot)
+    local icon, name, count, currency, quality, locked, quest, questID, active = GetLootSlotInfo(slot)
+    -- a currency kept in a container is named and counted by its own tables, as in the game's window
+    if not UI.Secret(currency) and currency and CurrencyContainerUtil then
+        name, icon, count, quality =
+            CurrencyContainerUtil.GetCurrencyContainerInfo(currency, count, name, icon, quality)
+    end
     local link = GetLootSlotLink(slot)
     if UI.Secret(quality) or type(quality) ~= "number" then quality = 0 end
     if UI.Secret(count) or type(count) ~= "number" then count = 0 end
@@ -52,6 +61,8 @@ local function paint(row, slot)
     row.slot = slot
     row.icon:SetTexture(icon)
     row.icon:SetDesaturated(isLocked)
+    -- the item that starts a quest not yet taken carries the game's exclamation mark
+    row.bang:SetShown(not UI.Secret(questID) and questID and not UI.Secret(active) and not active and true or false)
     -- only what is worth a second look is framed in its colour and lit
     if row.washFine ~= fine or row.washR ~= r or row.washG ~= g or row.washB ~= b then
         row.washFine, row.washR, row.washG, row.washB = fine, r, g, b
@@ -98,6 +109,10 @@ local function makeRow(i)
     row.icon:SetSize(36, 36)
     row.icon:SetPoint("LEFT", 13, 0)
     row.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
+    row.bang = tex(row, "OVERLAY", 2)
+    row.bang:SetSize(36, 36)
+    row.bang:SetPoint("CENTER", row.icon)
+    row.bang:SetTexture(TEXTURE_ITEM_QUEST_BANG or "Interface\\ContainerFrame\\UI-Icon-QuestBang")
     row.ring = P.slice(row, "box4line.tga", 6, "OVERLAY", 0)
     row.ring:SetPoint("TOPLEFT", row.icon, -1, 1)
     row.ring:SetPoint("BOTTOMRIGHT", row.icon, 1, -1)
@@ -114,12 +129,18 @@ local function makeRow(i)
         if not self.slot then return end
         local link = GetLootSlotLink(self.slot)
         if IsModifiedClick() and link and HandleModifiedItemClick(link) then return end
+        -- what the loot master's menu is opened for
+        window.picked = { slot = self.slot, row = self, name = self.name:GetText(), link = link }
+        Kit.HidePopup("CONFIRM_LOOT_DISTRIBUTION")
+        Popup.Hide("MONRA_MASTER_LOOT")
         LootSlot(self.slot)
     end)
     row:SetScript("OnEnter", function(self)
         if not self.slot then return end
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-        if pcall(GameTooltip.SetLootItem, GameTooltip, self.slot) then GameTooltip:Show() else GameTooltip:Hide() end
+        local money = Enum.LootSlotType and GetLootSlotType and GetLootSlotType(self.slot) == Enum.LootSlotType.Currency
+        local show = money and GameTooltip.SetLootCurrency or GameTooltip.SetLootItem
+        if pcall(show, GameTooltip, self.slot) then GameTooltip:Show() else GameTooltip:Hide() end
     end)
     row:SetScript("OnLeave", GameTooltip_Hide)
     window.rows[i] = row
@@ -193,8 +214,15 @@ end
 local function takeAll()
     local total = GetNumLootItems and GetNumLootItems() or 0
     if UI.Secret(total) or type(total) ~= "number" then return end
+    -- nothing is picked for the loot master's menu, and what that menu hands out is left to it
+    if window then window.picked = nil end
+    local method = IsInGroup() and C_PartyInfo and C_PartyInfo.GetLootMethod and C_PartyInfo.GetLootMethod()
+    local master = method and method == Enum.LootMethod.Masterlooter and GetLootThreshold()
     for slot = total, 1, -1 do
-        if LootSlotHasItem(slot) then LootSlot(slot) end
+        if LootSlotHasItem(slot) then
+            local _, _, _, _, quality = GetLootSlotInfo(slot)
+            if not (master and not UI.Secret(quality) and quality and quality >= master) then LootSlot(slot) end
+        end
     end
 end
 
@@ -205,6 +233,56 @@ local function groupThreshold()
     if method == m.Group or method == m.Needbeforegreed or method == m.Masterlooter then
         return GetLootThreshold()
     end
+end
+
+---------------------------------------------------------------------------
+-- The loot master. The game's menu hangs on its own loot frame, which is not there: ours takes its place
+---------------------------------------------------------------------------
+Popup.Dialogs.MONRA_MASTER_LOOT = {
+    button1 = YES,
+    button2 = NO,
+    OnAccept = function(box) GiveMasterLoot(box.data.slot, box.data.candidate) end,
+}
+
+local function give(picked, candidate, who)
+    local _, _, _, _, quality = GetLootSlotInfo(picked.slot)
+    local limit = Constants and Constants.LootConsts and Constants.LootConsts.MasterLootQualityThreshold
+    if limit and not UI.Secret(quality) and quality and quality >= limit then
+        Popup.Dialogs.MONRA_MASTER_LOOT.text = CONFIRM_LOOT_DISTRIBUTION
+        Popup.Show("MONRA_MASTER_LOOT", picked.name, who, { slot = picked.slot, candidate = candidate })
+    else
+        GiveMasterLoot(picked.slot, candidate)
+    end
+end
+
+local function masterMenu()
+    local picked = window and window.picked
+    if not picked or not window:IsShown() then return end
+    local people = {}
+    for i = 1, MAX_RAID_MEMBERS or 40 do
+        local name, class, file = GetMasterLootCandidate(picked.slot, i)
+        if name then people[#people + 1] = { index = i, name = name, class = class or "", file = file } end
+    end
+    table.sort(people, function(a, b)
+        if a.class ~= b.class then return a.class < b.class end
+        return a.name < b.name
+    end)
+    MenuUtil.CreateContextMenu(picked.row, function(_, root)
+        root:CreateTitle(MASTER_LOOTER)
+        local assign = root:CreateButton(ASSIGN_LOOT)
+        local raid, class, sub = IsInRaid(), nil, assign
+        for _, who in ipairs(people) do
+            -- a raid is sorted into its classes first
+            if raid and who.class ~= class then
+                class = who.class
+                sub = assign:CreateButton(class)
+            end
+            local color = RAID_CLASS_COLORS and RAID_CLASS_COLORS[who.file]
+            local text = color and color.colorStr and ("|c%s%s|r"):format(color.colorStr, who.name) or who.name
+            sub:CreateButton(text, function() give(picked, who.index, text) end)
+        end
+        root:CreateButton(REQUEST_ROLL, function() DoMasterLootRoll(picked.slot) end)
+    end)
 end
 
 -- every slot in one go, without the game's pause between items
@@ -302,6 +380,8 @@ UI.Module("skintrade", function()
             if not window._closing then CloseLoot() end
             Kit.HidePopup("LOOT_BIND")
             Kit.HidePopup("CONFIRM_LOOT_DISTRIBUTION")
+            Popup.Hide("MONRA_MASTER_LOOT")
+            window.picked = nil
         end })
     window.rows = {}
     window.slots = {}
@@ -355,7 +435,7 @@ UI.Module("skintrade", function()
 
     local events = CreateFrame("Frame")
     for _, event in ipairs({ "LOOT_READY", "LOOT_OPENED", "LOOT_SLOT_CLEARED", "LOOT_SLOT_CHANGED", "LOOT_CLOSED",
-        "LOOT_BIND_CONFIRM", "UI_ERROR_MESSAGE" }) do
+        "LOOT_BIND_CONFIRM", "UI_ERROR_MESSAGE", "OPEN_MASTER_LOOT_LIST" }) do
         events:RegisterEvent(event)
     end
     events:SetScript("OnEvent", function(_, event, first, message)
@@ -366,6 +446,12 @@ UI.Module("skintrade", function()
                 if auto then sweep() end
             end
         elseif event == "LOOT_OPENED" then
+            -- the second word of the event: the loot comes out of a bag item (its own sound, as in the game)
+            if not UI.Secret(message) and message then
+                PlaySound(SOUNDKIT.UI_CONTAINER_ITEM_OPEN)
+            elseif IsFishingLoot and IsFishingLoot() then
+                PlaySound(SOUNDKIT.FISHING_REEL_IN)
+            end
             if auto or not UI.Secret(first) and first then
                 wait()
             else
@@ -376,6 +462,10 @@ UI.Module("skintrade", function()
             close()
         elseif event == "LOOT_BIND_CONFIRM" then
             stopAuto()
+        elseif event == "OPEN_MASTER_LOOT_LIST" then
+            stopAuto()
+            -- a frame later: the game's own menu opens on this event too, and the last one opened stays
+            C_Timer.After(0, masterMenu)
         elseif event == "UI_ERROR_MESSAGE" then
             if not UI.Secret(message) and message and ERR_INV_FULL and message == ERR_INV_FULL then
                 stopAuto()

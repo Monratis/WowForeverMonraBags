@@ -750,10 +750,12 @@ function P.Learn(silent, fromPlan)
         if silent then halt(L.TP_HALT_STAGE) else say(L.TP_FAILED) end
         return 0
     end
-    local commit = (type(traits.CommitConfig) == "function" and traits.CommitConfig)
-        or (_G.C_ClassTalents and _G.C_ClassTalents.CommitConfig)
+    -- (class talents are saved as the game's own window saves them: C_ClassTalents with no saved loadout, as
+    -- Forever has none. It takes a loadout's id, never the talents' own, which C_Traits would take)
+    local classCommit = _G.C_ClassTalents and _G.C_ClassTalents.CommitConfig
     commitFailed, busy = false, true
-    local ok, done = pcall(commit, m.cid)
+    local ok, done
+    if classCommit then ok, done = pcall(classCommit) else ok, done = pcall(traits.CommitConfig, m.cid) end
     if not ok or done == false then
         busy = false
         rollback(m)

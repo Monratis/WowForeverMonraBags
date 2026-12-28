@@ -76,7 +76,13 @@ _G.C_Traits = {
         if unsaved then for _, id in ipairs(pending) do ranks[id] = ranks[id] - 1 end; unsaved = false end
         pending = {}; rollbacks = rollbacks + 1
     end,
-    CommitConfig = function()
+    -- (not how class talents are saved: the game's window never asks this for them)
+    CommitConfig = function() return false end,
+}
+_G.C_ClassTalents = {
+    -- (the game's own save: no saved loadout, never the talents' own config id)
+    CommitConfig = function(savedConfigID)
+        if savedConfigID ~= nil then return false end
         commits = commits + 1
         if failCommit then return false end
         -- (like the game: the ranks already show, the changes still wait)

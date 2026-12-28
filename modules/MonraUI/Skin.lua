@@ -905,6 +905,12 @@ function Skin.Painting(frame, art, alpha)
     return t
 end
 
+-- tabs a module dresses itself: the walk leaves their look alone
+local ownTabs = setmetatable({}, { __mode = "k" })
+function Skin.OwnTab(tab)
+    if tab then ownTabs[tab] = true end
+end
+
 local function walk(frame, opts, depth)
     if not frame or (frame.IsForbidden and frame:IsForbidden()) then return end
     regions(frame, opts)
@@ -922,7 +928,7 @@ local function walk(frame, opts, depth)
     if depth > 0 and frame.CloseButton then skinClose(frame.CloseButton) end
     if depth > 0 then
         if frame.LeftActive and frame.Left then
-            skinTab(frame, opts.flat == "gold")
+            if not ownTabs[frame] then skinTab(frame, opts.flat == "gold") end
         elseif frame.Arrow and frame.Left and matches(frame.Arrow, SORT_ARROW_PAT) then
             skinHeader(frame)
         elseif frame.Left and (frame.Middle or frame.Center) and frame.Right and isType(frame, "Button") then

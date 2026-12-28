@@ -116,6 +116,7 @@ local function battleNetFriend(i)
     local where = online and (area or "Battle.net") or lastOnline(plain(account.lastOnlineTime))
     local id = character and plain(game.gameAccountID) or nil
     return { key = "bn" .. tostring(plain(account.bnetAccountID) or i), name = name, sort = tag or name, bnet = true,
+        account = plain(account.bnetAccountID), note = plain(account.note),
         online = online, away = not character or plain(account.isAFK) == true or plain(account.isDND) == true,
         color = classColor(class) or Look.BNET, sub = character and ("%s, %d"):format(character, level) or nil,
         where = where, game = id, invite = id ~= nil,
@@ -131,7 +132,8 @@ local function characterFriend(i)
     local class = plain(f.className)
     local about = online and ("%d %s"):format(plain(f.level) or 0, class or "") or nil
     local where = online and plain(f.area) or "Offline"
-    return { key = name, name = name, online = online, away = plain(f.afk) == true or plain(f.dnd) == true,
+    return { key = name, name = name, note = plain(f.notes), online = online,
+        away = plain(f.afk) == true or plain(f.dnd) == true,
         color = classColor(class), sub = about, where = where, invite = online,
         facts = { { "Level", about }, { online and "Where" or "Status", where }, { "Note", plain(f.notes) } } }
 end
@@ -162,6 +164,63 @@ Popup.Dialogs.MONRAUI_REMOVE_FRIEND = {
     end,
     timeout = 0, whileDead = true, hideOnEscape = true,
 }
+
+-- a question with a line to type in, opened with what is written now
+local function noteDialog(which, question, letters, act)
+    local function run(box, data)
+        if box and data then act(data, box:GetText() or "") end
+    end
+    Popup.Dialogs[which] = {
+        text = question, button1 = ACCEPT or "Accept", button2 = CANCEL or "Cancel", hasEditBox = true,
+        maxLetters = letters,
+        OnAccept = function(self, data)
+            run(self.GetEditBox and self:GetEditBox() or self.editBox, data)
+        end,
+        EditBoxOnEnterPressed = function(self, data)
+            run(self, data)
+            self:GetParent():Hide()
+        end,
+        EditBoxOnEscapePressed = function(self) self:GetParent():Hide() end,
+        timeout = 0, whileDead = true, hideOnEscape = true,
+    }
+end
+
+local function askNote(which, name, data, now)
+    local popup = Popup.Show(which, name, nil, data)
+    local box = popup and (popup.GetEditBox and popup:GetEditBox() or popup.editBox)
+    if box and now then box:SetText(now) end
+end
+
+noteDialog("MONRAUI_FRIEND_NOTE", "Note about %s:", 48, function(who, words)
+    C_FriendList.SetFriendNotes(who.name, words)
+end)
+noteDialog("MONRAUI_BNET_NOTE", "Note about %s:", 127, function(who, words)
+    if BNSetFriendNote and who.account then BNSetFriendNote(who.account, words) end
+end)
+noteDialog("MONRAUI_PUBLIC_NOTE", "Public note about %s:", 31, function(who, words)
+    C_GuildInfo.SetNote(who.guid, words, true)
+end)
+noteDialog("MONRAUI_OFFICER_NOTE", "Officer note about %s:", 31, function(who, words)
+    C_GuildInfo.SetNote(who.guid, words, false)
+end)
+nameDialog("MONRAUI_IGNORE_PLAYER", "Ignore a player - name:", function(name) C_FriendList.AddIgnore(name) end)
+
+local function editNote(who)
+    askNote(who.bnet and "MONRAUI_BNET_NOTE" or "MONRAUI_FRIEND_NOTE", who.name, who, who.note)
+end
+local function ignore(who) C_FriendList.AddIgnore(who.tell or who.name) end
+
+-- the ignored ones under the button: a click takes a name off the list
+local function ignored(page, anchor)
+    local entries = { { "Ignore a player...", function() Popup.Show("MONRAUI_IGNORE_PLAYER") end } }
+    for i = 1, C_FriendList.GetNumIgnores() or 0 do
+        local name = plain(C_FriendList.GetIgnoreName(i))
+        if name then
+            entries[#entries + 1] = { "Stop ignoring " .. name, function() C_FriendList.DelIgnore(name) end }
+        end
+    end
+    Look.menu(page, anchor, entries)
+end
 
 -- the game's own window, for what ours does not do
 local function openGames(frame)
@@ -336,21 +395,27 @@ local friends = {
         list(page, top, 528, {
             { "Invite to group", invite, function(who) return who.online and (not who.bnet or who.game ~= nil) end },
             -- Battle.net friends are removed in the game's own window only
+            { "Edit note", editNote },
+            { "Ignore", ignore, function(who) return not who.bnet end },
             { "Remove friend", function(who) Popup.Show("MONRAUI_REMOVE_FRIEND", who.name, nil, who.name) end,
                 function(who) return not who.bnet end },
         })
         local _, send = pair(page, 536, { "Add Friend", function() Popup.Show("MONRAUI_ADD_FRIEND") end },
             { "Send Message", message })
         page.afterSelect = function(_, who) send:SetOff(not reachable(who)) end
-        -- the ignore list, Battle.net requests and the rest live only there
-        local link = CreateFrame("Button", nil, page)
-        P.place(link, page, Look.W / 2 - 90, 574, 180, 22)
-        local label = P.words(link, 11, Look.DIM, false, "CENTER")
-        label:SetPoint("CENTER")
-        label:SetText("Game's friends window")
-        link:SetScript("OnEnter", function() P.color(label, P.CREAM) end)
-        link:SetScript("OnLeave", function() P.color(label, Look.DIM) end)
-        link:SetScript("OnClick", function() openGames(FriendsFrame) end)
+        local function words(x, said, act)
+            local link = CreateFrame("Button", nil, page)
+            P.place(link, page, x, 574, 160, 22)
+            local label = P.words(link, 11, Look.DIM, false, "CENTER")
+            label:SetPoint("CENTER")
+            label:SetText(said)
+            link:SetScript("OnEnter", function() P.color(label, P.CREAM) end)
+            link:SetScript("OnLeave", function() P.color(label, Look.DIM) end)
+            link:SetScript("OnClick", act)
+        end
+        words(14, "Ignored players", function(self) ignored(page, self) end)
+        -- Battle.net requests and the rest live only there
+        words(Look.W - 174, "Game's friends window", function() openGames(FriendsFrame) end)
     end,
     refresh = function(page)
         head("Social", friendsSubline())
@@ -405,11 +470,13 @@ local function clubMembers(club)
                 where = "Offline"
             end
             local me = plain(m.isSelf) == true
-            out[#out + 1] = { key = name, name = name, online = here, away = presence == away or presence == busy,
+            out[#out + 1] = { guid = plain(m.guid), rankOrder = plain(m.guildRankOrder), publicNote = plain(m.memberNote),
+                officerNote = plain(m.officerNote),
+                key = name, name = name, online = here, away = presence == away or presence == busy,
                 color = classColor(class), level = level, sub = rank and (about .. " · " .. rank) or about,
                 where = where, me = me, invite = here and not me,
                 facts = { { "Level", about }, { "Rank", rank }, { here and "Where" or "Status", where },
-                    { "Note", plain(m.memberNote) } } }
+                    { "Note", plain(m.memberNote) }, { "Officer note", plain(m.officerNote) } } }
         end
     end
     table.sort(out, function(a, b)
@@ -423,6 +490,49 @@ end
 local MEMBER_ACTIONS = {
     { "Invite to group", invite, function(who) return who.online and not myself(who) end },
 }
+
+local GUILD_ACTIONS = {
+    MEMBER_ACTIONS[1],
+    { "Public note", function(who) askNote("MONRAUI_PUBLIC_NOTE", who.name, who, who.publicNote) end,
+        function(who)
+            return who.guid ~= nil and (who.me or (CanEditPublicNote and CanEditPublicNote())) and true or false
+        end },
+    { "Officer note", function(who) askNote("MONRAUI_OFFICER_NOTE", who.name, who, who.officerNote) end,
+        function(who)
+            return who.guid ~= nil and C_GuildInfo and C_GuildInfo.CanEditOfficerNote
+                and C_GuildInfo.CanEditOfficerNote() and true or false
+        end },
+}
+
+-- ranks are counted from the guild master down (1): one acts only on those below oneself
+local function myRank()
+    local _, _, index = GetGuildInfo("player")
+    index = plain(index)
+    return index and index + 1
+end
+
+local function below(who, steps)
+    local mine = myRank()
+    return mine ~= nil and who.rankOrder ~= nil and who.rankOrder > mine + (steps or 0)
+end
+
+Popup.Dialogs.MONRAUI_GUILD_REMOVE = {
+    text = "Remove %s from the guild?", button1 = YES or "Yes", button2 = NO or "No",
+    -- by name: the game keeps the call that takes the member's id to itself
+    OnAccept = function(_, name) if name then C_GuildInfo.Uninvite(name) end end,
+    timeout = 0, whileDead = true, hideOnEscape = true,
+}
+
+GUILD_ACTIONS[#GUILD_ACTIONS + 1] = { "Promote", function(who) C_GuildInfo.Promote(who.name) end,
+    function(who) return CanGuildPromote ~= nil and CanGuildPromote() and below(who, 1) end }
+GUILD_ACTIONS[#GUILD_ACTIONS + 1] = { "Demote", function(who) C_GuildInfo.Demote(who.name) end,
+    function(who)
+        return CanGuildDemote ~= nil and CanGuildDemote() and below(who)
+            and who.rankOrder < (GuildControlGetNumRanks() or 0)
+    end }
+GUILD_ACTIONS[#GUILD_ACTIONS + 1] = { "Remove from guild",
+    function(who) Popup.Show("MONRAUI_GUILD_REMOVE", who.name, nil, who.name) end,
+    function(who) return CanGuildRemove ~= nil and CanGuildRemove() and below(who) end }
 
 local lastRoster = 0
 local function requestGuildRoster()
@@ -458,7 +568,7 @@ local guild = {
             GameTooltip:Show()
         end)
         hover:SetScript("OnLeave", GameTooltip_Hide)
-        list(page, 124, 562, MEMBER_ACTIONS)
+        list(page, 124, 562, GUILD_ACTIONS)
         local _, send = pair(page, 572, { "Guild finder, settings", openCommunities }, { "Send Message", message })
         page.afterSelect = function(_, who) send:SetOff(not reachable(who)) end
         page:HookScript("OnShow", requestGuildRoster)
@@ -712,7 +822,7 @@ local whoPage = {
         end
         page.box = Look.field(page, 14, 74, Look.W - 130, "Name, zone or class", search)
         P.button(page, Look.W - 108, 74, 94, 30, "Search", { size = 12, main = true, click = search })
-        list(page, 112, 562, { { "Invite to group", invite } })
+        list(page, 112, 562, { { "Invite to group", invite }, { "Ignore", ignore } })
         local add, talk = pair(page, 572, { "Add to friends", function(who)
             if who then C_FriendList.AddFriend(who.name) end
         end }, { "Send Message", message })
@@ -748,36 +858,11 @@ local whoPage = {
 ---------------------------------------------------------------------------
 -- The group you are in: party or raid
 ---------------------------------------------------------------------------
-local function member(name, class, classToken, level, online, zone, role, me)
+local function member(name, class, classToken, level, online, zone, role, me, unit)
     local about = ("%d %s"):format(level, class or "")
-    return { key = name, name = name, online = online, color = classColor(classToken or class),
+    return { key = name, name = name, online = online, unit = unit, color = classColor(classToken or class),
         sub = role and (about .. " · " .. role) or about, where = online and zone or "Offline", me = me,
         facts = { { "Level", about }, { "Role", role }, { "Where", online and zone or "Offline" } } }
-end
-
--- the list with "Group 1", "Group 2" over their members, and how many there are
-local function raidMembers()
-    local groups, out, count, used = {}, {}, 0, 0
-    for i = 1, GetNumGroupMembers() do
-        local name, rank, sub, level, class, fileName, zone, online = GetRaidRosterInfo(i)
-        name = plain(name)
-        if name then
-            local group = plain(sub) or 1
-            local role = plain(rank) == 2 and "leader" or plain(rank) == 1 and "assistant" or nil
-            groups[group] = groups[group] or {}
-            table.insert(groups[group], member(name, plain(class), plain(fileName), plain(level) or 0,
-                plain(online) == true, plain(zone), role, plain(UnitIsUnit("raid" .. i, "player")) == true))
-            count = count + 1
-        end
-    end
-    for group = 1, 8 do
-        if groups[group] then
-            used = used + 1
-            out[#out + 1] = { header = "Group " .. group }
-            for _, who in ipairs(groups[group]) do out[#out + 1] = who end
-        end
-    end
-    return out, ("Raid · %d players · %d groups"):format(count, used)
 end
 
 local function partyMembers()
@@ -791,46 +876,54 @@ local function partyMembers()
             local role = plain(UnitIsGroupLeader(unit)) == true and "leader" or nil
             -- where the others are is not told to an addon; the player's own zone is
             out[#out + 1] = member(name, plain(class), plain(token), plain(UnitLevel(unit)) or 0,
-                i == 0 or plain(UnitIsConnected(unit)) == true, i == 0 and zone or "", role, i == 0)
+                i == 0 or plain(UnitIsConnected(unit)) == true, i == 0 and zone or "", role, i == 0,
+                unit)
         end
     end
     return out, ("Party · %d players"):format(#out)
 end
 
-local function leads()
-    return UnitIsGroupLeader("player") == true or (UnitIsGroupAssistant and UnitIsGroupAssistant("player") == true)
-end
-
 local groupPage = {
-    key = "group", label = "Group", events = { "GROUP_ROSTER_UPDATE", "PARTY_LEADER_CHANGED" },
+    key = "group", label = "Group", events = { "GROUP_ROSTER_UPDATE", "PARTY_LEADER_CHANGED",
+        "PLAYER_ROLES_ASSIGNED", "PARTY_LOOT_METHOD_CHANGED", "UPDATE_INSTANCE_INFO" },
     prompts = PROMPTS, onCancel = closeDrawer,
     build = function(page)
-        list(page, 74, 524, { { "Whisper", message, function(who) return reachable(who) end } })
-        page.ready = P.button(page, 14, 532, Look.W - 28, 30, "Ready check", { size = 12, click = function()
+        local Raid = UI.SocialRaid
+        list(page, 74, 524, Raid.Actions(page,
+            { { "Whisper", message, function(who) return reachable(who) end } }))
+        page.secure = Raid.Secure(page)
+        local third = (Look.W - 40) / 3
+        local function button(i, label, click)
+            return P.button(page, 14 + (i - 1) * (third + 6), 532, third, 30, label, { size = 12, click = click })
+        end
+        page.ready = button(1, "Ready check", function()
             local check = C_PartyInfo and C_PartyInfo.DoReadyCheck or DoReadyCheck
             if check then check() end
-        end })
-        page.convert = P.button(page, Look.W / 2 + 6, 532, (Look.W - 40) / 2, 30, "Turn into a raid",
-            { size = 12, click = function()
-                if C_PartyInfo and C_PartyInfo.ConvertToRaid then C_PartyInfo.ConvertToRaid() end
-            end })
+        end)
+        page.poll = button(2, "Role check", function()
+            if InitiateRolePoll then InitiateRolePoll() end
+        end)
+        local tools
+        tools = button(3, "Group tools", function() Raid.Tools(page, tools) end)
         page.leave = pair(page, 572, { "Leave Group", function()
             if C_PartyInfo and C_PartyInfo.LeaveParty then C_PartyInfo.LeaveParty() end
         end }, { "Invite...", function() Popup.Show("MONRAUI_INVITE_PLAYER") end })
+        -- the saved instances are asked for ahead of the menu that lists them
+        page:HookScript("OnShow", function() if RequestRaidInfo then RequestRaidInfo() end end)
     end,
     refresh = function(page)
+        page.secure.Uncover() -- the buttons may move to other places
         local items, sub = {}, "You are not in a group"
         if IsInRaid() then
-            items, sub = raidMembers()
+            items, sub = UI.SocialRaid.Members(classColor)
         elseif IsInGroup() then
             items, sub = partyMembers()
         end
         head("Group", sub)
         local inGroup = IsInGroup() and true or false
-        local convert = inGroup and not IsInRaid() and UnitIsGroupLeader("player") == true
-        page.convert:SetShown(convert)
-        page.ready:SetWidth(convert and (Look.W - 40) / 2 or Look.W - 28)
-        page.ready:SetOff(not (inGroup and leads()))
+        local leads = inGroup and UI.SocialRaid.Leads()
+        page.ready:SetOff(not leads)
+        page.poll:SetOff(not (leads and InitiateRolePoll))
         page.leave:SetOff(not inGroup)
         fill(page, items, "You are not in a group.")
     end,
