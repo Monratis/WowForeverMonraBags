@@ -2,8 +2,8 @@
 local UI = MonraUI.UI
 
 UI.Module("skinworld", function()
-    UI.Skin.Window("GossipFrame", { ink = true, hide = { "questbg" } })
-    UI.Skin.Window("QuestFrame", { ink = true, hide = { "questbg" },
+    UI.Skin.Window("GossipFrame", { ink = true, pane = true, shared = { "Inset" }, hide = { "questbg" } })
+    UI.Skin.Window("QuestFrame", { ink = true, pane = true, shared = { "Inset" }, hide = { "questbg" },
         primary = { "QuestFrameAcceptButton", "QuestFrameCompleteQuestButton" } })
     UI.Skin.Frame("WorldMapFrame", "map")
     UI.Skin.Frame("FlightMapFrame", "map")

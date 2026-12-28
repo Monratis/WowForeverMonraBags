@@ -1,9 +1,10 @@
 -- New look: Gossip, what the common dressing (MonraUI/Skin.lua) does not reach.
--- The conversation with an NPC: their face in the header, the greeting, the options as flat plates (lit under the
--- pointer or the controller's cursor), the NPC friendship bar; the window only as tall as what is said. The common
--- dressing does the frame, the title, the Goodbye button and the scrollbar.
+-- The conversation with an NPC: the painted header (TalkWindow.lua), the greeting, each thing to pick on a stroke of
+-- ink under "Quests" or "Talk", the NPC friendship bar; the window only as tall as what is said. The common dressing
+-- does the Goodbye button and the scrollbar.
 local UI = MonraUI.UI
 local STYLE = UI.STYLE
+local Shell, Talk = UI.Shell, UI.Talk
 
 local made = setmetatable({}, { __mode = "k" }) -- game region or frame -> what we made for it
 
@@ -15,83 +16,97 @@ local function isType(object, kind)
     return type(object) == "table" and object.GetObjectType and object:GetObjectType() == kind
 end
 
--- one option: a flat plate with a gold edge on top; a gold wash and a bar at its side under the pointer
 local function option(button)
     UI.Skin.NoBand(button)
     if made[button] then return end
     made[button] = true
-    local function part(layer, r, g, b, a, level)
-        local tex = button:CreateTexture(nil, layer, nil, level)
-        tex:SetColorTexture(r, g, b, a)
-        UI.Skin.Ours[tex] = true
-        return tex
-    end
-    -- under the row's own icon, and a little taller than the row
-    local plate = part("BACKGROUND", 0.11, 0.105, 0.11, 0.95, -8)
-    plate:SetPoint("TOPLEFT", 0, 3)
-    plate:SetPoint("BOTTOMRIGHT", 0, -3)
-    local edge = part("BACKGROUND", 0.89, 0.75, 0.47, 0.4, -7)
-    edge:SetPoint("TOPLEFT", plate)
-    edge:SetPoint("TOPRIGHT", plate)
-    edge:SetHeight(1)
-    local hover = button.GetHighlightTexture and button:GetHighlightTexture()
-    if hover then
-        hover:SetColorTexture(0.89, 0.75, 0.47, 0.18)
-        hover:ClearAllPoints()
-        hover:SetAllPoints(plate)
-    end
-    local bar = part("HIGHLIGHT", 0.89, 0.75, 0.47, 1)
-    bar:SetPoint("TOPLEFT", plate)
-    bar:SetPoint("BOTTOMLEFT", plate)
-    bar:SetWidth(2)
+    Talk.ink(button, 6, 8)
+    Talk.light(button)
 end
 
--- the NPC's face in a ring at the head, the name beside it
-local function face(frame)
-    local ours = made[frame]
-    if not ours then
-        local holder = CreateFrame("Frame", nil, frame)
-        holder:SetSize(46, 46)
-        holder:SetPoint("TOPLEFT", 10, -9)
-        holder:SetFrameLevel(frame:GetFrameLevel() + 20)
-        local ring = holder:CreateTexture(nil, "BACKGROUND")
-        ring:SetAllPoints()
-        ring:SetColorTexture(0.89, 0.75, 0.47, 0.9)
-        local picture = holder:CreateTexture(nil, "ARTWORK")
-        picture:SetPoint("TOPLEFT", 2, -2)
-        picture:SetPoint("BOTTOMRIGHT", -2, 2)
-        for _, tex in ipairs({ ring, picture }) do
-            UI.Skin.Ours[tex] = true
-            local mask = holder:CreateMaskTexture()
-            mask:SetTexture("Interface\\CharacterFrame\\TempPortraitAlphaMask", "CLAMPTOBLACKADDITIVE",
-                "CLAMPTOBLACKADDITIVE")
-            mask:SetAllPoints(tex)
-            tex:AddMaskTexture(mask)
+-- "Quests" over the first quest, "Talk" over the first thing to say. They are written in the gap the game leaves
+-- before each group, on the row under it, so nothing is added to the game's list.
+local heads = setmetatable({}, { __mode = "k" }) -- row -> its heading
+
+local function group(row)
+    local data = row.GetElementData and row:GetElementData()
+    local kind = data and data.buttonType
+    if kind == GOSSIP_BUTTON_TYPE_OPTION then return "talk" end
+    if kind == GOSSIP_BUTTON_TYPE_AVAILABLE_QUEST or kind == GOSSIP_BUTTON_TYPE_ACTIVE_QUEST then return "quests" end
+end
+
+-- The game leaves an empty line between the quests on offer and those already taken: under one "Quests" they stand
+-- together. The rows below that line are moved up by it; the game's list itself is not touched.
+local GAP_HEIGHT, SPACING = 16, 16
+
+local function gapAt(provider)
+    if not (provider and provider.Enumerate) then return end
+    local before, line, at
+    for index, data in provider:Enumerate() do
+        local kind = data.buttonType
+        if before == GOSSIP_BUTTON_TYPE_AVAILABLE_QUEST and kind == GOSSIP_BUTTON_TYPE_DIVIDER then
+            line = index
+        elseif line == index - 1 and kind == GOSSIP_BUTTON_TYPE_ACTIVE_QUEST then
+            at = line
         end
-        ours = { holder = holder, picture = picture }
-        made[frame] = ours
+        before = kind
     end
-    local there = UnitExists("npc")
-    ours.holder:SetShown(there)
-    if there then SetPortraitTexture(ours.picture, "npc") end
-    -- the name is the common dressing's own large copy of the title
-    local title = UI.Skin.Title(frame)
-    if title then
-        title:ClearAllPoints()
-        title:SetPoint("LEFT", frame, "TOPLEFT", there and 66 or 20, -32)
-        title:SetPoint("RIGHT", frame, "TOPRIGHT", -36, -32)
-        title:SetJustifyH("LEFT")
+    return at
+end
+
+-- Run once after each of the game's own layouts, which puts every row where it was: a row is never shifted twice.
+local function closeGap(box)
+    local provider = box.GetDataProvider and box:GetDataProvider()
+    local line = gapAt(provider)
+    if not (line and provider.FindIndex) then return end
+    for _, row in ipairs(box:GetFrames() or {}) do
+        local data = row.GetElementData and row:GetElementData()
+        local index = data and provider:FindIndex(data)
+        local _, _, _, _, y = row:GetPoint(1)
+        if index and index > line and not UI.Secret(y) and y then
+            local points = {}
+            for i = 1, row:GetNumPoints() do points[i] = { row:GetPoint(i) } end
+            row:ClearAllPoints()
+            for _, at in ipairs(points) do
+                row:SetPoint(at[1], at[2], at[3], at[4], at[5] + GAP_HEIGHT + SPACING)
+            end
+        end
     end
-    local bye = frame.GreetingPanel and frame.GreetingPanel.GoodbyeButton
-    if bye then
-        bye:ClearAllPoints()
-        bye:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -10, 2)
-        bye:SetSize(84, 21)
+end
+
+local function headings(box)
+    local rows = box:GetFrames() or {}
+    local first = {} -- group -> the number of its first row in the list
+    local provider = box.GetDataProvider and box:GetDataProvider()
+    if provider and provider.Enumerate then
+        for index, data in provider:Enumerate() do
+            local name = group({ GetElementData = function() return data end })
+            if name and not first[name] then first[name] = index end
+        end
+    end
+    for _, row in ipairs(rows) do
+        local name = group(row)
+        local data = name and row:GetElementData()
+        local index = data and provider and provider.FindIndex and provider:FindIndex(data)
+        local shown = name and index == first[name] or false
+        local head = heads[row]
+        if shown and not head then
+            local holder = CreateFrame("Frame", nil, row)
+            holder:SetPoint("BOTTOMLEFT", row, "TOPLEFT", -8, 9)
+            holder:SetSize(290, 18)
+            head = { holder = holder, section = Shell.section(holder) }
+            head.section.Place(head.section, 0, 0, 286)
+            heads[row] = head
+        end
+        if head then
+            head.holder:SetShown(shown)
+            if shown then head.section.Set(head.section, name == "talk" and "Talk" or "Quests") end
+        end
     end
 end
 
 -- as tall as what is said, within the game's own height: a single "I need a ride." needs no empty wall under it
-local FULL, HEAD, FOOT, LEAST = 496, 65, 44, 150
+local FULL, HEAD, FOOT, LEAST = 496, 65, 50, 150
 
 -- air between the lines of the talk, so the plates do not touch
 local function space(box)
@@ -99,7 +114,10 @@ local function space(box)
     local view = box.GetView and box:GetView()
     if not (view and view.SetPadding) then return end
     made[box] = true
-    view:SetPadding(0, 6, 0, 0, 9)
+    -- rows are reused as the list scrolls: their headings are set again with them
+    if box.Layout then hooksecurefunc(box, "Layout", closeGap) end
+    if box.Update then hooksecurefunc(box, "Update", headings) end
+    view:SetPadding(0, 10, 4, 4, SPACING)
     if box.FullUpdate then box:FullUpdate(true) end
 end
 
@@ -110,6 +128,7 @@ local function fit(frame)
     -- the length of the whole list, rows out of sight too (the list's own scroll target is only 1 high)
     local content = box:GetDerivedExtent()
     if UI.Secret(content) or not content or content <= 0 then return end
+    if gapAt(box.GetDataProvider and box:GetDataProvider()) then content = content - GAP_HEIGHT - SPACING end
     local room = math.min(math.max(content + 12, LEAST), FULL - HEAD - FOOT)
     local current = frame:GetHeight()
     if UI.Secret(current) then return end
@@ -124,11 +143,6 @@ local function dress(frame)
     -- the game's parchment ground and the stone of the greeting panel
     clear(frame.Background)
     local panel = frame.GreetingPanel
-    if panel and not made[panel] then
-        made[panel] = true
-        UI.Skin.Painting(frame, { file = "Interface\\LFGFrame\\UI-LFG-BACKGROUND-Deadmines",
-            coords = { 0.15, 0.85, 0, 1 }, height = 210 }, 0.3)
-    end
     if panel then
         for _, region in ipairs({ panel:GetRegions() }) do
             if isType(region, "Texture") then clear(region) end
@@ -140,6 +154,7 @@ local function dress(frame)
             if isType(child, "Button") then option(child) end
         end
         fit(frame)
+        if box then headings(box) end
     end
     -- the friendship bar with an NPC: its own red-gold edges go, the plate stays
     local bar = frame.FriendshipStatusBar
@@ -154,6 +169,18 @@ local function dress(frame)
     end
 end
 
+-- the friendship bar lies where the place would be written
+local function head(frame)
+    local bar = frame.FriendshipStatusBar
+    Talk.head(frame, "npc", bar and bar:IsShown())
+    local bye = frame.GreetingPanel and frame.GreetingPanel.GoodbyeButton
+    if bye then
+        bye:ClearAllPoints()
+        bye:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -10, 8)
+        bye:SetSize(96, 24)
+    end
+end
+
 -- the game fills the list after the window opens and again as the talk goes on
 local pending = setmetatable({}, { __mode = "k" })
 
@@ -162,12 +189,15 @@ local function scheduleDress(frame)
     pending[frame] = true
     C_Timer.After(0, function()
         pending[frame] = nil
-        if frame and frame:IsShown() then dress(frame) end
+        if frame and frame:IsShown() then
+            head(frame) -- (the game writes the name with the list)
+            dress(frame)
+        end
     end)
 end
 
 local function open(frame)
-    face(frame)
+    head(frame)
     dress(frame)
     scheduleDress(frame)
 end
@@ -178,7 +208,6 @@ UI.Module("skinworld", function()
     talk:RegisterEvent("GOSSIP_SHOW")
     talk:SetScript("OnEvent", function()
         if GossipFrame and GossipFrame:IsShown() then
-            face(GossipFrame)
             scheduleDress(GossipFrame)
         end
     end)

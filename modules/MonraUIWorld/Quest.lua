@@ -3,6 +3,7 @@
 -- the item rows and their clicks stay the game's. Our pieces are kept in `made`, never written on the game's frames.
 local UI = MonraUI.UI
 local STYLE = UI.STYLE
+local Talk = UI.Talk
 
 local made = setmetatable({}, { __mode = "k" }) -- game region/frame -> what we made for it
 
@@ -47,11 +48,31 @@ local function ink(path, color)
     if text and text.GetObjectType and text:GetObjectType() == "FontString" then UI.Color(text, color) end
 end
 
--- the game's item rows (reward, turn-in, spell and reputation rows): their stone name frame goes, a flat row stays
+-- the game's item rows (reward, turn-in, spell and reputation rows): their stone name frame goes, a stroke of ink
+-- stays under the icon and the name; the quality ring and the selection glow are the game's
 local function row(button)
     clear(button.NameFrame)
-    -- the row's own plate, under the icon and the name; the quality ring and the selection glow are the game's
-    UI.Skin.Plate(button, STYLE.panel, nil, nil, STYLE.border, 1)
+    if made[button] then return end
+    made[button] = true
+    Talk.ink(button, 4, 3)
+end
+
+-- the quests an NPC with several of them lists: each on ink, a gold stroke under the one pointed at
+local function choices(frame, depth)
+    for _, child in ipairs({ frame:GetChildren() }) do
+        if not (child.IsForbidden and child:IsForbidden()) and child.IsShown and child:IsShown() then
+            if child.Icon and child.GetObjectType and child:GetObjectType() == "Button" then
+                UI.Skin.NoBand(child)
+                if not made[child] then
+                    made[child] = true
+                    Talk.ink(child, 6, 4)
+                    Talk.light(child)
+                end
+            elseif depth > 0 then
+                choices(child, depth - 1)
+            end
+        end
+    end
 end
 
 -- every item row shown under a panel
@@ -119,6 +140,9 @@ local function dress()
     end
     for _, path in ipairs(BODY) do ink(path, STYLE.text) end
     for _, path in ipairs(DIM) do ink(path, STYLE.dim) end
+    local greeting = _G.QuestFrameGreetingPanel
+    if greeting and greeting:IsShown() then choices(greeting, 4) end
+    Talk.head(QuestFrame, UnitExists("questnpc") and "questnpc" or "npc")
     model()
     rule()
     seal()

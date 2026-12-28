@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.1.107
+
+- Conversation and quest windows repainted: the NPC's face in a ring with the place under the name, each choice on a stroke of ink under Quests or Talk, quest rewards on ink.
+- Fixed a cause of Exit Game being blocked until a reload after opening some of our windows.
+- Restart the game after this update: it adds a new file.
+
 ## 0.2.1.106
 
 - Our windows now offer what the game's own ones do, so you rarely have to switch back.

@@ -23,7 +23,14 @@ assert(#hidden == 1, "with a pad: left to the player")
 -- the game's windows too: with a pad, hiding one from here taints what the game keeps about its windows
 local closed, fight = 0, false
 env.InCombatLockdown = function() return fight end
-env.HideUIPanel = function() closed = closed + 1 end
+-- HideUIPanel from an addon gets Exit Game blocked: the window is hidden by the game's restricted code instead
+env.HideUIPanel = function() error("HideUIPanel taints the game menu") end
+local ref
+env.SecureHandlerSetFrameRef = function(_, _, frame) ref = frame end
+env.SecureHandlerExecute = function(_, body)
+    assert(body:find("Hide", 1, true) and ref, "the handler hides what it was given")
+    closed = closed + 1
+end
 local theirs = { IsShown = function() return true end, IsProtected = function() return false end,
     Hide = function() closed = closed + 1 end }
 assert(Kit.Dismiss(theirs) == false and closed == 0, "with a pad: the game's window stays")

@@ -652,11 +652,21 @@ function Kit.PadOwnsPanels()
     return MonraGamepad and MonraGamepad.IsGamepadStyle() and true or false
 end
 
+-- HideUIPanel called from an addon leaves taint behind in the game's panel bookkeeping, and the game menu's Exit Game
+-- is then blocked and blamed on us. The game's own restricted code hides the window instead. The handler only holds a
+-- reference to it: made a child of the window it would turn that window protected. Out of a fight only.
+local hider
+local function hideSecurely(frame)
+    hider = hider or CreateFrame("Frame", nil, UIParent, "SecureHandlerBaseTemplate")
+    SecureHandlerSetFrameRef(hider, "theirs", frame)
+    SecureHandlerExecute(hider, [[self:GetFrameRef("theirs"):Hide()]])
+end
+
 -- The game has just opened a window that ours stands for: theirs goes. In a fight only a window that is not protected
 -- may be hidden by an addon, and with the controller none; false when theirs has to stay.
 function Kit.Dismiss(frame)
     if Kit.PadOwnsPanels() or not (frame and frame:IsShown()) then return false end
-    if not InCombatLockdown() then HideUIPanel(frame)
+    if not InCombatLockdown() then hideSecurely(frame)
     elseif frame:IsProtected() then return false
     else frame:Hide() end
     return true
