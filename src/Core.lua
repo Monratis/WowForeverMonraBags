@@ -118,6 +118,14 @@ local function SpecialBags()
     return any and _specialBags or nil
 end
 
+-- Which special bags an item belongs in. For a bag or quiver the game answers with what it
+-- holds, not where it fits: a spare quiver would pass for ammo and be refused over and over.
+local function ItemBagFamily(item)
+    local classID = select(6, C_Item.GetItemInfoInstant(item))
+    if classID == 1 or classID == 11 then return 0 end -- Container, Quiver
+    return C_Item.GetItemFamily(item)
+end
+
 local function FifthSlotFamily()
     if (C_Container.GetContainerNumSlots(5) or 0) <= 0 then return 0 end
     local _, family = C_Container.GetContainerNumFreeSlots(5)
@@ -611,6 +619,7 @@ ns.IsSecret = IsSecret
 ns.HasBitOverlap, ns.IsAmmoBagFamily = HasBitOverlap, IsAmmoBagFamily
 ns.Print, ns.FormatMoney, ns.QualityColor = Print, FormatMoney, QualityColor
 ns.SpecialBags, ns.FifthSlotFamily, ns.SplitTargetBags = SpecialBags, FifthSlotFamily, SplitTargetBags
+ns.ItemBagFamily = ItemBagFamily
 ns.Snap, ns.CreateInsetBorder, ns.SetInsetBorderColor = Snap, CreateInsetBorder, SetInsetBorderColor
 ns.SetInsetBorderThickness, ns.GetInsetBorderStyle = SetInsetBorderThickness, GetInsetBorderStyle
 ns.PinItemButtonLevel = PinItemButtonLevel

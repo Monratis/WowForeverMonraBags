@@ -13,7 +13,7 @@ local GetFreeSlotsFn = C_Container.GetContainerNumFreeSlots
 local GetContainerItemInfoFn = C_Container.GetContainerItemInfo
 local GetLinkFn = C_Container.GetContainerItemLink
 local PickupItemFn = C_Container.PickupContainerItem
-local GetItemFamilyFn = C_Item.GetItemFamily
+local ItemBagFamily = ns.ItemBagFamily
 local GetItemInfoFn = C_Item.GetItemInfo
 
 local REAGENT_BAG = 5
@@ -114,7 +114,7 @@ local function CollectSnapshot(bagDefs)
                     entry.info = info
                     entry.itemLink = link
                     entry._bagOrder = bIndex
-                    entry._itemFamily = GetItemFamilyFn and (GetItemFamilyFn(link or info.itemID) or 0) or 0
+                    entry._itemFamily = ItemBagFamily(link or info.itemID) or 0
                     entry._isReagent = GetItemInfoFn and (select(17, GetItemInfoFn(link or info.itemID)) == true) or false
                     entry._maxStack = GetItemInfoFn and (select(8, GetItemInfoFn(link or info.itemID)) or 1) or 1
                     items[#items + 1] = entry

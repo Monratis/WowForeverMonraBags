@@ -438,7 +438,7 @@ local function NeedsAutoSort()
     local partialTarget = {}
 
     local getItemInfo = C_Item.GetItemInfo
-    local getItemFamily = C_Item.GetItemFamily
+    local getItemFamily = ns.ItemBagFamily
 
     for bag = 1, 5 do
         local isSpecial = (bag <= 4 and special[bag] == true)

@@ -17,6 +17,7 @@ local GetItemInfoFn = C_Container.GetContainerItemInfo
 local PickupFn = C_Container.PickupContainerItem
 
 local CLASS_CONTAINER = (Enum and Enum.ItemClass and Enum.ItemClass.Container) or 1
+local CLASS_QUIVER = (Enum and Enum.ItemClass and Enum.ItemClass.Quiver) or 11
 -- How often and how long to wait for the server to finish moving the old bag's items.
 local STEP_SECONDS, MAX_STEPS = 0.2, 25
 
@@ -146,6 +147,10 @@ local function Start(job)
     EquipWhenEmpty(job, 0)
 end
 
+function BagSwap.IsSwapping()
+    return _swapping == true
+end
+
 -- Runs before the game's own right-click. Holding the bag on the cursor locks its slot, so the game does
 -- not equip or use it on top of the swap.
 function BagSwap.PreClick(bag, slot, mouseButton)
@@ -155,7 +160,7 @@ function BagSwap.PreClick(bag, slot, mouseButton)
     local info = GetItemInfoFn(bag, slot)
     if not info or info.isLocked or not info.itemID then return end
     local _, _, _, _, _, classID = C_Item.GetItemInfoInstant(info.itemID)
-    if classID ~= CLASS_CONTAINER then return end
+    if classID ~= CLASS_CONTAINER and classID ~= CLASS_QUIVER then return end
     local size = BagItemSize(bag, slot)
     local target = size and TargetBag(info.itemID, size)
     if not target then return end

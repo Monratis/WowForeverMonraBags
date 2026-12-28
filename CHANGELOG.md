@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.1.108
+
+- Fixed the bags moving things over and over into a quiver or another special bag: a spare quiver or bag is no longer taken for something that goes inside.
+- A move the game keeps sending back is given up after three tries.
+- Right-clicking a bigger quiver or ammo pouch with all bag slots taken now swaps it in, like other bags.
+
 ## 0.2.1.107
 
 - Conversation and quest windows repainted: the NPC's face in a ring with the place under the name, each choice on a stroke of ink under Quests or Talk, quest rewards on ink.

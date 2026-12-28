@@ -15,15 +15,19 @@ local GetSlotsFn = C_Container.GetContainerNumSlots
 local GetFreeSlotsFn = C_Container.GetContainerNumFreeSlots
 local GetContainerItemInfoFn = C_Container and C_Container.GetContainerItemInfo
 local PickupItemFn = C_Container.PickupContainerItem
-local GetItemFamilyFn = C_Item.GetItemFamily
+local ItemBagFamily = ns.ItemBagFamily
 local GetItemInfoFn = C_Item.GetItemInfo
 
 local REAGENT_BAG = 5
 local STEP_DELAY = 0.15
 
--- Items the reagent bag refused this session. The game takes only crafting reagents
--- there (never class spell reagents), so refusals are rare and stay silent.
+-- What a special bag would not take this session ("bag:itemID"), left alone and without a
+-- message: the reagent bag turns down class spell reagents, and the server can refuse a drop
+-- after the client has let go of the item, which then returns to its old slot.
 local _refused = {}
+local REPEAT_LIMIT = 3  -- the same move this often in a row is not working
+local REPEAT_WINDOW = 5 -- seconds; later than this it is a new find, not a bounce
+local _tries = {} -- [move] = { count, at }; several refused items take turns, so each is counted
 local _queued = false
 local _explicitRun = nil
 
@@ -31,6 +35,8 @@ local function CanMoveNow()
     if InCombatLockdown and InCombatLockdown() then return false end
     if CursorHasItem and CursorHasItem() then return false end
     if Data.IsAnyItemPanelOpen() then return false end
+    -- A bag being swapped is emptied first: filling it again would stop the swap.
+    if ns.BagSwap.IsSwapping() then return false end
     if ns.BagWindow and ns.BagWindow.IsSorting and ns.BagWindow.IsSorting() then return false end
     local conflicts = ns.Conflicts
     if conflicts and conflicts.Yields("bags.window") then return false end
@@ -46,8 +52,8 @@ local _maxStackOf = {} -- [itemID] = stack size
 
 local function ItemFamily(itemID)
     local family = _familyOf[itemID]
-    if family ~= nil or not GetItemFamilyFn then return family end
-    family = GetItemFamilyFn(itemID)
+    if family ~= nil then return family end
+    family = ItemBagFamily(itemID)
     -- "No family" is only trusted once the item has loaded; a herb still loading may answer 0.
     if family ~= nil and (family ~= 0 or (GetItemInfoFn and GetItemInfoFn(itemID) ~= nil)) then
         _familyOf[itemID] = family
@@ -110,10 +116,14 @@ local function TargetBags()
     return targets
 end
 
+local function RefusalKey(target, itemID)
+    return target.bag .. ":" .. itemID
+end
+
 local function Accepts(target, itemID)
+    if _refused[RefusalKey(target, itemID)] then return false end
     if HasBitOverlap(ItemFamily(itemID), target.family) then return true end
     if not target.isReagentBag then return false end
-    if _refused[itemID] then return false end
     return IsCraftingReagent(itemID)
 end
 
@@ -152,10 +162,27 @@ local function NextMove()
     return nil
 end
 
+-- True when this exact move keeps coming back: neither stack changed since the last try.
+local function IsBouncing(bag, slot, target, dstSlot, itemID)
+    local from = GetContainerItemInfoFn(bag, slot)
+    local into = GetContainerItemInfoFn(target.bag, dstSlot)
+    local move = table.concat({ bag, slot, itemID, from and from.stackCount or 1,
+        target.bag, dstSlot, into and into.stackCount or 0 }, ":")
+    local now = GetTime()
+    local last = _tries[move]
+    local count = (last and now - last.at < REPEAT_WINDOW) and last.count + 1 or 1
+    _tries[move] = { count = count, at = now }
+    return count > REPEAT_LIMIT
+end
+
 local function MoveOne()
     if not CanMoveNow() then return false end
     local bag, slot, target, dstSlot, isStack, itemID = NextMove()
     if not bag then return false end
+    if IsBouncing(bag, slot, target, dstSlot, itemID) then
+        _refused[RefusalKey(target, itemID)] = true
+        return true
+    end
     PickupItemFn(bag, slot)
     if not (CursorHasItem and CursorHasItem()) then return false end
     PickupItemFn(target.bag, dstSlot)
@@ -163,7 +190,7 @@ local function MoveOne()
         -- A refused drop or the rest of a topped-up stack: put it back where it was.
         if ClearCursor then ClearCursor() end
         if not isStack and target.isReagentBag then
-            _refused[itemID] = true
+            _refused[RefusalKey(target, itemID)] = true
             return true
         end
         return false

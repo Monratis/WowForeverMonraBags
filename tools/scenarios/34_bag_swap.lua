@@ -77,4 +77,17 @@ c = NewClient({ 0, 1 })
 c.bagCap[4] = 0
 RightClick(c, 0, 1)
 assert(not c.equippedInto, "an empty bag slot is left to the game")
+-- A bigger quiver replaces the small one, and the arrows are not routed back while it empties.
+c = NewClient({ 0, 1 })
+c.itemCatalog[NEW].classID, c.itemCatalog[NEW].family = 11, 1
+c.itemCatalog[6001] = { itemID = 6001, name = "Rough Arrow", classID = 6, quality = 1, family = 1 }
+c.bagFamily[2] = 1
+c.setItem(2, 1, 6001, { stackCount = 20 })
+c.ns.BagSwap.PreClick(0, 1, "RightButton")
+c.ns.BagSwap.PostClick()
+for _ = 1, 20 do
+    c.fire("BAG_UPDATE_DELAYED")
+    c.advance(0.15)
+end
+assert(c.equippedInto == 2, "the quiver is swapped")
 print("34 ok")
