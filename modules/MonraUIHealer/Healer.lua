@@ -50,7 +50,8 @@ function Healer.Describe(value)
         return value.name, value.rank or "Highest rank", C_Spell.GetSpellTexture(value.id or value.name)
     end
     if value.kind == "item" then
-        return value.name, "Item", C_Item and C_Item.GetItemIconByID and C_Item.GetItemIconByID(value.name)
+        return C_Item and C_Item.GetItemNameByID and C_Item.GetItemNameByID(value.name) or value.name, "Item",
+            C_Item and C_Item.GetItemIconByID and C_Item.GetItemIconByID(value.name)
     end
     if value.kind == "macro" then return value.name, "Macro" end
     return value.kind == "menu" and "Menu" or "Target", nil
@@ -66,10 +67,12 @@ function Healer.Spells()
         local info = book.GetSpellBookSkillLineInfo(line)
         for i = 1, info and info.numSpellBookItems or 0 do
             local item = book.GetSpellBookItemInfo(info.itemIndexOffset + i, bank)
-            if item and item.spellID and not item.isPassive and item.name and C_Spell.IsSpellHelpful(item.spellID) then
+            local group = item and item.spellID and not item.isPassive and item.name
+                and C_Spell.IsSpellHelpful(item.spellID) and Healer.Group(item.name, item.spellID)
+            if group then
                 local spell = byName[item.name]
                 if not spell then
-                    spell = { name = item.name, icon = item.iconID, ranks = {} }
+                    spell = { name = item.name, icon = item.iconID, group = group, ranks = {} }
                     byName[item.name] = spell
                     list[#list + 1] = spell
                 end
@@ -128,13 +131,14 @@ function Healer.ClassHeals()
     return found
 end
 
--- puts heals on empty buttons only, and no spell twice; returns how many were set
-local function fill(heals, places, get, set)
-    local have, count = {}, 0
-    for _, use in ipairs(ORDER) do
-        local value = get(places[use])
-        if type(value) == "string" then have[value] = true elseif value and value.name then have[value.name] = true end
-    end
+-- the spells already on some button, wherever it is
+local function note(have, value)
+    if type(value) == "string" then have[value] = true elseif value and value.name then have[value.name] = true end
+end
+
+-- puts heals on empty buttons only, and none that is on a button already; returns how many were set
+local function fill(heals, places, have, get, set)
+    local count = 0
     for _, use in ipairs(ORDER) do
         local name = heals[use]
         if name and not have[name] and get(places[use]) == nil then
@@ -146,8 +150,11 @@ local function fill(heals, places, get, set)
 end
 
 function Healer.FillMouse()
-    local clicks, heals = Healer.DB().clicks, Healer.ClassHeals()
-    local count = fill(heals, MOUSE, function(key) return clicks[key] end, function(key, v) clicks[key] = v end)
+    local clicks, have = Healer.DB().clicks, {}
+    for _, value in pairs(clicks) do note(have, value) end
+    for _, slot in ipairs(Healer.DB().keys or {}) do note(have, slot.spell) end
+    local count = fill(Healer.ClassHeals(), MOUSE, have, function(key) return clicks[key] end,
+        function(key, v) clicks[key] = v end)
     -- where a plain click now heals, targeting and the menu move to Ctrl
     for key, plain in pairs({ ["ctrl-1"] = { "1", "target" }, ["ctrl-2"] = { "2", "menu" } }) do
         if count > 0 and clicks[plain[1]] and not clicks[key] then clicks[key] = { kind = plain[2] } end
@@ -156,17 +163,25 @@ function Healer.FillMouse()
 end
 
 function Healer.FillPad()
-    local pad = UI.Selector.DB()
-    return fill(Healer.ClassHeals(), PAD, function(at) return pad[at[1]][at[2]] end,
+    local pad, have = UI.Selector.DB(), {}
+    for set = 1, 4 do
+        for i = 1, 4 do note(have, pad[set][i]) end
+    end
+    return fill(Healer.ClassHeals(), PAD, have, function(at) return pad[at[1]][at[2]] end,
         function(at, v) pad[at[1]][at[2]] = v end)
 end
 
--- a spell, item or macro dragged from the game's windows
+-- a spell, item or macro dragged from the game's windows; the second return is true for a spell no ally takes
 function Healer.FromCursor()
     local kind, a, _, spellID = GetCursorInfo()
     local value
     if kind == "spell" and spellID then
-        value = { kind = "spell", name = C_Spell.GetSpellName(spellID) }
+        local name = C_Spell.GetSpellName(spellID)
+        if not (C_Spell.IsSpellHelpful(spellID) and Healer.Group(name, spellID)) then
+            ClearCursor()
+            return nil, true
+        end
+        value = { kind = "spell", name = name }
     elseif kind == "item" and a then
         value = { kind = "item", name = "item:" .. a }
     elseif kind == "macro" and a then

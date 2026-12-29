@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.1.111
+
+- Healer: the spell window is new: spells grouped by what they are for, only those cast on allies, and your worn on-use trinkets.
+- Healer: healing spells show health per second (green) and health healed per point of mana (blue), explained on the page (English clients).
+- Healer: group frames show Weakened Soul and Forbearance you caused, with a red rim: not yet again.
+- "Fill in my heals" no longer adds a spell that is already on another button.
+- Restart the game after this update: it adds a new file.
+
 ## 0.2.1.110
 
 - Healer: "Fill in my heals" puts your class's healing spells on the empty mouse and controller buttons in one click.

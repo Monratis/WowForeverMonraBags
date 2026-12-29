@@ -25,8 +25,16 @@ end
 ---------------------------------------------------------------------------
 -- The picker: a window over the settings for what one button does - spell, then rank
 ---------------------------------------------------------------------------
-local PER_PAGE = 24
+local COLUMNS, CELL_W, CELL_H = 5, 220, 38
+local GREEN, BLUE = "|cff40e060", "|cff5aa9ff"
 local picker
+
+-- "132 HPS  1 mana = 2.4 HP", nil for a spell that heals nothing that can be read
+local function worth(spell)
+    local hps, hpm = Healer.Numbers(spell)
+    if not hps then return nil end
+    return GREEN .. hps .. " HPS|r" .. (hpm and ("  " .. BLUE .. "1 mana = " .. hpm .. " HP|r") or "")
+end
 
 local function box(parent, w, h, onClick)
     local b = CreateFrame("Button", nil, parent)
@@ -64,57 +72,116 @@ local function take(value)
     picker.done(value)
 end
 
-local showList
-
--- the class's heals lead the list, the rest stays by name
-local function spellChoices()
-    local first, rest, heals = {}, {}, {}
-    for _, name in pairs(Healer.ClassHeals()) do heals[name] = true end
-    for _, spell in ipairs(Healer.Spells()) do
-        local into = heals[spell.name] and first or rest
-        into[#into + 1] = spell
+local function hover(b)
+    if not b.tip then return end
+    GameTooltip:SetOwner(b, "ANCHOR_RIGHT")
+    if type(b.tip) == "number" and GameTooltip.SetSpellByID then
+        GameTooltip:SetSpellByID(b.tip)
+    else
+        GameTooltip:SetText(tostring(b.tip))
     end
-    for _, spell in ipairs(rest) do first[#first + 1] = spell end
-    return first
+    GameTooltip:Show()
+end
+
+-- the next box of the grid, made when first needed
+local function nextBox()
+    picker.used = picker.used + 1
+    local b = picker.boxes[picker.used]
+    if not b then
+        b = box(picker, CELL_W, CELL_H, function(self) self.pick() end)
+        b:SetScript("OnEnter", hover)
+        b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+        picker.boxes[picker.used] = b
+    end
+    b:Show()
+    return b
+end
+
+-- a heading, then its entries in rows; returns the height reached
+local function section(y, label, entries, show)
+    if #entries == 0 then return y end
+    picker.headings = picker.headings + 1
+    local head = picker.heads[picker.headings]
+    if not head then
+        head = UI.Font(picker, 12)
+        UI.Color(head, UI.STYLE.accent)
+        picker.heads[picker.headings] = head
+    end
+    head:ClearAllPoints()
+    head:SetPoint("TOPLEFT", 16, -y)
+    head:SetText(label)
+    head:Show()
+    y = y + 18
+    for i, entry in ipairs(entries) do
+        local b = nextBox()
+        b:ClearAllPoints()
+        b:SetPoint("TOPLEFT", 16 + (i - 1) % COLUMNS * (CELL_W + 6), -y - math.floor((i - 1) / COLUMNS) * (CELL_H + 4))
+        b.tip = nil
+        show(b, entry)
+        for _, edge in ipairs(b.edges) do UI.Paint(edge, b.chosen and UI.STYLE.accent or UI.STYLE.border) end
+    end
+    return y + math.ceil(#entries / COLUMNS) * (CELL_H + 4) + 8
+end
+
+local function clear(title)
+    picker.title:SetText(title)
+    picker.used, picker.headings = 0, 0
+    for _, b in ipairs(picker.boxes) do b:Hide() end
+    for _, head in ipairs(picker.heads) do head:Hide() end
 end
 
 local function showRanks(spell)
-    picker.title:SetText(spell.name .. ": which rank")
-    for _, b in ipairs(picker.boxes) do b:Hide() end
-    picker.prev:Hide()
-    picker.next:Hide()
+    clear(spell.name .. ": which rank")
     local ranks = { { rank = "Highest rank" } }
     for _, entry in ipairs(spell.ranks) do ranks[#ranks + 1] = entry end
-    for i, entry in ipairs(ranks) do
-        local b = picker.boxes[i]
-        if not b then break end
+    section(picker.top, "Lower ranks cost less mana", ranks, function(b, entry)
+        b.chosen = false
         b.pick = function() take({ kind = "spell", name = spell.name, id = entry.id, rank = entry.id and entry.rank }) end
-        b:Set(entry.rank, nil, spell.icon)
-        b:Show()
-    end
+        b.tip = entry.id
+        b:Set(entry.rank, worth(entry.id or spell.name), spell.icon)
+    end)
 end
 
-function showList()
-    local spells = picker.spells
-    local pages = math.max(1, math.ceil(#spells / PER_PAGE))
-    picker.page = math.max(1, math.min(picker.page, pages))
-    picker.title:SetText(picker.name .. (pages > 1 and ("   " .. picker.page .. "/" .. pages) or ""))
-    for i, b in ipairs(picker.boxes) do
-        local spell = spells[(picker.page - 1) * PER_PAGE + i]
-        b:SetShown(spell ~= nil)
-        if spell and picker.tank then
-            b.pick = function() take(spell.value) end
-            b:Set(spell.name)
-        elseif spell then
-            b.pick = function()
-                if #spell.ranks > 1 then return showRanks(spell) end
-                take({ kind = "spell", name = spell.name })
-            end
-            b:Set(spell.name, #spell.ranks > 1 and (#spell.ranks .. " ranks") or nil, spell.icon)
-        end
+local function showSpell(b, spell)
+    b.chosen = spell.name == picker.current
+    b.pick = function()
+        if #spell.ranks > 1 then return showRanks(spell) end
+        take({ kind = "spell", name = spell.name })
     end
-    picker.prev:SetShown(pages > 1)
-    picker.next:SetShown(pages > 1)
+    local top = spell.ranks[#spell.ranks]
+    b.tip = top and top.id or spell.name
+    local ranks = #spell.ranks > 1 and (#spell.ranks .. " ranks") or nil
+    local numbers = worth(spell.name)
+    b:Set(spell.name, numbers and ranks and (numbers .. "  " .. ranks) or numbers or ranks, spell.icon)
+end
+
+local function showTrinket(b, value)
+    local name, _, icon = Healer.Describe(value)
+    b.chosen = name == picker.current
+    b.pick = function() take(value) end
+    b.tip = name
+    b:Set(name, "Trinket", icon)
+end
+
+local function showMember(b, member)
+    b.chosen = false
+    b.pick = function() take(member.value) end
+    b:Set(member.name)
+end
+
+local function showList()
+    clear(picker.name)
+    if picker.tank then return section(picker.top, "Your group", picker.tank, showMember) end
+    local y = picker.top
+    local spells = Healer.Spells()
+    for _, group in ipairs(Healer.GROUPS) do
+        local entries = {}
+        for _, spell in ipairs(spells) do
+            if spell.group == group.key then entries[#entries + 1] = spell end
+        end
+        y = section(y, group.label, entries, showSpell)
+    end
+    section(y, "Trinkets", Healer.Trinkets(), showTrinket)
 end
 
 local function createPicker()
@@ -123,77 +190,81 @@ local function createPicker()
     picker:SetFrameStrata("DIALOG")
     picker:EnableMouse(true)
     picker:Hide()
-    UI.Fill(picker, "BACKGROUND", UI.STYLE.bg, 0.99):SetAllPoints()
-    picker.title = UI.Font(picker, 15)
+    UI.Fill(picker, "BACKGROUND", UI.STYLE.bg, 1):SetAllPoints()
+    picker.title = UI.Font(picker, 16)
     picker.title:SetPoint("TOPLEFT", 16, -16)
     UI.Color(picker.title, UI.STYLE.accent)
 
     local function small(text, x, fn)
         local b = box(picker, 120, 28, fn)
-        b:SetPoint("TOPLEFT", x, -48)
+        b:SetPoint("TOPLEFT", x, -46)
         b:Set(text)
         return b
     end
     picker.spellOnly = {
         small("Nothing", 16, function() take(nil) end),
-        small("Target", 144, function() take({ kind = "target" }) end),
-        small("Menu", 272, function() take({ kind = "menu" }) end),
+        small("Target", 142, function() take({ kind = "target" }) end),
+        small("Menu", 268, function() take({ kind = "menu" }) end),
     }
-    small("Back", 516, function() picker:Hide() end)
-
-    picker.boxes = {}
-    for i = 1, PER_PAGE do
-        local b = box(picker, 204, 36, function(self) self.pick() end)
-        b:SetPoint("TOPLEFT", 16 + (i - 1) % 3 * 212, -90 - math.floor((i - 1) / 3) * 42)
-        picker.boxes[i] = b
+    local close = box(picker, 28, 28, function() picker:Hide() end)
+    close:SetPoint("TOPRIGHT", -12, -10)
+    close:Set("X")
+    for i, text in ipairs({ "|cff40e060HPS (green)|r: health healed per second. Higher saves a life sooner.",
+        "|cff5aa9ff1 mana = X HP (blue)|r: health healed for 1 point of mana. Higher means your mana lasts longer.",
+        "Macros and other items: drag them onto a box." }) do
+        local line = UI.Font(picker, 11)
+        line:SetPoint("BOTTOMLEFT", 16, 44 - (i - 1) * 16)
+        line:SetWidth(900)
+        line:SetJustifyH("LEFT")
+        line:SetTextColor(0.85, 0.85, 0.85)
+        line:SetText(text)
+        picker.spellOnly[#picker.spellOnly + 1] = line
     end
-    local hint = UI.Font(picker, 10)
-    hint:SetPoint("BOTTOMLEFT", 16, 16)
-    hint:SetText("Items and macros: drag them onto a box.")
-    picker.spellOnly[#picker.spellOnly + 1] = hint
-    picker.prev = box(picker, 90, 28, function() picker.page = picker.page - 1 showList() end)
-    picker.prev:Set("Previous")
-    picker.prev:SetPoint("BOTTOMRIGHT", -112, 12)
-    picker.next = box(picker, 90, 28, function() picker.page = picker.page + 1 showList() end)
-    picker.next:Set("Next")
-    picker.next:SetPoint("BOTTOMRIGHT", -14, 12)
+    picker.boxes, picker.heads = {}, {}
 end
 
-local function open(name, list, tank, done)
+local function open(name, tank, current, done)
     if not picker then createPicker() end
-    picker.name, picker.spells, picker.tank, picker.done, picker.page = name, list, tank, done, 1
+    picker.name, picker.tank, picker.current, picker.done = name, tank, current, done
+    picker.top = tank and 52 or 84
     for _, widget in ipairs(picker.spellOnly) do widget:SetShown(not tank) end
     showList()
     picker:Show()
 end
 
--- name: what is being set; done(value) gets the choice
-function Healer.Pick(name, done)
-    open(name, spellChoices(), false, done)
+-- name: what is being set; current: the name now on it; done(value) gets the choice
+function Healer.Pick(name, current, done)
+    open(name, nil, current, done)
 end
 
 -- done(name) gets the member picked, nil for the role given by the group
 function Healer.PickTank(done)
     local list = { { name = "Auto (role)" } }
     for _, name in ipairs(Healer.Names()) do list[#list + 1] = { name = name, value = name } end
-    open("Who is the tank", list, true, done)
+    open("Who is the tank", list, nil, done)
 end
 
 -- a click on a setting: what is on the cursor is taken, a right click empties, else the picker opens
-local function choose(name, mouse, set, done)
+local function choose(name, mouse, set, done, current)
     if InCombatLockdown() then return UI.Say("Not in combat.") end
-    local held = Healer.FromCursor()
+    local held, refused = Healer.FromCursor()
+    if refused then return UI.Say("That spell cannot be cast on an ally.") end
     if held or mouse == "RightButton" then
         set(held)
         return done()
     end
-    Healer.Pick(name, function(value) set(value) done() end)
+    Healer.Pick(name, current, function(value) set(value) done() end)
 end
 
 -- a board's box: the picture over the name, the rank under it when one was picked
 local function draw(b, value)
     b.value = value
     local name, sub, icon = Healer.Describe(value)
+    local spell = type(value) == "string" and value or value and value.kind == "spell" and (value.id or value.name)
+    local hps, hpm
+    if spell then hps, hpm = Healer.Numbers(spell) end
+    b.hps:SetText(hps and tostring(hps) or "")
+    b.hpm:SetText(hpm and tostring(hpm) or "")
     b.icon:SetTexture(icon)
     b.icon:SetShown(icon ~= nil)
     b.icon:ClearAllPoints()
@@ -221,12 +292,18 @@ local function tip(b, title)
 end
 
 local function cell(f, x, y, title, set)
-    local b = box(f, 94, 46, function(_, mouse) choose(title, mouse, set, f.Refresh) end)
+    local b = box(f, 119, 46, function(self, mouse) choose(title, mouse, set, f.Refresh, Healer.Describe(self.value)) end)
     b:SetScript("OnEnter", function(self) tip(self, self.title or title) end)
     b:SetScript("OnLeave", function() GameTooltip:Hide() end)
     b:SetPoint("TOPLEFT", x, y)
     b:SetScript("OnReceiveDrag", function() choose(title, "LeftButton", set, f.Refresh) end)
     b.icon:SetSize(22, 22)
+    b.hps = UI.Font(b, 11, "RIGHT")
+    b.hps:SetPoint("TOPRIGHT", -3, -3)
+    b.hps:SetTextColor(0.25, 0.88, 0.38)
+    b.hpm = UI.Font(b, 11)
+    b.hpm:SetPoint("TOPLEFT", 3, -3)
+    b.hpm:SetTextColor(0.35, 0.66, 1)
     return b
 end
 
@@ -251,6 +328,12 @@ local function note(f, y, text)
     UI.Color(line, UI.STYLE.dim)
 end
 
+-- what the two numbers in a box mean, in words
+local function legend(f)
+    note(f, -50, "|cff40e060Green, top right|r: health healed per second. Higher saves a life sooner.")
+    note(f, -66, "|cff5aa9ffBlue, top left|r: health healed for 1 point of mana. Higher means your mana lasts longer.")
+end
+
 ---------------------------------------------------------------------------
 -- Clicks: a box for every mouse button and held key
 ---------------------------------------------------------------------------
@@ -267,17 +350,18 @@ local function board(parent)
     end)
     tank:SetPoint("TOPLEFT", 0, 0)
     fillButton(f, 232, Healer.FillMouse)
-    note(f, -34, "Click a box to pick a spell, right click clears it. Or drag one from the spellbook.")
+    legend(f)
+    note(f, -34, "Click: pick a spell. Right click: clear. Or drag one from the spellbook.")
 
     for c, mod in ipairs(Healer.MODS) do
         local head = UI.Font(f, 12, "CENTER")
-        head:SetPoint("TOPLEFT", 82 + (c - 1) * 97, -56)
-        head:SetWidth(94)
+        head:SetPoint("TOPLEFT", 82 + (c - 1) * 122, -88)
+        head:SetWidth(119)
         head:SetText(MOD_NAMES[mod])
         UI.Color(head, UI.STYLE.accent)
     end
     for r, button in ipairs(Healer.BUTTONS) do
-        local y = -74 - (r - 1) * 50
+        local y = -106 - (r - 1) * 50
         local label = UI.Font(f, 11)
         label:SetPoint("TOPLEFT", 0, y - 16)
         label:SetText(button.label)
@@ -288,7 +372,7 @@ local function board(parent)
                 Healer.DB().clicks[key] = value
                 Healer.Refresh()
             end
-            local b = cell(f, 82 + (c - 1) * 97, y, title, set)
+            local b = cell(f, 82 + (c - 1) * 122, y, title, set)
             b.key, b.empty = key, (key == "1" and "Target") or (key == "2" and "Menu") or "+"
             boxes[#boxes + 1] = b
         end
@@ -316,6 +400,7 @@ local function padBoard(parent)
     end)
     hold:SetPoint("TOPLEFT", 0, 0)
     fillButton(f, 308, Healer.FillPad)
+    legend(f)
     local buffs = box(f, 300, 28, function()
         if InCombatLockdown() then return UI.Say("Not in combat.") end
         local pad = Healer.DB().pad
@@ -323,19 +408,19 @@ local function padBoard(parent)
         Healer.Refresh()
         f.Refresh()
     end)
-    buffs:SetPoint("TOPLEFT", 0, -280)
+    buffs:SetPoint("TOPLEFT", 0, -312)
     for c = 1, 4 do
         heads[c] = UI.Font(f, 12, "CENTER")
-        heads[c]:SetPoint("TOPLEFT", 82 + (c - 1) * 97, -56)
-        heads[c]:SetWidth(94)
+        heads[c]:SetPoint("TOPLEFT", 82 + (c - 1) * 122, -88)
+        heads[c]:SetWidth(119)
         UI.Color(heads[c], UI.STYLE.accent)
     end
     for r, face in ipairs(FACE) do
-        local y = -74 - (r - 1) * 50
+        local y = -106 - (r - 1) * 50
         local label = UI.Font(f, 14)
         label:SetPoint("TOPLEFT", 24, y - 14)
         for c = 1, 4 do
-            local b = cell(f, 82 + (c - 1) * 97, y, "Controller button", function(value)
+            local b = cell(f, 82 + (c - 1) * 122, y, "Controller button", function(value)
                 Healer.DB().pad[c][r] = value
                 Healer.Refresh()
             end)
@@ -346,7 +431,7 @@ local function padBoard(parent)
         f["label" .. r] = label
     end
     note(f, -34, "Hold the button above, pick who with the D-pad (left bumper: tank), press A B X Y.")
-    note(f, -316, "On: out of a fight, someone missing your buffs gets those on the buttons first.")
+    note(f, -348, "On: out of a fight, someone missing your buffs gets those on the buttons first.")
 
     function f.Refresh()
         local pad, mods = Healer.DB().pad, UI.Selector.Modifiers()
@@ -463,7 +548,7 @@ local function frameBoard(parent)
         switches[#switches + 1] = { box = b, what = what, label = label }
     end
     switch(0, "hots", "My heals on the frames",
-        "Your heals over time and shields, bottom left of each frame, with the seconds left.")
+        "Your heals and shields, bottom left of each frame. Red rim: you cannot shield or bless them again yet.")
     switch(-62, "deficit", "Missing health",
         "How much health someone lacks, so you can pick the right heal. Not on raid frames.")
     note(f, -130, "Always shown: Dead, Offline, and Rez coming when someone is already raising them.")
@@ -508,5 +593,5 @@ local function healerBoard(parent)
 end
 
 UI.HubPage(function(api, parent)
-    UI.HubCanvas(api, parent, "Healer", 430 + PART_H, healerBoard)
+    UI.HubCanvas(api, parent, "Healer", 470 + PART_H, healerBoard)
 end)

@@ -9,12 +9,15 @@ local ICONS = 4
 
 local watched = {}
 
+-- classes whose own spells lock an ally out of a second one: Weakened Soul after a shield, Forbearance
+local LOCKS = { PRIEST = true, PALADIN = true }
+
 function Healer.Shows(what) return Healer.DB()[what] ~= false end
 
 ---------------------------------------------------------------------------
 -- The player's own effects. An addon may not read auras in a fight, so the game's container shows them.
 ---------------------------------------------------------------------------
-local function dress(button, size)
+local function dress(button, size, locked)
     -- a click goes through to the frame underneath
     pcall(button.SetMouseClickEnabled, button, false)
     button:SetSize(size, size)
@@ -22,6 +25,14 @@ local function dress(button, size)
     icon:SetAllPoints()
     icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
     button:SetIcon(icon)
+    if locked then
+        -- greyed with a red rim: not something that helps, something to wait for
+        icon:SetDesaturated(true)
+        local rim = button:CreateTexture(nil, "BACKGROUND")
+        rim:SetColorTexture(0.9, 0.2, 0.15, 1)
+        rim:SetPoint("TOPLEFT", -1, 1)
+        rim:SetPoint("BOTTOMRIGHT", 1, -1)
+    end
     local cooldown = CreateFrame("Cooldown", nil, button, "CooldownFrameTemplate")
     cooldown:SetAllPoints()
     cooldown:SetReverse(true)
@@ -48,6 +59,15 @@ local function heals(f, size)
         layout = { elementSpacing = 1 },
         initializeFrame = function(button) dress(button, size) end,
     })
+    if LOCKS[select(2, UnitClass("player")) or ""] then
+        -- an addon may not pick a debuff on an ally by its spell, but it may ask for those the player caused
+        c:AddAuraGroup("locks", "HARMFUL|PLAYER", {
+            maxFrameCount = 1,
+            candidateFilters = { maxDuration = LONGEST },
+            layout = { elementSpacing = 1, groupSpacing = 4 },
+            initializeFrame = function(button) dress(button, size, true) end,
+        })
+    end
     return c
 end
 
