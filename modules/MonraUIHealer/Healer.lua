@@ -68,7 +68,7 @@ function Healer.Spells()
         for i = 1, info and info.numSpellBookItems or 0 do
             local item = book.GetSpellBookItemInfo(info.itemIndexOffset + i, bank)
             local group = item and item.spellID and not item.isPassive and item.name
-                and C_Spell.IsSpellHelpful(item.spellID) and Healer.Group(item.name, item.spellID)
+                and Healer.Offered(item.name, item.spellID)
             if group then
                 local spell = byName[item.name]
                 if not spell then
@@ -177,7 +177,7 @@ function Healer.FromCursor()
     local value
     if kind == "spell" and spellID then
         local name = C_Spell.GetSpellName(spellID)
-        if not (C_Spell.IsSpellHelpful(spellID) and Healer.Group(name, spellID)) then
+        if not Healer.Offered(name, spellID) then
             ClearCursor()
             return nil, true
         end

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.1.112
+
+- Healer: Holy Shock shows its healing numbers.
+- Healer: Lightwell and Mana Tide Totem are offered for the buttons, and so is every known healer spell the game does not mark as helpful.
+
 ## 0.2.1.111
 
 - Healer: the spell window is new: spells grouped by what they are for, only those cast on allies, and your worn on-use trinkets.

@@ -18,9 +18,11 @@ local LISTS = {
     buff = { 1243, 21562, 14752, 27681, 976, 27683, 6346, 10060, 1706, -- priest
         19740, 19742, 20217, 1038, 19977, 20911, 25782, 25894, 25898, 25895, 25890, 25899, 1022, 1044, 6940, -- paladin
         1126, 21849, 467, 29166, -- druid
-        546, 131, 5675, -- shaman
+        546, 131, 5675, 16190, -- shaman
         1459, 23028, 604, 1008, 130, -- mage
         5697, 132 }, -- warlock
+    -- put down beside the group rather than cast on one of it
+    other = { 724 }, -- Lightwell
 }
 
 local groupOf
@@ -46,6 +48,14 @@ function Healer.Group(name, spellID)
     return "other"
 end
 
+-- offered on the buttons: a listed spell always (the game does not call every totem or well helpful),
+-- any other only when it is helpful and reaches another
+function Healer.Offered(name, spellID)
+    if listed(name) then return listed(name) end
+    if not C_Spell.IsSpellHelpful(spellID) then return nil end
+    return Healer.Group(name, spellID)
+end
+
 -- worn trinkets that do something when used
 function Healer.Trinkets()
     local list = {}
@@ -66,6 +76,9 @@ local GLOBAL_COOLDOWN = 1.5
 -- direct: the middle of the range; over: the total of a heal over time and its seconds
 local function amounts(text)
     text = text:gsub("(%d),(%d)", "%1%2")
+    -- Holy Shock names the amount before the word: "... damage to an enemy, or 204 to 220 healing to an ally"
+    local first, last = text:match("(%d+) to (%d+) healing")
+    if first then return (first + last) / 2 end
     -- only what follows the word: a nova says what it deals to enemies first
     local from = text:find("[Hh]eal")
     if not from then return end

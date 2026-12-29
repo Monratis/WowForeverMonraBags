@@ -72,10 +72,15 @@ env.MonraUI.UI.Secret = function() return false end
 sim.load("modules/MonraUIHealer/Spells.lua", env)
 assert(Healer.Group("Heal", 1) == "heal" and Healer.Group("Inner Fire", 4) == nil, "no self buffs")
 assert(Healer.Group("New Blessing", 5) == "other", "an unknown spell with a range is offered")
+env.C_Spell.IsSpellHelpful = function() return false end
+assert(Healer.Offered("Heal", 1) == "heal" and Healer.Offered("New Blessing", 5) == nil, "a listed spell needs no flag")
 local hps, hpm = Healer.Numbers(1)
 assert(hps == 140 and hpm == 2.3, "per second and per mana")
 assert(Healer.Numbers(2) == 3 and Healer.Numbers(3) == 40)
 -- the direct part alone per second, nothing for a ticking totem
 all[6], all[7] = "Heal", "Heal"
 texts[6], texts[7] = texts[4], texts[5]
+all[8] = "Heal"
+texts[8] = "Blasts the target, causing 204 to 220 Holy damage to an enemy, or 204 to 220 healing to an ally."
+assert(Healer.Numbers(8) == 141, "the healing half of a spell that also harms")
 assert(Healer.Numbers(6) == 67 and Healer.Numbers(7) == nil)
