@@ -29,7 +29,7 @@ local function widget(name)
 end
 
 local db = {}
-local UI = { STYLE = {}, DB = function() return db end, Say = function(msg) _G.padSaid = msg end,
+local UI = { STYLE = {}, PadOff = function() return false end, DB = function() return db end, Say = function(msg) _G.padSaid = msg end,
     Fill = widget, Font = widget, Border = function() return {} end }
 -- the painted pieces the panel is drawn with: art only
 UI.Painted = { slice = widget, fade = function() end, words = widget,

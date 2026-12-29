@@ -731,7 +731,8 @@ end
 -- 10 px padding + 24 px icons + 10 px padding). Because the footer is clamped to the screen and sits behind the
 -- DIALOG-strata edit box, a chat placed at the very bottom edge cuts off the top half of its prompts.
 local function footerSpace()
-    if not (MonraGamepad and MonraGamepad.IsGamepadStyle and MonraGamepad.IsGamepadStyle()) then return 0 end
+    local G = MonraGamepad
+    if not (G and G.IsGamepadStyle and (G.IsPadInterface or G.IsGamepadStyle)()) then return 0 end
     local chat = _G.ChatFrame1
     local legend = chat and chat.footer and chat.footer.inputLegend
     local h = legend and legend.GetHeight and legend:GetHeight()

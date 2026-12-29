@@ -56,9 +56,10 @@ local function promptCustomValue(slotId, actionId)
     valueDialog.box:SetFocus()
 end
 
-UI.HubPage(function(api, parent)
-    local page, layout = api.Settings.RegisterVerticalLayoutSubcategory(parent, "Controller")
+UI.PadSettings(function(api, page, layout)
     local C = UI.HubControls(api, page)
+    local function header(title) layout:AddInitializer(api.CreateSettingsListSectionHeaderInitializer(title)) end
+    header("Wheel and face buttons")
 
     if UI.QuickWheel then
         layout:AddInitializer(api.CreateSettingsButtonInitializer("Quick Wheel", "Open", function()
@@ -89,6 +90,7 @@ UI.HubPage(function(api, parent)
     if UI.Paddles then
         local P = UI.Paddles
         local actions = P.ChoiceList()
+        header("Back paddles")
 
         C.check("view_map", "View / Back button opens World Map",
             function() return P.ViewMap() end,
@@ -157,6 +159,7 @@ UI.HubPage(function(api, parent)
     if UI.SmartTriggers then
         local S = UI.SmartTriggers
         local actions = S.ActionChoices()
+        header("Tap / hold")
         local toggle = C.check("smart_enabled", "Tap / hold triggers",
             function() return S.Enabled() end,
             function(on) S.SetEnabled(on) end,

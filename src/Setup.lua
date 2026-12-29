@@ -229,8 +229,8 @@ Setup.ShowLink = ShowLink
 ---------------------------------------------------------------------------
 local EXP_W, EXP_COL = 560, 250
 -- the title of a module's page in Monra UI's settings; the window looks have nothing to set
-local PAGES = { units = "Unit frames", group = "Party and raid", healer = "Healer: clicks", buffs = "Buffs",
-    bars = "Action bars", chat = "Chat", plates = "Nameplates", autopad = "Experimental" }
+local PAGES = { units = "Frames", group = "Frames", healer = "Healer", buffs = "Buffs",
+    bars = "Action bars", chat = "Chat", plates = "Nameplates", autopad = "Controller" }
 
 local _exp, _tour
 

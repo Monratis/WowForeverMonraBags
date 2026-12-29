@@ -644,6 +644,13 @@ function ns.IsPadStyle()
     return api.GetCurrentStyle() == styles.Gamepad
 end
 
+-- Our own window for the controller: the bags' switch, under the one for all Monra addons.
+function ns.PadWindowOn()
+    local pad = _G.MonraGamepad
+    if pad and pad.IsOff and pad.IsOff() then return false end
+    return ns.db ~= nil and ns.db.padWindow ~= false
+end
+
 local styleListeners = {}
 local styleWatcher
 

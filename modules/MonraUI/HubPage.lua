@@ -1,5 +1,5 @@
--- Monra UI's pages in Monra Addons (Esc menu), the only place with its settings. The first page has the bags, the
--- unfinished modules are on Experimental, the unit frames and their look follow, and every loaded module adds its own.
+-- Monra UI's pages in Monra Addons (Esc menu), the only place with its settings: General, Experimental (the unfinished
+-- modules), Bags, Frames, one Controller page for everything about the pad, and the pages of loaded modules.
 local F = MonraUI
 local UI = F.UI
 
@@ -7,6 +7,42 @@ local UI = F.UI
 local modules = {}
 function UI.HubPage(fn)
     modules[#modules + 1] = fn
+end
+
+-- a loaded module's settings for the controller: fn(api, page, layout) adds them to the one Controller page
+local pads = {}
+function UI.PadSettings(fn)
+    pads[#pads + 1] = fn
+end
+
+-- "Frames": each part folded under its own title, the first one open
+local framePages = setmetatable({}, { __mode = "k" })
+function UI.FramesSection(api, parent, title, open)
+    local at = framePages[api]
+    if not at then
+        local page, layout = api.Settings.RegisterVerticalLayoutSubcategory(parent, "Frames")
+        at = { page = page, layout = layout }
+        framePages[api] = at
+    end
+    local section = api.CreateModuleInitializer(title, nil, "mui.frames." .. title, true)
+    section.open = open and true or false
+    at.layout:AddInitializer(section)
+    return at.page, at.layout
+end
+
+-- The bags' settings are theirs; here they are drawn as one page of ours, their pages folded into it.
+local function bagsPage(api, parent)
+    local build = MonraHub.builders and MonraHub.builders.MonraUIBags
+    if not build then return end
+    local S = api.Settings
+    local page, layout
+    local function one()
+        if not page then page, layout = S.RegisterVerticalLayoutSubcategory(parent, "Bags") end
+        return page, layout
+    end
+    local settings = setmetatable({ RegisterVerticalLayoutCategory = one, RegisterVerticalLayoutSubcategory = one,
+        RegisterAddOnCategory = function() end }, { __index = S })
+    build(setmetatable({ Settings = settings }, { __index = api }))
 end
 
 -- short ways to add a setting to a page (no defaults: "Reset this page" leaves these as they are)
@@ -74,8 +110,7 @@ local function framePreview(api, layout, name, unit)
 end
 
 local function framesPage(api, parent)
-    local S = api.Settings
-    local page, layout = S.RegisterVerticalLayoutSubcategory(parent, "Unit frames")
+    local page, layout = UI.FramesSection(api, parent, "One frame", true)
     local C = UI.HubControls(api, page)
     local units = {}
     for _, unit in ipairs(UI.Units.ORDER) do units[#units + 1] = { unit, UI.Units.SPECS[unit].label } end
@@ -121,8 +156,7 @@ local function framesPage(api, parent)
 end
 
 local function lookPage(api, parent)
-    local S = api.Settings
-    local page, layout = S.RegisterVerticalLayoutSubcategory(parent, "Look and theme")
+    local page, layout = UI.FramesSection(api, parent, "Look and theme")
     local C = UI.HubControls(api, page)
     local function get(key)
         return function() return UI.Frames.Look()[key] end
@@ -197,56 +231,87 @@ local function xpSetting(api, page, layout)
     end
 end
 
+local function controllerPage(api, parent)
+    local page, layout = api.Settings.RegisterVerticalLayoutSubcategory(parent, "Controller")
+    local C = UI.HubControls(api, page)
+    if MonraGamepad and MonraGamepad.SetOff then
+        C.check("gamepad", "Gamepad support", function() return not UI.PadOff() end,
+            function(on) MonraGamepad.SetOff(not on) end,
+            "Off: no Monra addon handles the controller, so the game's own gamepad interface or another controller addon has it. Takes a reload.")
+    end
+    if not UI.PadOff() then
+        C.check("aggroBuzz", "Controller vibrates when an enemy turns on you", UI.Aggro.BuzzOn, function(on)
+            UI.DB().aggroBuzz = on
+            if on then UI.Aggro.Buzz() end
+        end, "Only with the Gamepad UI, in a group, and not while you tank.")
+        C.number("aggroBuzzStrength", "Vibration strength (%)", 20, 100, 10, UI.Aggro.BuzzStrength, function(value)
+            UI.DB().aggroBuzzStrength = value
+            -- felt at once, to set it by hand
+            UI.Aggro.Buzz()
+        end)
+        -- (on until switched off; kept in our settings also while the module is not loaded)
+        C.check("padback", "Automatic Gamepad UI: back with the keyboard",
+            function() return (UI.DB().inputMode or {}).back ~= false end,
+            function(on)
+                if UI.InputMode then return UI.InputMode.SetSwitchesBack(on) end
+                local db = UI.DB()
+                db.inputMode = db.inputMode or {}
+                db.inputMode.back = on
+            end, "Off: once a controller turns the Gamepad UI on it stays, whatever you do with the keyboard.")
+        for _, fn in ipairs(pads) do UI.Try(fn, api, page, layout) end
+    end
+end
+
 local function build(api)
     local Settings = api.Settings
     local cat, layout = Settings.RegisterVerticalLayoutCategory("Monra UI")
     -- the bags are finished; every other module is on the Experimental page
     local experimental, expLayout = Settings.RegisterVerticalLayoutSubcategory(cat, "Experimental")
-    expLayout:AddInitializer(api.CreateSettingsListSectionHeaderInitializer("Not finished - use at your own risk",
-        "These modules are still being worked on."))
-    for _, module in ipairs(UI.MODULES) do
-        local page = module.flag and experimental or cat
-        local setting = Settings.RegisterProxySetting(page, "MUI_" .. module.key, Settings.VarType.Boolean, module.label,
+    local function header(to, title, tip)
+        to:AddInitializer(api.CreateSettingsListSectionHeaderInitializer(title, tip))
+    end
+    local function moduleCheck(page, module, label)
+        local setting = Settings.RegisterProxySetting(page, "MUI_" .. module.key, Settings.VarType.Boolean, label,
             not module.flag,
             function() return UI.ModuleOn(module.key) end,
             function(on) UI.SwitchModule(module.key, on) end)
         Settings.CreateCheckbox(page, setting, "Off switches the module's whole addon off. Takes a reload.")
     end
-    local function reload(to)
-        to:AddInitializer(api.CreateSettingsButtonInitializer("Apply what you switched", "Reload",
-            function() ReloadUI() end, "Reloads the interface.", true))
+
+    header(expLayout, "Not finished - use at your own risk", "These modules are still being worked on.")
+    UI.HubControls(api, experimental).check("experimental", "Experimental: everything", UI.AllExperimentalOn,
+        UI.SwitchExperimental, "Every module on this page at once. Takes a reload.")
+    local skins = {}
+    header(expLayout, "Modules")
+    for _, module in ipairs(UI.MODULES) do
+        if not module.flag then
+            moduleCheck(cat, module, module.label)
+        elseif module.key:find("^skin") then
+            skins[#skins + 1] = module
+        else
+            moduleCheck(experimental, module, module.label)
+        end
     end
-    reload(layout)
-    layout:AddInitializer(api.CreateSettingsButtonInitializer("Moved frames", "Reset places",
-        function() UI.ResetPlaces() end, "Every frame back where it started."))
+    header(expLayout, "New look for the game's windows")
+    for _, module in ipairs(skins) do
+        local name = module.label:gsub("^New look: ", ""):gsub(": new look and helpers$", " and its helpers")
+        moduleCheck(experimental, module, (name:gsub("^%l", string.upper)))
+    end
+
     -- the unit frames and the action bars show it
     if UI.ModuleOn("units") or UI.ModuleOn("bars") then xpSetting(api, cat, layout) end
-    local C = UI.HubControls(api, cat)
-    C.check("aggroBuzz", "Controller vibrates when an enemy turns on you", UI.Aggro.BuzzOn, function(on)
-        UI.DB().aggroBuzz = on
-        if on then UI.Aggro.Buzz() end
-    end, "Only with the Gamepad UI, in a group, and not while you tank.")
-    C.number("aggroBuzzStrength", "Vibration strength (%)", 20, 100, 10, UI.Aggro.BuzzStrength, function(value)
-        UI.DB().aggroBuzzStrength = value
-        -- felt at once, to set it by hand
-        UI.Aggro.Buzz()
-    end)
-    -- (on until switched off; kept in our settings also while the module is not loaded)
-    local back = Settings.RegisterProxySetting(experimental, "MUI_padback", Settings.VarType.Boolean,
-        "Automatic Gamepad UI: back with the keyboard", true,
-        function() return (UI.DB().inputMode or {}).back ~= false end,
-        function(on)
-            if UI.InputMode then return UI.InputMode.SetSwitchesBack(on) end
-            local db = UI.DB()
-            db.inputMode = db.inputMode or {}
-            db.inputMode.back = on
-        end)
-    Settings.CreateCheckbox(experimental, back, "Off: once a controller turns the Gamepad UI on it stays, whatever you do with the keyboard.")
-    reload(expLayout)
+    layout:AddInitializer(api.CreateSettingsButtonInitializer("Moved frames", "Reset places",
+        function() UI.ResetPlaces() end, "Every frame back where it started."))
 
+    UI.Try(bagsPage, api, cat)
     if UI.Units then framesPage(api, cat) end
     if UI.ModuleOn("units") or UI.ModuleOn("group") then lookPage(api, cat) end
     for _, page in ipairs(modules) do UI.Try(page, api, cat) end
+    controllerPage(api, cat)
 end
 
-if MonraHub then MonraHub:Register("MonraUI", build) end
+if MonraHub then
+    MonraHub:Register("MonraUI", build)
+    -- the bags are a part of Monra UI: no tab of their own beside it
+    if MonraHub.Fold then MonraHub:Fold("MonraUIBags", "MonraUI", "Bags") end
+end

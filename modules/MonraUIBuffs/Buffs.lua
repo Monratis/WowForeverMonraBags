@@ -732,14 +732,19 @@ UI.HubPage(function(api, parent)
     if select(2, mine()) == "PALADIN" then
         for _, entry in ipairs(BLESSINGS) do offer(entry, spellName(entry.id) or entry.key) end
     end
-    C.choice("buff_hold", "Pad: hold to pick who", HOLD,
+end)
+
+UI.PadSettings(function(api, page, layout)
+    local C = UI.HubControls(api, page)
+    layout:AddInitializer(api.CreateSettingsListSectionHeaderInitializer("Buffs"))
+    C.choice("buff_hold", "Hold to pick who", HOLD,
         function() return UI.Selector.DB().hold or "off" end,
         function(value)
             UI.Selector.DB().hold = value ~= "off" and value or nil
             UI.Selector.Refresh()
             Buffs.Refresh()
         end)
-    C.choice("buff_selfpad", "Pad: hold for your own buffs", HOLD,
+    C.choice("buff_selfpad", "Hold for your own buffs", HOLD,
         function() return settings().selfPad or "off" end,
         function(value)
             settings().selfPad = value

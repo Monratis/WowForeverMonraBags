@@ -44,7 +44,7 @@ local function GameBags()
 end
 
 local function Wanted()
-    if not (ns.db and ns.db.padWindow ~= false and ns.IsPadStyle()) then return false end
+    if not (ns.PadWindowOn() and ns.IsPadStyle()) then return false end
     local bags = GameBags()
     if not (asked or bags and bags:IsShown()) then return false end
     return not (ns.Conflicts and ns.Conflicts.Yields("bags.window"))
@@ -57,7 +57,7 @@ local function ClaimFromControllerForever()
     if not (compat and compat.takenBy) then return end
     local theirs = compat.takenBy
     compat.takenBy = function(part)
-        if part == "bags" and ns.db and ns.db.padWindow ~= false
+        if part == "bags" and ns.PadWindowOn()
             and not (ns.Conflicts and ns.Conflicts.Yields("bags.window")) then
             return "Monra UI"
         end

@@ -81,7 +81,7 @@ end
 
 -- its switch, over two frames as the group would see them: a magic effect and a poison
 UI.HubPage(function(api, parent)
-    local page, layout = api.Settings.RegisterVerticalLayoutSubcategory(parent, "Party and raid")
+    local page, layout = UI.FramesSection(api, parent, "Party and raid")
     local C = UI.HubControls(api, page)
     C.check("afflictions", "Effects to help with, on the frames", on, function(value)
         UI.DB().afflictions = value

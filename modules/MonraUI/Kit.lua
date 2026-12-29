@@ -656,7 +656,8 @@ end
 -- With the controller the game keeps track of its own windows: one shown or hidden from an addon's code taints that
 -- list, and the game is then blocked (SetPreferredGamepadInteractTarget) and blames us.
 function Kit.PadOwnsPanels()
-    return MonraGamepad and MonraGamepad.IsGamepadStyle() and true or false
+    local G = MonraGamepad
+    return G and (G.IsPadInterface or G.IsGamepadStyle)() and true or false
 end
 
 -- HideUIPanel called from an addon leaves taint behind in the game's panel bookkeeping, and the game menu's Exit Game
@@ -741,7 +742,7 @@ end
 -- taints the pad's bindings), and with another popup up, shifting the game's list of them taints what it reads on
 -- Esc. Alone, the game starts the list afresh.
 function Kit.HidePopup(which)
-    if not StaticPopup_Hide or (MonraGamepad and MonraGamepad.IsGamepadStyle()) then return end
+    if not StaticPopup_Hide or Kit.PadOwnsPanels() then return end
     if StaticPopup_ForEachShownDialog then
         local shown = 0
         StaticPopup_ForEachShownDialog(function() shown = shown + 1 end)
@@ -757,6 +758,8 @@ end
 function Kit.Cover(name, open)
     local under = _G[name]
     if not under or InCombatLockdown() then return end
+    -- controller handling switched off: under the gamepad interface the button stays the game's
+    if Kit.PadOwnsPanels() and UI.PadOff() then return end
     if Kit.PadOwnsPanels() then under:SetScript("OnClick", open) end
     local over = CreateFrame("Button", nil, under)
     over:SetAllPoints()

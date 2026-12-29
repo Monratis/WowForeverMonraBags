@@ -672,6 +672,7 @@ end
 -- Trigger and button straight from a window. focused() gives the name, the pick-up and the icon of the spell the pad
 -- is on, or nothing. Whatever is not used goes on to the window's own navigation.
 function Assign.Attach(owner, focused)
+    if UI.PadOff() then return end
     local ear = CreateFrame("Frame", nil, owner)
     ear.padSkip = true
     ear:SetFrameStrata("FULLSCREEN")

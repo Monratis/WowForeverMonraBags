@@ -38,6 +38,7 @@ function Aggro.BuzzOn() return UI.DB().aggroBuzz == true end
 function Aggro.BuzzStrength() return UI.DB().aggroBuzzStrength or 60 end
 
 local function onPad()
+    if UI.PadOff() then return false end
     return C_InputInterfaceStyle ~= nil and Enum.InputDeviceInterfaceType ~= nil
         and C_InputInterfaceStyle.GetCurrentStyle() == Enum.InputDeviceInterfaceType.Gamepad
 end

@@ -349,7 +349,7 @@ files["modules"] = {
         "UnitCastingInfo", "UnitChannelDuration", "UnitChannelInfo", "UnitClassFromGUID", "UnitClassification",
         "UnitCreatureFamily", "UnitDetailedThreatSituation", "UnitEffectiveLevel", "UnitExists",
         "UnitGetIncomingHeals", "UnitGetTotalAbsorbs", "UnitGetTotalHealAbsorbs", "UnitGroupRolesAssigned",
-        "UnitHasEffectivelyTankAura", "UnitHealth", "UnitHealthMax", "UnitHealthPercent", "UnitInParty",
+        "UnitHasEffectivelyTankAura", "UnitHealth", "UnitHealthMissing", "UnitHasIncomingResurrection", "UnitHealthMax", "UnitHealthPercent", "UnitInParty",
         "UnitInRaid", "UnitInRange", "UnitIsConnected", "UnitIsDead", "UnitIsDeadOrGhost", "UnitIsFriend",
         "UnitIsGameObject", "UnitIsGroupAssistant", "UnitIsGroupLeader", "UnitIsPlayer", "UnitIsTapDenied",
         "UnitIsUnit", "UnitIsVisible", "UnitNameFromGUID", "UnitNameplateShowsWidgetsOnly", "UnitPVPName",

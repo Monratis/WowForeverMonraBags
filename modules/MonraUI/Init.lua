@@ -60,8 +60,8 @@ function UI.ModuleOn(key)
     return not module.flag or UI.DB()[key] and true or false
 end
 
--- Off switches the module's whole addon off, so none of its code loads after the reload.
-function UI.SwitchModule(key, on)
+-- Off switches the module's whole addon off, so none of its code loads after the reload. quiet: no line in chat.
+function UI.SwitchModule(key, on, quiet)
     local module = byKey[key]
     local change = C_AddOns and (on and C_AddOns.EnableAddOn or C_AddOns.DisableAddOn)
     if change then change(module.folder, character()) end
@@ -69,12 +69,35 @@ function UI.SwitchModule(key, on)
     if module.flag then UI.DB()[key] = on end
     if on then UI.PartSwitchedOn(key) end
     -- the healer works on the group frames
-    if on and key == "healer" and not UI.ModuleOn("group") then UI.SwitchModule("group", true) end
-    UI.Say(module.label .. ": " .. (on and "on" or "off") .. " - reload the interface to apply.")
+    if on and key == "healer" and not UI.ModuleOn("group") then UI.SwitchModule("group", true, quiet) end
+    if not quiet then UI.Say(module.label .. ": " .. (on and "on" or "off") .. " - reload the interface to apply.") end
 end
 
+-- The experimental modules (all but the bags) as one switch.
+function UI.AllExperimentalOn()
+    for _, module in ipairs(MODULES) do
+        if module.flag and not UI.ModuleOn(module.key) then return false end
+    end
+    return true
+end
+
+function UI.SwitchExperimental(on)
+    for _, module in ipairs(MODULES) do
+        if module.flag then UI.SwitchModule(module.key, on, true) end
+    end
+    UI.Say("Experimental modules: " .. (on and "on" or "off") .. " - reload the interface to apply.")
+end
+
+-- Our controller handling, switched off for the game's own or another addon's (every Monra addon follows it).
+function UI.PadOff()
+    local G = MonraGamepad
+    return G ~= nil and G.IsOff ~= nil and G.IsOff()
+end
+
+-- the game's gamepad interface is up, whether we handle it or not
 local function padStyle()
-    return MonraGamepad ~= nil and MonraGamepad.IsGamepadStyle() or false
+    local G = MonraGamepad
+    return G ~= nil and (G.IsPadInterface or G.IsGamepadStyle)() or false
 end
 
 local built
@@ -91,19 +114,20 @@ local function build()
         local ok, err = pcall(builders[key], ...)
         if not ok then geterrorhandler()(err) end
     end
-    if db.units and builders.units then run("units", pad and db.pad) end
+    local cross = db.pad and not UI.PadOff() -- our gamepad cross bar
+    if db.units and builders.units then run("units", pad and cross) end
     if db.group and builders.group then run("group") end
     if db.group and db.healer and builders.healer then run("healer") end
     -- after the frames and the healer: it borrows their left click
     if db.buffs and builders.buffs then run("buffs") end
     if db.chat and builders.chat then run("chat") end
     if db.plates and builders.plates then run("plates") end
-    if db.autopad and builders.autopad then run("autopad") end
+    if db.autopad and builders.autopad and not UI.PadOff() then run("autopad") end
     for _, key in ipairs(SKINS) do
         if db[key] and builders[key] then run(key) end
     end
     -- the gamepad cross bar has its own switch beside the keyboard bars
-    if builders.bars and db.bars and (not pad or db.pad) then run("bars", pad) end
+    if builders.bars and db.bars and (not pad or cross) then run("bars", pad) end
 end
 UI.Build = build
 
@@ -121,6 +145,8 @@ function UI.Command(rest, typed)
     elseif byKey[word] then
         local on = value == "on" or (value ~= "off" and not UI.ModuleOn(word))
         UI.SwitchModule(word, on)
+    elseif (word == "wheel" or word == "paddle" or word == "padback") and UI.PadOff() then
+        UI.Say("Gamepad support is off (/mui).")
     elseif word == "pad" then
         if value == "on" or value == "off" then db.pad = value == "on" else db.pad = not db.pad end
         UI.Say("gamepad cross bar: " .. (db.pad and "on" or "off") .. " - /reload to apply.")

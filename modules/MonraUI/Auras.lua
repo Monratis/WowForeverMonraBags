@@ -98,6 +98,7 @@ local function durationText()
     end
     return formatter and { textFormatter = formatter } or {}
 end
+Auras.DurationText = durationText
 
 local function addGroup(container, list, key, kind, filter, options)
     local size = iconSize(list, kind)

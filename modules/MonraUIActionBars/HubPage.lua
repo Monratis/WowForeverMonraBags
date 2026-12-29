@@ -33,6 +33,18 @@ local function adviceRows(api, page, layout, C)
     end))
 end
 
+UI.PadSettings(function(api, page, layout)
+    local C = UI.HubControls(api, page)
+    layout:AddInitializer(api.CreateSettingsListSectionHeaderInitializer("Action bars"))
+    C.check("pad", "Gamepad cross bar", function() return UI.DB().pad and true or false end,
+        function(on) UI.Command("pad " .. (on and "on" or "off")) end, "Takes a reload.")
+    layout:AddInitializer(api.CreateSettingsButtonInitializer("Keyboard skills to the gamepad", "Open", function()
+        if not UI.PadCopy then return end
+        if MonraHub.frame then MonraHub.frame:Hide() end
+        UI.PadCopy.Show()
+    end, "Shows where each skill would land before it moves it.", true))
+end)
+
 UI.HubPage(function(api, parent)
     local page, layout = api.Settings.RegisterVerticalLayoutSubcategory(parent, "Action bars")
     local C = UI.HubControls(api, page)
@@ -65,13 +77,6 @@ UI.HubPage(function(api, parent)
         function(on) set("vertical", on) end, "Also a button in Edit UI, with the bar picked.")
     C.check("bar_reverse", "Reverse order", function() return Bars.Settings(picked).reverse or false end,
         function(on) set("reverse", on) end, "The last button stands first.")
-    C.check("pad", "Gamepad cross bar", function() return UI.DB().pad and true or false end,
-        function(on) UI.Command("pad " .. (on and "on" or "off")) end, "Takes a reload.")
-    layout:AddInitializer(api.CreateSettingsButtonInitializer("Keyboard skills to the gamepad", "Open", function()
-        if not UI.PadCopy then return end
-        if MonraHub.frame then MonraHub.frame:Hide() end
-        UI.PadCopy.Show()
-    end, "Shows where each skill would land before it moves it.", true))
     if Glow then adviceRows(api, page, layout, C) end
     if UI.SpellRanks then
         C.check("spell_ranks_auto", "Warn about lower spell ranks on bars",

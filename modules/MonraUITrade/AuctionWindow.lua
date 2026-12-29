@@ -17,7 +17,8 @@ local switching, current
 local tabs, spare, moreMenu = {}, {}, nil
 
 local function padOn()
-    if MonraGamepad and MonraGamepad.IsGamepadStyle then return MonraGamepad.IsGamepadStyle() end
+    local G = MonraGamepad
+    if G and G.IsGamepadStyle then return (G.IsPadInterface or G.IsGamepadStyle)() end
     return C_GamePad and C_GamePad.IsEnabled and C_GamePad.IsEnabled()
 end
 

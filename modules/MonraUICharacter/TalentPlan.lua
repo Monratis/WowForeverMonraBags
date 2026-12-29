@@ -1647,8 +1647,8 @@ MonraUITalentPlan = {
 }
 
 UI.HubPage(function(api, parent)
-    local page = api.Settings.RegisterVerticalLayoutSubcategory(parent, L.OPT_TALENT_PLAN)
-    local C = UI.HubControls(api, page)
+    local C = UI.HubControls(api, parent)
+    api.SettingsPanel:GetLayout(parent):AddInitializer(api.CreateSettingsListSectionHeaderInitializer(L.OPT_TALENT_PLAN))
     C.check("talentPlan", L.OPT_TALENT_PLAN, function() return settings().talentPlan ~= false end, function(on)
         settings().talentPlan = on
         P.Update()

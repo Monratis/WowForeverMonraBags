@@ -88,6 +88,79 @@ function Healer.Spells()
     return list
 end
 
+---------------------------------------------------------------------------
+-- A ready setup: the class's healing spells by what they are for, each the first of its list the player knows
+---------------------------------------------------------------------------
+-- rank 1 spell ids: only the name in the player's language is taken from them
+local CLASS = {
+    PRIEST = { fast = { 2061, 2050 }, big = { 2060, 2054, 2050 }, hot = { 139 }, extra = { 17 },
+        dispel = { 527 }, cure = { 552, 528 }, res = { 2006 } },
+    -- no Lay on Hands or Blessing of Protection: a stray click must not spend them
+    PALADIN = { fast = { 19750, 635 }, big = { 635 }, dispel = { 4987, 1152 }, res = { 7328 } },
+    DRUID = { fast = { 8936, 5185 }, big = { 5185 }, hot = { 774 }, extra = { 18562 }, dispel = { 2782 },
+        cure = { 2893, 8946 }, res = { 20484 } },
+    SHAMAN = { fast = { 8004, 331 }, big = { 331 }, hot = { 1064 }, dispel = { 526 }, cure = { 2870 },
+        res = { 2008 } },
+}
+local ORDER = { "fast", "big", "hot", "extra", "dispel", "cure", "res" }
+-- where each goes: a mouse button with its key, and a face button (1 to 4) of a controller set (1 to 4)
+local MOUSE = { fast = "1", big = "2", hot = "3", extra = "shift-1", dispel = "shift-2", cure = "shift-3",
+    res = "alt-1" }
+local PAD = { fast = { 1, 1 }, big = { 1, 2 }, hot = { 1, 3 }, extra = { 1, 4 }, dispel = { 2, 1 },
+    cure = { 2, 2 }, res = { 2, 3 } }
+
+-- the known spells for each use, as names; a spell serves one use only
+function Healer.ClassHeals()
+    local class = UnitClass and select(2, UnitClass("player"))
+    local wanted, found = CLASS[class or ""], {}
+    if not wanted then return found end
+    local known, taken = {}, {}
+    for _, spell in ipairs(Healer.Spells()) do known[spell.name] = true end
+    for _, use in ipairs(ORDER) do
+        for _, id in ipairs(wanted[use] or {}) do
+            local name = C_Spell.GetSpellName(id)
+            if name and known[name] and not taken[name] then
+                found[use], taken[name] = name, true
+                break
+            end
+        end
+    end
+    return found
+end
+
+-- puts heals on empty buttons only, and no spell twice; returns how many were set
+local function fill(heals, places, get, set)
+    local have, count = {}, 0
+    for _, use in ipairs(ORDER) do
+        local value = get(places[use])
+        if type(value) == "string" then have[value] = true elseif value and value.name then have[value.name] = true end
+    end
+    for _, use in ipairs(ORDER) do
+        local name = heals[use]
+        if name and not have[name] and get(places[use]) == nil then
+            set(places[use], { kind = "spell", name = name })
+            count = count + 1
+        end
+    end
+    return count
+end
+
+function Healer.FillMouse()
+    local clicks, heals = Healer.DB().clicks, Healer.ClassHeals()
+    local count = fill(heals, MOUSE, function(key) return clicks[key] end, function(key, v) clicks[key] = v end)
+    -- where a plain click now heals, targeting and the menu move to Ctrl
+    for key, plain in pairs({ ["ctrl-1"] = { "1", "target" }, ["ctrl-2"] = { "2", "menu" } }) do
+        if count > 0 and clicks[plain[1]] and not clicks[key] then clicks[key] = { kind = plain[2] } end
+    end
+    return count
+end
+
+function Healer.FillPad()
+    local pad = UI.Selector.DB()
+    return fill(Healer.ClassHeals(), PAD, function(at) return pad[at[1]][at[2]] end,
+        function(at, v) pad[at[1]][at[2]] = v end)
+end
+
 -- a spell, item or macro dragged from the game's windows
 function Healer.FromCursor()
     local kind, a, _, spellID = GetCursorInfo()
@@ -157,12 +230,30 @@ local function write(f, prefix, suffix, value, fallback)
     end
 end
 
+-- what each click does here, under the unit's own tooltip: nothing to remember
+local function cheatSheet(f)
+    if not GameTooltip:IsShown() or GameTooltip:GetOwner() ~= f then return end
+    local clicks, any = Healer.DB().clicks, false
+    for _, mod in ipairs(Healer.MODS) do
+        for _, button in ipairs(Healer.BUTTONS) do
+            local name = Healer.Describe(clicks[mod .. button.n])
+            if name then
+                any = true
+                local held = mod == "" and "" or (mod:sub(1, 1):upper() .. mod:sub(2, -2) .. " + ")
+                GameTooltip:AddDoubleLine(held .. button.label, name, 0.6, 0.6, 0.6, 0.4, 1, 0.6)
+            end
+        end
+    end
+    if any then GameTooltip:Show() end
+end
+
 local function dress(f)
     if not wrapped[f] then
         wrapped[f] = true
         SecureHandlerWrapScript(f, "OnEnter", hover, ENTER)
         SecureHandlerWrapScript(f, "OnLeave", hover, LEAVE)
         SecureHandlerWrapScript(f, "OnHide", hover, LEAVE)
+        f:HookScript("OnEnter", cheatSheet)
     end
     local db = Healer.DB()
     for _, mod in ipairs(Healer.MODS) do
@@ -222,18 +313,14 @@ function Healer.Tanks()
     return found
 end
 
--- "Auto", then each member of the group in turn
-function Healer.NextTank()
-    local db, names = Healer.DB(), {}
+-- the names to pick a tank from
+function Healer.Names()
+    local names = {}
     for _, unit in ipairs(groupUnits()) do
         local name = plainName(unit)
         if name then names[#names + 1] = name end
     end
-    local at = 0
-    for i, name in ipairs(names) do
-        if name == db.tank then at = i end
-    end
-    db.tank = names[at + 1]
+    return names
 end
 
 local function placeTanks()

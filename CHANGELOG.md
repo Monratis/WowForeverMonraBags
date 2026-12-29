@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.2.1.110
+
+- Healer: "Fill in my heals" puts your class's healing spells on the empty mouse and controller buttons in one click.
+- Healer: group frames show your heals over time and shields with the time left, how much health is missing, and Dead, Offline or Rez coming.
+- Healer: point at a group frame to see which click casts what. Pick the tank from a list. Hints and tooltips on the settings page.
+- Healer with a controller: bigger spell pictures beside the picked frame, and a switch to keep your heals on the buttons when someone lacks a buff.
+- One "Gamepad support" switch: off, the controller is left to the game or another addon.
+- Settings tidied: bags live under Monra UI, one switch for all experimental modules, all controller options on one page.
+- Restart the game after this update: it adds a new file. Update Monra Libraries too.
+
 ## 0.2.1.109
 
 - Controller: switching from keyboard to the controller works again (broken since 0.2.1.101).

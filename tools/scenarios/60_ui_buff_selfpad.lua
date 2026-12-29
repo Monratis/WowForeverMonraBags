@@ -53,6 +53,7 @@ env = sim.environment({
             Font = function() return sim.blank() end,
             Movable = function() end,
             HubPage = function() end,
+            PadSettings = function() end,
             HubControls = function() return sim.blank() end,
             Module = function(name, fn) builders[name] = fn end,
             Selector = {

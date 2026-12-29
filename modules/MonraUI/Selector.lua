@@ -122,19 +122,23 @@ local function paintLegend(what)
         if buffs then
             icon = buffs[i] and C_Spell and C_Spell.GetSpellTexture and C_Spell.GetSpellTexture(buffs[i])
         elseif set and UI.Healer then
-            local _, _, picture = UI.Healer.Describe(Selector.DB()[set][i])
-            icon = picture
+            local name, _, picture = UI.Healer.Describe(Selector.DB()[set][i])
+            -- a macro or a target has no picture of its own, but the button is not empty
+            icon = picture or (name and 134400)
         end
         slot.glyph:SetText(MonraGamepad and MonraGamepad.ButtonGlyph(FACE[i], 18) or tostring(i))
         slot.icon:SetTexture(icon)
         slot.icon:SetShown(icon ~= nil)
         slot.glyph:SetShown(icon ~= nil)
+        slot.back:SetShown(icon ~= nil)
     end
 end
 
 local function writePicks()
+    -- a healer may keep the heals on the face buttons out of a fight too
+    local keepHeals = users.healer and Selector.DB().buffs == false
     for i, f in ipairs(list) do
-        local spells = picks[f]
+        local spells = not keepHeals and picks[f] or nil
         controller:SetAttribute("buffs" .. i, spells and #spells or 0)
         for k = 1, 4 do controller:SetAttribute("buff" .. i .. "-" .. k, spells and spells[k]) end
     end
@@ -171,12 +175,18 @@ local function create()
     highlight:HookScript("OnAttributeChanged", function(_, name, value)
         if name == "legend" and value then paintLegend(value) end
     end)
-    -- what each face button casts, under the highlight
+    -- what each face button casts, next to the highlight
     for i = 1, 4 do
         local slot = {}
+        -- a dark plate behind each, readable over the fight
+        slot.back = highlight:CreateTexture(nil, "ARTWORK")
+        slot.back:SetColorTexture(0, 0, 0, 0.75)
+        slot.back:SetSize(52, 34)
+        -- beside the frame: under it they would hide the next one in the party's column
+        slot.back:SetPoint("LEFT", highlight, "RIGHT", 4 + (i - 1) * 54, 0)
         slot.icon = highlight:CreateTexture(nil, "OVERLAY")
-        slot.icon:SetSize(22, 22)
-        slot.icon:SetPoint("TOPLEFT", highlight, "BOTTOMLEFT", (i - 1) * 44 + 20, -2)
+        slot.icon:SetSize(30, 30)
+        slot.icon:SetPoint("TOPRIGHT", slot.back, "TOPRIGHT", -2, -2)
         slot.glyph = UI.Font(highlight, 12, "RIGHT")
         slot.glyph:SetPoint("RIGHT", slot.icon, "LEFT", -1, 0)
         legend[i] = slot
