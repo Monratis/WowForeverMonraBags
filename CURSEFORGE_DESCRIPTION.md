@@ -1,28 +1,38 @@
-![Monra UI bags](https://media.forgecdn.net/attachments/2443/972/01-hero-png.png)
+![Monra UI](https://raw.githubusercontent.com/Monratis/WowForeverMonraBags/media/images/overview.gif)
+
+**Monra UI** is a user interface for WoW Forever that you put together yourself. Every module has its own switch, so take only the parts you want: mix and match with the addons you already use. Bags and bank are finished and on from the start. Every other module is experimental and off until you switch it on. Requires **Monra - Libraries**.
+
+## Mix and match
+
+Switch modules on in **Esc > Monra Addons > Monra UI > Experimental**, then reload. A switched-off module loads none of its code. Where another addon does the same job, the "Who does what" window asks which of the two you want.
+
+## Gamepad support (experimental)
+
+* Switches between keyboard and gamepad by itself
+* A gamepad cross bar, and a window that puts a spell on the pad buttons you pick
+* Back paddles, tap / hold buttons
+* A quick wheel for raid marks, party shortcuts and consumables
+
+## Bags and bank
+
+* Items sorted into categories you can rename, reorder and add to
+* View your bank from anywhere
+* Pin items, mark junk, auto sell and repair
+* 11 languages
 
 ![Bank and guild bank](https://media.forgecdn.net/attachments/2443/973/02-bank-png.png)
 
 ![Bags full?](https://media.forgecdn.net/attachments/2443/974/03-full-png.png)
 
-**Monra UI** is a user interface for WoW Forever. Its bags and bank are finished and on from the start; everything else is experimental and off until you switch it on. Requires **Monra - Libraries**.
-
-## Bags and bank
-
-- Items sorted into categories you can rename, reorder and add to
-- View your bank from anywhere
-- Pin items, mark junk, auto sell and repair
-- 11 languages
-
 ## Experimental modules
 
-Not finished, use at your own risk. Switch them on in **Esc > Monra Addons > Monra UI > Experimental**, then reload. English only.
+Not finished, use at your own risk. English only.
 
-- **Frames:** unit, party and raid frames, healer click casting, missing buffs, nameplates
-- **Bars and chat:** action bars with a gamepad cross bar, and a restyled chat
-- **Controller:** automatic keyboard / gamepad switch, back paddles, quick wheel
-- **Character windows:** spellbook, talent planner, crafting with a levelling route, pet training
-- **World and trading:** quests, map, flight times, auction house, merchant, loot, mail
-- **Social and menus:** large group finder, friends and guild, game menu, tooltips, minimap
+* **Frames:** unit, party and raid frames, healer click casting, missing buffs, nameplates
+* **Bars and chat:** action bars and a restyled chat
+* **Character windows:** spellbook, talent planner, crafting with a levelling route, pet training
+* **World and trading:** quests, map, flight times, auction house, merchant, loot, mail
+* **Social and menus:** large group finder, friends and guild, game menu, tooltips, minimap
 
 **`/mui`** settings · **`/eb`** bags · **`/eb bank`** saved bank · **`/eb options`** bag settings
 
