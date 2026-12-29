@@ -889,6 +889,7 @@ local recipes = {
         end)
         page.order:SetPoint("TOPLEFT", 157, -130)
         page.list = Kit.List(page, { x = 22, y = -162, width = 264, rows = 14, height = 28, build = listRow,
+            start = function(item) return item.id ~= nil end, -- a recipe, not a heading
             draw = function(row, item) drawRow(page, row, item) end,
             click = function(item) clickRow(page, item) end,
             enter = function(row, item) if item.id then recipeTip(row, item.id) end end })
@@ -1126,6 +1127,8 @@ UI.Module("skinchar", function()
             -- the game calls this again for every profession opened from its own window (its side tabs, a cast)
             if gameShown() then return leave(craft) end
             if InCombatLockdown() then
+                -- ours already up just shows the profession the game switched to; closing it would lose the window
+                if craft:IsShown() then return craft:Refresh() end
                 C_TradeSkillUI.CloseTradeSkill()
                 return Kit.Say(ERR_NOT_IN_COMBAT or "Not in combat.")
             end

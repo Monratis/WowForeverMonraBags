@@ -209,6 +209,7 @@ local book = {
                 row.cells = {}
                 for i = 1, 2 do
                     local cell = CreateFrame("Button", nil, row)
+                    cell.padStart = true -- the pad starts on a spell, not on the search box
                     cell:SetSize(302, 40)
                     cell:SetPoint("LEFT", (i - 1) * 310, 0)
                     local rule = tex(cell, "BACKGROUND", 0, 1, 1, 1, 0.07)

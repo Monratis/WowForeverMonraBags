@@ -97,7 +97,7 @@ jobs:
         run: command -v luacheck >/dev/null 2>&1 || luarocks install luacheck
 
       - name: Run Luacheck
-        run: luacheck src
+        run: luacheck src modules
 
   lua51:
     name: Lua 5.1 Compile Check (WoW Lua)

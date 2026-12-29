@@ -220,6 +220,7 @@ function Look.list(page, top, bottom, click, invite)
     local rows = math.floor((bottom - top - 8) / ROW_H)
     page.list = UI.Kit.List(page, { x = 22, y = -top - 4, width = width, rows = rows, height = ROW_H,
         build = function(row) buildRow(page, row, width, click, invite) end,
+        start = function() return true end,
         draw = function(row, who) drawRow(page, row, who) end })
     page.lists[1] = page.list
     page.empty = P.words(page, 13, MUTED, false, "CENTER")

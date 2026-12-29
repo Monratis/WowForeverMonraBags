@@ -251,6 +251,7 @@ function A.TakeItem(location)
     if busy() then return end
     if not location or not location:IsValid() or not C_AuctionHouse.IsSellItemValid(location, false) then return end
     if C_AuctionHouse.GetItemCommodityStatus(location) == Enum.ItemCommodityStatus.Unknown then return end
+    item, guid = nil, nil -- the page opening must not look up the item before this one
     A.Select("sell")
     take(location)
 end

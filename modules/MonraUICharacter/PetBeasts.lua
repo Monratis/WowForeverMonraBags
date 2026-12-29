@@ -134,6 +134,7 @@ local function build(page)
     page.higher = P.button(page, 280, 82, 70, 24, "+ 5", { size = 11, click = function() step(page, STEP) end })
     page.list = Kit.List(page, { x = 20, y = -112, width = 326, rows = 10, height = ROW,
         build = buildRow,
+        start = function() return true end,
         draw = function(row, beast) drawRow(page, row, beast) end,
         click = function(beast)
             if beast.header then return end

@@ -153,6 +153,8 @@ function Kit.List(parent, opts)
             row.item = item
             row:SetShown(item ~= nil)
             row.index = i + self.offset
+            -- the pad starts on the first row the window says is worth starting on
+            row.padStart = item ~= nil and opts.start ~= nil and opts.start(item) or false
             if item then opts.draw(row, item, i + self.offset) end
         end
         thumb:SetShown(most > 0)
@@ -267,7 +269,7 @@ end
 ---------------------------------------------------------------------------
 -- The window
 -- opts: name (global), pages = { { key, label, build(page), refresh(page), events = {}, onX(page, widget),
---   onCancel(page) -> handled, onPage(page, dir), root(page), prompts, lists filled by build } },
+--   onCancel(page) -> handled, onPage(page, dir), onTab(page, dir), root(page), prompts, lists filled by build } },
 --   title() -> name, subline
 --   a window with a look of its own: height, dress(window) in place of the canvas and header (it sets title, sub,
 --   close and tabs; a tab may have :SetOn(key)), foot = how far that look hangs below the window
@@ -459,7 +461,11 @@ local function pad(window)
             if page.def.onCancel and page.def.onCancel(page) then return end
             window:Hide()
         end,
-        onTab = function(dir) select(window, (window.at - 1 + dir) % #window.pages + 1) end,
+        onTab = function(dir)
+            local page = current(window)
+            if page.def.onTab then return page.def.onTab(page, dir) end -- a window of one page: LB / RB are its own
+            select(window, (window.at - 1 + dir) % #window.pages + 1)
+        end,
         onPage = function(dir)
             local page = current(window)
             if page.def.onPage then return page.def.onPage(page, dir) end
@@ -597,9 +603,10 @@ function Kit.Small(opts)
 
     local G = MonraGamepad
     if G then
-        G.CreatePromptBar(window, opts.prompts, { height = 22, below = true })
+        local help = G.CreatePromptBar(window, opts.prompts, { height = 22, below = true })
         window.nav = G.AttachNav(window, {
             auto = true,
+            promptBar = help, -- shown with the pad only, as the pad comes and goes
             onFocus = function(widget)
                 if window.marked and window.marked ~= widget then G.MarkButton(window.marked, nil) end
                 window.marked = widget

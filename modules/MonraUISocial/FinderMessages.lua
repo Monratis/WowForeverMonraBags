@@ -40,6 +40,52 @@ function F.fill(kind, dungeon, name, role)
     return filled(template(kind), dungeon, name, role)
 end
 
+-- What players write when they ask for a place or turn one down, in all the game's languages at once (anybody may
+-- write any of them) and in Polish. words: whole words; parts: anywhere in the line (Chinese and Korean put no spaces
+-- between words); bare: the whole line.
+F.TALK = {
+    bare = { "no", "nope", "nah", "nein", "non", "não", "nao", "нет", "не", "nie", "아니", "아니요", "ㄴㄴ", "不", "不了" },
+    refused = {
+        words = { "no thanks", "no thank you", "no thx", "no ty", "nvm", "never mind", "nevermind", "not interested",
+            "nein danke", "kein interesse", "doch nicht", "non merci", "pas intéressé", "laisse tomber", "no gracias",
+            "no me interesa", "olvídalo", "no grazie", "non importa", "não obrigado", "não obrigada",
+            "nao obrigado", "deixa pra lá", "нет спасибо", "не надо", "передумал", "передумала", "nie dzięki",
+            "nie dzieki", "nie trzeba" },
+        parts = { "不用了", "不去", "算了", "괜찮습니다", "괜찮아요", "안 갈", "안갈" },
+    },
+    apology = { -- a refusal, unless the same line asks for a place
+        words = { "sorry", "pass", "full", "cant", "can t", "leider", "voll", "désolé", "desole", "complet",
+            "perdón", "lo siento", "lleno", "scusa", "pieno", "desculpa", "cheio", "извини", "извините", "сорри",
+            "фулл", "sorki", "przepraszam", "pełne" },
+        parts = { "抱歉", "不好意思", "满了", "滿了", "죄송", "미안" },
+    },
+    tank = {
+        words = { "tank", "tanking", "танк", "танком", "tanque" },
+        parts = { "坦", "탱" },
+    },
+    heal = {
+        words = { "heal", "heals", "healer", "heiler", "heilen", "soin", "soins", "soigneur", "sanador", "sanar",
+            "cura", "curar", "curo", "curatore", "guaritore", "curandeiro", "хил", "хила", "хилом", "лекарь",
+            "leczę", "lecze" },
+        parts = { "治疗", "治療", "奶", "힐" },
+    },
+    damage = {
+        words = { "dps", "dmg", "dd", "damage", "schaden", "dégâts", "degats", "daño", "danni", "dano", "дд",
+            "дамаг", "урон" },
+        parts = { "输出", "輸出", "伤害", "傷害", "딜" },
+    },
+    asking = {
+        words = { "inv", "invite", "invit", "invme", "join", "lfg", "room", "spot", "pick me", "lvl", "level", "123",
+            "+", "+1", "++", "einladen", "lad", "lade", "nimm", "stufe", "invite moi", "invitez", "une place", "niveau",
+            "rejoindre", "invita", "invitame", "invítame", "me apunto", "nivel", "sitio", "invitami", "posto",
+            "livello", "convida", "convite", "vaga", "nível", "инв", "инвайт", "пригласи", "возьми", "возьмите",
+            "кинь", "лвл", "dawaj", "zapros", "zaproś", "chętnie", "chetnie", "warrior", "warr", "paladin",
+            "pally", "hunter", "rogue", "priest", "shaman", "mage", "warlock", "lock", "druid" },
+        parts = { "组我", "組我", "邀请", "邀請", "进组", "進組", "求组", "求組", "带我", "帶我", "密我",
+            "초대", "저요", "렙", "레벨", "级", "級" },
+    },
+}
+
 -- a box for words on ink; Escape and Enter leave it
 function F.editBox(parent, width, height, color)
     local box = CreateFrame("EditBox", nil, parent)

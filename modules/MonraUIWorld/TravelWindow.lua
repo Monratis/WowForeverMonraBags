@@ -316,6 +316,7 @@ local places = {
         side.padSkip = true
         Shell.ground(side, 24, 82, 266, 494, 0.9)
         page.list = Kit.List(side, { x = 30, y = -88, width = 252, rows = 12, height = 38,
+            start = function() return true end,
             build = function(row)
                 row.pick = Shell.picked(row)
                 -- the heads of the groups
@@ -456,7 +457,8 @@ end
 
 local reading = {
     key = "read", label = "Read",
-    prompts = { { key = "A", label = "Select" }, { key = "B", label = "Close" } },
+    prompts = { { key = "LB/RB", label = "Page" }, { key = "LT/RT", label = "Scroll" },
+        { key = "B", label = "Close" } },
     build = function(page)
         Shell.img(page, "popup.tga", 8, 70, READ_W - 16, 510, { 1, 0.925, 0.78 }, 1, "BACKGROUND", 1)
         page.sheet = Kit.Sheet(page, 44, -108, READ_W - 82, 436, 14)
@@ -488,6 +490,7 @@ local reading = {
         page.number:SetText((at > 1 or more) and ("Page " .. at) or "")
     end,
     onPage = function(page, dir) (page.html:IsShown() and page.html or page.sheet):Move(dir * 200) end,
+    onTab = function(_, dir) turn(dir) end,
     hidden = function()
         if not book.ending then CloseItemText() end
     end,

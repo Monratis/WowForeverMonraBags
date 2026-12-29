@@ -464,6 +464,7 @@ local function closed()
     switching = false
     -- hidden along with the whole interface, a window hears no OnHide
     if window then
+        events:UnregisterAllEvents()
         closeDialog()
         leave()
         current = nil

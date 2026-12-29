@@ -86,7 +86,7 @@ powershell -ExecutionPolicy Bypass -File check.ps1
 ### What `check.ps1` Verifies (must exit `0`)
 1. **Syntax (`luac -p`):** Compiles every `.lua` file listed in `MonraBagSystem.toc`.
 2. **Game Lua (`lua tools/checklua.lua`):** Rejects Lua 5.3+ syntax/escapes, unguarded non-Forever stdlib functions/libs, and any function exceeding **60 upvalues** (`luac -l -l -p`).
-3. **Luacheck (`luacheck libs src --formatter plain`):** Matches CI lint rules in `.luacheckrc` (zero warnings allowed). Update `.luacheckrc` whenever referencing new WoW globals.
+3. **Luacheck (`luacheck src modules --formatter plain`):** Matches CI lint rules in `.luacheckrc` (zero warnings allowed). Update `.luacheckrc` whenever referencing new WoW globals.
 4. **Cross-file import check:** Parses top-level `local` names across all `.toc` files and inspects `luac -l -l -p` `_ENV` reads to catch missing `local X = ns.X` imports or missing exports.
 5. **Load test (`lua tools/loadtest.lua`):** Loads all `.toc` files in exact order with a permissive stub `_G` (keeping `MonraConflictCenter` unstubbed) and verifies no `local X = ns.X` evaluates to `nil`.
 6. **Locale check (`lua tools/checklocales.lua`):** Checks all 10 translations against `enUS.lua`.
@@ -130,7 +130,7 @@ lua tools/sim/run.lua 30_settings
 - **Git hooks:** `.githooks/pre-commit` and `.githooks/pre-push` run `check.ps1` automatically (`git config core.hooksPath .githooks`).
 
 ### CI & Release Metadata (`.github/workflows/package-and-release.yml`)
-- **Jobs:** `lint` (Lua 5.4 syntax, `checklua.lua`, `loadtest.lua`, `checklocales.lua`, `.toc` vs `CHANGELOG.md` version check, `tools/sim/run.lua`, `luacheck libs src`), `lua51` (`luac 5.1 -p` on every file), `package` (`BigWigsMods/packager@v2` + ZIP `.toc`/`Bindings.xml` check).
+- **Jobs:** `lint` (Lua 5.4 syntax, `checklua.lua`, `loadtest.lua`, `checklocales.lua`, `.toc` vs `CHANGELOG.md` version check, `tools/sim/run.lua`, `luacheck src modules`), `lua51` (`luac 5.1 -p` on every file), `package` (`BigWigsMods/packager@v2` + ZIP `.toc`/`Bindings.xml` check).
 - **Versioning rule:** Only bump versions/tags when asked:
   - Update `## Version:` in `MonraBagSystem.toc` and add matching `## <version>` section in `CHANGELOG.md`.
   - Small increments use 4-part versions (e.g., `0.2.1.35`); tag `v<version>` must equal `.toc` `## Version:` exactly.

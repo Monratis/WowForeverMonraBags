@@ -25,6 +25,7 @@ local InputMode = {}
 UI.InputMode = InputMode
 
 local getCVar = (C_CVar and C_CVar.GetCVar) or GetCVar
+local setCVar = (C_CVar and C_CVar.SetCVar) or SetCVar
 
 local listener, button, target, ready
 local lastPad, presses, padPresses = 0, {}, {}
@@ -295,11 +296,15 @@ local function startSoftEnemy()
     SoftEnemy.Apply()
 end
 
+-- A pad button reaches the interface only with the game's controller support on, and the keyboard-and-mouse
+-- interface can have it off: the pad would never be heard. Turning this module on is asking for it to be heard.
+local function hearPad()
+    if getCVar("GamePadEnable") == "0" then pcall(setCVar, "GamePadEnable", "1") end
+end
+
 local function start()
     if not (C_InputInterfaceStyle and Enum.InputDeviceInterfaceType and getCVar(CVAR) ~= nil) then return end
     startSoftEnemy()
-    -- Respect the user's explicit GamePadEnable = "0" setting instead of forcing it back on at login.
-    if getCVar("GamePadEnable") == "0" then return end
     createButton()
     listener = CreateFrame("Frame", "MonraUIInputListener", UIParent)
     listener:SetFrameStrata("TOOLTIP")
@@ -327,12 +332,14 @@ local function start()
             watch()
             C_Timer.After(1, restoreLayout)
         else
+            hearPad()
             listen()
             watch()
             -- a moment later: the game's own switch to "Modern" comes first
             C_Timer.After(1, restoreLayout)
         end
     end)
+    hearPad()
     listen()
     watch()
     C_Timer.After(1, restoreLayout)

@@ -10,13 +10,13 @@ for i = 1, 100 do results[i] = i end
 areas[1], areas[2] = "The Barrens", nil
 
 local env, module
-local keys, cover, gamepad, skinned = nil, widget(), false, nil
+local keys, cover, gamepad, skins = nil, widget(), false, {}
 env = sim.environment({
     time = function() return 1000 end,
     ShowUIPanel = function() error("ShowUIPanel taints") end,
     HideUIPanel = function() error("HideUIPanel taints") end,
     SetPassThroughButtons = nil,
-    C_GamePad = { IsEnabled = function() return gamepad end },
+    MonraGamepad = { IsGamepadStyle = function() return gamepad end },
     LFGBrowseFrame = widget(), LFGParentFrame = widget(),
     CreateFrame = function(_, name)
         local f = widget()
@@ -81,7 +81,7 @@ env.MonraUI = { UI = {
     Try = function(fn, ...) fn(...) return true end,
     Module = function(_, fn) module = fn end,
     Kit = { Keys = function(list) keys = list end, Cover = function() return cover end },
-    Skin = { When = function(_, fn) skinned = fn end },
+    Skin = { When = function(_, fn) skins[#skins + 1] = fn end },
     DB = function() return saved end,
     Asked = { listeners = {}, GREEN = white, Note = function() end, Since = function() end, Words = function() return "" end },
     FinderArt = { piece = function() return widget() end, face = function() end, roleArt = function() end, MEDIA = "",
@@ -134,7 +134,7 @@ env.LFGParentFrame.HookScript = function(_, name, fn) if name == "OnShow" then t
 local right
 cover.SetPassThroughButtons = function(_, button) right = button end
 module()
-skinned()
+skins[#skins]()
 assert(keys and keys[1][1] == "TOGGLEGROUPFINDER" and keys[1][4](), "the group finder key opens ours")
 assert(right == "RightButton", "a right click goes on to the game's button")
 gamepad = true
@@ -199,3 +199,72 @@ UI.Finder.refresh()
 local suggested = 0
 for _, w in ipairs(made) do if w.words == "Newcomer" then suggested = suggested + 1 end end
 assert(suggested == 1, "an invited player who answers is listed, not suggested again, got " .. suggested)
+-- only somebody who wants in is suggested: chat and a refusal are read, not acted on
+local function count(text)
+    local n = 0
+    for _, w in ipairs(made) do if w.words == text then n = n + 1 end end
+    return n
+end
+listener.scripts.OnEvent(listener, "CHAT_MSG_WHISPER", "did you watch the game?", "Chatter")
+assert(not written("Invite next: damage") or count("Chatter") == 1, "chat is listed but not suggested")
+listener.scripts.OnEvent(listener, "CHAT_MSG_WHISPER", "lvl 21 heal, inv pls", "Healbot")
+UI.Finder.refresh()
+assert(count("Healbot") == 2, "who asks for a place is listed and suggested next, got " .. count("Healbot"))
+assert(written("lvl 21, 0 m"), "the level they gave stands under the name")
+listener.scripts.OnEvent(listener, "CHAT_MSG_WHISPER", "nvm", "Healbot")
+UI.Finder.refresh()
+assert(count("Healbot") == 1 and written("said no, 0 m"), "who turns it down is no longer suggested")
+-- every language of the game is read, whatever the client's own
+local function alone(name, text)
+    listener.scripts.OnEvent(listener, "GROUP_LEFT")
+    listener.scripts.OnEvent(listener, "CHAT_MSG_WHISPER", text, name)
+    UI.Finder.refresh()
+end
+local joins = { "Lad mich ein, Stufe 20", "une place pour un soigneur ?", "¿me invitáis? sanador", "mi inviti? curatore",
+    "me convida pra vaga", "ИНВ, ХИЛ 22", "возьмите танком", "组我", "求組 坦", "초대해주세요", "힐 가능", "dawaj, leczę" }
+for i, text in ipairs(joins) do
+    alone("Joiner" .. i, text)
+    assert(count("Joiner" .. i) == 2, "asks for a place, so is suggested: " .. text)
+end
+local noes = { "Nein danke", "non merci", "no gracias", "no grazie", "não obrigado", "Не надо", "不用了", "괜찮아요",
+    "nie dzięki", "Désolé, complet" }
+for i, text in ipairs(noes) do
+    alone("Refuser" .. i, text)
+    assert(written("said no, 0 m") and count("Refuser" .. i) == 1, "turns it down: " .. text)
+end
+
+-- the game's small window: asking to join waits for an answer, offering a lone player a group invites and does not
+local small = widget()
+small.SendMessageButton = widget()
+small.SendMessageButton.GetFrameLevel = function() return 1 end
+small.selectionBehavior = { HasSelection = function() return true end,
+    GetSelectedElementData = function() return { { data = { resultID = 1 } } } end }
+local before = #frames
+gamepad = false
+env.LFGBrowseFrame = small
+skins[1]()
+local button
+for i = before + 1, #frames do
+    if frames[i].scripts.OnClick then button = frames[i] end
+end
+assert(button, "the small window has our button")
+local invites, tells = {}, {}
+env.C_PartyInfo.InviteUnit = function(name) invites[#invites + 1] = name end
+env.ChatFrameUtil = { SendTell = function(name) tells[#tells + 1] = name end }
+local function pick(name, members)
+    env.C_LFGList.GetSearchResultInfo = function()
+        return { leaderName = name, numMembers = members, activityIDs = { 7 }, age = 1 }
+    end
+end
+pick("Smallgroup", 3)
+button.scripts.OnClick(button, "LeftButton")
+assert(UI.Finder.answersMe("Smallgroup"), "a request to join from the small window awaits its answer")
+pick("Smallloner", 1)
+button.scripts.OnClick(button, "LeftButton")
+assert(invites[1] == "Smallloner" and not UI.Finder.answersMe("Smallloner"),
+    "a lone player is invited, and their answer is listed")
+button.scripts.OnClick(button, "LeftButton")
+assert(#invites == 1 and tells[1] == "Smallloner", "a second click writes by hand")
+pick("Smallother", 3)
+button.scripts.OnClick(button, "RightButton")
+assert(tells[2] == "Smallother" and not UI.Finder.answersMe("Smallother"), "right click writes by hand")

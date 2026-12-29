@@ -387,13 +387,14 @@ function Pet.Suggest(data, role)
     end)
     local taken = {}
     for _, item in ipairs(wanted) do
-        if taken[item.name] then -- its better rank now is picked already
-        elseif item.kind == "available" and item.cost <= left then
-            picks[#picks + 1] = item
-            taken[item.name] = true
-            left = left - item.cost
-        elseif not save and item.cost > 0 then
-            save = item
+        if not taken[item.name] then -- unless its better rank now is picked already
+            if item.kind == "available" and item.cost <= left then
+                picks[#picks + 1] = item
+                taken[item.name] = true
+                left = left - item.cost
+            elseif not save and item.cost > 0 then
+                save = item
+            end
         end
     end
     return picks, save, left

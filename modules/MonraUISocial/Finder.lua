@@ -1152,8 +1152,87 @@ function F.setCategory(id) category = id end
 -- shown or hidden from here (that taints its panels): a right click on the menu button, the minimap eye and the Who
 -- key reach it through the game's own code. With a gamepad the key and the button stay the game's.
 ---------------------------------------------------------------------------
+-- the pad in use, not merely switched on: the controller module keeps the game's controller support on for keyboard
+-- players too, so their pad can be heard
 local function padOff()
-    return not (C_GamePad and C_GamePad.IsEnabled and C_GamePad.IsEnabled())
+    return not (MonraGamepad and MonraGamepad.IsGamepadStyle())
+end
+
+---------------------------------------------------------------------------
+-- The game's smaller window: its Send Message button sends our message too
+---------------------------------------------------------------------------
+-- the picked row of the game's list, as much of a listing as the message and the button need
+local function picked(frame)
+    local ok, id = pcall(function()
+        local selection = frame.selectionBehavior
+        return selection:HasSelection() and selection:GetSelectedElementData()[1].data.resultID
+    end)
+    local info = ok and id and C_LFGList.GetSearchResultInfo(id)
+    if not info or plain(info.isDelisted) then return nil end
+    local name, members, ids = plain(info.leaderName), plain(info.numMembers), plain(info.activityIDs)
+    local at = ids and ids[1] and activity(ids[1])
+    if not (name and members and at) then return nil end
+    local leader = leaderOf(id, members) or {}
+    local listing = { name = name, members = members, activity = at, own = plain(info.hasSelf),
+        class = plain(leader.classFilename) }
+    if members == 1 then lone(listing, plain(leader.lfgRoles)) end
+    return listing
+end
+
+local LABELS = { ask = "Ask to join", invite = "Offer group", whisper = "Send Message" }
+
+local function requestButton(frame)
+    local theirs = frame.SendMessageButton
+    if not theirs then return end
+    local button = push(frame, 140, 36, true, function() end)
+    button:SetAllPoints(theirs)
+    button:SetFrameLevel(theirs:GetFrameLevel() + 5)
+    button:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+
+    local function update()
+        -- with a gamepad the game's button stays: its cursor walks the game's own
+        local ours = padOff()
+        button:SetShown(ours)
+        theirs:SetAlpha(ours and 0 or 1)
+        if not ours then return end
+        local listing = picked(frame)
+        local what, why
+        if listing then what, why = action(listing) end
+        if what == "ask" and UI.Asked.Since(listing.name) and UI.Asked.Since(listing.name) < ASKED then
+            what, why = nil, "Sent"
+        end
+        -- a full or already asked group can still be written to by hand
+        set(button, LABELS[what] or why or LABELS.whisper, listing ~= nil and not listing.own)
+    end
+
+    button:SetScript("OnClick", function(_, mouse)
+        local listing = picked(frame)
+        if not listing then return end
+        local what = action(listing)
+        -- the right button, and whoever cannot be asked, get an empty line to write in
+        local asked = UI.Asked.Since(listing.name)
+        if mouse == "RightButton" or not what or what == "whisper" or what == "ask" and asked and asked < ASKED then
+            ChatFrameUtil.SendTell(listing.name)
+        else
+            act(listing) -- as in our window: a lone player is invited too, and only a request to join awaits an answer
+        end
+        update()
+    end)
+    button:HookScript("OnEnter", function(self)
+        local listing = picked(frame)
+        if not listing or not action(listing) or action(listing) == "whisper" then return end
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        GameTooltip:SetText(message(listing), 1, 0.5, 1, 1, true)
+        GameTooltip:AddLine("Right-click: write your own.", 0.6, 0.6, 0.6)
+        GameTooltip:Show()
+    end)
+    button:HookScript("OnLeave", function() GameTooltip:Hide() end)
+    hooksecurefunc(frame, "UpdateButtonState", update)
+    UI.Asked.listeners[#UI.Asked.listeners + 1] = function() if frame:IsShown() then update() end end
+    button:RegisterEvent("CVAR_UPDATE")
+    button:SetScript("OnEvent", update)
+    frame:HookScript("OnShow", update)
+    update()
 end
 
 UI.Module("skinsocial", function()
@@ -1170,6 +1249,7 @@ UI.Module("skinsocial", function()
         over:RegisterEvent("CVAR_UPDATE")
         over:SetScript("OnEvent", function(self) self:SetShown(padOff()) end)
     end
+    UI.Skin.When("LFGBrowseFrame", function() requestButton(_G.LFGBrowseFrame) end)
     UI.Skin.When("LFGBrowseFrame", function()
         if shown then return end
         -- their window asked for: ours steps aside

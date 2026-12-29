@@ -139,8 +139,6 @@ end
 
 -- the role somebody who wrote is wanted for: the one their words name, else one they are listed with, else one of
 -- their class's that is missing. nil when it is taken already; second true when their class is left out of it.
-local SAID = { { "tank", "TANK" }, { "heal", "HEALER" }, { "dps", "DAMAGER" }, { "dmg", "DAMAGER" } }
-
 local function wanted(whisper, places)
     -- what their class is not wanted as is not offered, whatever they write; second: true when that alone rules out
     local function open(offered)
@@ -151,13 +149,119 @@ local function wanted(whisper, places)
         return firstMissing(ok, places), out and next(ok) == nil
     end
     -- every role their words name ("heal or dps"), else what they are listed with
-    local text, named = whisper.text:lower(), {}
-    for _, word in ipairs(SAID) do
-        if text:find(word[1], 1, true) and F.can(whisper.class, word[2]) then named[word[2]] = true end
+    local named = {}
+    for role in pairs(F.rolesIn(whisper.roleText)) do
+        if F.can(whisper.class, role) then named[role] = true end
     end
     if next(named) then return open(named) end
     -- (nothing listed either: what the class can do; a class not known: damage, the role anybody can have)
     return open(F.offered[whisper.name] or F.CAN[whisper.class] or { DAMAGER = true })
+end
+
+---------------------------------------------------------------------------
+-- What a message is about
+---------------------------------------------------------------------------
+-- "join": they want in; "no": they turn it down; "talk": anything else, a friend's chat among it
+
+-- small letters also where string.lower leaves them: accented Latin and Cyrillic (two bytes in UTF-8)
+local function small(text)
+    text = text:lower()
+    text = text:gsub("\195([\128-\158])", function(c) return "\195" .. string.char(c:byte() + 32) end)
+    return (text:gsub("\208([\129\144-\175])", function(c)
+        local b = c:byte()
+        if b == 129 then return "\209\145" end
+        if b < 160 then return "\208" .. string.char(b + 32) end
+        return "\209" .. string.char(b - 32)
+    end))
+end
+
+-- the words alone, each between two spaces
+local function wordsOf(text)
+    return " " .. small(text):gsub("[^%w%+\128-\255]+", " ") .. " "
+end
+
+local function has(words, list)
+    for _, word in ipairs(list.words) do
+        if words:find(" " .. word .. " ", 1, true) then return true end
+    end
+    for _, part in ipairs(list.parts) do
+        if words:find(part, 1, true) then return true end
+    end
+    return false
+end
+
+local ROLE_LISTS = { TANK = "tank", HEALER = "heal", DAMAGER = "damage" }
+
+-- the roles a line names
+function F.rolesIn(text)
+    local words, named = wordsOf(text), {}
+    for role, list in pairs(ROLE_LISTS) do
+        if has(words, F.TALK[list]) then named[role] = true end
+    end
+    return named
+end
+
+local function listingOf(name)
+    for _, listing in ipairs(F.listings()) do
+        if listing.name == name then return listing end
+    end
+end
+
+local function intent(text, name)
+    local words = wordsOf(text)
+    for _, bare in ipairs(F.TALK.bare) do
+        if words == " " .. bare .. " " then return "no" end
+    end
+    if has(words, F.TALK.refused) then return "no" end
+    local asks = has(words, F.TALK.asking) or words:find(" lvl%d") ~= nil or next(F.rolesIn(text)) ~= nil
+    -- the client's own class names ask for a place too
+    local class = UnitClass and LOCALIZED_CLASS_NAMES_MALE
+    for _, list in ipairs({ class or nil, class and LOCALIZED_CLASS_NAMES_FEMALE or nil }) do
+        for _, className in pairs(list) do
+            if words:find(" " .. small(className) .. " ", 1, true) then asks = true end
+        end
+    end
+    if has(words, F.TALK.apology) and not asks then return "no" end
+    if asks then return "join" end
+    -- listed as looking for a group: whatever they write, it is about that
+    local listing = listingOf(name)
+    return listing and listing.solo and "join" or "talk"
+end
+
+-- the level their words give ("lvl 21", "21 mage"), else the one they are listed with
+local function levelOf(text, name)
+    local words = wordsOf(text)
+    local level = words:match(" (%d+) %a+ ")
+    for _, pattern in ipairs({ " lvl ?(%d+) ", " level (%d+) ", " stufe (%d+) ", " niveau (%d+) ", " nivel (%d+) ",
+        " nível (%d+) ", " livello (%d+) ", " (%d+) лвл ", " (%d+) ур ", "(%d+)级", "(%d+)級", "(%d+)렙",
+        "(%d+)레벨" }) do
+        level = words:match(pattern) or level
+    end
+    level = tonumber(level)
+    if level and level >= 1 and level <= 60 then return level end
+    local listing = listingOf(name)
+    return listing and listing.level
+end
+
+local ORDER = { join = 1, talk = 2, no = 3 }
+
+-- those who want in first, the newest first among equals
+local function sortedWhispers(here)
+    local out = {}
+    for _, whisper in ipairs(whispers) do
+        if not here[whisper.name] then out[#out + 1] = whisper end
+    end
+    table.sort(out, function(a, b)
+        if a.intent ~= b.intent then return ORDER[a.intent] < ORDER[b.intent] end
+        return a.at > b.at
+    end)
+    return out
+end
+
+local function whisperFrom(name)
+    for i, whisper in ipairs(whispers) do
+        if whisper.name == name then return whisper, i end
+    end
 end
 
 -- the names of everybody in the group, as a set
@@ -205,7 +309,7 @@ local function nextUp(here, open)
     for _, whisper in ipairs(whispers) do
         local name = whisper.name
         -- (one invite each is suggested: an answer such as "no thanks" must not bring them up again)
-        if not (sent[name] or skipped[name] or here[name]) then
+        if whisper.intent == "join" and not (sent[name] or skipped[name] or here[name]) then
             local info = wanted(whisper, open)
             if info then
                 return { name = name, class = whisper.class, role = info[4], why = "asked you" }
@@ -214,7 +318,8 @@ local function nextUp(here, open)
     end
     for _, listing in ipairs(F.listings()) do
         local name = listing.name
-        if listing.solo and not listing.own
+        local whisper = whisperFrom(name)
+        if listing.solo and not listing.own and not (whisper and whisper.intent == "no")
             and not (sent[name] or skipped[name] or here[name]) then
             local info = firstMissing(listing.solo, open)
             if info then
@@ -241,12 +346,19 @@ local function heard(text, sender, guid)
         local _, file = GetPlayerInfoByGUID(guid)
         class = plain(file)
     end
-    for i, whisper in ipairs(whispers) do
-        if whisper.name == sender then table.remove(whispers, i) break end
+    local before, at = whisperFrom(sender)
+    if before then table.remove(whispers, at) end
+    local about = intent(text, sender)
+    -- "thanks" after "inv" changes nothing; a role named earlier stays until another is
+    if about == "talk" and before then about = before.intent end
+    local roleText = text
+    if before and not next(F.rolesIn(text)) then
+        roleText = before.roleText
     end
     -- writing again frees them: a missed or refused invite can be sent anew
     invited[sender], skipped[sender], declined[sender] = nil, nil, nil
-    table.insert(whispers, 1, { name = sender, text = text, class = class, at = GetTime() })
+    table.insert(whispers, 1, { name = sender, text = text, class = class or before and before.class, at = GetTime(),
+        intent = about, roleText = roleText, level = levelOf(text, sender) or before and before.level })
     while #whispers > 10 do table.remove(whispers) end
     F.refresh()
 end
@@ -315,7 +427,8 @@ local function build(window)
         panel.slots[i] = slot
     end
 
-    F.stroke(frame, 980, 320, 168, "Messages to you")
+    panel.inbox = F.stroke(frame, 980, 320, 168, "Messages to you")
+    panel.inbox:SetWidth(160)
     panel.none = line(-222, 340, 196, 11, Art.BODY, Art.MUTED)
     panel.none:SetText("Nobody has written yet.")
     panel.whispers = {}
@@ -328,12 +441,20 @@ local function build(window)
         entry.text:SetWordWrap(true)
         entry.text:SetHeight(28)
         entry.text:SetJustifyV("TOP")
-        entry.invite = F.push(frame, 56, 22, true, function() inviteWith(entry.candidate) end)
+        entry.invite = F.push(frame, 54, 22, true, function() inviteWith(entry.candidate) end)
         entry.invite:SetPoint("TOPLEFT", window, "TOPRIGHT", -128, -y)
-        entry.reply = F.push(frame, 42, 22, false, function()
+        entry.close = F.push(frame, 18, 22, false, function()
+            local name = entry.candidate and entry.candidate.name
+            local _, at = whisperFrom(name)
+            if at then table.remove(whispers, at) end
+            if name then skipped[name] = true end
+            F.refresh()
+        end)
+        entry.close:SetPoint("TOPLEFT", window, "TOPRIGHT", -32, -y)
+        entry.reply = F.push(frame, 38, 22, false, function()
             if entry.candidate then ChatFrameUtil.SendTell(entry.candidate.name) end
         end)
-        entry.reply:SetPoint("TOPLEFT", window, "TOPRIGHT", -68, -y)
+        entry.reply:SetPoint("TOPLEFT", window, "TOPRIGHT", -72, -y)
         panel.whispers[i] = entry
     end
 
@@ -376,28 +497,34 @@ local function refresh(shown)
     end
 
     local here, open = inGroup(members), missing()
-    local n = 0
-    for _, whisper in ipairs(whispers) do
-        if n < WHISPERS and not here[whisper.name] then
-            n = n + 1
-            local entry = panel.whispers[n]
-            local info, out = wanted(whisper, open)
-            entry.candidate = { name = whisper.name, role = info and info[4] }
-            entry.name:SetText(whisper.name)
-            F.paint(entry.name, F.classColor(whisper.class))
-            entry.when:SetText(math.floor((GetTime() - whisper.at) / 60) .. " m ago")
-            entry.text:SetText(whisper.text)
-            local held = invitedLately(whisper.name)
-            local label = held and "Sent" or out and "Excluded" or not info and "Taken" or "Invite"
-            F.set(entry.invite, label, label == "Invite" and may() and true or false)
-            F.set(entry.reply, "Reply", true)
-        end
+    local waiting = sortedWhispers(here)
+    local n = math.min(#waiting, WHISPERS)
+    for i = 1, n do
+        local whisper, entry = waiting[i], panel.whispers[i]
+        local info, out = wanted(whisper, open)
+        entry.candidate = { name = whisper.name, role = info and info[4] }
+        entry.name:SetText(whisper.name)
+        F.paint(entry.name, F.classColor(whisper.class))
+        local class = whisper.class and LOCALIZED_CLASS_NAMES_MALE and LOCALIZED_CLASS_NAMES_MALE[whisper.class]
+        local who = whisper.intent == "no" and "said no"
+            or whisper.level and class and (whisper.level .. " " .. class)
+            or whisper.level and ("lvl " .. whisper.level) or class or ""
+        local ago = math.floor((GetTime() - whisper.at) / 60) .. " m"
+        entry.when:SetText(who ~= "" and (who .. ", " .. ago) or (ago .. " ago"))
+        entry.text:SetText(whisper.text)
+        F.paint(entry.text, whisper.intent == "join" and F.PINK or Art.MUTED)
+        local held = invitedLately(whisper.name)
+        local label = held and "Sent" or out and "Excluded" or not info and "Taken" or "Invite"
+        F.set(entry.invite, label, label == "Invite" and may() and true or false)
+        F.set(entry.reply, "Reply", true)
+        F.set(entry.close, "x", true)
     end
     for i, entry in ipairs(panel.whispers) do
-        for _, part in ipairs({ entry.name, entry.when, entry.text, entry.invite, entry.reply }) do
+        for _, part in ipairs({ entry.name, entry.when, entry.text, entry.invite, entry.reply, entry.close }) do
             part:SetShown(i <= n)
         end
     end
+    panel.inbox:SetText(#waiting > WHISPERS and ("Messages to you (" .. #waiting .. ")") or "Messages to you")
     panel.none:SetShown(n == 0)
 
     local candidate = may() and nextUp(here, open) or nil

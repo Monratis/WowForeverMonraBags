@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.2.1.109
+
+- Controller: switching from keyboard to the controller works again (broken since 0.2.1.101).
+- Controller: windows start on their main list instead of a search box, and LB / RB turn pages when reading a book.
+- Group finder: "Messages to you" tells apart who wants to join, who declines and who just chats, and suggests only those who want in.
+- Group finder: the game's small window has "Ask to join", and "Offer group" for a lone player (right-click to write the message yourself).
+- Fixed small problems in the auction window (stale results, errors after a new search or a new item to sell).
+- Fixed the crafting window closing when switching professions in combat.
+
 ## 0.2.1.108
 
 - Fixed the bags moving things over and over into a quiver or another special bag: a spare quiver or bag is no longer taken for something that goes inside.

@@ -514,6 +514,7 @@ do
         SoftTargetEnemy = "1",
         TargetEnemyAttacker = "1",
         TargetAutoEnemy = "1",
+        GamePadEnable = "0",
     }
     local removed = {}
     _G.C_CVar = {
@@ -530,6 +531,7 @@ do
     savedCombat = false
     runFile(root .. "MonraUIController/Controller.lua")
     local switch = _G.MonraUIInputSwitch
+    check(cvars.GamePadEnable == "1", "controller support is turned on, or the pad is never heard with the keyboard")
     check(switch and switch:GetAttribute("useOnKeyDown") == false,
         "the input switch runs on the key going up, whatever ActionButtonUseKeyDown says")
 

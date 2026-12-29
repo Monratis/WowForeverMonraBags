@@ -64,18 +64,12 @@ function Slots.FormatStackCount(count)
     if IsSecret(count) or not count or count <= 1 then
         return ""
     end
-    local txt
     if count >= 10000 then
-        txt = math.floor(count / 1000) .. "k"
+        return math.floor(count / 1000) .. "k"
     elseif count >= 1000 then
-        txt = string.format("%.1fk", count / 1000):gsub("%.0k$", "k")
-    else
-        txt = tostring(count)
+        return (string.format("%.1fk", count / 1000):gsub("%.0k$", "k"))
     end
-    if isRecentGained then
-        return "+" .. txt
-    end
-    return txt
+    return tostring(count)
 end
 
 -------------------------------------------------------------------------------

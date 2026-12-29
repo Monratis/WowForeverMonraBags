@@ -551,6 +551,7 @@ function A.short(amount)
 end
 
 local function ask(picks)
+    if not picked then return end -- an answer can arrive after a new search
     local key = picked.itemKey
     if commodity() then
         -- no order asked for: cheapest first, which the sum of a purchase counts on
@@ -874,9 +875,11 @@ end
 function page.open()
     ui.money:Set(GetMoney())
     drawCategories()
+    -- the list may have changed while the game's own window was up and ours heard nothing
+    if searched then results = C_AuctionHouse.GetBrowseResults() or {} end
     draw()
     drawPanel()
-    if picked then ask(false) end
+    ask(false)
 end
 
 -- a name shift-clicked into the search while the window is open

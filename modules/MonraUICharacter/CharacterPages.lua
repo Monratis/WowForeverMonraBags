@@ -74,7 +74,7 @@ end
 
 local function list(page, draw, click, enter)
     local made = Kit.List(page, { x = LIST_X, y = LIST_Y, width = LIST_W, rows = ROWS, height = ROW_H,
-        build = buildRow, draw = draw, click = click, enter = enter })
+        build = buildRow, draw = draw, click = click, enter = enter, start = function() return true end })
     page.lists[#page.lists + 1] = made
     return made
 end

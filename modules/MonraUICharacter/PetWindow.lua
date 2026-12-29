@@ -270,6 +270,7 @@ local training = {
         wild:Set("Learn in the wild first")
         page.list = Kit.List(page, { x = 20, y = -456, width = 326, rows = 3, height = ROW,
             build = buildRow,
+            start = function() return true end,
             draw = function(row, item) drawRow(page, row, item) end,
             click = function(item)
                 page.picked, page.wild = item, true
