@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.1.119
+
+- Controller: with Automatic Gamepad UI on, pressing buttons on the pad switches to the Gamepad UI again (the game never says a button was let go, and the switch waited for that).
+
 ## 0.2.1.118
 
 - Mail: "Your characters" stayed empty, and recent recipients were not remembered. Each character is listed once you log in on it.

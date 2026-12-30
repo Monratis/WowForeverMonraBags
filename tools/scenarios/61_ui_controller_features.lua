@@ -544,17 +544,21 @@ do
     check(switch and switch:GetAttribute("useOnKeyDown") == false,
         "the input switch runs on the key going up, whatever ActionButtonUseKeyDown says")
 
-    -- Mkb -> Gamepad debounce: 1st press down+up arms AFTER release so releasing 1st bump cannot reload UI
+    -- Mkb -> Gamepad debounce: the 1st press arms a moment later, so letting go of it cannot reload the UI.
+    -- The game never reports the release to the listener, so nothing here may wait for it.
     local oldGetStyle = _G.C_InputInterfaceStyle.GetCurrentStyle
     local listener = _G.MonraUIInputListener
     _G.C_InputInterfaceStyle.GetCurrentStyle = function() return 0 end
     _G.GetTime = function() return 100 end
     listener.scripts.OnEvent(listener, "INPUT_DEVICE_INTERFACE_TRANSITION", 0, 1)
     overrides[switch] = {}
+    local timers, oldAfter = {}, _G.C_Timer.After
+    _G.C_Timer.After = function(_, fn) timers[#timers + 1] = fn end
     listener.scripts.OnGamePadButtonDown(listener, "PAD1")
     check(overrides[switch]["PAD1"] == nil, "1st pad press down does NOT arm AnyUp switch yet")
-    listener.scripts.OnGamePadButtonUp(listener, "PAD1")
-    check(overrides[switch]["PAD1"] == "CLICK:MonraUIInputSwitch", "switch arms only after 1st press is released")
+    timers[1]()
+    check(overrides[switch]["PAD1"] == "CLICK:MonraUIInputSwitch", "switch arms without any release event")
+    _G.C_Timer.After = oldAfter
     _G.C_InputInterfaceStyle.GetCurrentStyle = oldGetStyle
     listener.scripts.OnEvent(listener, "INPUT_DEVICE_INTERFACE_TRANSITION", 1, 0)
 

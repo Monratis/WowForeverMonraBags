@@ -10,6 +10,7 @@ local COOLDOWN = 10 -- seconds between two switches, kept across the reload
 local PAD_GRACE = 2 -- the pad's cursor clicks like a mouse and can send keys: not the keyboard right after it
 local MKB_PRESSES, MKB_WINDOW = 3, 5 -- one stray key must not reload the interface
 local PAD_PRESSES, PAD_WINDOW = 2, 4 -- one accidental pad bump must not reload the interface
+local PAD_ARM_DELAY = 0.4 -- long enough for a tap to be let go: its release must not be what switches
 local SWITCH = "MonraUIInputSwitch"
 
 local PAD_KEYS = { "PAD1", "PAD2", "PAD3", "PAD4", "PAD5", "PAD6", "PADDUP", "PADDDOWN", "PADDLEFT", "PADDRIGHT",
@@ -78,7 +79,7 @@ local function arm(style)
     end
 end
 
--- With the keyboard and mouse, arm the pad switch only after a deliberate first press is released (PAD_PRESSES = 2).
+-- With the keyboard and mouse, the pad switch is armed a moment after a first press (PAD_PRESSES = 2).
 local function watch()
     disarm()
     wipe(presses)
@@ -128,7 +129,8 @@ local function createButton()
     end)
 end
 
-local function armPadOnRelease()
+-- The game reports a pad button going down to the listener, never its release: a timer stands in for it.
+local function armPad()
     if not padArmPending then return end
     padArmPending = false
     if current() ~= Enum.InputDeviceInterfaceType.Mkb or fighting() then return end
@@ -149,14 +151,15 @@ local function padUsed()
     lastPad = now
     wipe(presses)
     if target == Enum.InputDeviceInterfaceType.Mkb then disarm() end
-    -- In Mkb style, wait until the 1st press is released before arming AnyUp so a single bump cannot reload the UI.
+    -- In Mkb style, the 1st press only arms the switch, so a single bump cannot reload the UI.
     if current() ~= Enum.InputDeviceInterfaceType.Mkb or fighting() then return end
     if time() - (settings().switchedAt or 0) < COOLDOWN then return end
     padPresses[#padPresses + 1] = now
     while now - padPresses[1] > PAD_WINDOW do table.remove(padPresses, 1) end
     if #padPresses < PAD_PRESSES - 1 then return end
-    if target ~= Enum.InputDeviceInterfaceType.Gamepad then
+    if target ~= Enum.InputDeviceInterfaceType.Gamepad and not padArmPending then
         padArmPending = true
+        C_Timer.After(PAD_ARM_DELAY, armPad)
     end
 end
 
@@ -206,7 +209,6 @@ local function listen()
     listener:EnableKeyboard(true)
     if listener.EnableGamePadButton then
         listener:SetScript("OnGamePadButtonDown", padUsed)
-        listener:SetScript("OnGamePadButtonUp", armPadOnRelease)
         listener:EnableGamePadButton(true)
     end
 end
