@@ -24,7 +24,7 @@ function Shopping.VendorPrice(itemID) return ask("GetVendorPriceByItemID", itemI
 
 -- Which auction house the player uses: ours, else Auctionator's, else the game's own.
 function Shopping.OwnAuction()
-    return UI.Auction ~= nil and UI.Auction.Used ~= nil and UI.Auction.Used() or false
+    return UI.Auction ~= nil and UI.Auction.Open ~= nil
 end
 
 -- searches an exact name in Auctionator; false without Auctionator or when it cannot search now

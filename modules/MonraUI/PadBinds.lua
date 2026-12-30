@@ -159,6 +159,10 @@ function Binds.Put(layer, i, entry)
     if UI.DB().padUndoFresh then UI.DB().padUndoFresh = nil end
     if InCombatLockdown() then return false, "Not in combat." end
     local pickUp = entry and entry.pickUp
+    if entry and entry.smart then
+        local made, why = UI.SmartMacros.Ensure(entry.smart)
+        if not made then return false, why end
+    end
     if entry then
         -- only the game's own slots take what we cannot name, and nothing but the thing itself is saved
         if entry.kind == "cursor" and (layer.sticks or layer.layer or layer.hold or UI.PadAssign.IsBare(layer.base + i)) then
@@ -241,13 +245,17 @@ local function itemSources(out)
 end
 
 local function macroSources(out)
+    local Smart = UI.SmartMacros
+    for _, entry in ipairs(Smart and Smart.Entries() or {}) do out[#out + 1] = entry end
     if not (GetNumMacros and GetMacroInfo) then return end
     local account, character = GetNumMacros()
     local first = (MAX_ACCOUNT_MACROS or 120) + 1
     for _, range in ipairs({ { 1, account or 0 }, { first, first + (character or 0) - 1 } }) do
         for i = range[1], range[2] do
             local name, icon = GetMacroInfo(i)
-            if name then out[#out + 1] = { kind = "macro", id = name, name = name, label = name, icon = icon } end
+            if name and not (Smart and Smart.IsOurs(name)) then
+                out[#out + 1] = { kind = "macro", id = name, name = name, label = name, icon = icon }
+            end
         end
     end
 end

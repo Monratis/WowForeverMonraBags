@@ -116,7 +116,8 @@ function Aim.Apply()
     local pad = padStyle()
     -- "Disable gamepad auto-targeting" is about who gets picked, not about where a spell is aimed
     local near = pad and Aim.MeleeRangeOn() and not (UI.SoftEnemy and UI.SoftEnemy.Disabled())
-    put(RANGE, near and Aim.Range() or nil)
+    -- the game refuses a change of the range in a fight: PLAYER_REGEN_ENABLED brings us back
+    if not InCombatLockdown() then put(RANGE, near and Aim.Range() or nil) end
     local cast = pad and Aim.CastOn() and not yields()
     put(MOUSEOVER, cast and 1 or nil)
     if not InCombatLockdown() then castWithoutKey(cast) end

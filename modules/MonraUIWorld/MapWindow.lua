@@ -1,8 +1,8 @@
 -- The map and quest log as one painted window: a header and a footer round it, tabs in the header and our page over
 -- the quest log. WorldMapFrame and QuestMapFrame stay as they are, so every call, hook and pin other addons use
 -- keeps working; only the close button is moved into the header's corner and made bigger.
--- OpenMap is optional: with it the window gets a switch in its menu and a button for its search, and our parts give
--- way to its controller view.
+-- OpenMap is optional: with it the window gets a switch in its menu and a button for its search. Its controller view
+-- covers only the map's picture, so the window is the same with a gamepad as with mouse and keyboard.
 local UI = MonraUI.UI
 local STYLE, Art, Data, Panel = UI.STYLE, UI.MapArt, UI.MapData, UI.MapPanel
 
@@ -19,10 +19,12 @@ local parts -- what we made: chrome (header, footer), tabs, pane
 -- State
 ---------------------------------------------------------------------------
 
-local overrideTab
+-- the map always opens on the quests; a tab picked by hand lasts until it closes
+local START_TAB = "quests"
+local tab, overrideTab = START_TAB, nil
 
 local function page()
-    return overrideTab or UI.DB().mapTab or "buddy"
+    return overrideTab or tab
 end
 
 local function panelOn()
@@ -33,7 +35,7 @@ local function openMap()
     return _G.OpenMapAPI
 end
 
--- OpenMap's controller view draws its own screen over the map
+-- OpenMap's controller view draws its own picture over the map's
 local function padView()
     local api = openMap()
     return api and api.Showing and api.Showing() == "pad" or false
@@ -181,7 +183,7 @@ local function buildTabs(chrome)
         Art.Hover(b)
         b:SetScript("OnClick", function()
             overrideTab = nil
-            UI.DB().mapTab = info.page
+            tab = info.page
             if watched then watched.before = nil end -- a tab picked by hand stays
             draw()
         end)
@@ -422,8 +424,7 @@ function draw()
     if not parts then build(map) end
 
     local full = map.IsMaximized and map:IsMaximized() or false
-    local pad = padView()
-    local window = not full and not pad
+    local window = not full
     for _, t in ipairs(parts.ground) do t:SetShown(window) end
     local border = map.BorderFrame
     local top = (border and border:GetFrameLevel() or map:GetFrameLevel()) + 20
@@ -456,7 +457,8 @@ function draw()
     if parts.head then placeClose(map, window) end
 
     local ours = window and panelOn()
-    parts.search:SetShown(window and openMap() ~= nil and _G.OpenMap_Binding ~= nil)
+    -- the search is of OpenMap's usual map, which is not there under its controller view
+    parts.search:SetShown(window and openMap() ~= nil and _G.OpenMap_Binding ~= nil and not padView())
     parts.search:SetFrameLevel(top)
     parts.foot:SetShown(ours)
     parts.foot:SetFrameLevel(top)
@@ -548,6 +550,12 @@ UI.Module("skinworld", function()
             events:RegisterEvent(event)
         end
         events:SetScript("OnEvent", function() since = 1 end)
+        -- watched from outside: a script of ours that runs inside the game's closing of the window would taint it
+        events:SetScript("OnUpdate", function()
+            if map:IsShown() then return end
+            tab, overrideTab, clock.before = START_TAB, nil, nil
+            since = 1
+        end)
         local a = _G.QuestTrackerProAPI
         if a and a.OnRouteChanged then a.OnRouteChanged(function() since = 1 end) end
     end

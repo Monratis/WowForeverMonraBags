@@ -331,6 +331,8 @@ local function marks(window)
     local G = MonraGamepad
     if not G or not window.hints then return end
     local on = G.IsGamepadStyle() and true or false
+    -- beside a window of the game the pad is theirs until View is held: our button pictures wait for it
+    if window.opts.beside then on = on and G.HasPad and G.HasPad(window) and true or false end
     window.hints:SetShown(on)
     G.MarkButton(window.close, on and "PAD2" or nil, { size = 22, point = "BOTTOMLEFT", x = 0, y = 4 })
     for _, page in ipairs(window.pages) do
@@ -437,6 +439,7 @@ local function pad(window)
         auto = true,
         -- the A picture travels with the focus
         onFocus = function(widget)
+            if window.opts.beside then marks(window) end
             if window.marked ~= widget then unmark(window) end
             window.marked = widget
             G.MarkButton(widget, "PAD1", { size = math.min(20, math.floor(widget:GetHeight())) })
@@ -456,10 +459,16 @@ local function pad(window)
             local page = current(window)
             if widget and page.def.onX then page.def.onX(page, widget) end
         end,
+        -- beside a window of the game: B hands the pad back and ours stays; true keeps the pad (a question closed)
+        beside = window.opts.beside,
         onCancel = function()
             local page = current(window)
-            if page.def.onCancel and page.def.onCancel(page) then return end
-            window:Hide()
+            if page.def.onCancel and page.def.onCancel(page) then return true end
+            if window.opts.beside then
+                C_Timer.After(0, function() marks(window) end)
+            else
+                window:Hide()
+            end
         end,
         onTab = function(dir)
             local page = current(window)
@@ -675,6 +684,7 @@ function Kit.Keys(keys)
     owner:RegisterEvent("CVAR_UPDATE")
     owner:SetScript("OnEvent", bind)
     bind()
+    return bind -- for a fourth value that changes without one of these events
 end
 
 -- With the controller the game keeps track of its own windows: one shown or hidden from an addon's code taints that

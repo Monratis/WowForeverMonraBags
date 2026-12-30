@@ -190,13 +190,8 @@ fire("TRAINER_SHOW")
 assert(not window.shown and theirs.alpha == 1, "the pet trainer is not ours here")
 trainerType, pad = 0, true
 fire("TRAINER_SHOW")
-assert(not window.shown and theirs.alpha == 1, "with a controller the game's window stays alone")
-pad = false
-fire("TRAINER_SHOW")
-assert(window.shown)
-pad = true
-fire("GAME_PAD_ACTIVE_CHANGED")
-assert(not window.shown and theirs.alpha == 1, "the controller taken up: the game's window again")
+assert(window.shown and theirs.alpha == 0, "with a controller ours lies over the game's too")
+window:Hide()
 pad = false
 fire("TRAINER_SHOW")
 fire("TRAINER_CLOSED")

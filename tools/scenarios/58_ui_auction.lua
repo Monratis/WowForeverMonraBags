@@ -135,18 +135,14 @@ for _, name in ipairs({ "AuctionKit", "AuctionWindow", "AuctionBuy", "AuctionSel
     sim.load("modules/MonraUITrade/" .. name .. ".lua", env)
 end
 
--- a controller on: the game's window is left alone
-gamepad = true
+-- another addon keeps the game's window out of sight for its own: left alone
+house.scale = 0.001
 attach()
 local A = UI.Auction
-assert(not env.MonraAuctionFrame and house.alpha == 1, "with a controller the game's window stays")
-gamepad = false
-
--- another addon keeps the game's window out of sight for its own: left alone too
-house.scale = 0.001
-A.Open()
 assert(not env.MonraAuctionFrame, "an already hidden game window belongs to someone else")
 house.scale = 1
+-- a controller on: ours opens all the same (the steps below run with it still on)
+gamepad = true
 
 A.Open()
 local window = env.MonraAuctionFrame

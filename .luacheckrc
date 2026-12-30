@@ -284,7 +284,7 @@ files["modules"] = {
         "CollectionsJournal", "CommunitiesFrame", "Constants", "CreateAndInitFromMixin", "CreateFont",
         "CreateMacro", "CreateVector2D", "CurrencyContainerUtil", "CurveConstants", "DIFFICULT_DIFFICULTY_COLOR",
         "DeleteMacro", "DoMasterLootRoll", "DoReadyCheck", "DressUpItemTransmogInfoList", "EASY_DIFFICULTY_COLOR",
-        "ERR_CHAT_PLAYER_NOT_FOUND_S", "ERR_INV_FULL", "ERR_NOT_IN_COMBAT", "EditMacro", "FACTION_BAR_COLORS",
+        "ERR_CHAT_PLAYER_NOT_FOUND_S", "ERR_INV_FULL", "ERR_NOT_IN_COMBAT", "EditMacro", "GetMacroBody", "GetMacroIndexByName", "GetQuestLogSpecialItemInfo", "FACTION_BAR_COLORS",
         "FAIR_DIFFICULTY_COLOR", "FCFDock_UpdateTabs", "FCF_CanOpenNewWindow", "FCF_Close", "FCF_OpenNewWindow",
         "FCF_SelectDockFrame", "FCF_SetLocked", "FCF_SetWindowName", "FRIEND_TAB_FRIENDS", "FRIEND_TAB_WHO",
         "FriendsFrame", "FriendsListFrame", "GENERAL_CHAT_DOCK", "GOSSIP_BUTTON_TYPE_ACTIVE_QUEST",

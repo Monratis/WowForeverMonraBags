@@ -379,9 +379,8 @@ local function petTrainer()
 end
 
 local function open()
-    -- with a controller the game's window stays alone: it holds the pad's focus
     -- without a pet out there is nothing to draw
-    if not petTrainer() or not UnitExists("pet") or Kit.PadOwnsPanels() then return window:Hide() end
+    if not petTrainer() or not UnitExists("pet") then return window:Hide() end
     window:Go("pet")
     window:Show()
     window:Refresh()
@@ -391,7 +390,9 @@ end
 
 UI.Module("skinchar", function()
     if window then return end
-    window = Kit.Window({ name = "MonraPetTrainingFrame", pages = { training, UI.PetBeastsPage }, alone = true, width = WIDTH,
+    -- beside: with a controller the pad stays on their window, under ours, whose buttons do the teaching
+    window = Kit.Window({ name = "MonraPetTrainingFrame", pages = { training, UI.PetBeastsPage }, alone = true,
+        beside = true, width = WIDTH,
         height = HEIGHT, dress = Shell.dress("paw"), title = function() return "Pet training", "" end })
     window.sub:SetWidth(540)
     -- theirs must stay on top, and the two move as one: ours hangs on theirs, so it is not dragged or raised

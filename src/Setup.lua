@@ -206,7 +206,7 @@ local function ShowLink(name, url)
     Popup.Dialogs["MONRABAGSYSTEM_LINK"] = Popup.Dialogs["MONRABAGSYSTEM_LINK"] or {
         text = "%s\n\n" .. L("su_comp_copy"),
         button1 = _G.CLOSE or _G.OKAY or "Close",
-        hasEditBox = 1, editBoxWidth = 340, timeout = 0, whileDead = 1, hideOnEscape = 1,
+        hasEditBox = 1, copy = true, editBoxWidth = 340, timeout = 0, whileDead = 1, hideOnEscape = 1,
         OnShow = function(self) if self.mbsFill then self.mbsFill(self) end end,
         EditBoxOnTextChanged = function(box)
             local parent = box:GetParent()

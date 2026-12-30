@@ -771,7 +771,6 @@ UI.Module("skinchar", function()
     end
     Kit.Keys({
         { "TOGGLECHARACTER0", "MonraCharacterToggle", function() toggle("PaperDollFrame") end },
-        { "TOGGLECHARACTER1", "MonraSkillsToggle", function() toggle("SkillsFrame") end },
         { "TOGGLECHARACTER2", "MonraReputationToggle", function() toggle("ReputationFrame") end },
         { "TOGGLECURRENCY", "MonraCurrencyToggle", function() toggle("TokenFrame") end },
         { "TOGGLECHARACTER4", "MonraPvPToggle", function() toggle("PVPRankFrame") end },

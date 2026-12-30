@@ -15,6 +15,7 @@ _G.C_CVar = {
     SetTempCVar = function(n, v) if not refuse then cvars[n] = tostring(v) end end,
     RemoveTempCVar = function(n) cvars[n] = base[n] end,
 }
+_G.InCombatLockdown = function() return false end
 _G.C_InputInterfaceStyle = { GetCurrentStyle = function() return style end }
 _G.Enum = { InputDeviceInterfaceType = { Mkb = 0, Gamepad = 1 } }
 _G.UnitClass = function() return class, class end
@@ -63,5 +64,14 @@ A.Apply()
 style = 0
 A.Apply()
 check(cvars.enableMouseoverCast == "0" and key == "ALT", "after a reload both still come back")
+
+-- in a fight the range is not touched at all, after it the change is made
+style, class = 1, "ROGUE"
+_G.InCombatLockdown = function() return true end
+A.Apply()
+check(cvars.SoftTargetEnemyRange == "45", "no change of the range in a fight")
+_G.InCombatLockdown = function() return false end
+A.Apply()
+check(cvars.SoftTargetEnemyRange == "10", "made after the fight")
 
 for k, v in pairs(saved) do _G[k] = v end

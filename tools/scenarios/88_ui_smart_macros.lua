@@ -1,0 +1,107 @@
+-- The "Smart buff" and "Use quest item" macros: made when first put on a button, rewritten out of a fight only.
+local function check(cond, msg)
+    if not cond then error("ASSERT FAILED: " .. msg, 2) end
+end
+
+local macros, combat, room, edits = {}, false, true, 0
+local friendly, missing, tracked = false, { player = "Thorns", target = "Mark of the Wild" }, nil
+local bagItem = 111
+
+local UI = { Secret = function() return false end,
+    Buffs = { Known = function() return {} end, Missing = function(unit) return missing[unit] end } }
+local onEvent
+local slots, cursor, said, canBuff = {}, nil, {}, true
+local env = setmetatable({
+    MonraUI = { UI = UI },
+    UnitGUID = function() return "Player-1" end,
+    MonraGamepad = { IsGamepadStyle = function() return true end },
+    HasAction = function(slot) return slots[slot] ~= nil end,
+    PickupMacro = function(name) cursor = macros[name] and name end,
+    PlaceAction = function(slot) slots[slot], cursor = cursor, nil end,
+    GetCursorInfo = function() return cursor end,
+    ClearCursor = function() cursor = nil end,
+    CreateFrame = function()
+        return { RegisterEvent = function() end, SetScript = function(_, _, fn) onEvent = fn end }
+    end,
+    InCombatLockdown = function() return combat end,
+    IsInRaid = function() return false end,
+    IsInGroup = function() return true end,
+    CreateMacro = function(name, _, text) if room then macros[name] = text end end,
+    EditMacro = function(name, _, _, text) macros[name], edits = text, edits + 1 end,
+    GetMacroBody = function(name) return macros[name] end,
+    GetMacroIndexByName = function(name) return macros[name] and 1 or 0 end,
+    UnitExists = function(unit) return unit == "player" or friendly end,
+    UnitCanAssist = function() return true end,
+    UnitIsDeadOrGhost = function() return false end,
+    C_SuperTrack = { GetSuperTrackedQuestID = function() return tracked end },
+    C_QuestLog = { GetLogIndexForQuestID = function() return 1 end },
+    GetQuestLogSpecialItemInfo = function() return "|Hitem:222::|h[Net]|h" end,
+    NUM_BAG_SLOTS = 0,
+    C_Timer = { After = function(_, fn) fn() end },
+    C_Container = {
+        GetContainerNumSlots = function() return 1 end,
+        GetContainerItemID = function() return bagItem end,
+        GetContainerItemQuestInfo = function() return { isQuestItem = true } end,
+    },
+    C_Item = { GetItemSpell = function() return "Use" end },
+}, { __index = _G })
+
+assert(loadfile("modules/MonraUI/SmartMacros.lua", "t", env))()
+local Smart = UI.SmartMacros
+
+check(#Smart.Entries() == 2, "both actions are listed")
+check(next(macros) == nil, "no macro is made until one is put on a button")
+check(Smart.Ensure("buff"), "the buff macro is made")
+check(macros.MonraBuff == "#showtooltip\n/cast [@player] Thorns", "with no friendly target it buffs the player")
+
+friendly = true
+onEvent(nil, "PLAYER_TARGET_CHANGED")
+check(macros.MonraBuff == "#showtooltip\n/cast [@target,help,nodead] Mark of the Wild", "the friendly target comes first")
+
+combat = true
+missing.target = nil
+onEvent(nil, "PLAYER_TARGET_CHANGED")
+Smart.Update()
+check(macros.MonraBuff:find("Mark of the Wild", 1, true), "nothing is rewritten in a fight")
+combat = false
+onEvent(nil, "PLAYER_REGEN_ENABLED")
+check(macros.MonraBuff == "#showtooltip\n/cast [@player] Thorns", "a target in need of nothing: on to the player")
+missing.player, missing.party2 = nil, "Mark of the Wild"
+onEvent(nil, "UNIT_AURA", "party2")
+check(macros.MonraBuff == "#showtooltip\n/cast [@party2,help,nodead] Mark of the Wild", "then the next in the group")
+missing.party2 = nil
+onEvent(nil, "UNIT_AURA", "party2")
+check(macros.MonraBuff == "#showtooltip", "everybody buffed: the macro casts nothing")
+local before = edits
+Smart.Update()
+check(edits == before, "an unchanged macro is not written again")
+
+check(Smart.Ensure("quest") and macros.MonraQuest == "#showtooltip\n/use item:111", "a quest item from the bags")
+tracked = 5
+Smart.Update()
+check(macros.MonraQuest == "#showtooltip\n/use item:222", "the tracked quest's item first")
+
+-- the default places: LT + RT + B and X, only empty ones, once a character
+local db = {}
+UI.DB = function() return db end
+UI.Say = function(text) said[#said + 1] = text end
+UI.PadAssign = { Available = function() return true end, Slot = function(_, id) return id end }
+UI.Buffs.CanOffer = function() return canBuff end
+slots[31], canBuff = "a spell of the player's", false
+Smart.Place()
+check(slots[31] == "a spell of the player's" and slots[29] == "MonraQuest", "a full place is left, the next free taken")
+canBuff = true
+Smart.Place()
+check(slots[30] == "MonraBuff" and #said == 2, "the buff follows once there is one to give")
+slots[29], slots[30] = nil, nil
+Smart.Place()
+check(slots[29] == nil and slots[30] == nil, "what the player took off stays off")
+
+macros, room = {}, false
+local ok, why = Smart.Ensure("buff")
+check(not ok and why ~= nil, "a full macro book is said, not ignored")
+
+UI.Buffs = nil
+check(#Smart.Entries() == 1, "without the buffs module there is no buff action")
+
+print("PASS smart macros")

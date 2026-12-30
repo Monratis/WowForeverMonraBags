@@ -576,6 +576,11 @@ local function updateSelfPad(key, list)
     end
 end
 
+-- whether this character has a buff to give at all
+function Buffs.CanOffer()
+    return canOffer(Buffs.Known())
+end
+
 local built = false
 local unitResults = {}
 

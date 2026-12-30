@@ -315,7 +315,8 @@ assert(not window.shown, "nothing of ours at a class trainer")
 
 trainerType, pad = 3, true
 fire("TRAINER_SHOW")
-assert(not window.shown, "with a controller the game's window stays alone")
+assert(window.shown, "with a controller ours opens too")
+window:Hide()
 -- no pet out: the game's window stays
 pad = false
 env.UnitExists = function(unit) return unit ~= "pet" end

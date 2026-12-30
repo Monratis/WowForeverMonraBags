@@ -1,8 +1,23 @@
 # Changelog
 
+## 0.2.1.126
+
+- Controller: two ready actions on the binding screen, first in the Macros list: "Smart buff" and "Use quest item".
+  Smart buff casts what your friendly target is missing, else what you are, else what the next one in the group is:
+  press it again and again to buff everybody. They are game macros, so they go on any button, the LT + RT slots too.
+- Controller: both are put on LT + RT + B (quest item) and LT + RT + X (buff) by themselves, once a character, into an
+  empty place only; the chat says where. Not with Controller Forever loaded.
+- The map is the same painted window with Gamepad UI as with mouse and keyboard, also with OpenMap's controller view.
+- The map opens on the quest list; Next steps and Party are a tab away.
+- The auction house, the class and profession trainers and pet training have the same windows with a controller as with
+  mouse and keyboard. At a trainer the pad works the game's buttons under the window; hold View for ours.
+- The professions key (K) closes the crafting window on the second press, also with Gamepad UI.
+- With Gamepad UI the group finder no longer comes back the moment it is closed.
+- In the auction window B on a question or a menu closes only that.
+
 ## 0.2.1.125
 
-- The skills key (K) opens Monra UI's Skills page and closes it on the second press; windows the game opens no longer come back the moment they are closed.
+- Windows the game opens no longer come back the moment they are closed.
 - The "open options" key closes the settings window when it is open.
 - Monra UI's big windows (character, spellbook, macros, crafting, trainer, social and the rest) close as a fight
   starts.

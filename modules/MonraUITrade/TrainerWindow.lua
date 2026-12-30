@@ -374,8 +374,7 @@ local function petTrainer()
 end
 
 local function open()
-    -- with a controller the game's window stays alone: it holds the pad's focus
-    if petTrainer() or Kit.PadOwnsPanels() then return window:Hide() end
+    if petTrainer() then return window:Hide() end
     local theirs = Dock.Theirs()
     if not (theirs and theirs:IsShown()) then return end
     window:Show()
@@ -385,7 +384,8 @@ end
 
 UI.Module("skintrade", function()
     if window then return end
-    window = Kit.Window({ name = "MonraTrainerFrame", pages = { training }, alone = true, width = WIDTH,
+    -- beside: with a controller the pad stays on their window, under ours, whose buttons do the learning
+    window = Kit.Window({ name = "MonraTrainerFrame", pages = { training }, alone = true, beside = true, width = WIDTH,
         height = HEIGHT + BAR, dress = Shell.dress("picture"), title = function() return "", "" end })
     window.sub:SetWidth(500)
     -- theirs must stay on top, and the two move as one: ours hangs on theirs, so it is not dragged or raised
@@ -395,7 +395,7 @@ UI.Module("skintrade", function()
     window:SetClampedToScreen(false)
     window:SetScript("OnDragStart", nil)
     local events = CreateFrame("Frame")
-    for _, event in ipairs({ "TRAINER_SHOW", "TRAINER_CLOSED", "GAME_PAD_ACTIVE_CHANGED" }) do
+    for _, event in ipairs({ "TRAINER_SHOW", "TRAINER_CLOSED" }) do
         pcall(events.RegisterEvent, events, event)
     end
     events:SetScript("OnEvent", function(_, event)
@@ -405,6 +405,6 @@ UI.Module("skintrade", function()
             C_Timer.After(0, open)
             return
         end
-        if event == "TRAINER_CLOSED" or Kit.PadOwnsPanels() then window:Hide() end
+        window:Hide()
     end)
 end)

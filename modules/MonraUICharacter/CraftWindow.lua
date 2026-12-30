@@ -1241,10 +1241,24 @@ UI.Module("skinchar", function()
             open(craft, "craft")
         end
     end
+    -- The professions key (K). The game has no toggle for ours: until its own window is loaded it only asks to show
+    -- professions, so ours never closed on a second press. The key is ours, and the game's while its window is up.
+    local rebind
+    if ShowProfessionsFrame and C_TradeSkillUI then
+        rebind = Kit.Keys({ { "TOGGLEPROFESSIONBOOK", "MonraProfessionsToggle", function()
+            if craft:IsShown() then craft:Hide() return end
+            if InCombatLockdown() then return Kit.Say(ERR_NOT_IN_COMBAT or "Not in combat.") end
+            open(craft, "craft")
+        end, function() return not gameShown() end } })
+    end
     -- and the game may show its window without asking (the objective tracker, other addons): ours goes then
     local function watch()
         if not ProfessionsFrame then return false end
-        ProfessionsFrame:HookScript("OnShow", function() leave(craft) end)
+        ProfessionsFrame:HookScript("OnShow", function()
+            leave(craft)
+            if rebind then rebind() end
+        end)
+        ProfessionsFrame:HookScript("OnHide", function() if rebind then rebind() end end)
         return true
     end
     if not watch() then

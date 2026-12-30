@@ -1224,14 +1224,17 @@ local function build()
         refresh()
     end)
     window:SetScript("OnHide", function(self)
+        self.closedAt = GetTime()
         self:UnregisterAllEvents()
         if ticker then ticker:Cancel() ticker = nil end
         searching = false -- (the answer would not be heard: the next search starts afresh)
     end)
 end
 
-local function open(keep)
+-- fromGame: the game's window was just shown. Showing it may already have closed ours (the second press of a key).
+local function open(keep, fromGame)
     if not C_LFGList then return end
+    if fromGame and window and not window:IsShown() and window.closedAt == GetTime() then return end
     chosen, offset = chosen or {}, offset or 0
     if not window then build() end
     if window:IsShown() then

@@ -234,6 +234,11 @@ end
 
 function SoftEnemy.Apply()
     if softBusy or not (C_CVar and C_CVar.SetTempCVar) then return end
+    -- the game refuses these changes in a fight: PLAYER_REGEN_ENABLED finishes the job
+    if InCombatLockdown() then
+        softPending = softPending or softApplied or SoftEnemy.Disabled()
+        return
+    end
     softBusy = true
     local pad = inGamepadStyle()
     if SoftEnemy.Disabled() and pad then
@@ -246,7 +251,7 @@ function SoftEnemy.Apply()
         end
         softApplied = not refused
         softPending = refused
-        if refused and not InCombatLockdown() and not softTold then
+        if refused and not softTold then
             softTold = true
             UI.Say("Game refused to disable gamepad auto-targeting.")
         end

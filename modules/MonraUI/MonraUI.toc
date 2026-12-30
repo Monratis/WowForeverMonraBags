@@ -3,7 +3,7 @@
 ## Category: Monra Addons
 ## Group: MonraUI
 ## Notes: The core of Monra UI: module switches and the settings window.
-## Version: 0.2.1.125
+## Version: 0.2.1.126
 ## Author: Monratis
 ## X-License: MIT
 ## Dependencies: MonraLibraries
@@ -23,6 +23,7 @@ PadAssign.lua
 PadArrange.lua
 PadLayers.lua
 PadBinds.lua
+SmartMacros.lua
 Shopping.lua
 CraftCooldownData.lua
 CraftCooldowns.lua

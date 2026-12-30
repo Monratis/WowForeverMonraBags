@@ -187,5 +187,5 @@ table.insert(F.parts, {
 -- on the menu button is the way to the game's own)
 UI.Module("skinsocial", function()
     if not UI.Kit.PadSwap or UI.Yields and UI.Yields("ui.groupfinder") then return end
-    UI.Kit.PadSwap("LFGParentFrame", function() UI.OpenFinder() end, padInUse)
+    UI.Kit.PadSwap("LFGParentFrame", function() UI.OpenFinder(nil, true) end, padInUse)
 end)

@@ -1,7 +1,6 @@
 -- Our own auction window. The game's window stays open underneath, shrunk and see-through: it holds the visit (hiding
 -- it closes the auction house) and is what other addons' pages live on. Their tabs in our header turn back to it, and a
--- button there returns to ours. With a controller on, the game's window is left as it is: it has the controller's
--- cursor, ours has not. The pages are AuctionBuy.lua, AuctionSell.lua and AuctionMine.lua.
+-- button there returns to ours. With a controller ours takes the pad as it opens. The pages are AuctionBuy.lua, AuctionSell.lua and AuctionMine.lua.
 --
 -- Other addons come first: nothing of theirs or of the game's is replaced, only hooked; when one of them opens its
 -- page or has already taken the game's window out of sight, ours stands aside; while ours is closed it hears nothing.
@@ -15,12 +14,6 @@ local window, dialog, house, events
 local saved -- the game window's own scale and alpha while it is out of sight
 local switching, current
 local tabs, spare, moreMenu = {}, {}, nil
-
-local function padOn()
-    local G = MonraGamepad
-    if G and G.IsGamepadStyle then return (G.IsPadInterface or G.IsGamepadStyle)() end
-    return C_GamePad and C_GamePad.IsEnabled and C_GamePad.IsEnabled()
-end
 
 ---------------------------------------------------------------------------
 -- The game's window: out of sight, never hidden
@@ -111,7 +104,7 @@ local function foreignTabs()
         local name = button.GetName and button:GetName()
         local first = name and name:find("QuestTrackerPro") and true
         if first then label = "Upgrades" end
-        local entry = { button = button, label = label }
+        local entry = { button = button, label = label, upgrades = first }
         if first then table.insert(list, 1, entry) else list[#list + 1] = entry end
     end
     local lib = _G.LibStub and _G.LibStub("LibAHTab-1-0", true)
@@ -178,12 +171,43 @@ local function showMore(anchor)
     moreMenu:Show()
 end
 
+---------------------------------------------------------------------------
+-- Quest Tracker Pro's upgrades: its page, shown inside our window
+---------------------------------------------------------------------------
+local upgrades = {}
+A.pages.upgrades = upgrades
+
+local function quests()
+    local api = _G.QuestTrackerProAPI
+    return api and api.HostUpgrades and api
+end
+
+local function canUpgrades()
+    local api = quests()
+    return api and api.CanHostUpgrades() or false
+end
+
+function upgrades.build(frame)
+    upgrades.holder = CreateFrame("Frame", nil, frame)
+    A.place(upgrades.holder, frame, 14, 68, W - 28, H - 76)
+end
+
+function upgrades.open()
+    quests().HostUpgrades(upgrades.holder)
+end
+
+function upgrades.close()
+    local api = quests()
+    if api then api.HostUpgrades(nil) end
+end
+
 local function header()
     local x, used = 330, 0
     for _, page in ipairs(PAGES) do
         used = used + 1
         local tab = tabAt(used, function() A.Select(page[1]) end)
         tab:Set(x, page[3], page[2], current == page[1])
+        tab.padStart = current == page[1]
         x = x + page[3] + GAP
     end
     local others = foreignTabs()
@@ -199,8 +223,12 @@ local function header()
     for i, entry in ipairs(others) do
         if #spare == 0 and x + widths[i] <= room then
             used = used + 1
-            local tab = tabAt(used, function() A.ShowGame(entry.button) end)
-            tab:Set(x, widths[i], entry.label, false)
+            local ours = entry.upgrades and canUpgrades()
+            local tab = tabAt(used, function()
+                if ours then A.Select("upgrades") else A.ShowGame(entry.button) end
+            end)
+            tab:Set(x, widths[i], entry.label, ours and current == "upgrades")
+            tab.padStart = ours and current == "upgrades"
             x = x + widths[i] + GAP
         else
             spare[#spare + 1] = entry
@@ -210,6 +238,7 @@ local function header()
         used = used + 1
         local tab = tabAt(used, showMore)
         tab:Set(x, MORE, "More", false)
+        tab.padStart = false
         tab.words:SetPoint("CENTER", -7, 0)
         if not tab.mark then
             tab.mark = A.chevron(tab.over, false, A.CREAM)
@@ -356,6 +385,7 @@ local function build()
     end)
 
     local close = CreateFrame("Button", nil, window)
+    close.padSkip = true -- B closes with a controller, and Up from the tabs stays on them
     A.place(close, window, W - 42, 16, 28, 28)
     local cross = A.words(close, 28, A.GOLD, false, "CENTER")
     cross:SetPoint("CENTER")
@@ -387,13 +417,58 @@ local function build()
         if not switching and house:IsShown() then C_AuctionHouse.CloseAuctionHouse() end
     end)
 
-    -- a controller switched on in the middle of a visit: the game's window has its cursor
-    local function pad()
-        if padOn() and window:IsShown() then A.ShowGame() end
+    local G = MonraGamepad
+    if G then
+        local function popup()
+            if current ~= "upgrades" then return nil end
+            local api = quests()
+            return api and api.UpgradesPopup()
+        end
+        -- B lets the pad go on a window beside the game's: taken again, a question only was closed
+        local function regive()
+            C_Timer.After(0, function()
+                if not (G.HasPad and G.HasPad(window)) then G.GivePad(window) end
+            end)
+        end
+        window.nav = G.AttachNav(window, {
+            auto = true,
+            -- beside the game's window, which stays open underneath
+            beside = true,
+            hint = false,
+            -- the question, or the menu, while one is up
+            getRoot = function()
+                if dialog:IsShown() then return dialog end
+                if moreMenu and moreMenu:IsShown() then return moreMenu end
+                return popup() or window
+            end,
+            onCancel = function()
+                if dialog:IsShown() then
+                    closeDialog()
+                elseif popup() then
+                    quests().CloseUpgradesPopup()
+                elseif moreMenu and moreMenu:IsShown() then
+                    moreMenu:Hide()
+                else
+                    return window:Hide()
+                end
+                regive() -- (for a library that does not take the "stay" below)
+                return true -- the pad stays, and this B does not reach the game, which would close the house
+            end,
+            -- LB / RB turn our pages; left to the game they would turn the hidden window's
+            onTab = function(delta)
+                if dialog:IsShown() or popup() or (moreMenu and moreMenu:IsShown()) then return end
+                local pages = { "buy", "sell", "mine" }
+                if canUpgrades() then pages[#pages + 1] = "upgrades" end
+                for i, key in ipairs(pages) do
+                    if key == current then
+                        A.Select(pages[(i - 1 + delta) % #pages + 1])
+                        window.nav.SetIndex(1) -- on the open page's tab
+                        return
+                    end
+                end
+            end,
+        })
     end
-    A.on("GAME_PAD_ACTIVE_CHANGED", pad)
-    A.on("CVAR_UPDATE", pad)
-    if MonraGamepad and MonraGamepad.OnStyleChanged then MonraGamepad.OnStyleChanged(pad) end
 
     events = CreateFrame("Frame")
     events:SetScript("OnEvent", function(_, event, ...)
@@ -443,7 +518,7 @@ local function pageForMode(mode)
 end
 
 function A.Open(pageKey)
-    if not house or not house:IsShown() or padOn() then return end
+    if not house or not house:IsShown() then return end
     -- another addon keeps the game's window out of sight for a window of its own
     if not saved and (house:GetAlpha() < 0.1 or house:GetScale() < 0.1) then return end
     if not window then build() end
@@ -456,6 +531,7 @@ function A.Open(pageKey)
     elseif fresh then
         A.Select("buy")
     end
+    if fresh and MonraGamepad and MonraGamepad.GivePad then MonraGamepad.GivePad(window) end
     -- other addons make their tabs as the auction house opens
     C_Timer.After(0, function() if window:IsShown() then header() end end)
     C_Timer.After(1, function() if window:IsShown() then header() end end)
@@ -503,7 +579,7 @@ function A.Attach(frame)
         hooksecurefunc(frame, "SetDisplayMode", function(_, mode)
             if type(mode) == "table" and #mode == 0 and window and window:IsShown() then
                 A.ShowGame()
-            elseif (not window or not window:IsShown()) and not switching and not padOn() and frame:IsShown() then
+            elseif (not window or not window:IsShown()) and not switching and frame:IsShown() then
                 local pageKey = pageForMode(mode)
                 if pageKey then A.Open(pageKey) end
             end
@@ -522,9 +598,6 @@ function A.Attach(frame)
     end
     if frame:IsShown() then A.Open() end
 end
-
--- with a controller the game's window is left alone
-function A.Used() return not padOn() end
 
 UI.Module("skintrade", function()
     UI.Skin.When("AuctionHouseFrame", function() A.Attach(AuctionHouseFrame) end)
