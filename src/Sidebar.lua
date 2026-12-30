@@ -310,6 +310,7 @@ local function ShowIconPicker(catIndex, onChosen)
         Theme.PaintText(customLbl, "muted", 1)
 
         local eb = CreateFrame("EditBox", nil, f, "InputBoxTemplate")
+        eb.monraField = true -- the pad keyboard may fill it
         eb:SetSize(136, 22)
         eb:SetPoint("BOTTOMLEFT", 18, 14)
         eb:SetAutoFocus(false)

@@ -25,6 +25,7 @@ local function promptCustomValue(slotId, actionId)
         f.title = UI.Painted.words(f, 14, UI.Painted.CREAM, true, "CENTER")
         f.title:SetPoint("TOP", 0, -14)
         local box = CreateFrame("EditBox", nil, f, "InputBoxTemplate")
+        box.monraField = true -- the pad keyboard may fill it
         box:SetSize(324, 24)
         box:SetPoint("CENTER", 0, 4)
         box:SetAutoFocus(true)

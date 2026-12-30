@@ -158,6 +158,7 @@ local function EnsureEditPopup()
     Theme.PaintBorder(CreateInsetBorder(nameWrap, 1), "edge", 0.85)
 
     local nameBox = CreateFrame("EditBox", nil, nameWrap)
+    nameBox.monraField = true -- the pad keyboard may fill it
     nameBox:SetPoint("TOPLEFT", 6, -2)
     nameBox:SetPoint("BOTTOMRIGHT", -6, 2)
     nameBox:SetAutoFocus(false)
@@ -214,6 +215,7 @@ local function EnsureEditPopup()
     Theme.PaintBorder(CreateInsetBorder(descWrap, 1), "edge", 0.85)
 
     local descBox = CreateFrame("EditBox", nil, descWrap)
+    descBox.monraField = true -- the pad keyboard may fill it
     descBox:SetPoint("TOPLEFT", 6, -6)
     descBox:SetPoint("BOTTOMRIGHT", -6, 6)
     if descBox.SetMultiLine then descBox:SetMultiLine(true) end

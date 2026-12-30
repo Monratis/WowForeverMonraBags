@@ -139,6 +139,7 @@ local book = {
         Kit.Panel(page, 264, -92, 640, 494)
         page.head = Kit.Heading(page, 276, -100, 400, "")
         local search = CreateFrame("EditBox", nil, page, "InputBoxTemplate")
+        search.monraField = true -- the pad keyboard may fill it
         search:SetSize(190, 20)
         search:SetPoint("TOPLEFT", 696, -100)
         search:SetAutoFocus(false)

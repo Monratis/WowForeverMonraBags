@@ -194,6 +194,7 @@ function A.field(parent, x, y, width, opts)
         line:SetVertexColor(0.91, 0.76, 0.38, 0.75)
     end
     local box = CreateFrame("EditBox", nil, holder)
+    box.monraField = true -- the pad keyboard may fill it
     box:SetPoint("TOPLEFT", opts.left and 22 or 8, -4)
     box:SetPoint("BOTTOMRIGHT", opts.coin and -26 or -10, 4)
     box:SetAutoFocus(false)

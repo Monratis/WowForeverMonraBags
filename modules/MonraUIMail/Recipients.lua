@@ -96,8 +96,9 @@ function R.Collect(force)
         if realm and realm ~= "" then seen[(me .. "-" .. realm):lower()] = true end
     end
     for _, a in ipairs(ns.Alts()) do
-        if usable(a.name) and usable(a.realm) then
-            local sameRealm = a.realm == realm
+        if usable(a.name) and type(a.realm) == "string" and not UI.Secret(a.realm) then
+            -- this game may name no realm at all: then there is nothing to add to the name
+            local sameRealm = a.realm == realm or a.realm == "" or realm == ""
             local sameFaction = faction == nil or a.faction == faction
             alts[#alts + 1] = {
                 name = a.name, target = sameRealm and a.name or (a.name .. "-" .. a.realm), class = a.class,

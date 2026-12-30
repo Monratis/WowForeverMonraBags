@@ -554,6 +554,7 @@ end
 
 local function searchBox(page)
     local box = CreateFrame("EditBox", nil, page)
+    box.monraField = true -- the pad keyboard may fill it
     box:SetPoint("TOPLEFT", 22, -100)
     box:SetSize(264, 24)
     box:SetAutoFocus(false)
@@ -1102,6 +1103,7 @@ local recipes = {
         page.less = button(X, 24, "-", function() step(-1) end)
         -- how many, stepped with - and + or typed
         local amount = CreateFrame("EditBox", nil, page)
+        amount.monraField = true -- the pad keyboard may fill it
         amount:SetPoint("CENTER", page, "TOPLEFT", X + 38, -555)
         amount:SetSize(28, 22)
         amount:SetAutoFocus(false)

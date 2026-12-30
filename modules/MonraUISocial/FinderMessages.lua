@@ -93,6 +93,7 @@ F.TALK = {
 -- a box for words on ink; Escape and Enter leave it
 function F.editBox(parent, width, height, color)
     local box = CreateFrame("EditBox", nil, parent)
+    box.monraField = true -- the pad keyboard may fill it
     box:SetSize(width, height)
     box:SetMultiLine(true)
     box:SetAutoFocus(false)

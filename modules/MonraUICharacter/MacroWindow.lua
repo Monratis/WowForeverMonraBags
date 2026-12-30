@@ -31,6 +31,7 @@ local function field(page, x, y, width, height, multi)
     back:SetAllPoints()
     Kit.Lines(holder, GOLD[1], GOLD[2], GOLD[3], 0.35)
     local box = CreateFrame("EditBox", nil, holder)
+    box.monraField = true -- the pad keyboard may fill it
     box:SetPoint("TOPLEFT", 8, -6)
     box:SetPoint("BOTTOMRIGHT", -8, 6)
     box:SetAutoFocus(false)

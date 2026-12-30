@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.1.120
+
+- Controller: windows that already show the game's own LB / RB pictures no longer get a second pair from us.
+- Controller: our windows' text fields take the on-screen keyboard (needs Monra - Libraries 1.4.1.43).
+- Controller: the game's gold glow, shaped for its own frames, is gone from the painted windows.
+- Mail: the postage no longer sits under the RB picture beside the tabs.
+- Mail: "Your characters" lists your other characters when the game names no realm.
+
 ## 0.2.1.119
 
 - Controller: with Automatic Gamepad UI on, pressing buttons on the pad switches to the Gamepad UI again (the game never says a button was let go, and the switch waited for that).

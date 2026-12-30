@@ -647,6 +647,7 @@ function Header.Create(parent, opts)
     end
 
     local searchBox = CreateFrame("EditBox", nil, searchWrap)
+    searchBox.monraField = true -- the pad keyboard may fill it
     searchBox:SetPoint("TOPLEFT", 7, -1)
     searchBox:SetPoint("BOTTOMRIGHT", -20, 1)
     searchBox:SetAutoFocus(false)

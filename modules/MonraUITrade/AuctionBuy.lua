@@ -234,6 +234,7 @@ local function buildLeft(frame)
     local y = line(1, "Level")
     local function number(x)
         local box = CreateFrame("EditBox", nil, frame)
+        box.monraField = true -- the pad keyboard may fill it
         A.place(box, frame, x, y - 10, 30, 20)
         box:SetAutoFocus(false)
         box:SetNumeric(true)

@@ -157,12 +157,12 @@ local function send()
         "SendMailMoneyCopper" }) do
         field(name)
     end
-    -- the postage that stood beside the To box goes above it
+    -- the postage that stood beside the To box goes above it, clear of the RB picture at the end of the tabs
     local cost = _G.SendMailCostMoneyFrame
     if cost and not look[cost] then
         look[cost] = true
         cost:ClearAllPoints()
-        cost:SetPoint("TOPLEFT", _G.SendMailFrame, "TOPLEFT", 66, -9)
+        cost:SetPoint("TOPLEFT", _G.SendMailFrame, "TOPLEFT", 96, -9)
     end
     for i = 1, ATTACHMENTS_MAX_SEND or 12 do slot(_G["SendMailAttachment" .. i]) end
     for _, name in ipairs({ "SendMailMoneyInset", "SendMailMoneyBg" }) do

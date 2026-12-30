@@ -181,6 +181,7 @@ local function EnsureFrame()
     Theme.PaintBorder(CreateInsetBorder(searchWrap, 1), "edge", 0.85)
 
     _searchBox = CreateFrame("EditBox", nil, searchWrap)
+    _searchBox.monraField = true -- the pad keyboard may fill it
     _searchBox:SetPoint("TOPLEFT", 6, -1)
     _searchBox:SetPoint("BOTTOMRIGHT", -6, 1)
     _searchBox:SetAutoFocus(false)

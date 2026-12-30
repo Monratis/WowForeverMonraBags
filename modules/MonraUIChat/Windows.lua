@@ -95,6 +95,7 @@ end
 
 local function field(parent, w, hint)
     local box = CreateFrame("EditBox", nil, parent)
+    box.monraField = true -- the pad keyboard may fill it
     box:SetSize(w, 22)
     box:SetAutoFocus(false)
     box:SetFont(STANDARD_TEXT_FONT, 12, "")

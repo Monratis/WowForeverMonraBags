@@ -304,6 +304,7 @@ function Look.field(page, x, y, width, hint, enter)
     P.place(line, page, x, y, width, 30)
     line:SetVertexColor(GOLD[1], GOLD[2], GOLD[3], 0.35)
     local box = CreateFrame("EditBox", nil, page)
+    box.monraField = true -- the pad keyboard may fill it
     P.place(box, page, x + 1, y + 1, width - 2, 28)
     box:SetAutoFocus(false)
     P.face(box, 12)

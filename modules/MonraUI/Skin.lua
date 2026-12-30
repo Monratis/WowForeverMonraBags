@@ -1261,6 +1261,12 @@ local function shoulder(frame)
         return
     end
     local list = tabsOf(frame)
+    -- a window with the game's own LB / RB pictures steps through its tabs itself: ours would be the same twice
+    local theirs = frame.TabIndicators
+    if theirs and theirs:IsShown() and theirs:GetNumTabs() >= #list then
+        if owner == frame then release() end
+        return
+    end
     local at = 1
     for i, tab in ipairs(list) do
         if tab.LeftActive:IsShown() then at = i end
@@ -1439,6 +1445,14 @@ local function hurry(window)
     bursting = BURST
 end
 
+-- the game's gold glow round the window the controller is in is shaped for its metal frame, not for ours
+local function noGlow(frame)
+    local glow = frame.GetFocusFrameGlow and frame:GetFocusFrameGlow()
+    if not glow then return end
+    if glow.GlowTexture then glow.GlowTexture:Hide() end
+    if glow.HeaderGlowTexture then glow.HeaderGlowTexture:Hide() end
+end
+
 local function onClockUpdate(_, elapsed)
     wait = wait + elapsed
     local due = wait >= EVERY
@@ -1472,6 +1486,7 @@ local function onClockUpdate(_, elapsed)
             window.since = 0
             local ok, err = pcall(window.parts.dress or dress, window.frame, window.parts)
             if not ok then reportError(err) end
+            if not window.parts.dress then UI.Try(noGlow, window.frame) end
             if window.parts.tabs and not InCombatLockdown() then UI.Try(shoulder, window.frame) end
         elseif not shown and window.shown and owner == window.frame then
             release()
