@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.1.128
+
+- The Smart buff reminder starts in the middle of the screen; where you moved it in Edit UI, it stays.
+
 ## 0.2.1.127
 
 - Controller: out of a fight, hold RB and press RT to cast Smart buff. In a fight RT is the game's as before. While
