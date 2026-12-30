@@ -92,11 +92,14 @@ local function drop(cell)
     if not carry or InCombatLockdown() then return end
     window.carry = nil
     local targetBare = UI.PadAssign.IsBare(cell.id)
+    -- a move stays in the store its spells live in: moving a common one in a form must not take it from the rest
+    local assign = UI.PadAssign
+    local scope = assign.Form and (assign.BareIsOwn(carry.id) or assign.BareIsOwn(cell.id)) and assign.Form() or 0
     if carry.id ~= cell.id then
         if carry.bare and targetBare then
             local other = UI.PadAssign.GetBare(cell.id)
-            UI.PadAssign.SetBare(cell.id, carry.entry)
-            UI.PadAssign.SetBare(carry.id, other)
+            UI.PadAssign.SetBare(cell.id, carry.entry, scope)
+            UI.PadAssign.SetBare(carry.id, other, scope)
         elseif carry.bare and not targetBare then
             local slot = slotOf(cell)
             if slot then
@@ -113,7 +116,7 @@ local function drop(cell)
                         UI.Say("That action cannot be moved to a bare face button.")
                     else
                         ClearCursor()
-                        UI.PadAssign.SetBare(carry.id, displaced)
+                        UI.PadAssign.SetBare(carry.id, displaced, scope)
                     end
                 else
                     UI.Say("That icon could not be moved.")
@@ -125,7 +128,7 @@ local function drop(cell)
             local moved = UI.PadAssign.ReadCursor()
             if moved then
                 local displaced = UI.PadAssign.GetBare(cell.id)
-                UI.PadAssign.SetBare(cell.id, moved)
+                UI.PadAssign.SetBare(cell.id, moved, scope)
                 ClearCursor()
                 if displaced then
                     UI.PadAssign.PickUpEntry(displaced)

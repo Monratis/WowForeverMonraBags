@@ -635,7 +635,8 @@ end
 
 UI.Module("buffs", function()
     built = true
-    selfBar = CreateFrame("Frame", "MonraUI_SelfBuffs", UIParent)
+    -- protected in its own right: the pad's highlight is anchored to it from a restricted snippet
+    selfBar = CreateFrame("Frame", "MonraUI_SelfBuffs", UIParent, "SecureHandlerBaseTemplate")
     selfBar:SetSize(126, 32)
     selfBar:SetAttribute("unit", "player")
     UI.Movable(selfBar, "selfbuffs", "Your missing buffs", 0, -170)

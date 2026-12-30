@@ -19,6 +19,9 @@ local PLACE = { { -1, 0 }, { 0, 1 }, { 1, 0 }, { 0, -1 } }
 local KEYS = { "PADDLEFT", "PADDUP", "PADDRIGHT", "PADDDOWN", "PAD3", "PAD4", "PAD2", "PAD1" }
 
 local buttons = {}
+local kept = {}
+local others = {} -- small crosses of the layers not held: { base, root, buttons }
+local SMALL = 30
 
 -- Binding and moving spells opens the game's editor, which has a bar of its own.
 local function editor()
@@ -134,7 +137,7 @@ end
 local function showBare(b, id, fighting, doCd, recheck)
     local assign = UI.PadAssign
     local entry = assign and assign.GetBare and assign.GetBare(id)
-    local key = "bare:" .. id
+    local key = "bare:" .. id .. ":" .. tostring(entry and entry.id)
     if not entry then
         b.icon:SetTexture(nil)
         b.icon:SetAlpha(1)
@@ -231,6 +234,32 @@ local function cross(parent)
     end
 end
 
+-- The other layers beside the bar, to look at: which button casts what under which trigger.
+local function otherLayers(parent)
+    for n, layer in ipairs({ { 8, { "PADLTRIGGER" } }, { 24, { "PADLTRIGGER", "PADRTRIGGER" } },
+        { 16, { "PADRTRIGGER" } } }) do
+        local root = CreateFrame("Frame", nil, parent)
+        root:SetSize(6 * SMALL + 8, 3 * SMALL)
+        root:SetPoint("BOTTOM", parent, "TOP", (n - 2) * (6 * SMALL + 30), 44)
+        local names = {}
+        for _, key in ipairs(layer[2]) do names[#names + 1] = glyph(key, 24) end
+        local text = UI.Font(root, 12, "CENTER")
+        text:SetPoint("BOTTOM", root, "TOP", 0, 2)
+        text:SetText(table.concat(names, " + "))
+        local set = { base = layer[1], root = root, buttons = {} }
+        for i = 1, 8 do
+            local b = CreateFrame("Frame", nil, root)
+            UI.Bars.Dress(b, SMALL, true)
+            local place = PLACE[(i - 1) % 4 + 1]
+            local side = i <= 4 and -1 or 1
+            b:SetPoint("CENTER", root, "BOTTOM", side * (1.5 * SMALL + 4) + place[1] * SMALL,
+                (place[2] + 1.5) * SMALL)
+            set.buttons[i] = b
+        end
+        others[n] = set
+    end
+end
+
 -- Which trigger is which side: lit while it is held.
 local function trigger(parent, key, x)
     local text = UI.Font(parent, 14, "CENTER")
@@ -252,6 +281,7 @@ function Pad.Create()
     local root = CreateFrame("Frame", "MonraUI_PadCross", UIParent)
     root:SetSize(6 * SIZE + 16, 3 * SIZE)
     cross(root)
+    if UI.DB().padAll then otherLayers(root) end
     local lt = trigger(root, "PADLTRIGGER", -(1.5 * SIZE + 8))
     local rt = trigger(root, "PADRTRIGGER", 1.5 * SIZE + 8)
     UI.Movable(root, "padcross", "Gamepad bar", 0, -430)
@@ -302,6 +332,16 @@ function Pad.Create()
         local alpha = unit:GetAlpha()
         if UI.Secret(alpha) or alpha ~= 0 then unit:SetAlpha(0) end
         -- the page number and how to change it stay the game's
+        -- so do its own slots under LB + LT and RB + RT (forms, pets): we draw nothing in their place
+        if not InCombatLockdown() then
+            for _, name in ipairs({ "LeftClassAction", "RightClassAction", "LeftInputPrompt", "RightInputPrompt" }) do
+                local part = unit[name]
+                if part and part.SetIgnoreParentAlpha and not kept[part] then
+                    kept[part] = true
+                    part:SetIgnoreParentAlpha(true)
+                end
+            end
+        end
         local tracker = unit.PageTracker
         if tracker and tracker ~= lastTracker then
             lastTracker = tracker
@@ -351,6 +391,17 @@ function Pad.Create()
                     UI.Bars.ShowCooldown(b, slot)
                 end
                 dress(b, slot, recheck)
+            end
+        end
+        for _, set in ipairs(others) do
+            set.root:SetAlpha(set.base == layer and 0.3 or 1) -- the held one is on the bar itself
+            for i, b in ipairs(set.buttons) do
+                local slot = slotOf(set.base + i)
+                UI.Bars.ShowSlot(b, slot)
+                if doCd or b.lastSlot ~= slot then
+                    b.lastSlot = slot
+                    UI.Bars.ShowCooldown(b, slot)
+                end
             end
         end
     end)

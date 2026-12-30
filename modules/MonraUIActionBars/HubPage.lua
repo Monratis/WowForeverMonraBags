@@ -38,6 +38,10 @@ UI.PadSettings(function(api, page, layout)
     layout:AddInitializer(api.CreateSettingsListSectionHeaderInitializer("Action bars"))
     C.check("pad", "Gamepad cross bar", function() return UI.DB().pad and true or false end,
         function(on) UI.Command("pad " .. (on and "on" or "off")) end, "Takes a reload.")
+    C.check("padAll", "Show every layer of the gamepad bar",
+        function() return UI.DB().padAll and true or false end,
+        function(on) UI.DB().padAll = on and true or false end,
+        "Small copies of the LT, RT and LT + RT layers above the bar. Takes a reload.")
     layout:AddInitializer(api.CreateSettingsButtonInitializer("Keyboard skills to the gamepad", "Open", function()
         if not UI.PadCopy then return end
         if MonraHub.frame then MonraHub.frame:Hide() end

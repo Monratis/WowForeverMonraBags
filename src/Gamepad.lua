@@ -39,8 +39,24 @@ local faded = {}
 local held, wait
 local resume = false -- a window opened by itself went for a fight and comes back after it
 
+-- The game's open bags: the combined frame, or with separate bags any of the single ones.
+local function StockFrames()
+    local list = { _G.ContainerFrameCombinedBags }
+    for i = 1, 13 do list[#list + 1] = _G["ContainerFrame" .. i] end
+    return list
+end
+
 local function GameBags()
+    for _, frame in pairs(StockFrames()) do
+        if frame:IsShown() then return frame end
+    end
     return _G.ContainerFrameCombinedBags
+end
+
+local function FadeGameBags(fade)
+    for _, frame in pairs(StockFrames()) do
+        if frame:IsShown() then fade(frame) end
+    end
 end
 
 local function Wanted()
@@ -259,7 +275,19 @@ local function Bind()
     local typing = BagWindow.SearchHasFocus()
     -- pin, junk and the other marking modes: the item buttons mark instead of picking up or using
     local marking = ns.Select.IsActive()
-    local key = (typing and "t" or "") .. (item or "") .. (holding and "+" or "") .. (besides and ">" or "") .. (menu:IsShown() and "m" or "")
+    -- what the right stick takes apart here, and whether the menu stands on that line
+    local disenchant, onLine
+    if item and not marking and ns.Disenchant then
+        local bag, slot = ItemSlot(focused)
+        local line = menu:IsShown() and menu.actions and menu.actions[menuAt]
+        -- a blue or an epic is aimed at only while the menu stands on its own line
+        if (line and line.secure) or ns.Disenchant.Quick(bag, slot) then
+            disenchant = ns.Disenchant.PadButton(bag, slot)
+            onLine = disenchant and line and line.secure
+        end
+    end
+    local key = (disenchant and "d" .. tostring(C_Container.GetContainerItemID(ItemSlot(focused))) or "")
+        .. (onLine and "!" or "") .. (typing and "t" or "") .. (item or "") .. (holding and "+" or "") .. (besides and ">" or "") .. (menu:IsShown() and "m" or "")
         .. (ShownExtra() and "x" or "") .. (Bank() and "b" or "") .. (InGuildBank(focused) and "g" or "") .. (marking and "s" or "")
     if key == bound then return end
     bound = key
@@ -277,6 +305,10 @@ local function Bind()
     SetOverrideBinding(owner, true, "PADLSHOULDER", ClickOf("MonraBagPadPrevious"))
     SetOverrideBinding(owner, true, "PADRSHOULDER", ClickOf("MonraBagPadNext"))
     SetOverrideBinding(owner, true, "PADBACK", ClickOf("MonraBagPadSearch"))
+    if disenchant and ns.Disenchant.Quick(ItemSlot(focused)) then
+        SetOverrideBinding(owner, true, "PADRSTICK", ClickOf(disenchant))
+    end
+    if onLine then SetOverrideBinding(owner, true, "PAD1", ClickOf(disenchant)) end
     if typing then
         SetOverrideBinding(owner, true, "PAD1", ClickOf("MonraBagPadSearch"))
         SetOverrideBinding(owner, true, "PAD2", ClickOf("MonraBagPadSearch"))
@@ -307,6 +339,9 @@ local function ShowTooltip()
         if bag and C_Container.GetContainerItemID(bag, slot) then
             GameTooltip:SetOwner(focused, "ANCHOR_LEFT")
             GameTooltip:SetBagItem(bag, slot)
+            if ns.Disenchant and ns.Disenchant.Quick(bag, slot) then
+                GameTooltip:AddLine(L("dis_pad"), 0.64, 0.6, 1)
+            end
             GameTooltip:Show()
             shownTip = "item:" .. bag .. ":" .. slot .. ":" .. C_Container.GetContainerItemID(bag, slot)
         end
@@ -357,6 +392,12 @@ local function Actions(bag, slot, info)
     end
     local widget = focused
     Add(L("pad_pin"), function() ns.Slots.TogglePinOf(widget) end)
+    -- never the first line: a second A must not take an item apart by itself
+    if ns.Disenchant and ns.Disenchant.Can(bag, slot) then
+        -- A is bound to the secure button while the menu stands on this line: nothing to run here
+        Add(L("dis_label"), function() end)
+        list[#list].secure = true
+    end
     if (info.stackCount or 1) > 1 then
         -- left / right choose how many come off the stack
         local split
@@ -458,6 +499,7 @@ local function OpenMenu()
     menu:Show()
     HideTooltip()
     PaintMenu()
+    bound = nil
     Bind()
 end
 
@@ -495,6 +537,7 @@ local function MoveMenu(direction)
     menuAt = (menuAt - 1 + step) % #menu.actions + 1
     menu.asking = nil
     PaintMenu()
+    Bind()
 end
 
 -- LB / RB: the first item of the section above or below the one stood in.
@@ -639,7 +682,7 @@ local function Activate()
     closed = false
     away, besides = false, BesideAWindow()
     -- the game's bags stay open underneath, unseen, with their cursor
-    Fade(GameBags())
+    FadeGameBags(Fade)
     Fade(_G.SmartNavigation)
     if not hints then
         hints = CreateFrame("Frame", nil, frame)
@@ -700,6 +743,7 @@ local function Check()
                 besides = now
                 StepAway(now)
             end
+            FadeGameBags(Fade) -- one opened since
             Refresh()
         else
             Deactivate()
@@ -788,6 +832,12 @@ MakeButton("MonraBagPadCancel", function()
     end
 end)
 MakeButton("MonraBagPadNothing", function() end)
+if ns.Disenchant then
+    ns.Disenchant.OnPadDone = function()
+        CloseMenu()
+        Bind()
+    end
+end
 
 marker = CreateFrame("Frame", nil, UIParent)
 marker:Hide()

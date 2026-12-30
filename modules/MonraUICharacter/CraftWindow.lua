@@ -741,28 +741,117 @@ local function enchants(id)
         and kind ~= nil and kind == Enum.TradeskillRecipeType.Enchant
 end
 
-local function pickEnchantTarget(anchor, id)
+-- The other player's item in the trade window's "will not be traded" slot.
+local TRADE_SLOT = 7
+local function tradeItem()
+    if not (TradeFrame and TradeFrame:IsShown() and GetTradeTargetItemLink) then return nil end
+    local link = GetTradeTargetItemLink(TRADE_SLOT)
+    if UI.Secret(link) then return nil end
+    return link
+end
+
+-- an enchant for someone else's item is cast first and then given its target, as in the game's own window
+local function enchantTrade(id)
+    C_TradeSkillUI.CraftRecipe(id, 1)
+    if SpellIsTargeting and SpellIsTargeting() then
+        ClickTargetTradeButton(TRADE_SLOT)
+    else
+        Kit.Say("The enchant did not ask for a target. Cast it from the game's own profession window.")
+    end
+end
+
+-- our own list: the controller walks it, which it cannot be relied on to do in a context menu
+local picker
+local PICK_ROWS = 14
+local function openPicker(entries, at)
+    if not picker then
+        picker = Kit.Small({
+            name = "MonraEnchantPick", width = 320,
+            prompts = { { key = "PAD1", label = "Enchant" }, { key = "PAD2", label = "Close" } },
+            dress = function(window)
+                local back = window:CreateTexture(nil, "BACKGROUND")
+                back:SetAllPoints()
+                back:SetColorTexture(0.05, 0.045, 0.038, 0.97)
+                UI.Border(window)
+                window.title = UI.Font(window, 14, "CENTER")
+                window.title:SetPoint("TOP", 0, -10)
+                window.title:SetText("Enchant")
+                window.rows = {}
+            end,
+        })
+        picker:SetFrameStrata("DIALOG")
+        picker:SetPoint("CENTER")
+    end
+    -- more than fit: the last row turns to the next lot
+    if #entries > PICK_ROWS then
+        local all, from = entries, at or 1
+        entries = {}
+        for i = from, math.min(from + PICK_ROWS - 2, #all) do entries[#entries + 1] = all[i] end
+        local after = from + PICK_ROWS - 1
+        entries[#entries + 1] = { label = "|cffffd100More...|r",
+            run = function() openPicker(all, after <= #all and after or 1) end }
+    end
+    local count = #entries
+    for i = 1, math.max(count, #picker.rows) do
+        local row = picker.rows[i]
+        if not row then
+            row = CreateFrame("Button", nil, picker)
+            row:SetSize(300, 24)
+            row:SetPoint("TOPLEFT", 10, -32 - (i - 1) * 26)
+            UI.Skin.Button(row, "gold")
+            row.words = UI.Font(row, 12, "CENTER")
+            row.words:SetPoint("CENTER")
+            row:SetScript("OnClick", function(self)
+                picker:Hide()
+                self.run()
+            end)
+            picker.rows[i] = row
+        end
+        local entry = i <= count and entries[i]
+        row:SetShown(entry and true or false)
+        if entry then
+            row.words:SetText(entry.label)
+            row.run = entry.run
+        end
+    end
+    picker:SetHeight(42 + count * 26)
+    picker:Show()
+end
+
+local function pickEnchantTarget(id)
     local targets = {}
     for _, guid in ipairs(C_TradeSkillUI.GetEnchantItems(id) or {}) do
         local location = C_Item.GetItemLocation(guid)
         local link = location and C_Item.GetItemLink(location)
-        if not UI.Secret(link) and link then targets[#targets + 1] = { location = location, link = link } end
-    end
-    if #targets == 0 then return Kit.Say("Nothing in your bags or on you can take this enchant.") end
-    if not (MenuUtil and MenuUtil.CreateContextMenu) then return end
-    MenuUtil.CreateContextMenu(anchor, function(_, root)
-        root:CreateTitle("Enchant")
-        for _, target in ipairs(targets) do
-            local worn = target.location.IsEquipmentSlot and target.location:IsEquipmentSlot()
-            root:CreateButton(target.link .. (worn and "  |cff888888(worn)|r" or ""), function()
-                C_TradeSkillUI.CraftEnchant(id, 1, {}, target.location)
-            end)
+        if not UI.Secret(link) and link then
+            targets[#targets + 1] = { guid = guid, location = location, link = link }
         end
-    end)
+    end
+    local entries = {}
+    local theirs = tradeItem()
+    if theirs then
+        entries[1] = { label = "|cffffd100Trade:|r " .. theirs, run = function() enchantTrade(id) end }
+    end
+    for _, target in ipairs(targets) do
+        local worn = target.location.IsEquipmentSlot and target.location:IsEquipmentSlot()
+        entries[#entries + 1] = {
+            label = target.link .. (worn and "  |cff888888(worn)|r" or ""),
+            run = function()
+                -- looked up again: the bags may have changed while the list stood open
+                local now = C_Item.GetItemLocation(target.guid)
+                if not now then return Kit.Say("That item is no longer there.") end
+                C_TradeSkillUI.CraftEnchant(id, 1, {}, now)
+            end,
+        }
+    end
+    if #entries == 0 then
+        return Kit.Say("Nothing in your bags, on you or in the trade window can take this enchant.")
+    end
+    openPicker(entries)
 end
 
 local function create(anchor, id, count)
-    if enchants(id) then return pickEnchantTarget(anchor, id) end
+    if enchants(id) then return pickEnchantTarget(id) end
     C_TradeSkillUI.CraftRecipe(id, count)
 end
 
@@ -1118,7 +1207,14 @@ UI.Module("skinchar", function()
         local profName = safeStr(info.professionName, "Professions")
         local lvl = math.floor(safeNum(info.skillLevel, 0))
         local maxLvl = math.floor(safeNum(info.maxSkillLevel, 0))
-        return profName ~= "" and profName or "Professions", ("Skill %d / %d"):format(lvl, maxLvl)
+        local under = ("Skill %d / %d"):format(lvl, maxLvl)
+        -- where the enchanter is told how to disenchant with our bags
+        local enchanting = info.professionID == 333 or info.parentProfessionID == 333
+        if enchanting and IsPlayerSpell and IsPlayerSpell(13262) then
+            under = under .. "   |cffb48cffDisenchant: Alt + click an item in your bags. Controller: right stick "
+                .. "(green items), or Y.|r"
+        end
+        return profName ~= "" and profName or "Professions", under
     end })
 
     if ShowProfessionsFrame and C_TradeSkillUI then

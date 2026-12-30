@@ -875,10 +875,18 @@ function Chat.Bounds()
     if follow then follow() end
 end
 
+-- Made as the file loads: the game's Edit Mode keeps the chat anchored to it by name and lays it out before our
+-- modules start. Until then it stands where the chat does by default.
+local anchor = CreateFrame("Frame", "MonraUI_ChatBlock", UIParent)
+anchor:SetSize(430, 190)
+anchor:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", 30, 40)
+
+local made
 local function movable()
     local chat = _G.ChatFrame1
-    if not chat or _G.MonraUI_ChatBlock then return end
-    local block = CreateFrame("Frame", "MonraUI_ChatBlock", UIParent)
+    if not chat or made then return end
+    made = true
+    local block = anchor
     block:SetClampedToScreen(true)
     local home, busy -- the game's own points, to go back to on a reset
 
@@ -927,6 +935,12 @@ local function movable()
                 end
                 local x, y = chat:GetCenter()
                 if x then
+                    -- still hung on the block by the game's saved layout: let go, or each would follow the other
+                    local _, on = chat:GetPoint(1)
+                    if on == block then
+                        chat:ClearAllPoints()
+                        chat:SetPoint("CENTER", UIParent, "BOTTOMLEFT", x, y)
+                    end
                     local bx, by = (x - dx) * k, (y - dy) * k
                     local p, rel, rp, ox, oy = block:GetPoint(1)
                     if not (block:GetNumPoints() == 1 and p == "CENTER" and rel == UIParent and rp == "BOTTOMLEFT"

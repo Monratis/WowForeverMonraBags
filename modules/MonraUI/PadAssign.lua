@@ -20,6 +20,7 @@ local LAYERS = {
 local SLOT = 66
 local PAGES = 3
 local LINGER = 1.5 -- seconds the result stays on screen
+local HOLD_B = 0.6 -- seconds B is held to take the spell instead of closing
 
 local panel
 local held = {}
@@ -27,18 +28,39 @@ local bareDriver, bareButtons, barePending
 local bareEvents
 
 -- Restricted state driver: bare X/Y/B/A (no trigger) bind only in combat so menus, jump and cancel stay intact.
-local STATE_SNIPPET = [=[
+-- A button with nothing in the current form is left to the game.
+local BIND_SNIPPET = [=[
     self:ClearBindings()
-    if newstate == "combat" then
+    if self:GetAttribute("state-combat") == "combat" then
         for i = 5, 8 do
             local key = self:GetAttribute("key" .. i)
-            local btn = self:GetAttribute("btn" .. i)
-            if key and btn then
-                self:SetBindingClick(true, key, btn, "LeftButton")
+            local btn = self:GetFrameRef("b" .. i)
+            if key and btn and btn:GetAttribute("type") then
+                self:SetBindingClick(true, key, btn:GetName(), "LeftButton")
             end
         end
     end
 ]=]
+
+-- A form may have its own four: the buttons are rewritten as it changes, which works in a fight too.
+local FORM_SNIPPET = [=[
+    local form = tonumber(newstate) or 0
+    for i = 5, 8 do
+        local btn = self:GetFrameRef("b" .. i)
+        if btn then
+            local k = self:GetAttribute("t" .. form .. "-" .. i) and form or 0
+            local kind = self:GetAttribute("t" .. k .. "-" .. i)
+            local value = self:GetAttribute("v" .. k .. "-" .. i)
+            btn:SetAttribute("type", kind)
+            btn:SetAttribute("spell", kind == "spell" and value or nil)
+            btn:SetAttribute("item", kind == "item" and value or nil)
+            btn:SetAttribute("macro", kind == "macro" and value or nil)
+            btn:SetAttribute("monra-mo", self:GetAttribute("m" .. k .. "-" .. i))
+        end
+    end
+]=]
+local FORMS = 6
+local FORM_DRIVER = "[form:1] 1; [form:2] 2; [form:3] 3; [form:4] 4; [form:5] 5; [form:6] 6; 0"
 
 -- Vehicles, possess bars, pet battles, and override bars keep bare X/Y/B/A so those UIs stay playable.
 local BARE_MODES = {
@@ -85,6 +107,27 @@ local function bareStore()
     local db = UI.DB()
     db.padBare = db.padBare or {}
     return db.padBare
+end
+
+-- The stance or shape the player is in, 0 in none.
+function Assign.Form()
+    local form = GetShapeshiftForm and GetShapeshiftForm()
+    if not form or (UI.Secret and UI.Secret(form)) or form < 0 or form > FORMS then return 0 end
+    return form
+end
+
+-- What a form has of its own (the store is shared by characters, and forms are numbered per class).
+local function formStore(form, create)
+    if not (form and form > 0 and UI.DB) then return nil end
+    local db = UI.DB()
+    local class
+    if UnitClass then class = select(2, UnitClass("player")) end
+    local key = tostring(class) .. "-" .. form
+    if create then
+        db.padBareForm = db.padBareForm or {}
+        db.padBareForm[key] = db.padBareForm[key] or {}
+    end
+    return db.padBareForm and db.padBareForm[key]
 end
 
 function Assign.BareMode()
@@ -145,12 +188,24 @@ function Assign.BareKey(id)
     return Assign.IsBare(id) and KEYS[id] or nil
 end
 
-function Assign.GetBare(id)
+local function valid(entry)
+    return type(entry) == "table" and entry.kind and entry.id and entry or nil
+end
+
+-- What the button casts in a form (the current one when none is named): the form's own, else the common one.
+function Assign.GetBare(id, form)
     if not Assign.IsBare(id) then return nil end
+    local own = formStore(form or Assign.Form())
+    local entry = own and valid(own[id])
+    if entry then return entry end
     local store = bareStore()
-    local entry = store and store[id]
-    if type(entry) == "table" and entry.kind and entry.id then return entry end
-    return nil
+    return store and valid(store[id])
+end
+
+-- true when the current form has its own entry there
+function Assign.BareIsOwn(id)
+    local own = formStore(Assign.Form())
+    return own ~= nil and valid(own[id]) ~= nil
 end
 
 function Assign.BareIcon(id)
@@ -222,14 +277,17 @@ function Assign.ApplyBare()
     local active = Assign.Available() and (not MonraGamepad or not MonraGamepad.IsGamepadStyle
         or MonraGamepad.IsGamepadStyle())
     local hasAny = false
-    for i = 5, 8 do
-        if Assign.GetBare(i) then hasAny = true break end
+    for form = 0, FORMS do
+        for i = 5, 8 do
+            if Assign.GetBare(i, form) then hasAny = true end
+        end
     end
     if not bareDriver and (not active or not hasAny) then return true end
 
     if not bareDriver then
         bareDriver = CreateFrame("Frame", "MonraUIPadBareDriver", UIParent, "SecureHandlerStateTemplate")
-        bareDriver:SetAttribute("_onstate-combat", STATE_SNIPPET)
+        bareDriver:SetAttribute("_onstate-combat", BIND_SNIPPET)
+        bareDriver:SetAttribute("_onstate-form", FORM_SNIPPET .. BIND_SNIPPET)
         bareButtons = {}
         for i = 5, 8 do
             local b = CreateFrame("Button", "MonraUIPadBareBtn" .. i, UIParent, "SecureActionButtonTemplate")
@@ -241,58 +299,60 @@ function Assign.ApplyBare()
                 pcall(_G.SecureHandlerWrapScript, b, "OnClick", bareDriver, MOUSEOVER_SNIPPET)
             end
             bareButtons[i] = b
+            if SecureHandlerSetFrameRef then SecureHandlerSetFrameRef(bareDriver, "b" .. i, b) end
         end
     end
 
+    -- every form's choice goes on the driver; the buttons get the current one
+    local mod = type(_G.GetModifiedClick) == "function" and _G.GetModifiedClick("MOUSEOVERCAST") or nil
+    local anyUnit = (mod == nil or mod == "NONE") or nil
+    local current = Assign.Form()
     for i = 5, 8 do
         local b = bareButtons[i]
-        b:SetAttribute("type", nil)
-        b:SetAttribute("spell", nil)
-        b:SetAttribute("item", nil)
-        b:SetAttribute("macro", nil)
-        b:SetAttribute("monra-mo", nil)
-        b:SetAttribute("monra-mo-any", nil)
         b:SetAttribute("unit", nil)
-        local entry = active and Assign.GetBare(i) or nil
-        if entry then
-            local moKind = nil
-            if entry.kind == "spell" then
-                b:SetAttribute("type", "spell")
-                b:SetAttribute("spell", entry.id)
-                moKind = mouseoverKind("spell", entry.id)
-            elseif entry.kind == "item" then
-                b:SetAttribute("type", "item")
-                b:SetAttribute("item", "item:" .. entry.id)
-                moKind = mouseoverKind("item", entry.id)
-            elseif entry.kind == "macro" then
-                b:SetAttribute("type", "macro")
-                b:SetAttribute("macro", entry.id)
+        b:SetAttribute("monra-mo-any", anyUnit)
+        local bound = false
+        for form = 0, FORMS do
+            local entry = active and Assign.GetBare(i, form) or nil
+            local kind, value = entry and entry.kind, entry and entry.id
+            if kind == "item" then value = "item:" .. value end
+            bound = bound or entry ~= nil
+            bareDriver:SetAttribute("t" .. form .. "-" .. i, kind)
+            bareDriver:SetAttribute("v" .. form .. "-" .. i, value)
+            bareDriver:SetAttribute("m" .. form .. "-" .. i, entry and mouseoverKind(kind, entry.id))
+            if form == current then
+                b:SetAttribute("type", kind)
+                b:SetAttribute("spell", kind == "spell" and value or nil)
+                b:SetAttribute("item", kind == "item" and value or nil)
+                b:SetAttribute("macro", kind == "macro" and value or nil)
+                b:SetAttribute("monra-mo", entry and mouseoverKind(kind, entry.id))
             end
-            b:SetAttribute("monra-mo", moKind)
-            local mod = type(_G.GetModifiedClick) == "function" and _G.GetModifiedClick("MOUSEOVERCAST") or nil
-            b:SetAttribute("monra-mo-any", (mod == nil or mod == "NONE") or nil)
-            bareDriver:SetAttribute("key" .. i, KEYS[i])
-            bareDriver:SetAttribute("btn" .. i, b:GetName())
-        else
-            bareDriver:SetAttribute("key" .. i, nil)
-            bareDriver:SetAttribute("btn" .. i, nil)
         end
+        bareDriver:SetAttribute("key" .. i, bound and KEYS[i] or nil)
+        bareDriver:SetAttribute("btn" .. i, bound and b:GetName() or nil)
     end
 
     if ClearOverrideBindings then ClearOverrideBindings(bareDriver) end
     -- the driver sets the state only when it changes: forget it, or the cleared buttons are never bound again
     bareDriver:SetAttribute("state-combat", nil)
+    bareDriver:SetAttribute("state-form", nil)
     if active and hasAny then
+        RegisterStateDriver(bareDriver, "form", FORM_DRIVER)
         RegisterStateDriver(bareDriver, "combat", Assign.BareDriver())
     elseif UnregisterStateDriver then
+        UnregisterStateDriver(bareDriver, "form")
         UnregisterStateDriver(bareDriver, "combat")
     end
     return true
 end
 
-function Assign.SetBare(id, entry)
+-- In a form the choice is that form's own; taking away removes the form's own first. scope: a form to write to,
+-- 0 for the common four; nil picks by the form the player is in.
+function Assign.SetBare(id, entry, scope)
     if not Assign.IsBare(id) then return false end
-    local store = bareStore()
+    local form = scope or Assign.Form()
+    if not scope and not entry and not Assign.BareIsOwn(id) then form = 0 end
+    local store = form > 0 and formStore(form, true) or bareStore()
     if not store then return false end
     store[id] = entry or nil
     Assign.ApplyBare()
@@ -425,14 +485,16 @@ local function paint()
         chip.text:SetAlpha(on and 1 or 0.45)
     end
     if placed then
-        local suffix = Assign.IsBare(placed.id) and (" (" .. bareNoteText():lower() .. ")") or ""
+        local suffix = Assign.IsBare(placed.id)
+            and (" (" .. (Assign.BareIsOwn(placed.id) and "this form only; " or "")
+                .. bareNoteText():lower() .. "; otherwise the button does what it did)") or ""
         panel.status:SetText("Done:  " .. pressOf(placed.id) .. "  casts " .. panel.name .. suffix)
     elseif base > 0 then
         panel.status:SetText("Now press the button for " .. panel.name)
     else
         panel.status:SetText("Hold " .. glyph("PADLTRIGGER", 26) .. " / " .. glyph("PADRTRIGGER", 26)
             .. " or press D-pad / " .. glyph("PAD3", 24) .. " " .. glyph("PAD4", 24) .. " " .. glyph("PAD1", 24)
-            .. " (" .. bareNoteText():lower() .. "; click " .. glyph("PAD2", 24) .. ")")
+            .. " (" .. bareNoteText():lower() .. "; hold " .. glyph("PAD2", 24) .. ")")
     end
     panel.pageText:SetText(("%s  Page %d of %d  %s"):format(glyph("PADLSHOULDER", 22), panel.page, PAGES,
         glyph("PADRSHOULDER", 22)))
@@ -512,8 +574,14 @@ local function down(self, key)
     elseif button and base then
         assign(base + button)
     elseif key == "PAD2" then
-        -- bare B stays Close so the panel can always be left with the pad; click B or use PadArrange to bind it
-        self:Hide()
+        -- bare B: a tap closes, so the panel can always be left with the pad; held, it takes the spell
+        local turnNo = self.turnNo + 1
+        self.turnNo, self.holdingB = turnNo, turnNo
+        C_Timer.After(HOLD_B, function()
+            if self.holdingB ~= turnNo or self.turnNo ~= turnNo or not self:IsShown() then return end
+            self.holdingB = nil
+            assign(7)
+        end)
     elseif button then
         -- D-pad alone (1-4) uses Blizzard's bar; X/Y/A alone (5, 6, 8) use combat-only override slots
         assign(button)
@@ -523,7 +591,14 @@ local function down(self, key)
     if not InCombatLockdown() then self:SetPropagateKeyboardInput(not used) end
 end
 
-local function up(_, key)
+local function up(self, key)
+    if key == "PAD2" and self.holdingB then
+        -- let go early: a tap, unless something else was done with the panel meanwhile
+        local tapped = self.holdingB == self.turnNo
+        self.holdingB = nil
+        if tapped then self:Hide() end
+        return
+    end
     if held[key] then
         held[key] = nil
         paint()
@@ -631,6 +706,7 @@ local function build()
     f:SetScript("OnEvent", f.Hide)
     f:SetScript("OnHide", function(self)
         self.turnNo = self.turnNo + 1
+        self.holdingB = nil
         wipe(held)
     end)
     tinsert(UISpecialFrames, "MonraUIPadAssign")

@@ -579,6 +579,7 @@ local function SkinBlizzardItemButton(btn)
         ShowUnpin(self)
         local meta = _meta[self]
         if not meta or meta.isReadOnly or meta.bag == nil or meta.slot == nil then return end
+        if ns.Disenchant then ns.Disenchant.Hover(self, meta.bag, meta.slot) end
         if C_NewItems and C_NewItems.IsNewItem and C_NewItems.RemoveNewItem and C_NewItems.IsNewItem(meta.bag, meta.slot) then
             C_NewItems.RemoveNewItem(meta.bag, meta.slot)
         end

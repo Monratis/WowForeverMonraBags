@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.2.1.113
+
+- Disenchant: hold Alt over an item in the bags and click it. With a controller: the right stick on a green item, or Y and then Disenchant. The enchanting window says so.
+- Enchanting: the list of targets is a window the controller can walk, and it offers the other player's item in the trade window.
+- Controller: the game's LB + LT and RB + RT slots (forms, pets) are shown again with our gamepad bar.
+- Controller: the X, Y, B and A buttons can hold different spells in each form; hold B to put a spell on B.
+- Controller: new setting "Show every layer of the gamepad bar".
+- Controller: the bags take over with separate (not combined) bags too.
+- Mail: the Inbox and Send Mail tabs take clicks, and (with the mouse) an open letter no longer lies over the page being written.
+- Minimap: a map left in the game's corner stands right in the corner.
+- Fixed Lua errors: the chat block missing when the game lays out its Edit Mode, and "Invalid relative frame handle" when picking a unit with a controller.
+- Nameplates: the chat says when something else draws a second nameplate over ours.
+- Restart the game after this update: it adds new files. Update Monra Libraries too.
+
 ## 0.2.1.112
 
 - Healer: Holy Shock shows its healing numbers.

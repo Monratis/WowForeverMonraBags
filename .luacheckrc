@@ -340,7 +340,7 @@ files["modules"] = {
         "SendMailNameEditBox", "SendMailSendMoneyButton", "SendMailSubjectEditBox", "SetCVar",
         "SetChatColorNameByClass", "SetCurrentTitle", "SetLootThreshold", "SetOverrideBinding",
         "SetOverrideBindingClick", "SetPortraitTexture", "SetPortraitToTexture", "SetRaidSubgroup",
-        "SetRaidTargetIconTexture", "SetSavedInstanceExtend", "SocialUIFrame", "SpellIsTargeting",
+        "SetRaidTargetIconTexture", "SetSavedInstanceExtend", "SocialUIFrame", "SpellIsTargeting", "GetTradeTargetItemLink", "ClickTargetTradeButton", "IsPlayerSpell",
         "StaticPopup_ForEachShownDialog", "SwapRaidSubgroup", "TEXTURE_ITEM_QUEST_BANG", "TRIVIAL_DIFFICULTY_COLOR",
         "TSM_API", "TakeInboxItem", "TakeInboxMoney", "TakeTaxiNode", "TaxiGetNodeSlot", "TaxiNodeCost",
         "TaxiNodeGetType", "ToggleChannelFrame", "ToggleFriendsFrame", "ToggleGroupFinderFrame", "ToggleGuildFrame",

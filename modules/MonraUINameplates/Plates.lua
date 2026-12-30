@@ -873,6 +873,7 @@ function Plates.Removed(unit)
     f:Hide()
     f.hover:Hide()
     hideGame(f.base.UnitFrame, false)
+    if Plates.GiveBack then Plates.GiveBack(f.base.UnitFrame) end
 end
 
 function Plates.Added(unit)
@@ -900,6 +901,12 @@ function Plates.Added(unit)
     if widgets and widgets.SetIgnoreParentAlpha then widgets:SetIgnoreParentAlpha(true) end
     f:Show()
     updateAll(f)
+    if Plates.Watch then Plates.Watch(unit) end
+end
+
+-- our frame on a unit's plate, while it has one
+function Plates.Of(unit)
+    return live[unit]
 end
 
 -- only the light's colour: the game's colour picker reports every move of the mouse

@@ -697,10 +697,27 @@ local function paintMap(map)
     refreshArt()
 end
 
+-- The game's cluster keeps room for the header art we hide, so a map left in its corner stands well off the
+-- screen's edges: it is moved into the corner. A cluster the player has taken elsewhere is left alone.
+local NEAR, EDGE = 90, 4
+local function corner(map)
+    local cluster = _G.MinimapCluster
+    if openMapLoaded() or not (cluster and cluster.GetRight) or InCombatLockdown() then return end
+    local right, top, scale = cluster:GetRight(), cluster:GetTop(), cluster:GetEffectiveScale()
+    local wide, high, own = UIParent:GetRight(), UIParent:GetTop(), UIParent:GetEffectiveScale()
+    if not (right and top and wide and high) or UI.Secret(right) or UI.Secret(top) then return end
+    if wide * own - right * scale > NEAR or high * own - top * scale > NEAR then return end
+    local point, to, _, x, y = map:GetPoint(1)
+    if map:GetNumPoints() == 1 and point == "TOPRIGHT" and to == UIParent and x == -EDGE and y == -EDGE then return end
+    map:ClearAllPoints()
+    map:SetPoint("TOPRIGHT", UIParent, "TOPRIGHT", -EDGE, -EDGE)
+end
+
 -- Skin.lua calls dress() every SLOW_EVERY (1 s), so no second ticker is needed here.
 local function dress(frame)
     if not frame then return end
     paintMap(frame)
+    corner(frame)
     if not tray then createTray(frame) end
     seatPieces(frame)
     gather(frame)

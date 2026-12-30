@@ -244,17 +244,36 @@ local function paintTab(tab)
     end
 end
 
+-- the pages of the window lie over the tabs and would take their clicks
+local function liftTabs()
+    local frame = _G.MailFrame
+    for _, tab in ipairs({ _G.MailFrameTab1, _G.MailFrameTab2 }) do
+        if frame and tab and tab:GetFrameLevel() < frame:GetFrameLevel() + 20 then
+            tab:SetFrameLevel(frame:GetFrameLevel() + 20)
+        end
+    end
+end
+
 local function paintTabs()
+    liftTabs()
     paintTab(_G.MailFrameTab1)
     paintTab(_G.MailFrameTab2)
 end
 
 local seatLetter -- below, with the layout
 
+-- a letter left open would lie over the page being written. (Kit.Dismiss, never HideUIPanel: that taints the game's
+-- panels. With the controller the game's windows are its own to close.)
+local function closeLetterOnSend()
+    local page, open = _G.SendMailFrame, _G.OpenMailFrame
+    if page and open and page:IsShown() and open:IsShown() and not InCombatLockdown() then UI.Kit.Dismiss(open) end
+end
+
 local daysText -- how long the open letter still stays, on the sender's line
 
 -- the card of the letter being read is lit, an unread one carries a gold bar; the open letter's days are written
 local function markRows()
+    closeLetterOnSend()
     seatLetter()
     paintTabs()
     local open = _G.OpenMailFrame and OpenMailFrame:IsShown() and _G.InboxFrame and InboxFrame.openMailID or 0
@@ -514,6 +533,8 @@ local function build()
                 markRows()
             end)
         end
+        -- Send Mail, and Reply, which goes through it: in the same frame
+        if _G.MailFrameTab_OnClick then hooksecurefunc("MailFrameTab_OnClick", closeLetterOnSend) end
     end)
 end
 

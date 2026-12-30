@@ -169,13 +169,16 @@ local snippetEnv = {
         GetAttribute = function(_, k) return driver.attrs[k] end,
         ClearBindings = function() clears = clears + 1; bound = {} end,
         SetBindingClick = function(_, prio, key, btn, mouse) bound[key] = { prio = prio, btn = btn, mouse = mouse } end,
+        GetFrameRef = function(_, ref) return named["MonraUIPadBareBtn" .. ref:sub(2)] end,
     },
     newstate = "combat",
 }
+driver.attrs["state-combat"] = "combat" -- the game writes it before the snippet runs
 assert(load(driver.attrs["_onstate-combat"], "snippet", "t", snippetEnv))()
 check(bound.PAD1 and bound.PAD1.prio == true and bound.PAD1.btn == "MonraUIPadBareBtn8" and bound.PAD1.mouse == "LeftButton",
     "snippet binds bare PAD1 in combat")
 snippetEnv.newstate = "nocombat"
+driver.attrs["state-combat"] = "nocombat"
 assert(load(driver.attrs["_onstate-combat"], "snippet", "t", snippetEnv))()
 check(next(bound) == nil and clears == 2, "snippet clears bindings out of combat")
 
@@ -187,10 +190,18 @@ open()
 press("PAD4")
 check(db.padBare[6] and db.padBare[6].id == 133, "bare Y stores spell in padBare[6]")
 
--- Bare B (PAD2) still closes the panel; clicking cell 7 binds B, right-clicking clears it
+-- A tap of B (PAD2) closes the panel, holding it takes the spell; clicking cell 7 binds B too, right-click clears
 open()
 press("PAD2")
-check(not panel.shown and db.padBare[7] == nil, "bare B still closes PadAssign")
+panel.scripts.OnGamePadButtonUp(panel, "PAD2")
+check(not panel.shown and db.padBare[7] == nil, "a tap of bare B still closes PadAssign")
+open()
+press("PAD2")
+_G.padTimer()
+check(db.padBare[7] and db.padBare[7].id == 133, "holding bare B stores spell in padBare[7]")
+panel.scripts.OnGamePadButtonUp(panel, "PAD2")
+check(panel.shown, "letting go after a hold does not close at once")
+db.padBare[7] = nil
 open()
 panelCells[7].scripts.OnClick(panelCells[7], "LeftButton")
 check(db.padBare[7] and db.padBare[7].id == 133, "clicking B cell stores spell in padBare[7]")
@@ -225,6 +236,7 @@ open()
 press("PADFORWARD")
 check(panel.propagate == true, "Start stays the game's")
 press("PAD2")
+release("PAD2")
 check(not panel.shown and panel.propagate == false, "B closes and is kept")
 
 -- never in a fight

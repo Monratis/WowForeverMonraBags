@@ -3,7 +3,7 @@
 ## Category: Monra Addons
 ## Group: MonraUI
 ## Notes: Nameplates with threat colours, cast bars, your debuffs and quest progress.
-## Version: 0.2.1.112
+## Version: 0.2.1.113
 ## Author: Monratis
 ## X-License: MIT
 ## LoadOnDemand: 1
@@ -11,4 +11,5 @@
 ## IconTexture: Interface/AddOns/MonraUIBags/icon.tga
 
 Plates.lua
+Watch.lua
 HubPage.lua
