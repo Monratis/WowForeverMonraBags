@@ -190,17 +190,17 @@ open()
 press("PAD4")
 check(db.padBare[6] and db.padBare[6].id == 133, "bare Y stores spell in padBare[6]")
 
--- A tap of B (PAD2) closes the panel, holding it takes the spell; clicking cell 7 binds B too, right-click clears
+-- B takes the spell like the other buttons, View leaves without one; clicking cell 7 binds B too, right-click clears
+open()
+press("PADBACK")
+check(not panel.shown and db.padBare[7] == nil and panel.propagate == false, "View closes and is kept")
 open()
 press("PAD2")
-panel.scripts.OnGamePadButtonUp(panel, "PAD2")
-check(not panel.shown and db.padBare[7] == nil, "a tap of bare B still closes PadAssign")
-open()
-press("PAD2")
+check(db.padBare[7] and db.padBare[7].id == 133 and panel.shown, "a tap of bare B stores spell in padBare[7]")
+release("PAD2")
+check(panel.shown, "letting go of B does not close at once")
 _G.padTimer()
-check(db.padBare[7] and db.padBare[7].id == 133, "holding bare B stores spell in padBare[7]")
-panel.scripts.OnGamePadButtonUp(panel, "PAD2")
-check(panel.shown, "letting go after a hold does not close at once")
+check(not panel.shown, "then the panel closes")
 db.padBare[7] = nil
 open()
 panelCells[7].scripts.OnClick(panelCells[7], "LeftButton")
@@ -235,9 +235,8 @@ check(slots[1000 + 28] and slots[1000 + 28].id == 133, "D-pad left alone on page
 open()
 press("PADFORWARD")
 check(panel.propagate == true, "Start stays the game's")
-press("PAD2")
-release("PAD2")
-check(not panel.shown and panel.propagate == false, "B closes and is kept")
+press("PADBACK")
+check(not panel.shown, "View closes")
 
 -- never in a fight
 combat = true

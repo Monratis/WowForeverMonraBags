@@ -96,6 +96,10 @@ local SNIPPET = [=[
     end
 ]=]
 
+-- A redraw asked for by the addon. A Click from addon code would run the snippet insecurely, which the game
+-- refuses; SecureHandlerExecute runs it securely, but passes no button, so it is named here.
+local REDRAW = 'local button, down = "redraw"\n' .. SNIPPET
+
 -- the back buttons other than the one held serve as Shift and Ctrl do with the mouse
 function Selector.DB()
     local db = UI.DB()
@@ -153,7 +157,7 @@ function Selector.PicksChanged()
     if not controller or InCombatLockdown() then return end
     writePicks()
     -- only while the hold button is down is there anything on screen to change
-    if highlight:IsShown() then controller:Click("redraw") end
+    if highlight:IsShown() then SecureHandlerExecute(controller, REDRAW) end
 end
 
 local function create()

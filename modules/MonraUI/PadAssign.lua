@@ -20,7 +20,6 @@ local LAYERS = {
 local SLOT = 66
 local PAGES = 3
 local LINGER = 1.5 -- seconds the result stays on screen
-local HOLD_B = 0.6 -- seconds B is held to take the spell instead of closing
 
 local panel
 local held = {}
@@ -494,7 +493,7 @@ local function paint()
     else
         panel.status:SetText("Hold " .. glyph("PADLTRIGGER", 26) .. " / " .. glyph("PADRTRIGGER", 26)
             .. " or press D-pad / " .. glyph("PAD3", 24) .. " " .. glyph("PAD4", 24) .. " " .. glyph("PAD1", 24)
-            .. " (" .. bareNoteText():lower() .. "; hold " .. glyph("PAD2", 24) .. ")")
+            .. " " .. glyph("PAD2", 24) .. " (" .. bareNoteText():lower() .. ")")
     end
     panel.pageText:SetText(("%s  Page %d of %d  %s"):format(glyph("PADLSHOULDER", 22), panel.page, PAGES,
         glyph("PADRSHOULDER", 22)))
@@ -573,15 +572,9 @@ local function down(self, key)
         turn(key)
     elseif button and base then
         assign(base + button)
-    elseif key == "PAD2" then
-        -- bare B: a tap closes, so the panel can always be left with the pad; held, it takes the spell
-        local turnNo = self.turnNo + 1
-        self.turnNo, self.holdingB = turnNo, turnNo
-        C_Timer.After(HOLD_B, function()
-            if self.holdingB ~= turnNo or self.turnNo ~= turnNo or not self:IsShown() then return end
-            self.holdingB = nil
-            assign(7)
-        end)
+    elseif key == "PADBACK" then
+        -- B takes spells like any other button, so View is what leaves without one
+        self:Hide()
     elseif button then
         -- D-pad alone (1-4) uses Blizzard's bar; X/Y/A alone (5, 6, 8) use combat-only override slots
         assign(button)
@@ -591,14 +584,7 @@ local function down(self, key)
     if not InCombatLockdown() then self:SetPropagateKeyboardInput(not used) end
 end
 
-local function up(self, key)
-    if key == "PAD2" and self.holdingB then
-        -- let go early: a tap, unless something else was done with the panel meanwhile
-        local tapped = self.holdingB == self.turnNo
-        self.holdingB = nil
-        if tapped then self:Hide() end
-        return
-    end
+local function up(_, key)
     if held[key] then
         held[key] = nil
         paint()
@@ -706,7 +692,6 @@ local function build()
     f:SetScript("OnEvent", f.Hide)
     f:SetScript("OnHide", function(self)
         self.turnNo = self.turnNo + 1
-        self.holdingB = nil
         wipe(held)
     end)
     tinsert(UISpecialFrames, "MonraUIPadAssign")
@@ -727,7 +712,7 @@ local function open(name, pickUp, icon, owner, peek)
     panel.turnNo = panel.turnNo + 1
     panel.spell:SetTexture(icon)
     panel.title:SetText(name)
-    panel.cancel:SetText(peek and "Release the trigger to close" or (glyph("PAD2", 24) .. "  Close"))
+    panel.cancel:SetText(peek and "Release the trigger to close" or (glyph("PADBACK", 24) .. "  Close"))
     panel:Show()
     if panel.EnableGamePadButton then panel:EnableGamePadButton(not peek) end
 end

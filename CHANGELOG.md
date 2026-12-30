@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.1.121
+
+- Controller: in the spell assigning window a bare B assigns the spell like X, Y and A; View closes the window.
+- Controller: no more error when the missing buffs change while the buff walk is on screen.
+
 ## 0.2.1.120
 
 - Controller: windows that already show the game's own LB / RB pictures no longer get a second pair from us.

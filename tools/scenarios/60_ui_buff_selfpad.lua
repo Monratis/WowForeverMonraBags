@@ -242,4 +242,17 @@ db.buffSettings.selfPad = "off"
 selEnv.MonraUI.UI.Selector.Refresh()
 assert(selEnv.MonraUI_HealPad:GetAttribute("count") == 1, "solo walk includes SelfBuffs when selfPad is off")
 
+-- Buffs changing while the walk is on screen: the game refuses a Click from addon code on a secure handler, so
+-- the redraw has to go through SecureHandlerExecute, which gives the snippet `self` alone
+local body
+selEnv.SecureHandlerExecute = function(_, code) body = code end
+local pad = selEnv.MonraUI_HealPad
+pad.Click = function() error("Cannot call restricted closure from insecure code") end
+selEnv.MonraUI_HealTarget:Show()
+selEnv.MonraUI.UI.Selector.SetPicks(selEnv.MonraUI_SelfBuffs, { "Thorns" })
+selEnv.MonraUI.UI.Selector.PicksChanged()
+assert(body, "a shown highlight is redrawn")
+assert(load(body, "REDRAW", "t", { self = pad, PlayerInCombat = function() return false end }))()
+assert(pad:GetFrameRef("cast1"):GetAttribute("spell") == "Thorns", "the redraw puts the buff on the face button")
+
 print("PASS buff selfpad")
