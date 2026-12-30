@@ -252,7 +252,38 @@ local function watch()
     end)
 end
 
+-- GearQuest Forever 1.6.0, with its rank lines switched off, does not know its own recommended enchant on a
+-- comparison tooltip and writes it again after the game has sized the card: the copy hangs under it, and comes and
+-- goes each time the tooltip is rebuilt. We answer for the lines it has already written.
+local function enchantShown(tooltip, label)
+    local name = tooltip:GetName()
+    local lines = tooltip:NumLines()
+    if not (name and label and usable(lines)) then return false end
+    for i = 1, lines do
+        local line = _G[name .. "TextLeft" .. i]
+        local text = line and line:GetText()
+        if usable(text) and text:find(label, 1, true) then return true end
+    end
+    return false
+end
+
+local mended = setmetatable({}, { __mode = "k" }) -- GearQuest's data tables already answered for
+
+local function mendGearQuest()
+    local quest = GearQuest
+    local data = quest and quest.Data
+    local shows = data and data.TooltipShowsGearQuest
+    if type(shows) ~= "function" or mended[data] then return end
+    mended[data] = true
+    data.TooltipShowsGearQuest = function(self, tooltip, ...)
+        if shows(self, tooltip, ...) then return true end
+        if not (tooltip and tooltip.gqEnchantAdded) then return false end
+        return enchantShown(tooltip, quest.L and quest.L["Recommended enchantment:"])
+    end
+end
+
 UI.Module("skinsystem", function()
+    mendGearQuest()
     bgLum = nil
     for _, name in ipairs(TOOLTIPS) do
         local tip = _G[name]

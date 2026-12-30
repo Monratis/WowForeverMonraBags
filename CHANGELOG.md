@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.1.117
+
+- Tooltips: with GearQuest Forever, its recommended enchant is no longer written a second time under the "Equipped" comparison card, which also stops that card from flickering.
+
 ## 0.2.1.116
 
 - Bags: better controller handling in the addon's own windows and guild tab editor (which has our own close cross); the controller hints follow the window's mode.
