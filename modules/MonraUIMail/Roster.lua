@@ -4,21 +4,11 @@ local UI = MonraUI.UI
 local ns = MonraUIMail
 
 local RECENT_MAX = 10
+-- Written at login, not on our own ADDON_LOADED: MonraUI loads us from inside its ADDON_LOADED, and ours may never
+-- reach a frame made during that load. The saved table is in by PLAYER_LOGIN either way.
 local events = CreateFrame("Frame")
-events:RegisterEvent("ADDON_LOADED")
 events:RegisterEvent("PLAYER_LOGIN")
-events:SetScript("OnEvent", function(self, event, name)
-    if event == "ADDON_LOADED" then
-        if name ~= "MonraUIMail" then return end
-        MonraUIMailDB = MonraUIMailDB or {}
-        MonraUIMailDB.alts = MonraUIMailDB.alts or {}
-        MonraUIMailDB.recent = MonraUIMailDB.recent or {}
-        self:UnregisterEvent("ADDON_LOADED")
-        if IsLoggedIn and IsLoggedIn() then ns.RecordSelf() end
-    elseif event == "PLAYER_LOGIN" then
-        ns.RecordSelf()
-    end
-end)
+events:SetScript("OnEvent", function() ns.RecordSelf() end)
 
 -- the realm as a mail address spells it ("Realm Name" -> "RealmName")
 function ns.RealmName()
@@ -43,9 +33,11 @@ function ns.PlayerName()
 end
 
 function ns.RecordSelf()
-    local name, first = ns.PlayerName()
-    if not name or not MonraUIMailDB then return end
+    MonraUIMailDB = MonraUIMailDB or {}
     MonraUIMailDB.alts = MonraUIMailDB.alts or {}
+    MonraUIMailDB.recent = MonraUIMailDB.recent or {}
+    local name, first = ns.PlayerName()
+    if not name then return end
     local realm = ns.RealmName()
     local _, class = UnitClass("player")
     if UI.Secret(class) or type(class) ~= "string" then class = nil end

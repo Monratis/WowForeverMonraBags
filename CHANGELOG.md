@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.1.118
+
+- Mail: "Your characters" stayed empty, and recent recipients were not remembered. Each character is listed once you log in on it.
+
 ## 0.2.1.117
 
 - Tooltips: with GearQuest Forever, its recommended enchant is no longer written a second time under the "Equipped" comparison card, which also stops that card from flickering.
