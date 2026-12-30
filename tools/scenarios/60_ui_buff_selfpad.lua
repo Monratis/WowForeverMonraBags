@@ -256,3 +256,29 @@ assert(load(body, "REDRAW", "t", { self = pad, PlayerInCombat = function() retur
 assert(pad:GetFrameRef("cast1"):GetAttribute("spell") == "Thorns", "the redraw puts the buff on the face button")
 
 print("PASS buff selfpad")
+
+-- Thorns: oneself while nobody else tanks, the tank's alone once somebody does
+do
+    local tank
+    env.UnitExists = function(unit) return unit == "player" or unit == "party1" end
+    env.UnitIsDeadOrGhost = function() return false end
+    env.UnitIsConnected = function() return true end
+    env.UnitCanAssist = function() return true end
+    env.UnitIsUnit = function(a, b) return a == b end
+    env.IsInRaid = function() return false end
+    env.MonraUI.UI.Aggro = { IsTank = function(unit) return unit == tank end }
+    auras = {}
+    db.buffSettings.thorns = nil -- the player has not decided
+    local known = { ["Mark of the Wild"] = true, Thorns = true }
+    local function thorns(unit)
+        local spell, list = Buffs.Missing(unit, known, { anyway = true })
+        for _, name in ipairs(list or { spell }) do
+            if name == "Thorns" then return true end
+        end
+        return false
+    end
+    assert(thorns("player") and not thorns("party1"), "no tank: Thorns on oneself")
+    tank = "party1"
+    assert(thorns("party1") and not thorns("player"), "a tank: Thorns for the tank only")
+    print("PASS thorns go to the tank")
+end

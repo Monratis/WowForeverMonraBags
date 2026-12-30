@@ -1,8 +1,8 @@
--- The game's trainer window under a window of ours (class, profession and pet training). Learning is refused to an
--- addon (BuyTrainerService), so the clicks have to reach the game's own buttons: its window lies invisible under ours,
--- where the player clicks its rows, its filter and its Train button, and our look is painted on top without taking the
--- mouse. Nothing of theirs is hidden or written to: alpha, height in the pile and the place of some buttons change,
--- and all of it goes back.
+-- The game's trainer window inside a window of ours. Learning is refused to an addon (BuyTrainerService), so the
+-- clicks have to reach the game's own buttons. Class and profession training show theirs beside our panel
+-- (Dock.Beside), its skinned rows and buttons without the window around them (Dock.Bare). Pet training lies over an invisible one (Dock.Under, Dock.Look): the player clicks its rows, its
+-- filter and its Train button, and our look is painted on top without taking the mouse. Nothing of theirs is hidden
+-- or written to: alpha, height in the pile and the place of some buttons change, and all of it goes back.
 local UI = MonraUI.UI
 local unpack = unpack or table.unpack
 local P = UI.Painted
@@ -58,6 +58,7 @@ local function putBack(was)
     for _, point in ipairs(was.points) do was.button:SetPoint(unpack(point)) end
     was.button:SetSize(was.width, was.height)
     was.button:SetFrameStrata(was.strata)
+    if was.alpha then was.button:SetAlpha(was.alpha) end
 end
 
 local function keep(window, frame, at)
@@ -100,6 +101,28 @@ function Dock.Under(window, at, over)
     close:SetFrameStrata("HIGH")
 end
 
+-- theirs stays as the game draws it, x and y inside ours, and ours hangs behind it. Their cross lies unseen on
+-- ours, so ours ends the visit.
+function Dock.Beside(window, x, y)
+    local frame = theirs()
+    if not frame or not frame.CloseButton then return end
+    local close = frame.CloseButton
+    if not saved then
+        saved = { window = window, alpha = frame:GetAlpha(), scale = frame:GetScale(),
+            strata = { { frame, frame:GetFrameStrata() } }, buttons = { remember(close) } }
+        saved.buttons[1].alpha = close:GetAlpha()
+        saved.art = {}
+    end
+    frame:SetFrameStrata("HIGH")
+    window:SetScale(frame:GetScale())
+    window:ClearAllPoints()
+    window:SetPoint("TOPLEFT", frame, "TOPLEFT", -x, -y)
+    close:SetAlpha(0)
+    close:ClearAllPoints()
+    close:SetPoint("CENTER", window.close, "CENTER")
+    close:SetFrameStrata("HIGH")
+end
+
 function Dock.Leave(window)
     if not saved or saved.window ~= window then return end
     local frame = theirs()
@@ -109,6 +132,7 @@ function Dock.Leave(window)
     end
     for _, part in ipairs(saved.strata) do part[1]:SetFrameStrata(part[2]) end
     for _, was in ipairs(saved.buttons) do putBack(was) end
+    for region, alpha in pairs(saved.art or {}) do region:SetAlpha(alpha) end
     saved = nil
 end
 
@@ -128,21 +152,15 @@ local function above(frame)
 end
 Dock.Above = above
 
--- the game's rows that are drawn just now: skills and category headings
+-- the game's skill rows that are drawn just now
 local function theirRows(frame)
-    local skills, heads = {}, {}
+    local skills = {}
     local target = frame.ScrollBox and frame.ScrollBox.ScrollTarget
-    if not target then return skills, heads end
+    if not target then return skills end
     for _, child in ipairs({ target:GetChildren() }) do
-        if child:IsShown() then
-            if child.buttonContext == "ButtonContext_TrainerUISkill" then
-                skills[#skills + 1] = child
-            elseif child.buttonContext == "ButtonContext_TrainerUICategory" then
-                heads[#heads + 1] = child
-            end
-        end
+        if child:IsShown() and child.buttonContext == "ButtonContext_TrainerUISkill" then skills[#skills + 1] = child end
     end
-    return skills, heads
+    return skills
 end
 
 -- a row of ours as wide as their list, at the height of their row
@@ -186,12 +204,11 @@ local function syncButton(button, off, over)
     button:SetOff(off)
 end
 
--- page: ours; opts: build(parent) and draw(row, their) for a skill, head(parent) and drawHead(row, their) for a
--- category, step = true to paint the next profession rank like a skill, train and filter = words of
--- those buttons, filterMark = the mark beside the latter
+-- page: ours; opts: build(parent) and draw(row, their) for a skill, train and filter = words of those buttons,
+-- filterMark = the mark beside the latter
 function Dock.Look(page, opts)
     local window = page.window
-    local look = { rows = {}, heads = {} }
+    local look = { rows = {} }
     look.clip = above(CreateFrame("Frame", nil, page))
     look.clip:SetClipsChildren(true)
     look.thumb = page:CreateTexture(nil, "OVERLAY")
@@ -200,28 +217,12 @@ function Dock.Look(page, opts)
     look.train = above(P.button(page, 0, 0, 200, 30, opts.train, { main = true }))
     look.filter = above(P.button(page, 0, 0, 96, 22, opts.filter, { size = 11, mark = opts.filterMark }))
 
-    local function syncStep(frame)
-        local their = frame.skillStepButton
-        if not (opts.step and their and their:IsShown()) then
-            if look.step then look.step:Hide() end
-            return
-        end
-        look.step = look.step or above(opts.build(page))
-        look.step:ClearAllPoints()
-        look.step:SetAllPoints(their)
-        opts.draw(look.step, their, true)
-        look.step:Show()
-    end
-
     function look.Sync()
         local frame = theirs()
         if not (frame and Dock.Docked(window)) then return end
         look.clip:ClearAllPoints()
         look.clip:SetAllPoints(frame.ScrollBox)
-        local skills, heads = theirRows(frame)
-        syncKind(look.rows, skills, look.clip, frame, opts.build, opts.draw)
-        if opts.head then syncKind(look.heads, heads, look.clip, frame, opts.head, opts.drawHead) end
-        syncStep(frame)
+        syncKind(look.rows, theirRows(frame), look.clip, frame, opts.build, opts.draw)
         syncThumb(look.thumb, frame)
         local train, filter = frame.TrainButton, frame.FilterDropdown
         look.train:ClearAllPoints()
@@ -236,4 +237,27 @@ function Dock.Look(page, opts)
     end
 
     return look
+end
+
+---------------------------------------------------------------------------
+-- Theirs as a part of ours (Dock.Beside)
+---------------------------------------------------------------------------
+-- one piece of their window, unseen until Dock.Leave
+local function fade(region)
+    if not region or saved.art[region] then return end
+    saved.art[region] = region:GetAlpha()
+    region:SetAlpha(0)
+end
+
+-- Their window keeps the skin of the other stock windows (MonraUITrade/Trainer.lua) on its rows and buttons; its
+-- own canvas, border, portrait and title go, so that it lies in ours without a second window around it
+function Dock.Bare(window)
+    local frame = theirs()
+    if not (frame and Dock.Docked(window)) then return end
+    for _, region in ipairs({ frame:GetRegions() }) do fade(region) end
+    fade(frame.NineSlice)
+    fade(frame.Inset)
+    fade(frame.bottomInset)
+    fade(frame.PortraitContainer)
+    fade(frame.TitleContainer)
 end

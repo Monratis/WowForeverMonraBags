@@ -15,7 +15,7 @@ local env = setmetatable({
     MonraUI = { UI = { PadOff = function() return false end, Secret = function() return false end,
         Movable = function() end, DB = function() return {} end,
         Buffs = { CanOffer = function() return true end, Known = function() return {} end,
-            Missing = function() end, Order = function() return {} end, IsTank = function() return false end }, Say = function() end } },
+            Missing = function() end, Order = function() return {} end }, Say = function() end } },
     MonraGamepad = { IsGamepadStyle = function() return true end },
     CreateFrame = widget, UIParent = widget(),
     InCombatLockdown = function() return combat end,

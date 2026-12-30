@@ -7,12 +7,10 @@ local macros, combat, room, edits = {}, false, true, 0
 local friendly, missing, tracked = false, { player = "Thorns", target = "Mark of the Wild" }, nil
 local bagItem = 111
 local renew, form, usable = {}, 0, true
-local tank
 
 local UI = { Secret = function() return false end,
     Buffs = { Known = function() return {} end,
-    Order = function() return { { name = "Mark of the Wild" }, { name = "Thorns", tank = true } } end,
-    IsTank = function(unit) return tank == unit end,
+    Order = function() return { "Mark of the Wild", "Thorns" } end,
     Missing = function(unit, _, opts)
         if opts and opts.renew then return renew[unit] end
         return missing[unit]
@@ -94,14 +92,7 @@ onEvent(nil, "PLAYER_TARGET_CHANGED")
 missing.player, missing.party2 = "Thorns", "Mark of the Wild"
 onEvent(nil, "PLAYER_TARGET_CHANGED")
 check(macros.MonraBuff:find("@party2,help,nodead] Mark of the Wild", 1, true), "the main buff for all, then the rest")
-missing.party2, tank = nil, "party1"
-onEvent(nil, "PLAYER_TARGET_CHANGED")
-check(macros.MonraBuff == "#showtooltip", "somebody else tanks: no Thorns on oneself")
-missing.player = "Frost Armor"
-onEvent(nil, "PLAYER_TARGET_CHANGED")
-check(macros.MonraBuff == "#showtooltip\n/cast [@player] Frost Armor",
-    "somebody else tanks: one's own armor, which the order does not name, is still cast")
-missing.player, tank = nil, nil
+missing.player, missing.party2 = nil, nil
 onEvent(nil, "PLAYER_TARGET_CHANGED")
 local before = edits
 Smart.Update()

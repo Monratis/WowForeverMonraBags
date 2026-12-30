@@ -126,7 +126,8 @@ function Skin.NoBand(row)
 end
 
 function Skin.Band(row, inset)
-    if not (row and row.CreateTexture) or bands[row] then return end
+    if not (row and row.CreateTexture) then return end
+    if bands[row] then return bands[row] end
     local t = row:CreateTexture(nil, "BACKGROUND", nil, -4)
     bands[row] = t
     mine(t)
@@ -135,6 +136,7 @@ function Skin.Band(row, inset)
     t:SetPoint("TOPLEFT", inset, -1)
     t:SetPoint("BOTTOMRIGHT", -inset, 1)
     t:SetGradient("HORIZONTAL", CreateColor(1, 1, 1, 0.09), CreateColor(1, 1, 1, 0.01))
+    return t
 end
 
 local PLATE = {}

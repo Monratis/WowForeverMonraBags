@@ -3,7 +3,7 @@
 ## Category: Monra Addons
 ## Group: MonraUI
 ## Notes: New look: character, spellbook, talents, professions, inspect, dressing room, macros, pet stable and pet training.
-## Version: 0.2.1.129
+## Version: 0.2.1.130
 ## Author: Monratis
 ## X-License: MIT
 ## LoadOnDemand: 1

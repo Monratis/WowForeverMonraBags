@@ -1,5 +1,5 @@
--- Our class / profession trainer window over the game's: what it says about the skills, and that the game's window
--- only lies under it (nothing of theirs hidden, written to or trained by us) and gets everything back.
+-- Our class / profession trainer window around the game's: the picked skill it tells about, and that the game's
+-- window is shown as it is (nothing of theirs hidden, written to or trained by us) and gets everything back.
 local unpack = unpack or table.unpack
 local sim = require("modules")
 local widget = sim.widgets()
@@ -86,19 +86,10 @@ end
 local theirs = part("MEDIUM")
 theirs.ScrollBox, theirs.ScrollBar = part("HIGH"), part("HIGH")
 theirs.TrainButton, theirs.CloseButton, theirs.FilterDropdown = part("MEDIUM"), part("MEDIUM"), part("MEDIUM")
-theirs.skillStepButton = part("MEDIUM")
-theirs.skillStepButton.shown = false
-local function theirRow(index)
-    local row = part("HIGH")
-    row.buttonContext, row.GetID = "ButtonContext_TrainerUISkill", function() return index end
-    return row
-end
-local head = part("HIGH")
-head.buttonContext = "ButtonContext_TrainerUICategory"
-head.Label = { GetText = function() return "Retribution" end }
-head.CollapseIcon = { GetAtlas = function() return "Professions-recipe-header-expand" end }
-local children = { head, theirRow(1), theirRow(2), theirRow(3) }
-theirs.ScrollBox.ScrollTarget = { GetChildren = function() return unpack(children) end }
+-- their window's own canvas and title, faded while it lies in ours
+local canvas = part("MEDIUM")
+theirs.GetRegions = function() return canvas end
+theirs.NineSlice, theirs.TitleContainer = part("MEDIUM"), part("MEDIUM")
 theirs.Hide = function() error("their window is never hidden") end
 theirs.SetPoint = function() error("their window is never moved") end
 
@@ -126,7 +117,6 @@ local env = sim.environment({
     GetTrainerServiceNumAbilityReq = function() return 0 end,
     GetTrainerServiceSkillLine = function() return "Tailoring" end,
     GetTrainerServiceStepIndex = function() end,
-    GetTrainerTradeskillRankValues = function() return rankValue, 75, 0 end,
     IsTradeskillTrainer = function() return rankValue > 0 end,
     GetTrainerServiceDescription = function() return "What it does." end,
     BuyTrainerService = function() error("protected: the game alone may call it") end,
@@ -149,18 +139,13 @@ local function fire(event) events.scripts.OnEvent(events, event) end
 fire("TRAINER_SHOW")
 local page = window.pages[1]
 assert(window.shown, "ours opens over the game's")
-assert(theirs.alpha == 0 and theirs.strata == "HIGH", "theirs unseen under ours, its buttons still clicked")
-assert(theirs.TrainButton.points[1][2] == window, "their Train button lies where ours is painted")
-assert(theirs.FilterDropdown.points[1][2] == window, "and their filter under Settings")
+assert(theirs.alpha == 1 and theirs.strata == "HIGH", "theirs seen and on top of ours")
+assert(theirs.TrainButton.points[1][1] == "BOTTOMRIGHT", "their buttons stay where the game has them")
+assert(theirs.CloseButton.alpha == 0 and theirs.CloseButton.points[1][2] == window.close, "their cross on ours")
 assert(window.title.words == "Aramis Hammerhand")
-assert(theirs:GetScale() == 0.85, "both drawn smaller")
+assert(theirs:GetScale() == 1, "their size is theirs")
+assert(canvas.alpha == 0 and theirs.NineSlice.alpha == 0 and theirs.TitleContainer.alpha == 0, "no window in a window")
 assert(window.sub.words:find("Paladin trainer · 1 to learn now, all for 1|T"), window.sub.words)
-page.scripts.OnUpdate(page)
-local rows = page.look.rows
-assert(rows[1].name.words == "Blessing of Might" and rows[1].under.words == "Requires Level 4")
-assert(rows[2].under.words == "Requires Level 10" and rows[2].under.color[2] < 0.5, "what is missing, in red")
-assert(rows[3].under.words == "Already known" and rows[3].cost.words == "")
-assert(page.look.heads[1].section.words == "Retribution" and page.look.heads[1].shut.shown, "a shut category")
 assert(page.detail.shown and page.detail.name.words == "Blessing of Might")
 local pairs_ = page.detail.pairs
 assert(pairs_[2].label.words == "Price" and pairs_[3].label.words == "Your money after")
@@ -169,28 +154,24 @@ money, selected = 50, 2
 page.scripts.OnUpdate(page)
 assert(page.detail.name.words == "Devotion Aura", "follows the pick in their list")
 assert(pairs_[3].label.words == "You are short", "told when the purse does not reach")
-print("PASS trainer window: rows and detail")
+print("PASS trainer window: docking and detail")
 
--- a profession: the next rank is painted over their step button
+-- a profession trainer is named by its skill
 rankValue = 68
-theirs.skillStepButton.shown, theirs.skillStepButton.GetID = true, function() return 1 end
 window:Refresh()
-page.scripts.OnUpdate(page)
-assert(page.skill.shown and page.skill.count.words == "68 / 75" and page.top == 114, "the rank bar")
-assert(page.look.step.under.words:find("^Next rank"), "the step is told apart")
 assert(window.sub.words:find("^Tailoring trainer"))
 
 window:Hide()
-assert(theirs.strata == "MEDIUM" and theirs.alpha == 1 and theirs.ScrollBox.strata == "HIGH", "all given back")
-assert(theirs:GetScale() == 1, "their size too")
-assert(theirs.TrainButton.points[1][1] == "BOTTOMRIGHT" and theirs.FilterDropdown.points[1][1] == "BOTTOMRIGHT")
+assert(theirs.strata == "MEDIUM" and theirs.ScrollBox.strata == "HIGH" and theirs.CloseButton.alpha == 1, "all given back")
+assert(theirs.CloseButton.points[1][1] == "BOTTOMRIGHT")
+assert(canvas.alpha == 1 and theirs.NineSlice.alpha == 1 and theirs.TitleContainer.alpha == 1, "their look given back")
 
 trainerType = 3
 fire("TRAINER_SHOW")
 assert(not window.shown and theirs.alpha == 1, "the pet trainer is not ours here")
 trainerType, pad = 0, true
 fire("TRAINER_SHOW")
-assert(window.shown and theirs.alpha == 0, "with a controller ours lies over the game's too")
+assert(window.shown and theirs.alpha == 1, "with a controller theirs is inside ours too")
 window:Hide()
 pad = false
 fire("TRAINER_SHOW")

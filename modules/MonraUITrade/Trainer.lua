@@ -56,12 +56,32 @@ local function plateRow(row, color, inset)
     return frame, state
 end
 
+-- inside our trainer window the list is as light as the panel beside it: no boxes, a thin line under each row
+local function inOurs()
+    local ours = _G.MonraTrainerFrame
+    return ours and UI.TrainerDock.Docked(ours) or false
+end
+
+local function lighten(panel, state, row, box)
+    local flat = inOurs()
+    panel:SetAlpha(flat and box or 1)
+    if not state.rule then
+        state.rule = row:CreateTexture(nil, "BORDER")
+        state.rule:SetColorTexture(1, 1, 1, 0.08)
+        state.rule:SetHeight(1)
+        state.rule:SetPoint("BOTTOMLEFT", 8, 0)
+        state.rule:SetPoint("BOTTOMRIGHT", -8, 0)
+    end
+    state.rule:SetShown(flat)
+    return flat
+end
+
 -- a skill row: its picture and name are the game's, the picked one gets a bright bar and a lighter panel
 local function skillRow(row)
     -- the game's red-brown row picture goes; the dimming of an unavailable row stays (its own, multiplied on our panel)
     clear(row.GetNormalTexture and row:GetNormalTexture())
     clear(row.background)
-    UI.Skin.Band(row, 2)
+    local band = UI.Skin.Band(row, 2)
 
     local panel, state = plateRow(row, STYLE.panel, 2)
     local picked = row.selectedTex and row.selectedTex:IsShown() and true or false
@@ -80,6 +100,11 @@ local function skillRow(row)
     UI.Paint(state.mark, STYLE.accent)
     state.mark:SetShown(picked)
 
+    -- only the picked row keeps a box there; the grey sheet over an unavailable one would be a box too
+    local flat = lighten(panel, state, row, picked and 0.5 or 0)
+    if row.disabledBG then row.disabledBG:SetAlpha(flat and 0 or 1) end
+    if band then band:SetShown(not flat) end
+
     local unavailable = row.disabledBG and row.disabledBG:IsShown() and true or false
     if row.name then
         recolourWords(row.name)
@@ -96,7 +121,8 @@ end
 -- a category header: a bar, the gold name and the arrow in the theme's colour
 local function categoryRow(row)
     clear(row.LeftPiece) clear(row.CenterPiece) clear(row.RightPiece)
-    plateRow(row, STYLE.bar, 2)
+    local panel, state = plateRow(row, STYLE.bar, 2)
+    lighten(panel, state, row, 0)
     if row.Label then
         UI.Color(row.Label, STYLE.heading)
         UI.Skin.Heading(row, row.Label)

@@ -257,34 +257,37 @@ local function canOffer(known)
     return false
 end
 
+-- the same answer as the frames' role mark (the role, the raid's main tank, what is on them, one's own stance)
 local function isTank(unit)
-    local role = UnitGroupRolesAssigned and UnitGroupRolesAssigned(unit)
-    if not UI.Secret(role) and role == "TANK" then return true end
-    local main = GetPartyAssignment and GetPartyAssignment("MAINTANK", unit)
-    if not UI.Secret(main) and main then return true end
-    -- the healer module's tank frames, with the player's own pick
-    for _, f in ipairs(UI.Healer and UI.Healer.tankButtons or {}) do
-        local tank = f:GetAttribute("unit")
-        if tank and safeBool(UnitIsUnit(tank, unit)) then return true end
+    return UI.Aggro ~= nil and UI.Aggro.IsTank(unit) and true or false
+end
+
+local function otherTank()
+    local raid = IsInRaid and IsInRaid()
+    for i = 1, raid and 40 or 4 do
+        local unit = (raid and "raid" or "party") .. i
+        if safeBool(UnitExists(unit)) and not safeBool(UnitIsUnit(unit, "player")) and isTank(unit) then return true end
     end
     return false
 end
 
+-- a tank's buff the player has not decided about (Thorns): the tanks', and one's own only while nobody else tanks
 local function offeredTo(buff, unit, me)
-    if buff.tank and settings()[buff.key] == nil and (me or isTank(unit)) then return true end
+    if buff.tank and settings()[buff.key] == nil then
+        return isTank(unit) or (me and not otherTank())
+    end
     return wanted(buff)
 end
 
--- for the smart macro: the class's buffs by name, the most wanted first; which of them are a tank's; who tanks
+-- for the smart macro: the class's buffs by name, the most wanted first
 function Buffs.Order()
     local order = {}
     for _, buff in ipairs((mine())) do
         local name = not buff.any and spellName(buff.id)
-        if name then order[#order + 1] = { name = name, tank = buff.tank } end
+        if name then order[#order + 1] = name end
     end
     return order
 end
-Buffs.IsTank = isTank
 
 -- the buff for the left click, and every missing one when there are several. opts, for the smart macro: `anyway` as
 -- for canCast, `renew` lists what is already on the unit too.
@@ -301,6 +304,12 @@ function Buffs.Missing(unit, known, opts)
     if class == "PALADIN" then return blessings(unit, theirs, known) end
     local helpful = scanAuras(unit, "HELPFUL")
     if not helpful then return end
+    local own = renew and scanAuras(unit, "HELPFUL|PLAYER")
+    -- what may be cast again over itself: our own single buff (not the group's stronger one, not somebody else's)
+    local function again(buff)
+        local name = renew and not buff.any and spellName(buff.id)
+        return name and own and own[name] and true or false
+    end
     local list = {}
     local function add(name)
         if name and known[name] and #list < 4 and canCast(name, unit, anyway) then list[#list + 1] = name end
@@ -308,7 +317,7 @@ function Buffs.Missing(unit, known, opts)
     for _, buff in ipairs(buffs) do
         if offeredTo(buff, unit, me) and (not buff.self or me) and (not buff.classes or (theirs and buff.classes[theirs])) then
             if buff.any then
-                if renew or hasIn(helpful, cachedNames(buff)) == false then
+                if hasIn(helpful, cachedNames(buff)) == false then
                     for _, ids in ipairs(buff.any) do
                         for _, id in ipairs(ids) do
                             local name = spellName(id)
@@ -316,7 +325,7 @@ function Buffs.Missing(unit, known, opts)
                         end
                     end
                 end
-            elseif renew or hasIn(helpful, cachedNames(buff)) == false then
+            elseif again(buff) or hasIn(helpful, cachedNames(buff)) == false then
                 add(spellName(buff.id))
             end
         end
@@ -732,9 +741,9 @@ UI.HubPage(function(api, parent)
     for _, buff in ipairs((mine())) do
         local label = buff.label or spellName(buff.id) or buff.key
         if buff.tank then
-            -- untouched: offered to the player and the tanks only
+            -- untouched: offered to the tanks, or to the player while nobody else tanks
             C.choice("buff_" .. buff.key, label,
-                { { "tanks", "You and tanks" }, { "all", "Everyone" }, { "off", "Off" } },
+                { { "tanks", "Tanks, else you" }, { "all", "Everyone" }, { "off", "Off" } },
                 function()
                     local value = settings()[buff.key]
                     if value == nil then return "tanks" end

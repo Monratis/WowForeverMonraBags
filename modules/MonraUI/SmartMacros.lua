@@ -43,36 +43,28 @@ local function cast(unit, spell)
 end
 
 -- What is needed, by whom: the class's main buff goes to everyone who lacks it before the next one is started on
--- anyone, and a tank's buff (Thorns) is not spent on oneself while somebody else tanks. Nothing is cast that nobody
--- lacks; only a friendly player picked by hand gets a buff renewed.
+-- anyone. Who is offered what (Thorns: the tank, else oneself) and what counts as lacking is the buff module's to say.
+-- Nothing is cast that nobody lacks; only a friendly player picked by hand gets our own buff renewed.
 function body.buff()
     local Buffs = UI.Buffs
     local known = Buffs.Known()
     local units = inTurn()
-    local lacks, tanked = {}, false
+    local lacks = {}
     for i, unit in ipairs(units) do
         -- (Missing says nothing about one who is not there, out of reach or in need of nothing)
         local spell, list = Buffs.Missing(unit, known, { anyway = true })
         lacks[i] = list or (spell and { spell }) or {}
-        if unit ~= "player" and Buffs.IsTank(unit) then tanked = true end
     end
-    local spare = tanked and not Buffs.IsTank("player")
-    local order, forTank = Buffs.Order(), {}
-    for _, buff in ipairs(order) do
-        if buff.tank then forTank[buff.name] = true end
+    for _, wanted in ipairs(Buffs.Order()) do
         for i, unit in ipairs(units) do
-            if not (buff.tank and spare and unit == "player") then
-                for _, name in ipairs(lacks[i]) do
-                    if name == buff.name then return cast(unit, name) end
-                end
+            for _, name in ipairs(lacks[i]) do
+                if name == wanted then return cast(unit, name) end
             end
         end
     end
     -- what the order does not name (a blessing, one of several armors)
     for i, unit in ipairs(units) do
-        for _, name in ipairs(lacks[i]) do
-            if not (spare and unit == "player" and forTank[name]) then return cast(unit, name) end
-        end
+        if lacks[i][1] then return cast(unit, lacks[i][1]) end
     end
     if units[1] == "target" then
         local spell, list = Buffs.Missing("target", known, { anyway = true, renew = true })
@@ -155,6 +147,58 @@ local function secureButton(name)
     return b
 end
 
+-- The reminder's look: our button plate with the gold edge around the picture, lighter under the pointer, sunk while
+-- pressed, and a small plate under it saying how to cast: the pad's two buttons, or the player's key.
+function Smart.Dress(b)
+    b:SetSize(44, 44)
+    if UI.ButtonArt then UI.ButtonArt(b).Set("buttonmain") end
+    if UI.Border then UI.Border(b) end
+    b.icon = b:CreateTexture(nil, "ARTWORK")
+    b.icon:SetPoint("TOPLEFT", 4, -4)
+    b.icon:SetPoint("BOTTOMRIGHT", -4, 4)
+    b.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    local function wash(r, g, bl, a, blend)
+        local t = b:CreateTexture(nil, "OVERLAY")
+        t:SetPoint("TOPLEFT", b.icon)
+        t:SetPoint("BOTTOMRIGHT", b.icon)
+        t:SetColorTexture(r, g, bl, a)
+        t:SetBlendMode(blend)
+        return t
+    end
+    b:SetHighlightTexture(wash(1, 0.9, 0.6, 0.22, "ADD"))
+    b:SetPushedTexture(wash(0, 0, 0, 0.35, "BLEND"))
+    b.plate = CreateFrame("Frame", nil, b)
+    b.plate:SetPoint("TOP", b, "BOTTOM", 0, -2)
+    b.plate:SetSize(44, 20)
+    if UI.ButtonArt then UI.ButtonArt(b.plate) end
+    if UI.Border then UI.Border(b.plate) end
+    b.text = b.plate:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    b.text:SetPoint("CENTER", 0, 0)
+end
+
+local function howTo()
+    local pad = MonraGamepad
+    if pad and pad.IsGamepadStyle() then
+        local function glyph(key, name)
+            if pad.ButtonGlyph then
+                local text, picture = pad.ButtonGlyph(key, 18)
+                if picture then return text end
+            end
+            return name
+        end
+        return glyph("PADRSHOULDER", "RB") .. " + " .. glyph("PADRTRIGGER", "RT")
+    end
+    local key = UI.DB().smartKey
+    return key and (key:gsub("SHIFT%-", "S-"):gsub("CTRL%-", "C-"):gsub("ALT%-", "A-"))
+end
+
+function Smart.Label(b, text)
+    b.plate:SetShown(text ~= nil)
+    if not text then return end
+    b.text:SetText(text)
+    b.plate:SetWidth(math.max(44, math.ceil(b.text:GetStringWidth() or 0) + 14))
+end
+
 local function buttons()
     if button then return true end
     if not (CreateFrame and UI.Movable and UI.Buffs and UI.Buffs.CanOffer()) or InCombatLockdown() then
@@ -163,12 +207,7 @@ local function buttons()
     button = secureButton(BUTTON)
     button:Hide()
     reminder = secureButton("MonraUI_SmartBuffReminder")
-    reminder:SetSize(36, 36)
-    reminder.icon = reminder:CreateTexture(nil, "ARTWORK")
-    reminder.icon:SetAllPoints()
-    reminder.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-    reminder.text = reminder:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-    reminder.text:SetPoint("TOP", reminder, "BOTTOM", 0, -2)
+    Smart.Dress(reminder)
     reminder:Hide()
     UI.Movable(reminder, "smartbuff", "Smart buff reminder", 96, 0) -- (beside the middle: the crosshair and the character are there)
     return true
@@ -189,9 +228,8 @@ local function refresh()
         reminder:Hide()
         return
     end
-    local pad = MonraGamepad and MonraGamepad.IsGamepadStyle()
     reminder.icon:SetTexture(picture)
-    reminder.text:SetText(pad and "RB + RT" or db.smartKey or "")
+    Smart.Label(reminder, howTo())
     reminder:Show()
 end
 Smart.Refresh = refresh

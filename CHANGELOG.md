@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.1.130
+
+- Trainer window: the game's own list lies inside ours, so clicks on skills work; flat rows, no second frame around it.
+- Smart buff reminder: a proper button look (gold-edged plate, hover and press), with the way to cast it under it.
+- Smart buff: Thorns go to the tank, and to you only while nobody else tanks (the same tank the frames mark); a buff
+  somebody else already has on a player is left alone, only your own is renewed, on a friendly target you picked.
+
 ## 0.2.1.129
 
 - The Smart buff reminder now starts just right of the middle, clear of the controller crosshair and your character.
