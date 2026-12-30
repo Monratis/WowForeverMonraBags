@@ -977,16 +977,36 @@ end
 -- Enemy plates switched off (V) come on for a fight and go off again after it. The game still takes the change
 -- when a fight is only starting; what we switched on is remembered, so a reload in between gives it back too.
 local ENEMIES = "nameplateShowEnemies"
+-- With "always show" off the game keeps them to itself too, so that is switched with them.
+local SHOWN = { { ENEMIES, "platesWereOff" }, { "nameplateShowAll", "platesWereAuto" } }
+
 function Plates.ShowForFight(fighting)
     local db = UI.DB()
-    if fighting then
-        if Plates.Settings().combatShow and GetCVar(ENEMIES) == "0" then
-            db.platesWereOff = true
-            SetCVar(ENEMIES, "1")
+    for _, pair in ipairs(SHOWN) do
+        local cvar, was = pair[1], pair[2]
+        if fighting then
+            if Plates.Settings().combatShow and GetCVar(cvar) == "0" then
+                db[was] = true
+                SetCVar(cvar, "1")
+            end
+        elseif db[was] and not InCombatLockdown() then
+            db[was] = nil
+            SetCVar(cvar, "0")
         end
-    elseif db.platesWereOff and not InCombatLockdown() then
-        db.platesWereOff = nil
-        SetCVar(ENEMIES, "0")
+    end
+end
+
+-- There is no V on a pad: the first time the Gamepad UI is used, enemy plates are switched on for good. Once only, a
+-- player who switches them off afterwards keeps them off.
+function Plates.PadDefault()
+    local db = UI.DB()
+    if db.padPlatesOn or InCombatLockdown() then return end
+    if not (C_InputInterfaceStyle and Enum and Enum.InputDeviceInterfaceType
+        and C_InputInterfaceStyle.GetCurrentStyle() == Enum.InputDeviceInterfaceType.Gamepad) then return end
+    db.padPlatesOn = true
+    for _, pair in ipairs(SHOWN) do
+        db[pair[2]] = nil
+        SetCVar(pair[1], "1")
     end
 end
 
@@ -1059,6 +1079,7 @@ function Plates.Build()
     findTanks()
     Plates.Apply()
     Plates.ShowForFight(false)
+    Plates.PadDefault()
     C_Timer.After(0, prepare)
 end
 

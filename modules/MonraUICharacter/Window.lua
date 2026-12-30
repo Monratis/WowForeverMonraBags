@@ -771,17 +771,18 @@ UI.Module("skinchar", function()
     end
     Kit.Keys({
         { "TOGGLECHARACTER0", "MonraCharacterToggle", function() toggle("PaperDollFrame") end },
+        { "TOGGLECHARACTER1", "MonraSkillsToggle", function() toggle("SkillsFrame") end },
         { "TOGGLECHARACTER2", "MonraReputationToggle", function() toggle("ReputationFrame") end },
         { "TOGGLECURRENCY", "MonraCurrencyToggle", function() toggle("TokenFrame") end },
         { "TOGGLECHARACTER4", "MonraPvPToggle", function() toggle("PVPRankFrame") end },
     })
     -- with the controller theirs is swapped for ours as the game shows it
     UI.Kit.PadSwap("CharacterFrame", function()
-        for _, tab in ipairs({ "ReputationFrame", "TokenFrame", "PVPRankFrame", "PaperDollFrame" }) do
+        for _, tab in ipairs({ "SkillsFrame", "ReputationFrame", "TokenFrame", "PVPRankFrame", "PaperDollFrame" }) do
             local page = _G[tab]
-            if page and page:IsShown() and own:Page(tab) then return own:Toggle(tab) end
+            if page and page:IsShown() and own:Page(tab) then return own:FromGame(tab) end
         end
-        own:Toggle("PaperDollFrame")
+        own:FromGame("PaperDollFrame")
     end)
     -- the micro menu, the pad's menu and everything else that asks the game for one of these pages
     UI.Kit.Cover("CharacterMicroButton", function() own:Toggle("PaperDollFrame") end)
@@ -795,7 +796,7 @@ UI.Module("skinchar", function()
                 own:Go(tab)
                 own:Show()
             else
-                own:Toggle(tab)
+                own:FromGame(tab)
             end
         else
             own:Hide()

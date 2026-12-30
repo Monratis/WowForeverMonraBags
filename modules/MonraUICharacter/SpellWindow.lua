@@ -133,7 +133,7 @@ local book = {
     key = "spells", label = "Spells",
     events = { "SPELLS_CHANGED", "LEARNED_SPELL_IN_TAB", "PLAYER_LEVEL_UP", "PET_BAR_UPDATE" },
     prompts = { { key = "LT/RT", label = "Hold and press a button" },
-        { key = "A", label = "Show the bar" }, { key = "B", label = "Close" } },
+        { key = "A", label = "Choose a button" }, { key = "B", label = "Close" } },
     build = function(page)
         Kit.Panel(page, 14, -92, 242, 494)
         Kit.Panel(page, 264, -92, 640, 494)
@@ -345,7 +345,7 @@ UI.Module("skinchar", function()
         local theirs = PlayerSpellsFrame
         if not (theirs and theirs:IsShown()) then return end
         if not theirs:IsFrameTabActive(PlayerSpellsUtil.FrameTabs.SpellBook) then return end
-        if Kit.Dismiss(theirs) then window:Toggle("spells") end
+        if Kit.Dismiss(theirs) then window:FromGame("spells") end
     end
     Kit.Cover("SpellbookMicroButton", function() window:Toggle("spells") end)
     if PlayerSpellsUtil then

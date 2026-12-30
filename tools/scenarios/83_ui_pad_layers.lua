@@ -48,6 +48,10 @@ env = setmetatable({
 
 local bare = {}
 UI.PadAssign = {
+    Secure = function(entry)
+        if entry.kind == "item" then return "item", "item:" .. entry.id end
+        return entry.kind, entry.id
+    end,
     EntryIcon = function(entry) return entry.icon end,
     IsBare = function(id) return id >= 5 and id <= 8 end,
     GetBare = function(id) return bare[id] end,

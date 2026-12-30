@@ -1,4 +1,5 @@
--- Putting a spell from our spellbook on a gamepad slot: the trigger held picks the layer, the button the place.
+-- Putting a spell from our spellbook on the pad: A opens the one binding screen with the spell in hand, and a held
+-- trigger with a button puts it there straight from the spellbook.
 -- Bare X/Y/B/A (no trigger, ids 5-8) have no Blizzard storage slots, so they save into db.padBare and bind only in combat.
 local function check(cond, msg)
     if not cond then error("ASSERT FAILED: " .. msg, 2) end
@@ -21,6 +22,10 @@ local function widget(name)
         end end
         if k == "SetShown" then return function(self, on) self.shown = on and true or false end end
         if k == "IsShown" then return function(self) return self.shown == true end end
+        if k == "HookScript" then return function(self, sname, fn)
+            local old = self.scripts[sname]
+            self.scripts[sname] = function(...) if old then old(...) end fn(...) end
+        end end
         if k == "SetPropagateKeyboardInput" then return function(self, on) self.propagate = on end end
         if k == "CreateTexture" then return function() return widget() end end
         -- any other method does nothing; a field that was never set stays nil
@@ -31,14 +36,14 @@ end
 local db = {}
 local UI = { STYLE = {}, PadOff = function() return false end, DB = function() return db end, Say = function(msg) _G.padSaid = msg end,
     Fill = widget, Font = widget, Border = function() return {} end }
--- the painted pieces the panel is drawn with: art only
+-- the painted pieces the arranging window is drawn with: art only
 UI.Painted = { slice = widget, fade = function() end, words = widget,
     button = function() local b = widget() b.words = widget() return b end }
 UI.Shell = { ROUND = "round", ground = widget, img = widget, slot = function() return widget(), widget() end,
     head = function(window) window.title, window.sub = widget(), widget() end }
 local cursor, slots, combat = nil, {}, false
 local stateDrivers, clearedOverrides = {}, 0
-local named = {}
+local named, unnamed = {}, {}
 local env
 local function spellCursor(id, name) return { kind = "spell", id = id, name = name, icon = 100 + id } end
 local function rawCursor()
@@ -50,7 +55,7 @@ env = setmetatable({
     MonraUI = { UI = UI }, UIParent = widget("UIParent"), UISpecialFrames = {}, tinsert = table.insert,
     CreateFrame = function(_, name)
         local f = widget(name)
-        if name then named[name] = f end
+        if name then named[name] = f else unnamed[#unnamed + 1] = f end
         return f
     end,
     C_Timer = { After = function(_, fn) _G.padTimer = fn end },
@@ -86,35 +91,51 @@ env = setmetatable({
 }, { __index = _G })
 env.MonraGamepad, env.GamepadMainActionBarFrame, env.GamepadActionBarBindingUtil = false, false, false
 assert(loadfile("modules/MonraUI/PadAssign.lua", "t", env))()
+assert(loadfile("modules/MonraUI/PadBinds.lua", "t", env))()
+-- the screen itself is drawn elsewhere; here it only has to come and go
+local screen
+UI.Kit = { Window = function()
+    screen = widget("Binds")
+    screen.Refresh, screen.Raise = function() end, function() end
+    return screen
+end }
 
 local owner = widget("Owner")
 local function open()
     UI.PadAssign.Show("Fireball", function() cursor = spellCursor(133, "Fireball") end, 233, owner)
 end
-local panel, panelCells = nil, {}
-env.CreateFrame = function(kind, name)
-    local f = widget(name)
-    if name then named[name] = f end
-    if name == "MonraUIPadAssign" then panel = f
-    elseif kind == "Button" and not name then panelCells[#panelCells + 1] = f end
-    return f
+local Binds = UI.PadBinds
+-- A on a spell: the screen, with the spell in hand; then a button of it
+local function put(layer, i)
+    open()
+    local ok, why = Binds.Put(Binds.LAYERS[layer], i, (Binds.Holding()))
+    return ok, why
 end
-open()
-local function press(key) panel.scripts.OnGamePadButtonDown(panel, key) end
-local function release(key) panel.scripts.OnGamePadButtonUp(panel, key) end
 
--- Bare A (PAD1) assigns conditional slot 8 without touching Blizzard action slots
-press("PAD1")
+open()
+local held, isOpen = Binds.Holding()
+check(screen.shown and isOpen and held.id == 133 and held.name == "Spell133" and held.label == "Fireball",
+    "A opens the binding screen with the spell in hand")
+check(cursor == nil, "the cursor is left empty")
+
+-- bare A is button 8 of the first layer: kept by us, not in a slot of the game
+Binds.PlaceAt(8)
 check(next(slots) == nil, "bare A must not write to Blizzard action slots")
-check(db.padBare[8] and db.padBare[8].id == 133 and panel.shown, "bare A stores spell in padBare[8] and lingers")
+check(db.padBare[8] and db.padBare[8].id == 133 and db.padBare[8].pickUp == nil and screen.shown,
+    "bare A stores the spell itself in padBare[8] and lingers")
 local driver = named.MonraUIPadBareDriver
 local btn8 = named.MonraUIPadBareBtn8
-check(UI.PadAssign.BareMode() == "target", "default bare mode is hostile target or in combat")
+check(UI.PadAssign.BareMode() == "always", "a face button with a choice casts all the time by default")
 check(driver and stateDrivers.combat
     and stateDrivers.combat.macro
-        == "[vehicleui][possessbar][petbattle][overridebar] nocombat; [combat][@target,harm,nodead] combat; nocombat",
-    "default state driver arms on combat or living hostile target while yielding vehicles/petbattle/overridebar")
+        == "[vehicleui][possessbar][petbattle][overridebar] nocombat; combat",
+    "default state driver is always on while yielding vehicles/petbattle/overridebar")
 check(driver.attrs.key8 == "PAD1" and driver.attrs.btn8 == "MonraUIPadBareBtn8", "driver binds PAD1 to btn8")
+check(stateDrivers.loot and stateDrivers.loot.macro == "[combat] fight; [@target,harm,nodead] fight; [@softinteract,exists,dead][@softinteract,exists,noharm] interact; idle",
+    "a corpse to loot is watched for")
+local kind, value, text = UI.PadAssign.Secure({ kind = "spell", id = 6603 })
+check(kind == "macro" and value == nil and text:find("/targetenemy", 1, true) and text:find("/startattack", 1, true),
+    "Attack picks an enemy and starts swinging")
 check(btn8 and btn8.attrs.type == "spell" and btn8.attrs.spell == 133 and btn8.attrs.macrotext == nil,
     "btn8 uses direct spell binding")
 check(btn8.attrs.useOnKeyDown == nil and btn8.clicks and btn8.clicks[1] == "AnyDown" and btn8.clicks[2] == "AnyUp",
@@ -131,6 +152,8 @@ env.UnitAffectingCombat = function() return false end
 env.UI = env.UI or UI
 UI.Secret = function(v) return v == "SECRET" end
 
+check(UI.PadAssign.BareActive(), "always: ours with no target")
+check(UI.PadAssign.SetBareMode("target"), "SetBareMode('target') succeeds")
 check(not UI.PadAssign.BareActive(), "out of combat with no target -> inactive")
 units.target = { harm = true, dead = false }
 check(UI.PadAssign.BareActive(), "target mode activates on living hostile target")
@@ -156,11 +179,11 @@ check(stateDrivers.combat.macro
 units.target = { harm = true, dead = false }
 check(not UI.PadAssign.BareActive(), "combat mode stays inactive on hostile target")
 units.target = nil
-check(UI.PadAssign.SetBareMode("target"), "restore default target mode")
+check(UI.PadAssign.SetBareMode("always"), "restore the default mode")
 check(not UI.PadAssign.SetBareMode("soft"), "soft/mouseover state driver mode is rejected")
 check(not UI.PadAssign.SetBareMode("bogus"), "invalid bare mode is rejected")
 _G.padTimer()
-check(not panel.shown, "then the panel closes")
+check(not screen.shown, "then the screen closes")
 
 -- Verify the restricted state snippet itself binds on combat and clears on nocombat
 local bound, clears = {}, 0
@@ -177,82 +200,97 @@ driver.attrs["state-combat"] = "combat" -- the game writes it before the snippet
 assert(load(driver.attrs["_onstate-combat"], "snippet", "t", snippetEnv))()
 check(bound.PAD1 and bound.PAD1.prio == true and bound.PAD1.btn == "MonraUIPadBareBtn8" and bound.PAD1.mouse == "LeftButton",
     "snippet binds bare PAD1 in combat")
+-- out of a fight A jumps, and X is the game's beside something to interact with
+driver.attrs.key5, driver.attrs.btn5 = "PAD3", "MonraUIPadBareBtn5"
+local x = named.MonraUIPadBareBtn5
+x.attrs.type = "spell"
+for _, case in ipairs({ { "idle", nil, true }, { "idle", "object", false }, { "interact", nil, false },
+    { "fight", "object", true } }) do
+    driver.attrs["state-loot"], driver.attrs["state-object"] = case[1], case[2]
+    assert(load(driver.attrs["_onstate-combat"], "snippet", "t", snippetEnv))()
+    check((bound.PAD3 ~= nil) == case[3] and (bound.PAD1 ~= nil) == (case[1] == "fight"),
+        "X beside " .. case[1] .. " / " .. tostring(case[2]))
+end
+driver.attrs["state-loot"], driver.attrs["state-object"] = nil, nil
+driver.attrs.key5, driver.attrs.btn5, x.attrs.type = nil, nil, nil
+
+-- a second spell on a held button: the tap casts the first at the release, a hold the second
+check(UI.PadAssign.SetHold(8, { kind = "spell", id = 635, name = "Holy Light" }), "a hold choice is kept")
+local hb = named.MonraUIPadBareBtn8
+check(hb.attrs["type-hold"] == "spell" and hb.attrs["spell-hold"] == 635 and hb.attrs.useOnKeyDown == false,
+    "the button gets its second spell and acts on release")
+local clock = named.MonraUIPadHoldClock
+local function handle(frame)
+    return {
+        GetAttribute = function(_, k) return frame.attrs[k] end,
+        SetAttribute = function(_, k, v) frame.attrs[k] = v end,
+        GetFrameRef = function(_, ref)
+            if ref == "clock" then return snippetEnv.clock end
+            return ref == "b8" and snippetEnv.b8 or nil
+        end,
+    }
+end
+snippetEnv.clock, snippetEnv.b8 = handle(clock), handle(hb)
+local click = UI.PadAssign.ClickSnippet
+local function press(down)
+    local env2 = setmetatable({ self = snippetEnv.b8, down = down, UnitExists = function() return false end },
+        { __index = _G })
+    return assert(load(click, "click", "t", env2))()
+end
+local function looks(n)
+    for _ = 1, n do
+        local env2 = setmetatable({ self = snippetEnv.clock, newstate = "idle" }, { __index = _G })
+        assert(load(clock.attrs["_onstate-monrahold"], "clock", "t", env2))()
+    end
+end
+press(true)
+looks(1)
+check(press(false) == nil, "a tap casts the first spell")
+press(true)
+looks(3)
+check(press(false) == "hold", "a hold casts the second")
+UI.PadAssign.SetHold(8, nil)
+check(hb.attrs["type-hold"] == nil and hb.attrs.useOnKeyDown == nil, "taken away, the button acts on the press again")
+
 snippetEnv.newstate = "nocombat"
 driver.attrs["state-combat"] = "nocombat"
 assert(load(driver.attrs["_onstate-combat"], "snippet", "t", snippetEnv))()
-check(next(bound) == nil and clears == 2, "snippet clears bindings out of combat")
+check(next(bound) == nil and clears == 6, "snippet clears bindings out of combat")
 
--- Bare X (PAD3) and Y (PAD4) assign slots 5 and 6
+-- the same screen serves every button: bare X, Y and B, and the game's own slots
+for i = 5, 7 do
+    check(put(1, i) and db.padBare[i].id == 133, "a face button stores the spell")
+end
+check(put(4, 8) and slots[1000 + 32 - 1 - 4].id == 133 and cursor == nil, "LT + RT + A is a slot of the game")
+check(put(2, 2) and slots[1000 + 10 - 1 - 4].id == 133, "LT + D-pad up is id 10")
 open()
-press("PAD3")
-check(db.padBare[5] and db.padBare[5].id == 133, "bare X stores spell in padBare[5]")
-open()
-press("PAD4")
-check(db.padBare[6] and db.padBare[6].id == 133, "bare Y stores spell in padBare[6]")
-
--- B takes the spell like the other buttons, View leaves without one; clicking cell 7 binds B too, right-click clears
-open()
-press("PADBACK")
-check(not panel.shown and db.padBare[7] == nil and panel.propagate == false, "View closes and is kept")
-open()
-press("PAD2")
-check(db.padBare[7] and db.padBare[7].id == 133 and panel.shown, "a tap of bare B stores spell in padBare[7]")
-release("PAD2")
-check(panel.shown, "letting go of B does not close at once")
-_G.padTimer()
-check(not panel.shown, "then the panel closes")
-db.padBare[7] = nil
-open()
-panelCells[7].scripts.OnClick(panelCells[7], "LeftButton")
-check(db.padBare[7] and db.padBare[7].id == 133, "clicking B cell stores spell in padBare[7]")
-panelCells[7].scripts.OnClick(panelCells[7], "RightButton")
-check(db.padBare[7] == nil, "right-clicking B cell clears padBare[7]")
-
--- RT + A is id 24: the 20th slot of the page, ids 5-8 not counting
-open()
-press("PADRTRIGGER")
-press("PAD1")
-check(slots[1000 + 24 - 1 - 4] and slots[1000 + 24 - 1 - 4].id == 133, "RT + A lands on id 24")
-check(panel.shown and cursor == nil, "the result stays to be read, the cursor is empty")
-_G.padTimer()
-check(not panel.shown, "then the panel closes")
-
--- LT + D-pad up is id 10; a released trigger no longer counts
-open()
-press("PADRTRIGGER")
-release("PADRTRIGGER")
-press("PADLTRIGGER")
-press("PADDUP")
-check(slots[1000 + 10 - 1 - 4] and slots[1000 + 10 - 1 - 4].id == 133, "LT + D-pad up lands on id 10")
-
--- the D-pad alone is a slot, on the page RB turned to
-open()
-press("PADRSHOULDER")
-press("PADDLEFT")
+Binds.TurnPage(1)
+Binds.PlaceAt(1)
 check(slots[1000 + 28] and slots[1000 + 28].id == 133, "D-pad left alone on page 2")
-
--- a button the panel has no use for goes on to the game
+screen:Hide()
 open()
-press("PADFORWARD")
-check(panel.propagate == true, "Start stays the game's")
-press("PADBACK")
-check(not panel.shown, "View closes")
+check(select(1, Binds.Holding()) ~= nil, "in hand again")
+owner.scripts.OnHide(owner)
+check(not screen.shown, "the window it came from takes the screen along")
+db.padBare[7] = nil
 
 -- never in a fight
 combat = true
 open()
-check(not panel.shown, "no panel in combat")
+check(not screen.shown, "no screen in combat")
 
 -- straight from the focused spell: the trigger shows the picture, the button places, the release takes it away
 combat = false
 env.MonraGamepad = { IsGamepadStyle = function() return true end }
 slots = {}
 local ear
+local create = env.CreateFrame
 env.CreateFrame = function() ear = widget() return ear end
 local spell = "Frostbolt"
 UI.PadAssign.Attach(owner, function()
     if spell then return spell, function() cursor = spellCursor(116, spell) end, 216 end
 end)
+env.CreateFrame = create
 ear.scripts.OnShow(ear)
 local function hit(key) ear.scripts.OnGamePadButtonDown(ear, key) end
 local function lift(key) ear.scripts.OnGamePadButtonUp(ear, key) end
@@ -263,18 +301,27 @@ hit("PADDUP")
 check(next(slots) == nil and ear.propagate == true, "the D-pad without a trigger moves the focus")
 
 hit("PADRTRIGGER")
-check(panel.shown and ear.propagate == false, "a held trigger shows the bar")
+check(screen.shown and ear.propagate == false, "a held trigger shows the binding screen")
 hit("PAD1")
-check(slots[1000 + 19] and slots[1000 + 19].id == 116 and panel.shown, "RT + A places and the picture stays")
+check(slots[1000 + 19] and slots[1000 + 19].id == 116 and screen.shown, "RT + A places and the screen stays")
 lift("PAD1")
 check(ear.propagate == false, "the release of a kept press is kept")
 lift("PADRTRIGGER")
 _G.padTimer()
-check(not panel.shown, "the picture goes after the trigger")
+check(not screen.shown, "the screen goes after the trigger")
 
 spell = nil
 hit("PADLTRIGGER")
-check(ear.propagate == true and not panel.shown, "no spell in focus: the trigger is the window's")
+check(ear.propagate == true and not screen.shown, "no spell in focus: the trigger is the window's")
+
+-- the screen opened by the player hears the same trigger and button for what it has in hand
+open()
+hit("PADLTRIGGER")
+hit("PAD1")
+lift("PADLTRIGGER")
+check(slots[1000 + 16 - 1 - 4] and slots[1000 + 16 - 1 - 4].id == 133, "LT + A puts what is in hand")
+_G.padTimer()
+check(not screen.shown, "and the screen closes")
 
 spell = "Frostbolt"
 combat = true
@@ -335,3 +382,46 @@ click(2)
 check(db.padBare[6] == nil and slots[1001].id == 20, "bare slot moves to empty normal slot")
 arrange:Hide()
 check(owner.shown, "and comes back")
+
+-- a menu of the game holds the face buttons: no state change takes them back until it is gone
+local coreOnly, hooks = true, {}
+env.GamepadSharedUtility = { InputBindingManager = {
+    IsOnlyCoreBindingSetActive = function() return coreOnly end,
+    AddBindingSet = function() end, RemoveSet = function() end,
+} }
+_G.GamepadSharedUtility = env.GamepadSharedUtility
+env.hooksecurefunc = function(a, b, c)
+    if type(a) == "table" then hooks[b] = c else hooks[a] = b end
+end
+combat = false
+UI.PadAssign.ApplyBare()
+check(hooks.AddBindingSet and hooks.RemoveSet, "the game's stack of binding sets is watched")
+coreOnly = false
+hooks.AddBindingSet()
+_G.padTimer()
+check(driver.attrs["monra-menu"] == true, "an open menu is marked on the driver")
+local cleared = clears
+driver.attrs["state-combat"] = "combat"
+driver.attrs.key7, driver.attrs.btn7 = "PAD2", "MonraUIPadBareBtn7"
+named.MonraUIPadBareBtn7.attrs.type = "spell"
+bound = {}
+assert(load(driver.attrs["_onstate-loot"], "snippet", "t", snippetEnv))()
+check(next(bound) == nil and clears == cleared, "a state change leaves an open menu its buttons")
+coreOnly = true
+hooks.RemoveSet()
+_G.padTimer()
+check(driver.attrs["monra-menu"] == nil, "the menu gone, the buttons are ours again")
+assert(load(driver.attrs["_onstate-loot"], "snippet", "t", snippetEnv))()
+check(bound.PAD2, "and bound")
+
+local watch
+for _, f in ipairs(unnamed) do
+    if f.events.PLAYER_SOFT_INTERACT_CHANGED then watch = f end
+end
+coreOnly = false
+local beforeFight = clearedOverrides
+watch.scripts.OnEvent(watch, "PLAYER_REGEN_ENABLED")
+check(driver.attrs["monra-menu"] == true and clearedOverrides > beforeFight, "a menu still open after a fight gets its buttons")
+watch.scripts.OnEvent(watch, "PLAYER_REGEN_DISABLED")
+check(driver.attrs["monra-menu"] == nil, "a fight takes the buttons whatever is open")
+_G.GamepadSharedUtility = nil

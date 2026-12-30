@@ -68,6 +68,7 @@ local FORM_SNIPPET = [=[
             b:SetAttribute("spell", kind == "spell" and value or nil)
             b:SetAttribute("item", kind == "item" and value or nil)
             b:SetAttribute("macro", kind == "macro" and value or nil)
+            b:SetAttribute("macrotext", self:GetAttribute("x" .. at))
             b:SetAttribute("monra-mo", self:GetAttribute("m" .. at))
             self:SetAttribute("command-" .. id, self:GetAttribute("c" .. at))
             self:SetAttribute("has-" .. id, kind and true or nil)
@@ -144,12 +145,12 @@ local function write()
             for i = 1, 8 do
                 local entry = Layers.Get(layer, i, form)
                 local command = entry and entry.kind == "command" and entry.id or nil
-                local kind = entry and not command and entry.kind or nil
-                local value = kind and entry.id
-                if kind == "item" then value = "item:" .. value end
+                local kind, value, text
+                if entry and not command then kind, value, text = assign.Secure(entry) end
                 local at = form .. "-" .. layer .. i
                 controller:SetAttribute("t" .. at, kind)
                 controller:SetAttribute("v" .. at, value)
+                controller:SetAttribute("x" .. at, text)
                 controller:SetAttribute("c" .. at, command)
                 local mo = kind and assign and assign.MouseoverKind and assign.MouseoverKind(kind, entry.id) or nil
                 controller:SetAttribute("m" .. at, mo)
@@ -159,6 +160,7 @@ local function write()
                     b:SetAttribute("spell", kind == "spell" and value or nil)
                     b:SetAttribute("item", kind == "item" and value or nil)
                     b:SetAttribute("macro", kind == "macro" and value or nil)
+                    b:SetAttribute("macrotext", text)
                     b:SetAttribute("monra-mo", mo)
                     b:SetAttribute("monra-mo-any", assign and assign.MouseoverAny and assign.MouseoverAny())
                     controller:SetAttribute("command-" .. layer .. i, command)

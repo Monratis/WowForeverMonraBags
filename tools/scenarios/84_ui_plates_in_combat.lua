@@ -2,28 +2,37 @@
 local src = io.open("modules/MonraUINameplates/Plates.lua"):read("*a")
 local body = assert(src:match('(local ENEMIES = "nameplateShowEnemies".-)\nlocal function onEvent'), "the part")
 
-local db, cvar, combat, on = {}, "0", false, true
+local db, cvars, combat, on = {}, { nameplateShowEnemies = "0", nameplateShowAll = "0" }, false, true
 local Plates = { Settings = function() return { combatShow = on } end }
 local env = setmetatable({ Plates = Plates, UI = { DB = function() return db end },
-    GetCVar = function() return cvar end, SetCVar = function(_, v) cvar = v end,
+    GetCVar = function(n) return cvars[n] end, SetCVar = function(n, v) cvars[n] = v end,
+    Enum = { InputDeviceInterfaceType = { Gamepad = 2 } },
+    C_InputInterfaceStyle = { GetCurrentStyle = function() return 2 end },
     InCombatLockdown = function() return combat end }, { __index = _G })
 assert(load(body, "plates", "t", env))()
+local function both(v) return cvars.nameplateShowEnemies == v and cvars.nameplateShowAll == v end
 
 Plates.ShowForFight(true)
-assert(cvar == "1", "on for the fight")
+assert(both("1"), "on for the fight")
 combat = true
 Plates.ShowForFight(false)
-assert(cvar == "1", "never switched while the fight is on (a reload in it)")
+assert(both("1"), "never switched while the fight is on (a reload in it)")
 combat = false
 Plates.ShowForFight(false)
-assert(cvar == "0" and db.platesWereOff == nil, "off again after it")
+assert(both("0") and db.platesWereOff == nil, "off again after it")
 
-cvar = "1"
+cvars.nameplateShowEnemies, cvars.nameplateShowAll = "1", "1"
 Plates.ShowForFight(true)
 Plates.ShowForFight(false)
-assert(cvar == "1", "plates the player keeps on stay on")
+assert(both("1"), "plates the player keeps on stay on")
 
-cvar, on = "0", false
+cvars.nameplateShowEnemies, cvars.nameplateShowAll, on = "0", "0", false
 Plates.ShowForFight(true)
-assert(cvar == "0", "switched off in the settings")
+assert(both("0"), "switched off in the settings")
+
+Plates.PadDefault()
+assert(both("1"), "on by default with a pad")
+cvars.nameplateShowEnemies = "0"
+Plates.PadDefault()
+assert(cvars.nameplateShowEnemies == "0", "once only")
 print("PASS plates in combat")

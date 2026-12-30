@@ -175,6 +175,7 @@ sim.load("modules/MonraUICharacter/PetData.lua", env)
 sim.load("modules/MonraUICharacter/PetTraining.lua", env)
 sim.load("modules/MonraUICharacter/PetTrack.lua", env)
 sim.load("modules/MonraUICharacter/PetBeasts.lua", env)
+sim.load("modules/MonraUI/TrainerDock.lua", env)
 sim.load("modules/MonraUICharacter/PetGameWindow.lua", env)
 sim.load("modules/MonraUICharacter/PetWindow.lua", env)
 local Pet = UI.PetTraining

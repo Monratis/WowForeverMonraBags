@@ -20,7 +20,9 @@
         end
     </Binding>
     <Binding name="MONRABAGSYSTEM_OPEN_OPTIONS" category="ADDONS">
-        if MonraBagSystemAPI and MonraBagSystemAPI.OpenOptions then
+        if MonraHub and MonraHub.frame and MonraHub.frame:IsShown() then
+            MonraHub.frame:Hide()
+        elseif MonraBagSystemAPI and MonraBagSystemAPI.OpenOptions then
             MonraBagSystemAPI.OpenOptions()
         end
     </Binding>

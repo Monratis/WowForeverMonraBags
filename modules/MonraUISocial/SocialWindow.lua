@@ -245,7 +245,7 @@ end
 -- The pad's menu and the like call the game's functions, not the keys: when one of those has just opened the game's
 -- window, ours takes its place.
 local function takeOver(frame, key)
-    if Kit.Dismiss(frame) then window:Toggle(key) end
+    if Kit.Dismiss(frame) then window:FromGame(key) end
 end
 
 ---------------------------------------------------------------------------
@@ -1004,9 +1004,9 @@ UI.Module("skinsocial", function()
     })
     local function guildKey() return IsInGuild() and "guild" or "communities" end
     -- with the controller the game's windows are swapped for ours as the game shows them
-    Kit.PadSwap("FriendsFrame", function() window:Toggle("friends") end)
-    Kit.PadSwap("SocialUIFrame", function() window:Toggle("friends") end)
-    Kit.PadSwap("CommunitiesFrame", function() window:Toggle(guildKey()) end)
+    Kit.PadSwap("FriendsFrame", function() window:FromGame("friends") end)
+    Kit.PadSwap("SocialUIFrame", function() window:FromGame("friends") end)
+    Kit.PadSwap("CommunitiesFrame", function() window:FromGame(guildKey()) end)
     Kit.Cover("GuildMicroButton", function() window:Toggle(guildKey()) end)
     -- a client without one of these must not stop the rest of the setup
     if ToggleGuildFrame then

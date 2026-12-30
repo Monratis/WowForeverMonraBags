@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.2.1.125
+
+- The skills key (K) opens Monra UI's Skills page and closes it on the second press; windows the game opens no longer come back the moment they are closed.
+- The "open options" key closes the settings window when it is open.
+- Monra UI's big windows (character, spellbook, macros, crafting, trainer, social and the rest) close as a fight
+  starts.
+- Controller: A / B / X / Y can have a second spell for a hold (about half a second), on the binding screen's "Hold"
+  page. A button with one acts when you let go.
+- Class and profession trainers have a new painted window: the list with what is missing in red, and beside it the picked skill, its price and the money left after it. The game's window is one button away, and stays as it is with a controller.
+- Attack on a face button or an LB / RB layer picks the enemy in front when you have none, never switches itself off, and the button
+  holding it never stops the swing.
+- A face button with a spell on it casts it all the time, in and out of a fight, as in Controller Forever. Out of a
+  fight and with no living enemy targeted, A jumps instead and shows the jump picture. The old ways are on the controller page: "Face buttons activate".
+- A face button that casts now is lit with a red ring; one that still jumps, talks or cancels is grey.
+- Out of a fight, X goes back to the game while there is something to loot, talk to or use, and shows it.
+- Gamepad UI: enemy nameplates are on from the start, and switching them on for a fight works with "always show" off.
+
+- Controller: the spellbook and macro window now use the same binding screen as the settings (/mui binds), with forms, the LB / RB layers, L3 / R3 and talent sets. A on a spell opens it with the spell in hand; holding LT / RT and pressing a button still puts it there at once.
+- Controller: healer and buffs no longer take the left trigger by default. LT does what the game has there again; pick a button on the Healer or Buffs page to walk the frames with the controller.
+- Controller: the crosshair has four fantasy looks to pick from (golden compass, runic circle, corner fittings, ground crescent); the ground crescent is the default.
+- Controller: the binding screen can show each of the three pages of the game's bar.
+
 ## 0.2.1.124
 
 - Mail: the tip on a letter's box says where each of the two buttons is.

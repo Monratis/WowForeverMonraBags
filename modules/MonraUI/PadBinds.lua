@@ -16,20 +16,31 @@ local LAYERS = {
     { id = "rb", layer = "R", keys = { "PADRSHOULDER" }, side = "R" },
     { id = "lbrb", layer = "B", keys = { "PADLSHOULDER", "PADRSHOULDER" } },
     { id = "sticks", sticks = { "L3", "R3" }, keys = {}, label = "L3 / R3" },
+    -- the second spell of a held face button
+    { id = "hold", hold = true, keys = {}, label = "Hold" },
 }
 Binds.LAYERS = LAYERS
 local SOURCES = { { "spell", "Spells" }, { "item", "Items" }, { "macro", "Macros" }, { "command", "Actions" } }
 local SLOT = 62
 local ROWS = 12
+local PAGES = 3
+local LINGER = 1.5 -- seconds the result stays on screen
 
 local window
 local at, picked, source = 1, 1, "spell"
 -- the form whose set is on screen; nil follows the player
 local shownForm
 local asked = 0 -- when Reset was first pressed
+-- the page of the game's bar on screen; nil follows the game
+local shownPage
+-- what a window of ours handed over to be put on a button, and whether it has been
+local carry, placed
+-- true while the screen is only up under a held trigger
+local peeking = false
+local turnNo = 0
 
 -- everything of ours a button of the pad can be changed by
-local SAVED = { "padBare", "padBareForm", "padForms", "padBareMode", "padLayers", "paddles", "mapButton", "toolsCombo",
+local SAVED = { "padBare", "padHold", "padBareForm", "padForms", "padBareMode", "padLayers", "paddles", "mapButton", "toolsCombo",
     "viewMap", "padLayout", "padShape", "padButtons" }
 
 local function formNow()
@@ -98,7 +109,7 @@ local function layerName(layer)
 end
 
 local function page()
-    return UI.PadAssign.CurrentPage()
+    return shownPage or UI.PadAssign.CurrentPage()
 end
 
 local function itemIcon(id)
@@ -107,6 +118,11 @@ end
 
 -- What is on button i of a layer: its picture and, when it can be told, its name.
 function Binds.Read(layer, i)
+    if layer.hold then
+        local entry = UI.PadAssign.GetHold(i)
+        if entry then return UI.PadAssign.EntryIcon(entry), entry.name end
+        return nil
+    end
     if layer.sticks then
         if not layer.sticks[i] then return nil end
         return stickRead(layer.sticks[i])
@@ -142,6 +158,19 @@ end
 function Binds.Put(layer, i, entry)
     if UI.DB().padUndoFresh then UI.DB().padUndoFresh = nil end
     if InCombatLockdown() then return false, "Not in combat." end
+    local pickUp = entry and entry.pickUp
+    if entry then
+        -- only the game's own slots take what we cannot name, and nothing but the thing itself is saved
+        if entry.kind == "cursor" and (layer.sticks or layer.layer or layer.hold or UI.PadAssign.IsBare(layer.base + i)) then
+            return false, "Only the D-pad and trigger buttons take this one."
+        end
+        entry = { kind = entry.kind, id = entry.id, name = entry.name, icon = entry.icon }
+    end
+    if layer.hold then
+        if not UI.PadAssign.IsBare(i) then return false end
+        if entry and entry.kind == "command" then return false, "Game actions go on the LB and RB layers only." end
+        return UI.PadAssign.SetHold(i, entry)
+    end
     if layer.sticks then
         if not layer.sticks[i] then return false end
         return stickPut(layer.sticks[i], entry)
@@ -160,7 +189,7 @@ function Binds.Put(layer, i, entry)
     if not slot then return false, "The game has no slot there." end
     ClearCursor()
     if entry then
-        UI.PadAssign.PickUpEntry(entry)
+        if pickUp then pickUp() else UI.PadAssign.PickUpEntry(entry) end
         if not GetCursorInfo() then return false, "The game would not pick that up." end
         PlaceAction(slot)
     elseif HasAction(slot) then
@@ -312,7 +341,7 @@ local function deep(value)
 end
 
 -- what changes with the talent set; the layout on screen does not
-local PER_SPEC = { "padBare", "padBareForm", "padForms", "padLayers", "paddles", "padUndo", "padUndoFresh" }
+local PER_SPEC = { "padBare", "padHold", "padBareForm", "padForms", "padLayers", "paddles", "padUndo", "padUndoFresh" }
 
 -- Each talent set has its own spells on our buttons. A set met for the first time starts as a copy of the one just
 -- left. False when it has to wait for the end of a fight.
@@ -390,6 +419,11 @@ function Binds.AskReset()
     if window and window:IsShown() then window:Refresh() end
 end
 
+local function drop()
+    carry, placed, peeking = nil, nil, false
+    turnNo = turnNo + 1
+end
+
 local function paint(view)
     local Kit = UI.Kit
     local layer = LAYERS[at]
@@ -400,7 +434,7 @@ local function paint(view)
     for i, cell in ipairs(view.cells) do
         local icon = Binds.Read(layer, i)
         local key = layer.sticks and (i == 1 and "PADLSTICK" or "PADRSTICK") or KEYS[i]
-        cell:SetShown(not layer.sticks or i <= #layer.sticks)
+        cell:SetShown(layer.hold and i >= 5 or not layer.hold and (not layer.sticks or i <= #layer.sticks))
         cell.icon:SetTexture(icon)
         cell.glyph:SetText(glyph(key, icon and 24 or 34))
         cell.glyph:ClearAllPoints()
@@ -419,13 +453,22 @@ local function paint(view)
             .. glyph(layer.keys[1], 20) .. " no longer targets.")
     elseif layer.layer then
         view.note:SetText("Works when both shoulders are turned on and held together.")
+    elseif layer.hold then
+        view.note:SetText("Hold X / Y / B / A for half a second for this; a tap does what the first page has there. "
+            .. "A button with this acts when you let go.")
     elseif layer.base == 0 then
-        view.note:SetText("X / Y / B / A alone act in a fight or with a hostile target, else as the game has them.")
+        view.note:SetText("X / Y / B / A alone cast all the time. The controller page changes when they act.")
     else
         view.note:SetText("The game's own LT / RT slots, the same ones as on its controller bar."
             .. (formNow() and " In a form, one of the triggers shows that form's own bar." or ""))
     end
     view.switch:SetShown(layer.side ~= nil)
+    view.page:SetShown(layer.base ~= nil)
+    view.page:SetText(("Bar page %d of %d"):format(page(), PAGES))
+    Kit.Color(view.hint, (carry or placed) and Kit.GOLD_TEXT or Kit.MUTED)
+    view.hint:SetText(placed and ("Done: " .. placed)
+        or carry and ("Placing " .. carry.label .. ": pick the button.")
+        or "Pick a button, then what it does. Right-click a button to empty it.")
     local form = formNow()
     local per = form ~= nil and not layer.sticks and (layer.layer ~= nil or layer.base == 0)
     local first, last = 0, -1
@@ -491,8 +534,37 @@ local function say(ok, why)
     if not ok and why then UI.Say(why) end
 end
 
+-- What is in hand goes on button i of the layer on screen.
+local function place(i)
+    picked = i
+    local ok, why = Binds.Put(LAYERS[at], i, carry)
+    if not ok then
+        UI.Say(why or (carry.label .. " could not be placed there."))
+        return false
+    end
+    placed, carry = carry.label, nil
+    -- readable for a moment, then back to where it came from; under a held trigger it stays with the trigger
+    if not peeking then
+        turnNo = turnNo + 1
+        local mine = turnNo
+        C_Timer.After(LINGER, function()
+            if turnNo == mine and window then window:Hide() end
+        end)
+    end
+    return true
+end
+
+-- what stands behind a choice in the list
+local function choose(item)
+    carry, placed = nil, nil
+    turnNo = turnNo + 1
+    say(Binds.Put(LAYERS[at], picked, { kind = item.kind, id = item.id, name = item.name, icon = item.icon }))
+end
+
 local function turnLayer(view, dir)
-    at, picked = (at - 1 + dir) % #LAYERS + 1, 1
+    at = (at - 1 + dir) % #LAYERS + 1
+    picked = LAYERS[at].hold and 5 or 1
+    turnNo = turnNo + 1
     view.list.offset = 0
     paint(view)
 end
@@ -516,12 +588,13 @@ local function build(view)
     local Kit = UI.Kit
     view.chips = {}
     for i = 1, #LAYERS do
-        local b = chip(Kit, view, view, "", 106, function()
-            at, picked = i, 1
+        local b = chip(Kit, view, view, "", 94, function()
+            at, picked = i, LAYERS[i].hold and 5 or 1
+            turnNo = turnNo + 1
             view.list.offset = 0
             paint(view)
         end)
-        b:SetPoint("TOPLEFT", 20 + (i - 1) * 110, -86)
+        b:SetPoint("TOPLEFT", 20 + (i - 1) * 98, -86)
         view.chips[i] = b
     end
 
@@ -546,7 +619,12 @@ local function build(view)
         cell:RegisterForClicks("LeftButtonUp", "RightButtonUp")
         cell:SetScript("OnClick", function(_, button)
             picked = i
-            if button == "RightButton" then say(Binds.Put(LAYERS[at], i, nil)) end
+            turnNo = turnNo + 1
+            if button == "RightButton" then
+                say(Binds.Put(LAYERS[at], i, nil))
+            elseif carry then
+                place(i)
+            end
             paint(view)
         end)
         local side, place = i <= 4 and -1 or 1, PLACE[(i - 1) % 4 + 1]
@@ -565,6 +643,8 @@ local function build(view)
         paint(view)
     end)
     view.switch:SetPoint("TOP", view, "TOPLEFT", 280, -402)
+    view.page = Kit.Button(view, "", 240, function() Binds.TurnPage(1) end)
+    view.page:SetPoint("TOP", view, "TOPLEFT", 280, -402)
     view.note = Kit.Paragraph(view, 12, 500)
     view.note:SetPoint("TOP", view, "TOPLEFT", 280, -440)
     view.note:SetJustifyH("CENTER")
@@ -635,7 +715,7 @@ local function build(view)
             row.text:SetText(item.label)
         end,
         click = function(item)
-            say(Binds.Put(LAYERS[at], picked, { kind = item.kind, id = item.id, name = item.name, icon = item.icon }))
+            choose(item)
             paint(view)
         end,
     })
@@ -645,7 +725,6 @@ local function build(view)
     view.empty:SetText("Nothing here.")
     view.hint = Kit.Text(view, 12, Kit.MUTED, "CENTER")
     view.hint:SetPoint("BOTTOM", view, "BOTTOMLEFT", 280, 22)
-    view.hint:SetText("Pick a button, then what it does. Right-click a button to empty it.")
 end
 
 local function create()
@@ -671,12 +750,78 @@ local function create()
     window:HookScript("OnEvent", function(self, event)
         if event == "PLAYER_REGEN_DISABLED" then self:Hide() end
     end)
+    window:HookScript("OnHide", drop)
 end
 
-function Binds.Show()
-    if InCombatLockdown() then return UI.Say("Not in combat.") end
+local hooked = {}
+
+local function open(entry, owner)
     if not window then create() end
-    shownForm, allSpells = nil, false
+    drop()
+    carry, shownForm, shownPage, allSpells = entry, nil, nil, false
+    if owner and owner.HookScript and not hooked[owner] then
+        hooked[owner] = true
+        -- the window it came from takes the screen along as it closes
+        owner:HookScript("OnHide", function()
+            if (carry or placed) and window:IsShown() then window:Hide() end
+        end)
+    end
+end
+
+-- entry: a spell or macro of one of our windows (owner) to be put on a button; none for the whole screen.
+function Binds.Show(entry, owner)
+    if InCombatLockdown() then return UI.Say("Not in combat.") end
+    open(entry, owner)
+    if entry then at, picked = 1, 1 end
     window:Show()
+    window:Raise()
+    refresh()
+end
+
+-- What is in hand, and whether the player has the screen open (a held trigger's look at it does not count).
+function Binds.Holding()
+    local shown = window ~= nil and window:IsShown() and not peeking
+    if shown then return carry, true end
+    return nil, false
+end
+
+-- A trigger held in one of our windows: the layer it picks, with the thing in hand.
+function Binds.Peek(entry, owner, base)
+    local shown = window ~= nil and window:IsShown()
+    if not shown then
+        open(entry, owner)
+        peeking = true
+    end
+    carry, placed = entry, nil
+    turnNo = turnNo + 1
+    for i, layer in ipairs(LAYERS) do
+        if layer.base == base then at = i end
+    end
+    if not shown then
+        window:Show()
+        window:Raise()
+    end
+    refresh()
+end
+
+function Binds.PlaceAt(i)
+    if carry then place(i) end
+    refresh()
+end
+
+-- The trigger is let go: a screen that was only a look goes, after a moment when something was placed.
+function Binds.Release()
+    if not (peeking and window and window:IsShown()) then return end
+    if not placed then return window:Hide() end
+    turnNo = turnNo + 1
+    local mine = turnNo
+    C_Timer.After(LINGER, function()
+        if turnNo == mine then window:Hide() end
+    end)
+end
+
+function Binds.TurnPage(dir)
+    shownPage = (page() - 1 + dir) % PAGES + 1
+    turnNo = turnNo + 1
     refresh()
 end

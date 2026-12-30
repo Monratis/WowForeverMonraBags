@@ -158,6 +158,13 @@ With a controller only the game's window shows: it holds the pad's focus.
   attack speed; Forever's secret cat Ta'shkal is added by hand in the generator), one panel on the right with how to get the beast.
 - Code: `modules/MonraUICharacter/PetWindow.lua`, `PetBeasts.lua`, `PetTraining.lua`; data via `tools/gen_pet_data.py`.
 
+## Class and profession trainer (mockup accepted 2026-12-30)
+
+- Two panels on the painted frame: the game's list on the left (categories as strokes), the picked skill on the right
+  with its requirements, price and the money left after it. Profession: the rank bar across the top.
+- The game's window lies under ours (`modules/MonraUI/TrainerDock.lua`, shared with pet training); with a controller
+  only the game's window shows. Code: `modules/MonraUITrade/TrainerWindow.lua`.
+
 ## Inspect, stable, flight master, book, loot
 
 Accepted as mockups (2026-12-27). All share the painted frame in `modules/MonraUI/Shell.lua`: torn canvas, a picture

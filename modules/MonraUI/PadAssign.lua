@@ -1,8 +1,6 @@
--- Puts one spell on a gamepad slot from our own windows: a pad cannot drag what is on the cursor, so the player holds
--- the trigger and presses the button that should cast it. That works straight from the focused spell; A opens the
--- same picture as a panel. The picture is large and shows one layer of the bar at a time, the one the triggers pick,
--- as the bar itself does in play. The game's binding mode is left alone: started from addon code it would taint the
--- pad's bars.
+-- What the pad's face buttons cast without a trigger, the sets of the forms, and the way from our windows to the one
+-- screen that binds the pad (PadBinds): A on a spell opens it with the spell in hand, a held trigger and a button put
+-- it there straight away. The game's binding mode is left alone: started from addon code it would taint the pad's bars.
 local F = MonraUI
 local UI = F.UI
 local Assign = {}
@@ -10,31 +8,47 @@ UI.PadAssign = Assign
 
 -- The buttons by their place in a group of eight: D-pad left, up, right, down, then X, Y, B, A.
 local KEYS = { "PADDLEFT", "PADDUP", "PADDRIGHT", "PADDDOWN", "PAD3", "PAD4", "PAD2", "PAD1" }
-local PLACE = { { -1, 0 }, { 0, 1 }, { 1, 0 }, { 0, -1 } }
-local LAYERS = {
-    { base = 0, keys = {} },
-    { base = 8, keys = { "PADLTRIGGER" } },
-    { base = 16, keys = { "PADRTRIGGER" } },
-    { base = 24, keys = { "PADLTRIGGER", "PADRTRIGGER" } },
-}
-local SLOT = 66
 local PAGES = 3
-local LINGER = 1.5 -- seconds the result stays on screen
 
-local panel
+-- The spell Attack toggles, and takes nothing on its own: pressed as these lines it picks the enemy in front when you
+-- have none, starts swinging and never stops it.
+local ATTACK_ID, ATTACK = 6603, "/targetenemy [noexists][noharm][dead]\n/startattack"
+
+local function isAttack(entry)
+    return entry ~= nil and entry.kind == "spell" and entry.id == ATTACK_ID
+end
+
+-- What a secure button is told for a choice: type, its spell / item, and the lines of a macro of ours.
+function Assign.Secure(entry)
+    if not entry then return nil end
+    if isAttack(entry) then return "macro", nil, ATTACK end
+    if entry.kind == "item" then return "item", "item:" .. entry.id end
+    return entry.kind, entry.id
+end
+
 local held = {}
 local bareDriver, bareButtons, barePending
 local bareEvents
 
--- Restricted state driver: bare X/Y/B/A (no trigger) bind only in combat so menus, jump and cancel stay intact.
+-- Restricted state driver, the way Controller Forever does it: a face button with a choice is ours all the time (a
+-- menu of the game binds its own over it, and while one holds the buttons "monra-menu" keeps a state from binding
+-- ours over that again). Out of a fight and with no living enemy targeted two go back to the game:
+-- A jumps, and X interacts while there is something to interact with. In a fight X never loots: with an enemy
+-- targeted the game keeps its interact pick off.
 -- A button with nothing in the current form is left to the game.
 local BIND_SNIPPET = [=[
+    if self:GetAttribute("monra-menu") then return end
     self:ClearBindings()
     if self:GetAttribute("state-combat") == "combat" then
+        local beside = self:GetAttribute("state-loot")
+        local yields = beside == "interact"
+            or (beside == "idle" and self:GetAttribute("state-object") == "object")
+        local jumps = beside == "idle" or beside == "interact"
         for i = 5, 8 do
             local key = self:GetAttribute("key" .. i)
             local btn = self:GetFrameRef("b" .. i)
-            if key and btn and btn:GetAttribute("type") then
+            if key and btn and btn:GetAttribute("type")
+                and not (i == 5 and yields) and not (i == 8 and jumps) then
                 self:SetBindingClick(true, key, btn:GetName(), "LeftButton")
             end
         end
@@ -55,21 +69,25 @@ local FORM_SNIPPET = [=[
             btn:SetAttribute("spell", kind == "spell" and value or nil)
             btn:SetAttribute("item", kind == "item" and value or nil)
             btn:SetAttribute("macro", kind == "macro" and value or nil)
+            btn:SetAttribute("macrotext", self:GetAttribute("x" .. k .. "-" .. i))
             btn:SetAttribute("monra-mo", self:GetAttribute("m" .. k .. "-" .. i))
         end
     end
 ]=]
 local FORMS = 6
+-- A fight and a living enemy targeted keep X ours (a pull). World objects (chest, ore, herb) no condition can see:
+-- they are marked from Lua out of a fight.
+local LOOT_DRIVER = "[combat] fight; [@target,harm,nodead] fight; [@softinteract,exists,dead]"
+    .. "[@softinteract,exists,noharm] interact; idle"
 local FORM_DRIVER = "[form:1] 1; [form:2] 2; [form:3] 3; [form:4] 4; [form:5] 5; [form:6] 6; 0"
 
 -- Vehicles, possess bars, pet battles, and override bars keep bare X/Y/B/A so those UIs stay playable.
 local BARE_MODES = {
+    { id = "always", label = "Always", driver = "[vehicleui][possessbar][petbattle][overridebar] nocombat; combat" },
     { id = "target", label = "Hostile target or in combat",
-        driver = "[vehicleui][possessbar][petbattle][overridebar] nocombat; [combat][@target,harm,nodead] combat; nocombat",
-        note = "Combat / hostile target" },
+        driver = "[vehicleui][possessbar][petbattle][overridebar] nocombat; [combat][@target,harm,nodead] combat; nocombat" },
     { id = "combat", label = "In combat only",
-        driver = "[vehicleui][possessbar][petbattle][overridebar] nocombat; [combat] combat; nocombat",
-        note = "Combat only" },
+        driver = "[vehicleui][possessbar][petbattle][overridebar] nocombat; [combat] combat; nocombat" },
 }
 
 local MOUSEOVER_SNIPPET = [[
@@ -81,6 +99,51 @@ local MOUSEOVER_SNIPPET = [[
         end
     end
     self:SetAttribute("unit", unit)
+]]
+
+-- A button with a second choice waits for its release: a tap does the first, a hold the second. Restricted code has no
+-- clock of its own; the game's state driver looks at its drivers every 0.2 s, in a fight too, so a press sets the
+-- clock's driver off its value and each look that puts it back is one tick. Three ticks (about half a second) are a
+-- hold. The idea is Controller Forever's.
+local HOLD_TICKS = 3
+local CLICK_SNIPPET = [[
+    local pick
+    local kindAt = "monra-mo"
+    if self:GetAttribute("type-hold") then
+        if down then
+            self:SetAttribute("monra-ticks", 0)
+            self:SetAttribute("monra-pending", 1)
+            local clock = self:GetFrameRef("clock")
+            if clock then clock:SetAttribute("state-monrahold", "tick") end
+            return
+        end
+        if self:GetAttribute("monra-pending") and (self:GetAttribute("monra-ticks") or 0) >= ]] .. HOLD_TICKS .. [[ then
+            pick, kindAt = "hold", "monra-mo-hold"
+        end
+        self:SetAttribute("monra-pending", nil)
+    end
+    local mo = self:GetAttribute(kindAt)
+    local unit
+    if mo and UnitExists("mouseover") and (self:GetAttribute("monra-mo-any") or IsModifiedClick("MOUSEOVERCAST")) then
+        if (mo == "help" and PlayerCanAssist("mouseover")) or (mo == "harm" and PlayerCanAttack("mouseover")) then
+            unit = "mouseover"
+        end
+    end
+    self:SetAttribute("unit", unit)
+    return pick
+]]
+local CLOCK_SNIPPET = [[
+    if newstate ~= "idle" then return end
+    local again
+    for i = 5, 8 do
+        local b = self:GetFrameRef("b" .. i)
+        if b and b:GetAttribute("monra-pending") then
+            local ticks = (b:GetAttribute("monra-ticks") or 0) + 1
+            b:SetAttribute("monra-ticks", ticks)
+            if ticks < ]] .. HOLD_TICKS .. [[ then again = true end
+        end
+    end
+    if again then self:SetAttribute("state-monrahold", "tick") end
 ]]
 
 local function mouseoverKind(kind, id)
@@ -102,6 +165,7 @@ end
 
 -- the LB / RB layers cast at the crosshair the same way
 Assign.MouseoverSnippet, Assign.MouseoverKind = MOUSEOVER_SNIPPET, mouseoverKind
+Assign.ClickSnippet = CLICK_SNIPPET
 
 function Assign.MouseoverAny()
     local mod = type(_G.GetModifiedClick) == "function" and _G.GetModifiedClick("MOUSEOVERCAST") or nil
@@ -187,7 +251,7 @@ end
 function Assign.BareMode()
     local db = UI.DB and UI.DB()
     local mode = db and db.padBareMode
-    return BARE_MODE_BY_ID[mode] and mode or "target"
+    return BARE_MODE_BY_ID[mode] and mode or "always"
 end
 
 function Assign.BareModeChoices()
@@ -198,10 +262,6 @@ end
 
 function Assign.BareDriver()
     return BARE_MODE_BY_ID[Assign.BareMode()].driver
-end
-
-local function bareNoteText()
-    return BARE_MODE_BY_ID[Assign.BareMode()].note
 end
 
 local function isHostileLiving(unit)
@@ -218,13 +278,71 @@ local function isHostileLiving(unit)
 end
 
 function Assign.BareActive()
-    if InCombatLockdown() then return true end
+    if Assign.BareMode() == "always" or InCombatLockdown() then return true end
     if UnitAffectingCombat then
         local fighting = UnitAffectingCombat("player")
         if not (UI.Secret and UI.Secret(fighting)) and fighting then return true end
     end
     if Assign.BareMode() == "combat" then return false end
     return isHostileLiving("target")
+end
+
+-- the game's pick is a world object (its GUID says so)
+local function softObject()
+    local guid = UnitGUID and UnitGUID("softinteract")
+    if not guid or (UI.Secret and UI.Secret(guid)) then return false end
+    return guid:find("^GameObject%-") ~= nil
+end
+
+local function inputManager()
+    local shared = _G.GamepadSharedUtility
+    return shared and shared.InputBindingManager
+end
+
+-- Says on the driver whether a menu of the game holds the buttons: a later state change must leave them to it.
+local function syncMenu()
+    if not bareDriver or InCombatLockdown() then return false end
+    local manager = inputManager()
+    local open = false
+    if manager and manager.IsOnlyCoreBindingSetActive then open = not manager:IsOnlyCoreBindingSetActive() end
+    bareDriver:SetAttribute("monra-menu", open or nil)
+    -- what a fight bound over the menu goes too: the snippet leaves everything alone from here on
+    if open and ClearOverrideBindings then ClearOverrideBindings(bareDriver) end
+    return open
+end
+
+local function markObject()
+    if not bareDriver or InCombatLockdown() then return end
+    local now = softObject() and "object" or "none"
+    if bareDriver:GetAttribute("state-object") ~= now then bareDriver:SetAttribute("state-object", now) end
+end
+
+local function onWatch(_, event)
+    if event == "PLAYER_REGEN_DISABLED" then
+        -- the last moment to write: a fight's buttons are ours, whatever menu is still open
+        bareDriver:SetAttribute("monra-menu", nil)
+        bareDriver:SetAttribute("state-loot", bareDriver:GetAttribute("state-loot"))
+        return
+    end
+    if event == "PLAYER_REGEN_ENABLED" then syncMenu() end
+    markObject()
+end
+
+-- Whether this face button is ours right now: what the driver says, so the bar shows what a press will do.
+function Assign.BareLive(i)
+    local state = bareDriver and bareDriver:GetAttribute("state-combat")
+    if not state then return Assign.BareActive() end
+    if i == 8 then
+        local beside = bareDriver:GetAttribute("state-loot")
+        if beside == "idle" or beside == "interact" then return false end
+    end
+    if i == 5 then
+        local beside = bareDriver:GetAttribute("state-loot")
+        if beside == "interact" or (beside == "idle" and bareDriver:GetAttribute("state-object") == "object") then
+            return false
+        end
+    end
+    return state == "combat"
 end
 
 function Assign.SetBareMode(mode)
@@ -236,6 +354,22 @@ end
 
 function Assign.IsBare(id)
     return id ~= nil and id >= 5 and id <= 8
+end
+
+-- What holding a face button does; the same in every form.
+function Assign.GetHold(id)
+    local db = Assign.IsBare(id) and UI.DB and UI.DB()
+    local entry = db and db.padHold and db.padHold[id]
+    return type(entry) == "table" and entry.kind and entry.id and entry or nil
+end
+
+function Assign.SetHold(id, entry)
+    if not (Assign.IsBare(id) and UI.DB) then return false end
+    local db = UI.DB()
+    db.padHold = db.padHold or {}
+    db.padHold[id] = entry or nil
+    Assign.ApplyBare()
+    return true
 end
 
 function Assign.BareKey(id)
@@ -325,6 +459,42 @@ function Assign.PickUpEntry(entry)
     end
 end
 
+-- The game binds its own action over a face button again (a menu closed, its core set reloaded), and ours is only
+-- written when a state changes: it is written once more then. Not while a menu of the game holds the buttons.
+local rebinding, watched = false, false
+local function rebind()
+    rebinding = false
+    if InCombatLockdown() or not bareDriver or syncMenu() then return end
+    bareDriver:SetAttribute("state-loot", bareDriver:GetAttribute("state-loot"))
+end
+
+local function later()
+    if rebinding then return end
+    rebinding = true
+    C_Timer.After(0, rebind)
+end
+
+local function taken(owner, _, key)
+    if owner ~= UIParent then return end
+    for i = 5, 8 do
+        if KEYS[i] == key then return later() end
+    end
+end
+
+local function watchBindings()
+    if watched or not hooksecurefunc then return end
+    watched = true
+    for _, name in ipairs({ "SetOverrideBinding", "SetOverrideBindingClick" }) do
+        if _G[name] then hooksecurefunc(name, taken) end
+    end
+    -- a menu may come and go without touching a face button: the game's stack of binding sets says when
+    local manager = inputManager()
+    if not manager then return end
+    for _, name in ipairs({ "AddBindingSet", "RemoveSet", "ClearBindings", "AssumeCoreBindingsAreUsable" }) do
+        if manager[name] then hooksecurefunc(manager, name, later) end
+    end
+end
+
 function Assign.ApplyBare()
     if not RegisterStateDriver then return false end
     if InCombatLockdown() then
@@ -348,8 +518,18 @@ function Assign.ApplyBare()
     if not bareDriver then
         bareDriver = CreateFrame("Frame", "MonraUIPadBareDriver", UIParent, "SecureHandlerStateTemplate")
         bareDriver:SetAttribute("_onstate-combat", BIND_SNIPPET)
+        bareDriver:SetAttribute("_onstate-loot", BIND_SNIPPET)
+        bareDriver:SetAttribute("_onstate-object", BIND_SNIPPET)
+        local watch = CreateFrame("Frame")
+        pcall(watch.RegisterEvent, watch, "PLAYER_SOFT_INTERACT_CHANGED")
+        watch:RegisterEvent("PLAYER_REGEN_ENABLED")
+        watch:RegisterEvent("PLAYER_REGEN_DISABLED")
+        watch:SetScript("OnEvent", onWatch)
         bareDriver:SetAttribute("_onstate-form", FORM_SNIPPET .. BIND_SNIPPET)
         bareButtons = {}
+        local bareClock = CreateFrame("Frame", "MonraUIPadHoldClock", UIParent, "SecureHandlerStateTemplate")
+        bareClock:SetAttribute("_onstate-monrahold", CLOCK_SNIPPET)
+        RegisterStateDriver(bareClock, "monrahold", "idle")
         for i = 5, 8 do
             local b = CreateFrame("Button", "MonraUIPadBareBtn" .. i, UIParent, "SecureActionButtonTemplate")
             b:SetSize(1, 1)
@@ -357,9 +537,11 @@ function Assign.ApplyBare()
             -- honor the client's ActionButtonUseKeyDown setting, like Blizzard/ControllerForever action buttons
             b:RegisterForClicks("AnyDown", "AnyUp")
             if type(_G.SecureHandlerWrapScript) == "function" then
-                pcall(_G.SecureHandlerWrapScript, b, "OnClick", bareDriver, MOUSEOVER_SNIPPET)
+                pcall(_G.SecureHandlerWrapScript, b, "OnClick", bareDriver, CLICK_SNIPPET)
             end
             bareButtons[i] = b
+            if SecureHandlerSetFrameRef then SecureHandlerSetFrameRef(b, "clock", bareClock) end
+            if SecureHandlerSetFrameRef then SecureHandlerSetFrameRef(bareClock, "b" .. i, b) end
             if SecureHandlerSetFrameRef then SecureHandlerSetFrameRef(bareDriver, "b" .. i, b) end
         end
     end
@@ -375,19 +557,34 @@ function Assign.ApplyBare()
         local bound = false
         for form = 0, FORMS do
             local entry = active and Assign.GetBare(i, form) or nil
-            local kind, value = entry and entry.kind, entry and entry.id
-            if kind == "item" then value = "item:" .. value end
+            local kind, value, text = Assign.Secure(entry)
             bound = bound or entry ~= nil
             bareDriver:SetAttribute("t" .. form .. "-" .. i, kind)
             bareDriver:SetAttribute("v" .. form .. "-" .. i, value)
+            bareDriver:SetAttribute("x" .. form .. "-" .. i, text)
             bareDriver:SetAttribute("m" .. form .. "-" .. i, entry and mouseoverKind(kind, entry.id))
             if form == current then
                 b:SetAttribute("type", kind)
                 b:SetAttribute("spell", kind == "spell" and value or nil)
                 b:SetAttribute("item", kind == "item" and value or nil)
                 b:SetAttribute("macro", kind == "macro" and value or nil)
+                b:SetAttribute("macrotext", text)
                 b:SetAttribute("monra-mo", entry and mouseoverKind(kind, entry.id))
             end
+        end
+        local hold = active and Assign.GetHold(i) or nil
+        local kind, value, text = Assign.Secure(hold)
+        b:SetAttribute("type-hold", kind)
+        b:SetAttribute("spell-hold", kind == "spell" and value or nil)
+        b:SetAttribute("item-hold", kind == "item" and value or nil)
+        b:SetAttribute("macro-hold", kind == "macro" and value or nil)
+        b:SetAttribute("macrotext-hold", text)
+        b:SetAttribute("monra-mo-hold", hold and mouseoverKind(kind, hold.id))
+        -- a tap is told from a hold at the release, so such a button acts there
+        if hold then
+            b:SetAttribute("useOnKeyDown", false)
+        else
+            b:SetAttribute("useOnKeyDown", nil)
         end
         bareDriver:SetAttribute("key" .. i, bound and KEYS[i] or nil)
         bareDriver:SetAttribute("btn" .. i, bound and b:GetName() or nil)
@@ -397,12 +594,18 @@ function Assign.ApplyBare()
     -- the driver sets the state only when it changes: forget it, or the cleared buttons are never bound again
     bareDriver:SetAttribute("state-combat", nil)
     bareDriver:SetAttribute("state-form", nil)
+    bareDriver:SetAttribute("state-loot", nil)
+    syncMenu()
     if active and hasAny then
         RegisterStateDriver(bareDriver, "form", FORM_DRIVER)
+        RegisterStateDriver(bareDriver, "loot", LOOT_DRIVER)
         RegisterStateDriver(bareDriver, "combat", Assign.BareDriver())
+        markObject()
+        watchBindings()
     elseif UnregisterStateDriver then
         UnregisterStateDriver(bareDriver, "form")
         UnregisterStateDriver(bareDriver, "combat")
+        UnregisterStateDriver(bareDriver, "loot")
     end
     return true
 end
@@ -489,123 +692,9 @@ function Assign.LiveSlot(page, id)
     return Assign.Slot(page, id)
 end
 
-local function glyph(key, size)
-    if MonraGamepad and MonraGamepad.ButtonGlyph then return (MonraGamepad.ButtonGlyph(key, size)) end
-    return key
-end
-
 local function heldBase()
     local left, right = held.PADLTRIGGER, held.PADRTRIGGER
     return left and right and 24 or left and 8 or right and 16 or nil
-end
-
--- "RT + A": how a slot is pressed in play.
-local function pressOf(id)
-    local base = id > 4 and math.floor((id - 1) / 8) * 8 or 0
-    local parts = {}
-    for _, layer in ipairs(LAYERS) do
-        if layer.base == base then
-            for _, key in ipairs(layer.keys) do parts[#parts + 1] = glyph(key, 30) end
-        end
-    end
-    parts[#parts + 1] = glyph(KEYS[id - base], 30)
-    return table.concat(parts, " + ")
-end
-
--- The layer on screen: the held one, else the one just filled, else the D-pad's own.
-local function paint()
-    local placed = panel.placed
-    local base = heldBase() or placed and placed.base or 0
-    panel.base = base
-    for i, c in ipairs(panel.cells) do
-        local id = base + i
-        local bare = Assign.IsBare(id)
-        local full, icon
-        if bare then
-            full = Assign.GetBare(id) ~= nil
-            icon = full and Assign.BareIcon(id) or nil
-        else
-            local slot = Assign.LiveSlot(panel.page, id)
-            full = slot and HasAction(slot) or false
-            icon = full and GetActionTexture(slot) or nil
-        end
-        c.icon:SetTexture(icon)
-        c.middle:SetShown(not full)
-        c.corner:SetShown(full)
-        c:SetAlpha(1)
-        local lit = placed and placed.id == id and (bare or placed.page == panel.page)
-        c.glow:SetShown(lit and true or false)
-    end
-    if panel.bareNote then
-        panel.bareNote:SetText(bareNoteText() .. " (right-click clears)")
-        panel.bareNote:SetShown(base == 0)
-    end
-    for _, chip in ipairs(panel.chips) do
-        local on = chip.base == base
-        chip.light:SetShown(on)
-        chip.edge:SetVertexColor(0.91, 0.76, 0.38, on and 0.85 or 0.3)
-        chip.text:SetAlpha(on and 1 or 0.45)
-    end
-    if placed then
-        local suffix = Assign.IsBare(placed.id)
-            and (" (" .. (Assign.BareIsOwn(placed.id) and "this form only; " or "")
-                .. bareNoteText():lower() .. "; otherwise the button does what it did)") or ""
-        panel.status:SetText("Done:  " .. pressOf(placed.id) .. "  casts " .. panel.name .. suffix)
-    elseif base > 0 then
-        panel.status:SetText("Now press the button for " .. panel.name)
-    else
-        panel.status:SetText("Hold " .. glyph("PADLTRIGGER", 26) .. " / " .. glyph("PADRTRIGGER", 26)
-            .. " or press D-pad / " .. glyph("PAD3", 24) .. " " .. glyph("PAD4", 24) .. " " .. glyph("PAD1", 24)
-            .. " " .. glyph("PAD2", 24) .. " (" .. bareNoteText():lower() .. ")")
-    end
-    panel.pageText:SetText(("%s  Page %d of %d  %s"):format(glyph("PADLSHOULDER", 22), panel.page, PAGES,
-        glyph("PADRSHOULDER", 22)))
-end
-
--- Out of combat only. False when the game would not take the spell.
-local function place(id)
-    if InCombatLockdown() then return false end
-    if Assign.IsBare(id) then
-        ClearCursor()
-        panel.pickUp()
-        local entry = Assign.ReadCursor()
-        ClearCursor()
-        if not entry then return false end
-        return Assign.SetBare(id, entry)
-    end
-    local slot = Assign.LiveSlot(panel.page, id)
-    if not slot then return false end
-    ClearCursor()
-    panel.pickUp()
-    if not GetCursorInfo() then return false end
-    PlaceAction(slot)
-    -- what was there before is now on the cursor: the player asked for the new one only
-    ClearCursor()
-    return true
-end
-
-local function baseOf(id)
-    return id > 4 and math.floor((id - 1) / 8) * 8 or 0
-end
-
--- Leaves the result readable for a moment, then closes, unless something else was done with the panel meanwhile.
-local function closeSoon()
-    panel.turnNo = panel.turnNo + 1
-    local turnNo = panel.turnNo
-    C_Timer.After(LINGER, function()
-        if panel.turnNo == turnNo then panel:Hide() end
-    end)
-end
-
-local function assign(id)
-    if not place(id) then
-        UI.Say(panel.name .. " could not be placed there.")
-        return
-    end
-    panel.placed = { id = id, page = panel.page, base = baseOf(id) }
-    paint()
-    -- the picture under a held trigger stays as long as the trigger does
-    if not panel.peek then closeSoon() end
 end
 
 local function buttonOf(key)
@@ -617,176 +706,25 @@ local function buttonOf(key)
     end
 end
 
-local function turn(key)
-    panel.page = (panel.page - 1 + (key == "PADLSHOULDER" and -1 or 1)) % PAGES + 1
-    paint()
+-- What is in hand for the binding screen: the thing itself, its name with the rank, and the way to pick it up again
+-- (the game's own slots take more kinds than ours do: a pet's spell, say).
+local function entryOf(name, pickUp, icon)
+    ClearCursor()
+    pickUp()
+    local entry = Assign.ReadCursor()
+    if not entry and GetCursorInfo() then entry = { kind = "cursor", name = name, icon = icon } end
+    ClearCursor()
+    if entry then entry.label, entry.pickUp = name, pickUp end
+    return entry
 end
 
-local function down(self, key)
-    local used = true
-    local button = buttonOf(key)
-    local base = heldBase()
-    if key == "PADLTRIGGER" or key == "PADRTRIGGER" then
-        held[key] = true
-        self.placed = nil
-        self.turnNo = self.turnNo + 1
-        paint()
-    elseif key == "PADLSHOULDER" or key == "PADRSHOULDER" then
-        turn(key)
-    elseif button and base then
-        assign(base + button)
-    elseif key == "PADBACK" then
-        -- B takes spells like any other button, so View is what leaves without one
-        self:Hide()
-    elseif button then
-        -- D-pad alone (1-4) uses Blizzard's bar; X/Y/A alone (5, 6, 8) use combat-only override slots
-        assign(button)
-    else
-        used = false
-    end
-    if not InCombatLockdown() then self:SetPropagateKeyboardInput(not used) end
-end
-
-local function up(_, key)
-    if held[key] then
-        held[key] = nil
-        paint()
-    end
-end
-
-local function cell(parent, i)
-    local c = CreateFrame("Button", nil, parent)
-    c:SetSize(SLOT, SLOT)
-    c.glow = UI.Shell.slot(c)
-    c.icon = c:CreateTexture(nil, "ARTWORK")
-    c.icon:SetPoint("TOPLEFT", 3, -3)
-    c.icon:SetPoint("BOTTOMRIGHT", -3, 3)
-    c.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-    -- every place says which button it is: in the middle while empty, in the corner over a spell
-    c.middle = UI.Font(c, 22, "CENTER")
-    c.middle:SetPoint("CENTER")
-    c.middle:SetText(glyph(KEYS[i], 38))
-    c.corner = UI.Font(c, 14, "CENTER")
-    c.corner:SetPoint("BOTTOMRIGHT", 8, -8)
-    c.corner:SetText(glyph(KEYS[i], 28))
-    local hover = c:CreateTexture(nil, "HIGHLIGHT")
-    hover:SetAllPoints()
-    hover:SetColorTexture(1, 0.85, 0.45, 0.25)
-    -- the mouse can point at the place as well; right-click clears a bare combat slot
-    c:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-    c:SetScript("OnClick", function(_, mouseButton)
-        local id = panel.base + i
-        if mouseButton == "RightButton" then
-            if Assign.IsBare(id) and Assign.GetBare(id) and not InCombatLockdown() then
-                Assign.SetBare(id, nil)
-                panel.placed = nil
-                paint()
-            end
-            return
-        end
-        assign(id)
-    end)
-    return c
-end
-
-local function build()
-    local f = CreateFrame("Frame", "MonraUIPadAssign", UIParent)
-    panel = f
-    f:SetSize(620, 470)
-    f:SetFrameStrata("FULLSCREEN_DIALOG")
-    f:EnableMouse(true)
-    f:SetClampedToScreen(true)
-    f.padSkip = true -- the window underneath does not walk onto these places
-    f.turnNo = 0
-    local P, Shell = UI.Painted, UI.Shell
-    Shell.head(f, 620, "picture")
-    f.spell = f:CreateTexture(nil, "BORDER", nil, 3)
-    f.spell:SetSize(46, 46)
-    f.spell:SetPoint("TOPLEFT", 10, -10)
-    f.spell:SetMask(Shell.ROUND)
-    f.sub:SetText("Choose the buttons that will cast this spell")
-    Shell.ground(f, 14, 148, 592, 236)
-
-    f.chips = {}
-    for n, layer in ipairs(LAYERS) do
-        local chip = CreateFrame("Frame", nil, f)
-        chip:SetSize(137, 40)
-        chip:SetPoint("TOPLEFT", 24 + (n - 1) * 145, -98)
-        chip.base = layer.base
-        local back = P.slice(chip, "box4.tga", 6, "BACKGROUND", -6)
-        back:SetAllPoints()
-        back:SetVertexColor(0.035, 0.038, 0.052, 0.8)
-        chip.light = chip:CreateTexture(nil, "BACKGROUND", nil, -5)
-        chip.light:SetPoint("TOPLEFT", 1, -1)
-        chip.light:SetPoint("BOTTOMRIGHT", -1, 1)
-        P.fade(chip.light, "HORIZONTAL", 0.46, 0.05)
-        chip.edge = P.slice(chip, "box4line.tga", 6, "BORDER", 0)
-        chip.edge:SetAllPoints()
-        chip.text = UI.Font(chip, 15, "CENTER")
-        chip.text:SetPoint("CENTER")
-        local names = {}
-        for _, key in ipairs(layer.keys) do names[#names + 1] = glyph(key, 28) end
-        chip.text:SetText(#names > 0 and table.concat(names, " + ") or "No trigger")
-        f.chips[n] = chip
-    end
-
-    f.cells = {}
-    for i = 1, 8 do
-        local place_ = PLACE[(i - 1) % 4 + 1]
-        local c = cell(f, i)
-        c:SetPoint("CENTER", f, "TOP", (i > 4 and 145 or -145) + place_[1] * (SLOT + 4),
-            -250 + place_[2] * (SLOT + 4))
-        f.cells[i] = c
-    end
-    f.bareNote = UI.Font(f, 11, "CENTER")
-    f.bareNote:SetPoint("TOP", f, "TOP", 145, -360)
-    f.bareNote:SetText(bareNoteText() .. " (right-click clears)")
-
-    f.status = UI.Font(f, 17, "CENTER")
-    f.status:SetPoint("BOTTOM", 0, 58)
-    f.pageText = UI.Font(f, 13)
-    f.pageText:SetPoint("BOTTOMLEFT", 24, 20)
-    f.cancel = UI.Font(f, 14, "RIGHT")
-    f.cancel:SetPoint("BOTTOMRIGHT", -24, 20)
-
-    f:SetScript("OnGamePadButtonDown", down)
-    f:SetScript("OnGamePadButtonUp", up)
-    f:RegisterEvent("PLAYER_REGEN_DISABLED")
-    f:SetScript("OnEvent", f.Hide)
-    f:SetScript("OnHide", function(self)
-        self.turnNo = self.turnNo + 1
-        wipe(held)
-    end)
-    tinsert(UISpecialFrames, "MonraUIPadAssign")
-    f:Hide()
-end
-
--- peek: the picture under a held trigger; otherwise the panel that takes the pad
-local function open(name, pickUp, icon, owner, peek)
-    if not panel then build() end
-    if not (panel:IsShown() and panel.name == name and panel.peek == peek) then
-        panel.page, panel.placed = Assign.CurrentPage(), nil
-    end
-    panel:SetParent(owner)
-    panel:SetFrameStrata("FULLSCREEN_DIALOG")
-    panel:ClearAllPoints()
-    panel:SetPoint("CENTER", owner, "CENTER", 0, -10)
-    panel.name, panel.pickUp, panel.peek = name, pickUp, peek
-    panel.turnNo = panel.turnNo + 1
-    panel.spell:SetTexture(icon)
-    panel.title:SetText(name)
-    panel.cancel:SetText(peek and "Release the trigger to close" or (glyph("PADBACK", 24) .. "  Close"))
-    panel:Show()
-    if panel.EnableGamePadButton then panel:EnableGamePadButton(not peek) end
-end
-
--- name, icon: the spell's; pickUp: puts it on the cursor; owner: the window that closes the panel with itself
+-- name, icon: the spell's; pickUp: puts it on the cursor; owner: the window that takes the screen along as it closes
 function Assign.Show(name, pickUp, icon, owner)
     if InCombatLockdown() then return UI.Say("Not in combat.") end
     wipe(held)
-    if panel then panel:Hide() end
-    open(name, pickUp, icon, owner, false)
-    paint()
+    local entry = entryOf(name, pickUp, icon)
+    if not entry then return UI.Say(name .. " cannot be put on the controller.") end
+    UI.PadBinds.Show(entry, owner)
 end
 
 local function padStyle()
@@ -808,36 +746,37 @@ function Assign.Attach(owner, focused)
     local function done()
         wipe(held)
         wipe(taken)
-        if not (panel and panel.peek and panel:IsShown()) then return end
-        if panel.placed then
-            paint()
-            closeSoon()
-        else
-            panel:Hide()
-        end
+        if UI.PadBinds then UI.PadBinds.Release() end
+    end
+    -- the screen the player has open says what is in hand; otherwise it is what the window's focus is on
+    local function inHand()
+        local binds = UI.PadBinds
+        if not (binds and padStyle()) then return nil end
+        local entry, open = binds.Holding()
+        if open then return entry end
+        local name, pickUp, icon = focused()
+        return name and entryOf(name, pickUp, icon)
     end
     local function press(key)
         local trigger = key == "PADLTRIGGER" or key == "PADRTRIGGER"
-        local name, pickUp, icon
-        if padStyle() then name, pickUp, icon = focused() end
-        if not name then return false end
+        local base = heldBase()
+        if not (trigger or base) then return false end
+        local entry = inHand()
+        if not entry then return false end
         if trigger then
             held[key] = true
-            open(name, pickUp, icon, owner, true)
-            panel.placed = nil
-            paint()
+            UI.PadBinds.Peek(entry, owner, heldBase())
             return true
         end
-        local base = heldBase()
-        if not base then return false end
-        open(name, pickUp, icon, owner, true)
         if key == "PADLSHOULDER" or key == "PADRSHOULDER" then
-            turn(key)
+            UI.PadBinds.Peek(entry, owner, base)
+            UI.PadBinds.TurnPage(key == "PADLSHOULDER" and -1 or 1)
             return true
         end
         local button = buttonOf(key)
         if not button then return false end
-        assign(base + button)
+        UI.PadBinds.Peek(entry, owner, base)
+        UI.PadBinds.PlaceAt(button)
         return true
     end
 
@@ -851,7 +790,9 @@ function Assign.Attach(owner, focused)
         taken[key] = nil
         if held[key] then
             held[key] = nil
-            if next(held) then paint() else done() end
+            if not next(held) then return done() end
+            local entry = inHand()
+            if entry then UI.PadBinds.Peek(entry, owner, heldBase()) end
         end
     end)
     -- a hidden frame hears nothing: in a fight the pad is the game's alone

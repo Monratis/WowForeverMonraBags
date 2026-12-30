@@ -104,7 +104,13 @@ local REDRAW = 'local button, down = "redraw"\n' .. SNIPPET
 function Selector.DB()
     local db = UI.DB()
     db.heal = db.heal or {}
-    db.heal.pad = db.heal.pad or { hold = "PADLTRIGGER" }
+    db.heal.pad = db.heal.pad or {}
+    -- No button is taken until the player picks one: the left trigger, the old default, is the game's own modifier.
+    -- A saved one cannot be told from a picked one, so it is let go of once.
+    if not db.heal.pad.ownHold then
+        if db.heal.pad.hold == "PADLTRIGGER" then db.heal.pad.hold = nil end
+        db.heal.pad.ownHold = true
+    end
     for set = 1, 4 do db.heal.pad[set] = db.heal.pad[set] or {} end
     return db.heal.pad
 end

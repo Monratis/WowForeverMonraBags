@@ -19,7 +19,22 @@ local applied = {} -- cvar -> the value we put there
 local cleared = {} -- cvar -> already taken off the temporary layer this session
 local cross, marker, dotHidden
 
-local RED, GREEN, WHITE = { 1, 0.22, 0.16 }, { 0.3, 0.95, 0.4 }, { 1, 1, 1 }
+local RED, GREEN, GOLD = { 1, 0.32, 0.25 }, { 0.38, 0.88, 0.44 }, { 1, 0.83, 0.42 }
+local ART = "Interface\\AddOns\\MonraUI\\media\\"
+-- the looks of the crosshair: media/aim<n>.tga, white with a dark edge so that the tint leaves the edge dark
+local STYLES = { "Golden compass", "Runic circle", "Corner fittings", "Ground crescent" }
+local DEFAULT_STYLE = 4
+
+function Aim.Style()
+    local style = UI.DB().aimStyle
+    return STYLES[style] and style or DEFAULT_STYLE
+end
+
+function Aim.StyleChoices()
+    local list = {}
+    for i, label in ipairs(STYLES) do list[i] = { i, label } end
+    return list
+end
 
 local function padStyle()
     return C_InputInterfaceStyle ~= nil and Enum ~= nil and Enum.InputDeviceInterfaceType ~= nil
@@ -125,7 +140,7 @@ local function kind()
     end
 end
 
--- On the game's own aiming point, in place of its dot: white with nothing, red on an enemy, green on a friend, fainter
+-- On the game's own aiming point, in place of its dot: gold with nothing, red on an enemy, green on a friend, fainter
 -- out of a fight.
 local function paintCrosshair()
     if not cross then return end
@@ -140,9 +155,13 @@ local function paintCrosshair()
     end
     if not show then return end
     local what = kind()
-    local c = what == "enemy" and RED or what == "friend" and GREEN or WHITE
-    local alpha = UnitAffectingCombat("player") and 1 or 0.6
-    for _, piece in ipairs(cross.pieces) do piece:SetColorTexture(c[1], c[2], c[3], alpha) end
+    local c = what == "enemy" and RED or what == "friend" and GREEN or GOLD
+    local style = Aim.Style()
+    if cross.style ~= style then
+        cross.style = style
+        cross.art:SetTexture(ART .. "aim" .. style .. ".tga")
+    end
+    cross.art:SetVertexColor(c[1], c[2], c[3], UnitAffectingCombat("player") and 1 or 0.7)
 end
 
 -- A red mark over the enemy an attack would take while nothing is targeted. No nameplate, no mark.
@@ -173,17 +192,11 @@ end
 
 local function createCrosshair()
     local f = CreateFrame("Frame", "MonraUI_Crosshair", UIParent)
-    f:SetSize(26, 26)
+    f:SetSize(56, 56)
     f:SetFrameStrata("LOW")
     if GamepadReticle then f:SetPoint("CENTER", GamepadReticle, "CENTER") end
-    f.pieces = {}
-    -- an open cross with a dot
-    for _, t in ipairs({ { 0, 9, 2, 8 }, { 0, -9, 2, 8 }, { 9, 0, 8, 2 }, { -9, 0, 8, 2 }, { 0, 0, 2, 2 } }) do
-        local piece = f:CreateTexture(nil, "OVERLAY")
-        piece:SetSize(t[3], t[4])
-        piece:SetPoint("CENTER", t[1], t[2])
-        f.pieces[#f.pieces + 1] = piece
-    end
+    f.art = f:CreateTexture(nil, "OVERLAY")
+    f.art:SetAllPoints()
     f:Hide()
     return f
 end
@@ -201,6 +214,11 @@ local function createMarker()
     end
     f:Hide()
     return f
+end
+
+function Aim.SetStyle(style)
+    UI.DB().aimStyle = STYLES[style] and style or nil
+    paint()
 end
 
 function Aim.Set(key, on)

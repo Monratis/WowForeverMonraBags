@@ -369,7 +369,7 @@ local training = {
     end,
     hidden = function(page)
         page.picked, page.wild, page.seen = nil, nil, nil
-        Game.Undock()
+        Game.Undock(window)
     end,
 }
 

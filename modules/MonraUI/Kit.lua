@@ -477,8 +477,24 @@ local function pad(window)
     G.OnStyleChanged(function() marks(window) end)
 end
 
+-- A big window of ours does not stay over a fight: it closes as one starts. The event comes before the game locks
+-- protected frames, so one with secure buttons can still be hidden.
+local windows, fightWatch = {}, nil
+local function closeForFight(window)
+    windows[#windows + 1] = window
+    if fightWatch then return end
+    fightWatch = CreateFrame("Frame")
+    fightWatch:RegisterEvent("PLAYER_REGEN_DISABLED")
+    fightWatch:SetScript("OnEvent", function()
+        for _, own in ipairs(windows) do
+            if own:IsShown() then own:Hide() end
+        end
+    end)
+end
+
 function Kit.Window(opts)
     local window = CreateFrame("Frame", opts.name, UIParent)
+    closeForFight(window)
     local width, height, foot = opts.width or Kit.W, opts.height or Kit.H, opts.foot or 0
     window:SetSize(width, height)
     window:SetPoint("CENTER")
@@ -547,6 +563,7 @@ function Kit.Window(opts)
         PlaySound(SOUNDKIT.IG_CHARACTER_INFO_OPEN)
     end)
     window:SetScript("OnHide", function(self)
+        self.closedAt, self.closedPage = GetTime(), self.at
         dirty = nil
         self:SetScript("OnUpdate", nil)
         unmark(self)
@@ -567,6 +584,13 @@ function Kit.Window(opts)
     function window:Go(key)
         local _, index = self:Page(key)
         select(self, index or 1)
+    end
+    -- The game's own function was asked for this page. Showing its window may already have closed ours a moment ago
+    -- (the second press of a key): then it stays closed.
+    function window:FromGame(key)
+        local _, index = self:Page(key or self.pages[1].def.key)
+        if not self:IsShown() and self.closedAt == GetTime() and self.closedPage == (index or 1) then return end
+        self:Toggle(key)
     end
     -- open on a page; the same page again closes
     function window:Toggle(key)

@@ -134,10 +134,71 @@ local function dress(b, slot, recheck)
     dressState(b, full, full and IsCurrentAction(slot) or false, recheck)
 end
 
+-- The red ring of a face button that casts now.
+local function ring(b, on)
+    if on and not b.fight then
+        b.fight = b.top:CreateTexture(nil, "OVERLAY")
+        b.fight:SetTexture("Interface\\Buttons\\UI-ActionButton-Border")
+        b.fight:SetBlendMode("ADD")
+        b.fight:SetVertexColor(1, 0.35, 0.2)
+        b.fight:SetPoint("CENTER", b, "CENTER")
+    end
+    if b.fight then
+        if on then
+            local size = b:GetWidth() * 1.8
+            b.fight:SetSize(size, size)
+        end
+        b.fight:SetShown(on and true or false)
+    end
+end
+
+-- A and X while they are the game's show what the game does with them: jump, and interact or loot.
+local function native(b, button)
+    if button and not b.native then
+        b.native = b.top:CreateTexture(nil, "OVERLAY", nil, 1)
+        b.native:SetPoint("CENTER", b, "CENTER")
+    end
+    if not b.native then return end
+    if button then
+        local size = b:GetWidth() * 0.65
+        b.native:SetSize(size, size)
+        if button == "bare8" then
+            b.native:SetAtlas("gamepad-ability-icon-jump")
+        else
+            local loot = UnitHasLootInteraction and UnitHasLootInteraction("softinteract")
+            if UI.Secret(loot) then loot = false end
+            b.native:SetTexture("Interface\\Cursor\\" .. (loot and "LootAll" or "Interact"))
+        end
+    end
+    b.native:SetShown(button ~= nil)
+end
+
+-- The second choice of a face button, small in its corner.
+local function holdMark(b, entry)
+    if entry and not b.hold then
+        b.hold = b.top:CreateTexture(nil, "OVERLAY", nil, 2)
+        b.hold:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", 4, -4)
+    end
+    if not b.hold then return end
+    if entry then
+        local size = b:GetWidth() * 0.45
+        b.hold:SetSize(size, size)
+        b.hold:SetTexture(UI.PadAssign.EntryIcon(entry))
+    end
+    b.hold:SetShown(entry ~= nil)
+end
+
 -- A button that is ours, not an action slot: a bare face button or a place in an LB / RB layer.
 local function showEntry(b, name, entry, fighting, doCd, recheck)
     local assign = UI.PadAssign
     local key = name .. ":" .. tostring(entry and entry.id)
+    local games = (name == "bare8" or name == "bare5") and not (entry and fighting)
+    native(b, games and name or nil)
+    if games then entry = nil end
+    local assignNow = UI.PadAssign
+    holdMark(b, entry and name:sub(1, 4) == "bare" and assignNow.GetHold and assignNow.GetHold(tonumber(name:sub(5))) or nil)
+    ring(b, entry ~= nil and fighting and name:sub(1, 4) == "bare")
+    b.icon:SetDesaturated(not fighting)
     if not entry then
         b.icon:SetTexture(nil)
         b.icon:SetAlpha(1)
@@ -150,7 +211,7 @@ local function showEntry(b, name, entry, fighting, doCd, recheck)
         return
     end
     b.icon:SetTexture(entry.kind == "command" and UI.PadLayers.Icon(entry) or assign.EntryIcon(entry))
-    b.icon:SetAlpha(fighting and 1 or 0.65)
+    b.icon:SetAlpha(fighting and 1 or 0.4)
     local countText = ""
     if entry.kind == "item" then
         local getCount = (C_Item and C_Item.GetItemCount) or GetItemCount
@@ -383,8 +444,6 @@ function Pad.Create()
         local layer = two and 24 or left and 8 or right and 16 or 0
         local doCd = cooldownDirty or recheck
         cooldownDirty = false
-        local bareLive = (UI.PadAssign and UI.PadAssign.BareActive and UI.PadAssign.BareActive())
-            or InCombatLockdown()
         -- LB / RB held: the bar shows that layer of ours
         local held = UI.PadLayers and UI.PadLayers.Held()
         for i, b in ipairs(buttons) do
@@ -393,9 +452,14 @@ function Pad.Create()
             -- alone, the face buttons (5-8) show our conditional override slots
             elseif layer == 0 and i >= 5 then
                 local assign = UI.PadAssign
-                showEntry(b, "bare" .. i, assign and assign.GetBare and assign.GetBare(i), bareLive, doCd, recheck)
+                local live = assign and assign.BareLive and assign.BareLive(i) or InCombatLockdown()
+                showEntry(b, "bare" .. i, assign and assign.GetBare and assign.GetBare(i), live, doCd, recheck)
             else
                 local slot = slotOf(layer + i)
+                ring(b, false)
+                native(b, nil)
+                holdMark(b, nil)
+                b.icon:SetDesaturated(false)
                 b.icon:SetAlpha(1)
                 UI.Bars.ShowSlot(b, slot)
                 if doCd or b.lastSlot ~= slot then

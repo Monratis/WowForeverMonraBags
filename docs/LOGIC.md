@@ -62,7 +62,8 @@ Depends on the raid frames and draws on their buttons (`UI.GroupButtons`); switc
 - Health cannot be compared by addon code, so nothing picks the most injured.
 
 ## Picking with a controller
-`modules/MonraUI/Selector.lua`, used by the healer and the buffs, each working without the other. Holding the hold
+`modules/MonraUI/Selector.lua`, used by the healer and the buffs, each working without the other. No button is the
+hold button until the player picks one (a held button is taken away from the game). Holding the hold
 button (`db.heal.pad.hold`) walks a highlight over tank and group frames, alone over the unit frames. The face buttons
 cast the healer's spells; out of combat a unit that is missing buffs gets those on A, B, X, Y instead, in the order of
 its icons. With only the buffs on, the hold button is given back to the game during a fight.

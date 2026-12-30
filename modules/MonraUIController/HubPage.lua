@@ -99,7 +99,7 @@ UI.PadSettings(function(api, page, layout)
                     UI.Say("Face button mode saved; will apply after combat.")
                 end
             end,
-            "When bare X/Y/B/A switch from Jump/Interact/Cancel to assigned combat spells.")
+            "Always: a button with a spell casts it. Out of a fight A jumps, and X loots and talks.")
     end
 
     if UI.SoftEnemy then
@@ -117,7 +117,10 @@ UI.PadSettings(function(api, page, layout)
         header("Aiming")
         C.check("aim_cross", "Crosshair",
             function() return A.CrosshairOn() end, function(on) A.Set("aimCross", on) end,
-            "In place of the game's dot: red on an enemy, green on a friend. Left to Controller Forever while it runs.")
+            "In place of the game's dot: gold, red on an enemy, green on a friend. Left to Controller Forever while it runs.")
+        C.choice("aim_style", "Crosshair look", A.StyleChoices(),
+            function() return A.Style() end, function(value) A.SetStyle(value) end,
+            "Four fantasy looks for the crosshair.")
         C.check("aim_cast", "Spells go to what is under the crosshair",
             function() return A.CastOn() end, function(on) A.Set("aimCast", on) end,
             "The game's Mouseover Cast while the pad is used: harmful spells to the enemy there, helpful ones to the friend. Nothing there: your target, as before.")
