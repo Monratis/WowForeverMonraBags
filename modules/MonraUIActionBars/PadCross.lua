@@ -79,7 +79,7 @@ local function shape(b, i)
     for _, edge in ipairs(b.edges) do edge:Hide() end
     b.bg:Hide()
     b.index = i
-    b.round = (i - 1) % 8 >= 4
+    b.round = UI.PadLayout.Round(i)
     b.slotShape = ART .. (b.round and "circleslot" or "squareslot")
     b.empty = b:CreateTexture(nil, "BACKGROUND")
     b.empty:SetAllPoints()
@@ -134,10 +134,10 @@ local function dress(b, slot, recheck)
     dressState(b, full, full and IsCurrentAction(slot) or false, recheck)
 end
 
-local function showBare(b, id, fighting, doCd, recheck)
+-- A button that is ours, not an action slot: a bare face button or a place in an LB / RB layer.
+local function showEntry(b, name, entry, fighting, doCd, recheck)
     local assign = UI.PadAssign
-    local entry = assign and assign.GetBare and assign.GetBare(id)
-    local key = "bare:" .. id .. ":" .. tostring(entry and entry.id)
+    local key = name .. ":" .. tostring(entry and entry.id)
     if not entry then
         b.icon:SetTexture(nil)
         b.icon:SetAlpha(1)
@@ -149,7 +149,7 @@ local function showBare(b, id, fighting, doCd, recheck)
         dressState(b, false, false, recheck)
         return
     end
-    b.icon:SetTexture(assign.BareIcon(id))
+    b.icon:SetTexture(entry.kind == "command" and UI.PadLayers.Icon(entry) or assign.EntryIcon(entry))
     b.icon:SetAlpha(fighting and 1 or 0.65)
     local countText = ""
     if entry.kind == "item" then
@@ -226,21 +226,27 @@ local function cross(parent)
         local b = CreateFrame("Frame", nil, parent)
         UI.Bars.Dress(b, SIZE, true)
         shape(b, i)
-        local place = PLACE[(i - 1) % 4 + 1]
-        local side = i <= 4 and -1 or 1
-        b:SetPoint("CENTER", parent, "BOTTOM", side * (1.5 * SIZE + 8) + place[1] * SIZE, (place[2] + 1.5) * SIZE)
+        UI.PadLayout.Place(b, parent, i, SIZE)
         b.key = KEYS[i]
         buttons[#buttons + 1] = b
     end
 end
 
--- The other layers beside the bar, to look at: which button casts what under which trigger.
+-- The other layers beside the bar, to look at: which button casts what under which trigger. As a cross hotbar the
+-- LT and RT layers stand full size at the two sides.
 local function otherLayers(parent)
+    local hotbar = UI.PadLayout.Preset() == "cross16"
     for n, layer in ipairs({ { 8, { "PADLTRIGGER" } }, { 24, { "PADLTRIGGER", "PADRTRIGGER" } },
         { 16, { "PADRTRIGGER" } } }) do
+        local beside = hotbar and layer[1] ~= 24
+        local size = beside and SIZE or SMALL
         local root = CreateFrame("Frame", nil, parent)
-        root:SetSize(6 * SMALL + 8, 3 * SMALL)
-        root:SetPoint("BOTTOM", parent, "TOP", (n - 2) * (6 * SMALL + 30), 44)
+        root:SetSize(6 * size + 8, 3 * size)
+        if beside then
+            root:SetPoint("BOTTOM", parent, "BOTTOM", (n - 2) * (6 * SIZE + 46), 0)
+        else
+            root:SetPoint("BOTTOM", parent, "TOP", (n - 2) * (6 * SMALL + 30), 44)
+        end
         local names = {}
         for _, key in ipairs(layer[2]) do names[#names + 1] = glyph(key, 24) end
         local text = UI.Font(root, 12, "CENTER")
@@ -249,11 +255,11 @@ local function otherLayers(parent)
         local set = { base = layer[1], root = root, buttons = {} }
         for i = 1, 8 do
             local b = CreateFrame("Frame", nil, root)
-            UI.Bars.Dress(b, SMALL, true)
+            UI.Bars.Dress(b, size, true)
             local place = PLACE[(i - 1) % 4 + 1]
             local side = i <= 4 and -1 or 1
-            b:SetPoint("CENTER", root, "BOTTOM", side * (1.5 * SMALL + 4) + place[1] * SMALL,
-                (place[2] + 1.5) * SMALL)
+            b:SetPoint("CENTER", root, "BOTTOM", side * (1.5 * size + 4) + place[1] * size,
+                (place[2] + 1.5) * size)
             set.buttons[i] = b
         end
         others[n] = set
@@ -281,7 +287,8 @@ function Pad.Create()
     local root = CreateFrame("Frame", "MonraUI_PadCross", UIParent)
     root:SetSize(6 * SIZE + 16, 3 * SIZE)
     cross(root)
-    if UI.DB().padAll then otherLayers(root) end
+    Pad.root, Pad.buttons, Pad.SIZE = root, buttons, SIZE
+    if UI.DB().padAll or UI.PadLayout.Preset() == "cross16" then otherLayers(root) end
     local lt = trigger(root, "PADLTRIGGER", -(1.5 * SIZE + 8))
     local rt = trigger(root, "PADRTRIGGER", 1.5 * SIZE + 8)
     UI.Movable(root, "padcross", "Gamepad bar", 0, -430)
@@ -378,10 +385,15 @@ function Pad.Create()
         cooldownDirty = false
         local bareLive = (UI.PadAssign and UI.PadAssign.BareActive and UI.PadAssign.BareActive())
             or InCombatLockdown()
+        -- LB / RB held: the bar shows that layer of ours
+        local held = UI.PadLayers and UI.PadLayers.Held()
         for i, b in ipairs(buttons) do
+            if held then
+                showEntry(b, held .. i, UI.PadLayers.Get(held, i), true, doCd, recheck)
             -- alone, the face buttons (5-8) show our conditional override slots
-            if layer == 0 and i >= 5 then
-                showBare(b, i, bareLive, doCd, recheck)
+            elseif layer == 0 and i >= 5 then
+                local assign = UI.PadAssign
+                showEntry(b, "bare" .. i, assign and assign.GetBare and assign.GetBare(i), bareLive, doCd, recheck)
             else
                 local slot = slotOf(layer + i)
                 b.icon:SetAlpha(1)

@@ -160,6 +160,8 @@ function UI.Command(rest, typed)
     elseif word == "wheel" then
         if missing(UI.QuickWheel, "Automatic Gamepad UI") then return end
         UI.QuickWheel.Toggle(value ~= "" and value or nil)
+    elseif word == "binds" then
+        UI.PadBinds.Show()
     elseif word == "ranks" then
         if missing(UI.SpellRanks, "Action Bars") then return end
         UI.SpellRanks.Report()
@@ -190,7 +192,7 @@ function UI.Command(rest, typed)
     elseif word == "reset" then
         UI.ResetPlaces()
     else
-        UI.Say("/mui (settings) | easybags | units | group | healer | buffs | chat | plates | autopad | padback | wheel | paddle | ranks | bars | skinchar | skintrade | skinworld | skinsocial | skinsystem | skinhud | skinmail | pad | portraits | bar N ... | edit | reset | conflicts")
+        UI.Say("/mui (settings) | easybags | units | group | healer | buffs | chat | plates | autopad | padback | wheel | paddle | binds | ranks | bars | skinchar | skintrade | skinworld | skinsocial | skinsystem | skinhud | skinmail | pad | portraits | bar N ... | edit | reset | conflicts")
     end
 end
 

@@ -42,6 +42,15 @@ UI.PadSettings(function(api, page, layout)
         function() return UI.DB().padAll and true or false end,
         function(on) UI.DB().padAll = on and true or false end,
         "Small copies of the LT, RT and LT + RT layers above the bar. Takes a reload.")
+    local Layout = UI.PadLayout
+    C.choice("pad_layout", "Gamepad bar layout", Layout.PRESETS, Layout.Preset,
+        function(value) Layout.Set("padLayout", value) end, "Takes a reload.")
+    C.choice("pad_shape", "Gamepad button shape", Layout.SHAPES, Layout.Shape,
+        function(value) Layout.Set("padShape", value) end, "Takes a reload.")
+    layout:AddInitializer(api.CreateSettingsButtonInitializer("Move and size each button", "Arrange", function()
+        if MonraHub.frame then MonraHub.frame:Hide() end
+        Layout.Edit()
+    end, "Mouse or controller. The whole bar is moved with Move frames.", true))
     layout:AddInitializer(api.CreateSettingsButtonInitializer("Keyboard skills to the gamepad", "Open", function()
         if not UI.PadCopy then return end
         if MonraHub.frame then MonraHub.frame:Hide() end

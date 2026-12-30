@@ -289,7 +289,7 @@ files["modules"] = {
         "FriendsFrame", "FriendsListFrame", "GENERAL_CHAT_DOCK", "GOSSIP_BUTTON_TYPE_ACTIVE_QUEST",
         "GOSSIP_BUTTON_TYPE_AVAILABLE_QUEST", "GOSSIP_BUTTON_TYPE_DIVIDER", "GOSSIP_BUTTON_TYPE_OPTION",
         "GameFontHighlight", "GameFontNormalLarge", "GameMenuFrame", "GameTooltip_Hide",
-        "GameTooltip_SetDefaultAnchor", "GearQuest", "GamepadActionBarBindingUtil", "GamepadActionBarEditFrame",
+        "GameTooltip_SetDefaultAnchor", "GearQuest", "GamepadActionBarBindingUtil", "GamepadSharedUtility", "GamepadActionBarEditFrame",
         "GamepadMainActionBarFrame", "GamepadMode", "GetAchievementInfo", "GetActionBarPage", "GetActionCooldown",
         "GetActionCount", "GetActionInfo", "GetActionText", "GetActionTexture", "GetBindingAction", "GetBindingKey",
         "GetBonusBarOffset", "GetCVar", "GetCVarBool", "GetCategoryInfo", "GetCategoryNumAchievements",

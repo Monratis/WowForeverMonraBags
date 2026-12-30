@@ -60,6 +60,23 @@ end
 UI.PadSettings(function(api, page, layout)
     local C = UI.HubControls(api, page)
     local function header(title) layout:AddInitializer(api.CreateSettingsListSectionHeaderInitializer(title)) end
+    header("Buttons and layers")
+
+    layout:AddInitializer(api.CreateSettingsButtonInitializer("All controller bindings", "Open", function()
+        if MonraHub and MonraHub.frame then MonraHub.frame:Hide() end
+        UI.PadBinds.Show()
+    end, "Every button on every layer on one screen (/mui binds).", true))
+
+    for _, side in ipairs({ { "L", "LB" }, { "R", "RB" } }) do
+        C.check("pad_layer_" .. side[1], side[2] .. " held is a layer of its own",
+            function() return UI.PadLayers.On(side[1]) end,
+            function(on)
+                if not UI.PadLayers.SetOn(side[1], on) then UI.Say("Not in combat.") end
+            end,
+            "The D-pad and X/Y/B/A do what you put there while " .. side[2] .. " is held, in a fight too. "
+                .. side[2] .. " then no longer targets.")
+    end
+
     header("Wheel and face buttons")
 
     if UI.QuickWheel then
