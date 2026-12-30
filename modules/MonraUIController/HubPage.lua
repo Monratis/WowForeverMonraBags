@@ -110,10 +110,15 @@ UI.PadSettings(function(api, page, layout)
         local actions = P.ChoiceList()
         header("Back paddles")
 
-        C.check("view_map", "View / Back button opens World Map",
+        C.check("view_map", "A button opens the World Map",
             function() return P.ViewMap() end,
             function(on) P.SetViewMap(on) end,
-            "Binds PADBACK to TOGGLEWORLDMAP (same as M, no taint). Yields to invites, popups, combat, bags, loot rolls and Edit Mode.")
+            "The same as M. Yields to invites, popups, combat, bags, loot rolls and Edit Mode.")
+        C.choice("map_button", "World Map button", P.MAP_BUTTONS, P.MapButton,
+            function(value) P.SetShortcut("mapButton", value) end, "View as shipped.")
+        C.choice("tools_combo", "Party tools", P.TOOL_COMBOS, P.ToolsChoice,
+            function(value) P.SetShortcut("toolsCombo", value) end,
+            "In a group, out of combat: hold the trigger and press the button. In a fight View opens them, as the game has it.")
 
         if api.CreatePreviewInitializer then
             layout:AddInitializer(api.CreatePreviewInitializer("Current paddle assignments", function(frame)

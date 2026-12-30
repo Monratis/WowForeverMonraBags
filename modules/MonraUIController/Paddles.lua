@@ -356,10 +356,10 @@ local function inGamepadStyle()
     return false
 end
 
-local function smartUsesPadBack()
+local function smartUses(key)
     local S = UI.SmartTriggers
     if not (S and S.Enabled and S.Enabled()) then return false end
-    local slot = S.Slot and S.Slot("PADBACK")
+    local slot = S.Slot and S.Slot(key)
     return slot ~= nil and ((slot.tap and slot.tap ~= "none") or (slot.hold and slot.hold ~= "none")) and true or false
 end
 
@@ -370,6 +370,40 @@ end
 
 function Paddles.ViewMap()
     return UI.DB().viewMap ~= false
+end
+
+-- The player's own buttons for the map and the party tools; as shipped View and LT + View.
+Paddles.MAP_BUTTONS = {
+    { "PADBACK", "View" },
+    { "PADLSTICK", "Left stick press" },
+    { "PADRSTICK", "Right stick press" },
+}
+Paddles.TOOL_COMBOS = {
+    { "PADLTRIGGER PADBACK", "LT + View" },
+    { "PADRTRIGGER PADBACK", "RT + View" },
+    { "PADLTRIGGER PADLSTICK", "LT + left stick press" },
+    { "PADRTRIGGER PADRSTICK", "RT + right stick press" },
+    { "off", "Off" },
+}
+
+local function choice(list, value)
+    for _, entry in ipairs(list) do
+        if entry[1] == value then return value end
+    end
+    return list[1][1]
+end
+
+function Paddles.MapButton()
+    return choice(Paddles.MAP_BUTTONS, UI.DB().mapButton)
+end
+
+function Paddles.ToolsChoice()
+    return choice(Paddles.TOOL_COMBOS, UI.DB().toolsCombo)
+end
+
+-- trigger, button; nothing when switched off
+function Paddles.ToolsCombo()
+    return Paddles.ToolsChoice():match("^(%S+) (%S+)$")
 end
 
 local function hasPendingSignal()
@@ -424,27 +458,67 @@ local function popupWaiting()
     return false
 end
 
--- View is the game's own there: it opens the raid manager in a group and returns to an open window
+-- View is the game's own there: it returns to an open window
 local function gameUsesView()
-    local raid = _G.CompactRaidFrameManager
-    if raid and raid.IsShown and raid:IsShown() then return true end
     local controls = _G.GamepadMode and _G.GamepadMode.FrameControlsManager
     if not (controls and controls.GetShownFrameCount) then return false end
     local ok, count = pcall(controls.GetShownFrameCount, controls)
     return ok and (count or 0) > 0
 end
 
+-- In a group the game would open the party tools with View. The map keeps View, the tools are LT + View.
+local TOOLS = "CompactRaidFrameManagerToggleButtonForward"
+local PREFIXES = { "", "SHIFT-", "CTRL-", "ALT-" } -- a held trigger may count as one of these
+
+local function toolsAsked(trigger)
+    local raid, pad = _G.CompactRaidFrameManager, _G.C_GamePad
+    if not (raid and raid.IsShown and raid:IsShown()) then return false end
+    if not (pad and pad.GetDeviceMappedState and pad.ButtonBindingToIndex) then return false end
+    local state, index = pad.GetDeviceMappedState(), pad.ButtonBindingToIndex(trigger)
+    return state ~= nil and index ~= nil and state.buttons[index + 1] == true
+end
+
 local function recheckViewMap()
     if not mapOwner then return end
     if InCombatLockdown() then return end
-    local want = Paddles.ViewMap() and inGamepadStyle() and not mapCombat and not editModeOpen()
-        and not popupWaiting() and not gameUsesView() and not smartUsesPadBack() and not Paddles.Uses("PADBACK")
+    local free = inGamepadStyle() and not mapCombat and not editModeOpen() and not popupWaiting()
+        and not gameUsesView()
+    local function usable(key)
+        return free and not smartUses(key) and not Paddles.Uses(key)
+    end
+    local map = Paddles.MapButton()
+    if not (Paddles.ViewMap() and usable(map)) then map = "" end
+    local trigger, tools = Paddles.ToolsCombo()
+    if not (trigger and usable(tools) and toolsAsked(trigger)) then tools = "" end
+    -- the same button: with its trigger held it is the tools
+    if tools == map then map = "" end
+    local want = map .. "|" .. tools
     if want == mapBound then return end
     ClearOverrideBindings(mapOwner)
     mapBound = want
-    if want then
-        SetOverrideBinding(mapOwner, true, "PADBACK", "TOGGLEWORLDMAP")
+    if map ~= "" then SetOverrideBinding(mapOwner, true, map, "TOGGLEWORLDMAP") end
+    if tools ~= "" then
+        for _, prefix in ipairs(PREFIXES) do
+            SetOverrideBindingClick(mapOwner, true, prefix .. tools, TOOLS, "LeftButton")
+        end
     end
+end
+
+-- The trigger is asked often; and the game binds View again on its own, over ours, so ours is checked too.
+local since = 0
+local function watchView(_, elapsed)
+    since = since + (elapsed or 0)
+    if since < 0.1 or not mapBound or InCombatLockdown() then return end
+    since = 0
+    local map = mapBound:match("^([^|]+)|")
+    if map and GetBindingAction and GetBindingAction(map, true) ~= "TOGGLEWORLDMAP" then mapBound = false end
+    recheckViewMap()
+end
+
+-- A choice changed: bind again now (after a fight by itself).
+function Paddles.SetShortcut(what, value)
+    UI.DB()[what] = value
+    recheckViewMap()
 end
 
 local function hookPopupFrames()
@@ -539,6 +613,7 @@ local function applyViewMap()
     if not mapOwner then
         mapOwner = CreateFrame("Frame", "MonraUIViewMapOwner", UIParent)
         mapOwner:SetScript("OnEvent", onViewMapEvent)
+        mapOwner:SetScript("OnUpdate", watchView)
         if mapOwner.RegisterEvent then
             pcall(mapOwner.RegisterEvent, mapOwner, "INPUT_DEVICE_INTERFACE_TRANSITION")
             pcall(mapOwner.RegisterEvent, mapOwner, "PLAYER_REGEN_DISABLED")
