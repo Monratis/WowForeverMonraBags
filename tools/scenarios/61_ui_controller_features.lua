@@ -246,6 +246,15 @@ do
     P.SetViewMap(true)
     check(overrides[mapOwner]["PADBACK"] == "TOGGLEWORLDMAP", "viewmap restored after test")
 
+    -- A pop-up waiting for View to be held goes before the map
+    local was = _G.MonraGamepad
+    _G.MonraGamepad = setmetatable({ PopupWaiting = function() return true end }, { __index = was })
+    P.Apply()
+    check(overrides[mapOwner]["PADBACK"] == nil, "viewmap yields to a waiting pop-up of ours")
+    _G.MonraGamepad = was
+    P.Apply()
+    check(overrides[mapOwner]["PADBACK"] == "TOGGLEWORLDMAP", "viewmap back once it is gone")
+
     -- SmartTriggers assigned to PADBACK takes priority when enabled
     local S = UI.SmartTriggers
     S.SetEnabled(true)

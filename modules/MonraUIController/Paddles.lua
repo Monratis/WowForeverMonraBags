@@ -107,6 +107,7 @@ local pending = false
 local mapBound = false
 local hookedEdit = false
 local hookedPopups = false
+local hookedPadPopups
 local hookedPanels = false
 local hookedFrames = setmetatable({}, { __mode = "k" })
 local mapCombat = false
@@ -383,6 +384,11 @@ end
 local function popupWaiting()
     if hasPendingSignal() then return true end
     local mg = _G.MonraGamepad
+    -- a pop-up of ours waits for View to be held: it goes before the map
+    if type(mg) == "table" and type(mg.PopupWaiting) == "function" then
+        local okP, waiting = pcall(mg.PopupWaiting)
+        if okP and waiting == true then return true end
+    end
     if type(mg) == "table" and type(mg.IsGameUIFocused) == "function" then
         local okF, focused = pcall(mg.IsGameUIFocused, nil, false)
         if okF and focused == true then return true end
@@ -546,6 +552,11 @@ local function applyViewMap()
     if not hookedEdit and type(_G.MonraEditMode) == "table" and type(_G.MonraEditMode.OnToggle) == "function" then
         hookedEdit = true
         _G.MonraEditMode.OnToggle(function() recheckViewMap() end)
+    end
+    local mg = _G.MonraGamepad
+    if not hookedPadPopups and type(mg) == "table" and type(mg.OnPopupChanged) == "function" then
+        hookedPadPopups = true
+        mg.OnPopupChanged(function() recheckViewMap() end)
     end
     if not hookedPanels and type(_G.hooksecurefunc) == "function" then
         hookedPanels = true

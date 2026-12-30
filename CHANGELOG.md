@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.1.114
+
+- Controller: while a Monra pop-up waits for the pad, View does not open the World Map: hold View to get to the pop-up (with Monra - Libraries 1.4.1.41).
+
 ## 0.2.1.113
 
 - Disenchant: hold Alt over an item in the bags and click it. With a controller: the right stick on a green item, or Y and then Disenchant. The enchanting window says so.
