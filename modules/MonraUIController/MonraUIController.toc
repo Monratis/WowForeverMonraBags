@@ -3,7 +3,7 @@
 ## Category: Monra Addons
 ## Group: MonraUI
 ## Notes: Automatic Gamepad UI, back paddles, tap/hold triggers, and a contextual quick wheel.
-## Version: 0.2.1.122
+## Version: 0.2.1.123
 ## Author: Monratis
 ## X-License: MIT
 ## LoadOnDemand: 1
@@ -11,6 +11,7 @@
 ## IconTexture: Interface/AddOns/MonraUIBags/icon.tga
 
 Controller.lua
+Aim.lua
 QuickWheel.lua
 Paddles.lua
 SmartTriggers.lua

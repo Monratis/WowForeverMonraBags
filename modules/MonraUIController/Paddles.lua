@@ -20,6 +20,9 @@ local SLOTS = {
     { id = "R4", label = "Back paddle R4", defaultKey = "PADPADDLE1" },
     { id = "L5", label = "Back paddle L5", defaultKey = "PADPADDLE4" },
     { id = "R5", label = "Back paddle R5", defaultKey = "PADPADDLE3" },
+    -- the sticks' clicks: left as the game has them until something is put there
+    { id = "L3", label = "Left stick press (L3)", defaultKey = "PADLSTICK" },
+    { id = "R3", label = "Right stick press (R3)", defaultKey = "PADRSTICK" },
 }
 Paddles.SLOTS = SLOTS
 
@@ -340,6 +343,7 @@ local function clearSecure(b)
     b:SetAttribute("spell", nil)
     b:SetAttribute("item", nil)
     b:SetAttribute("macrotext", nil)
+    b:SetAttribute("macro", nil)
     b:SetAttribute("monra-mo", nil)
     b:SetAttribute("monra-mo-any", nil)
     b:SetAttribute("unit", nil)
@@ -725,7 +729,12 @@ function Paddles.Apply()
                         moKind = mouseoverKind("item", value)
                     elseif cfg.action == "macro" then
                         sec:SetAttribute("type", "macro")
-                        sec:SetAttribute("macrotext", (value:gsub("\\n", "\n")))
+                        -- typed lines, or the name of one of the player's macros
+                        if value:find("^%s*[/#]") then
+                            sec:SetAttribute("macrotext", (value:gsub("\\n", "\n")))
+                        else
+                            sec:SetAttribute("macro", value)
+                        end
                     end
                     sec:SetAttribute("monra-mo", moKind)
                     local mod = type(_G.GetModifiedClick) == "function" and _G.GetModifiedClick("MOUSEOVERCAST") or nil
@@ -773,7 +782,8 @@ function Paddles.SetKey(idOrKey, newKey)
     if not slotId then return false end
     local defaultKey = SLOT_BY_ID[slotId].defaultKey
     local normalized = (newKey == nil or newKey == "") and defaultKey or tostring(newKey):upper()
-    if not learnable(normalized) then return false end
+    -- the default needs no learning: a stick click could not be taken back otherwise
+    if normalized ~= defaultKey and not learnable(normalized) then return false end
     local oldKey = Paddles.KeyOf(slotId)
     for _, other in ipairs(SLOTS) do
         if other.id ~= slotId and Paddles.KeyOf(other.id) == normalized then

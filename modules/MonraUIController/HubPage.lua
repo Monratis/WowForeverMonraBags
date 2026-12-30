@@ -77,6 +77,10 @@ UI.PadSettings(function(api, page, layout)
                 .. side[2] .. " then no longer targets.")
     end
 
+    layout:AddInitializer(api.CreateSettingsButtonInitializer("Reset all buttons to default", "Reset", function()
+        UI.PadBinds.AskReset()
+    end, "Press twice. Clears our face buttons, LB / RB layers, form sets, back buttons, L3 / R3 and bar layout. The game's LT / RT slots stay. Undo is on /mui binds.", true))
+
     header("Wheel and face buttons")
 
     if UI.QuickWheel then
@@ -101,8 +105,28 @@ UI.PadSettings(function(api, page, layout)
     if UI.SoftEnemy then
         C.check("no_soft_enemy", "Disable gamepad auto-targeting",
             function() return UI.SoftEnemy.Disabled() end,
-            function(on) UI.SoftEnemy.SetDisabled(on) end,
+            function(on)
+                UI.SoftEnemy.SetDisabled(on)
+                if UI.Aim then UI.Aim.Apply() end
+            end,
             "Sets SoftTargetEnemy, TargetEnemyAttacker and TargetAutoEnemy to 0 in Gamepad UI so the game does not pick enemies for you. Does not disable reticle mouseover.")
+    end
+
+    if UI.Aim then
+        local A = UI.Aim
+        header("Aiming")
+        C.check("aim_cross", "Crosshair",
+            function() return A.CrosshairOn() end, function(on) A.Set("aimCross", on) end,
+            "In place of the game's dot: red on an enemy, green on a friend. Left to Controller Forever while it runs.")
+        C.check("aim_cast", "Spells go to what is under the crosshair",
+            function() return A.CastOn() end, function(on) A.Set("aimCast", on) end,
+            "The game's Mouseover Cast while the pad is used: harmful spells to the enemy there, helpful ones to the friend. Nothing there: your target, as before.")
+        C.check("aim_marker", "Mark the enemy an attack would take",
+            function() return A.MarkerOn() end, function(on) A.Set("aimMarker", on) end,
+            "A red arrow over the nameplate of the enemy an attack would go to while nothing is targeted.")
+        C.check("aim_melee", "Melee classes pick only nearby enemies",
+            function() return A.MeleeRangeOn() end, function(on) A.Set("aimMelee", on) end,
+            "Warrior and druid forms 25 yards (charge), paladin and rogue 10. Others keep the game's distance.")
     end
 
     if UI.Paddles then
@@ -142,7 +166,7 @@ UI.PadSettings(function(api, page, layout)
                     end
                 end
                 paint()
-                return 80, paint
+                return 116, paint
             end))
         end
 

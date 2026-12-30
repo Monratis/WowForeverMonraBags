@@ -53,6 +53,28 @@ local SNIPPET = [=[
     end
 ]=]
 
+-- A change of form puts that form's set on the buttons. Restricted code: it runs in a fight.
+local FORM_SNIPPET = [=[
+    local form = tonumber(newstate) or 0
+    if not self:GetAttribute("own" .. form) then form = 0 end
+    for n = 1, 3 do
+        local layer = (n == 1 and "L") or (n == 2 and "R") or "B"
+        for i = 1, 8 do
+            local id = layer .. i
+            local b = self:GetFrameRef(id)
+            local at = form .. "-" .. id
+            local kind, value = self:GetAttribute("t" .. at), self:GetAttribute("v" .. at)
+            b:SetAttribute("type", kind)
+            b:SetAttribute("spell", kind == "spell" and value or nil)
+            b:SetAttribute("item", kind == "item" and value or nil)
+            b:SetAttribute("macro", kind == "macro" and value or nil)
+            b:SetAttribute("monra-mo", self:GetAttribute("m" .. at))
+            self:SetAttribute("command-" .. id, self:GetAttribute("c" .. at))
+            self:SetAttribute("has-" .. id, kind and true or nil)
+        end
+    end
+]=]
+
 local LET_GO = [[
     self:ClearBindings()
     self:SetAttribute("heldL", nil)
@@ -77,8 +99,18 @@ function Layers.On(side)
     return store()["on" .. side] == true
 end
 
-function Layers.Get(layer, i)
-    return store().sets[layer][i]
+-- The layers of a form (the current one when none is named), else the common ones.
+local function setOf(form, create)
+    local assign = UI.PadAssign
+    if assign and assign.FormSet then
+        local set = assign.FormSet(form or assign.Form(), create)
+        if set then return set end
+    end
+    return store().sets
+end
+
+function Layers.Get(layer, i, form)
+    return setOf(form)[layer][i]
 end
 
 function Layers.Command(command)
@@ -102,21 +134,42 @@ function Layers.Held()
 end
 
 local function write()
-    for _, layer in ipairs(IDS) do
-        for i = 1, 8 do
-            local entry = Layers.Get(layer, i)
-            local command = entry and entry.kind == "command" and entry.id or nil
-            local b = buttons[layer .. i]
-            local kind = entry and not command and entry.kind or nil
-            local value = kind and entry.id
-            if kind == "item" then value = "item:" .. value end
-            b:SetAttribute("type", kind)
-            b:SetAttribute("spell", kind == "spell" and value or nil)
-            b:SetAttribute("item", kind == "item" and value or nil)
-            b:SetAttribute("macro", kind == "macro" and value or nil)
-            controller:SetAttribute("command-" .. layer .. i, command)
-            controller:SetAttribute("has-" .. layer .. i, kind and true or nil)
+    local assign = UI.PadAssign
+    local forms = assign and assign.Forms and assign.Forms() or 0
+    local current = forms > 0 and assign.Form() or 0
+    if current > forms then current = 0 end
+    for form = 0, forms do
+        if form > 0 then controller:SetAttribute("own" .. form, true) end
+        for _, layer in ipairs(IDS) do
+            for i = 1, 8 do
+                local entry = Layers.Get(layer, i, form)
+                local command = entry and entry.kind == "command" and entry.id or nil
+                local kind = entry and not command and entry.kind or nil
+                local value = kind and entry.id
+                if kind == "item" then value = "item:" .. value end
+                local at = form .. "-" .. layer .. i
+                controller:SetAttribute("t" .. at, kind)
+                controller:SetAttribute("v" .. at, value)
+                controller:SetAttribute("c" .. at, command)
+                local mo = kind and assign and assign.MouseoverKind and assign.MouseoverKind(kind, entry.id) or nil
+                controller:SetAttribute("m" .. at, mo)
+                if form == current then
+                    local b = buttons[layer .. i]
+                    b:SetAttribute("type", kind)
+                    b:SetAttribute("spell", kind == "spell" and value or nil)
+                    b:SetAttribute("item", kind == "item" and value or nil)
+                    b:SetAttribute("macro", kind == "macro" and value or nil)
+                    b:SetAttribute("monra-mo", mo)
+                    b:SetAttribute("monra-mo-any", assign and assign.MouseoverAny and assign.MouseoverAny())
+                    controller:SetAttribute("command-" .. layer .. i, command)
+                    controller:SetAttribute("has-" .. layer .. i, kind and true or nil)
+                end
+            end
         end
+    end
+    if forms > 0 then
+        controller:SetAttribute("state-form", nil)
+        RegisterStateDriver(controller, "form", "[form:1] 1; [form:2] 2; [form:3] 3; [form:4] 4; [form:5] 5; [form:6] 6; 0")
     end
 end
 
@@ -149,9 +202,10 @@ local function bind(fighting)
 end
 
 local function create()
-    controller = CreateFrame("Button", CONTROLLER, UIParent, "SecureHandlerClickTemplate")
+    controller = CreateFrame("Button", CONTROLLER, UIParent, "SecureHandlerClickTemplate,SecureHandlerStateTemplate")
     controller:RegisterForClicks("AnyDown", "AnyUp")
     controller:SetAttribute("_onclick", SNIPPET)
+    controller:SetAttribute("_onstate-form", FORM_SNIPPET)
     for i, key in ipairs(KEYS) do controller:SetAttribute("key" .. i, key) end
     -- the shoulders' own bindings have another owner: letting go clears everything the controller bound
     holder = CreateFrame("Frame", nil, UIParent)
@@ -160,13 +214,27 @@ local function create()
             local b = CreateFrame("Button", CONTROLLER .. layer .. i, UIParent, "SecureActionButtonTemplate")
             b:RegisterForClicks("AnyDown", "AnyUp")
             buttons[layer .. i] = b
+            if SecureHandlerWrapScript and UI.PadAssign and UI.PadAssign.MouseoverSnippet then
+                pcall(SecureHandlerWrapScript, b, "OnClick", controller, UI.PadAssign.MouseoverSnippet)
+            end
+            if SecureHandlerSetFrameRef then SecureHandlerSetFrameRef(controller, layer .. i, b) end
         end
     end
     watcher = CreateFrame("Frame")
-    for _, event in ipairs({ "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED", "PLAYER_ENTERING_WORLD" }) do
+    for _, event in ipairs({ "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED", "PLAYER_ENTERING_WORLD",
+        "UPDATE_SHAPESHIFT_FORMS" }) do
         watcher:RegisterEvent(event)
     end
-    watcher:SetScript("OnEvent", function(_, event) bind(event == "PLAYER_REGEN_DISABLED") end)
+    watcher:SetScript("OnEvent", function(_, event)
+        -- the forms have changed (or only now are known): the layers need their sets again (PadAssign hears it too)
+        if event == "UPDATE_SHAPESHIFT_FORMS" then
+            if not InCombatLockdown() then
+                Layers.Refresh()
+            end
+        else
+            bind(event == "PLAYER_REGEN_DISABLED")
+        end
+    end)
     -- the game says nothing when one of its windows takes the pad, so it is asked
     local since = 0
     watcher:SetScript("OnUpdate", function(_, elapsed)
@@ -201,9 +269,10 @@ function Layers.SetOn(side, on)
     return Layers.Refresh()
 end
 
-function Layers.Set(layer, i, entry)
+function Layers.Set(layer, i, entry, form)
     if InCombatLockdown() then return false end
-    store().sets[layer][i] = entry or nil
+    -- a form named by the caller gets a set of its own; unnamed, the one on screen is changed
+    setOf(form, form ~= nil)[layer][i] = entry or nil
     return Layers.Refresh()
 end
 

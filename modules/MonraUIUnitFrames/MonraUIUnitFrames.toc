@@ -3,7 +3,7 @@
 ## Category: Monra Addons
 ## Group: MonraUI
 ## Notes: Player, target, target of target, pet and focus frames.
-## Version: 0.2.1.122
+## Version: 0.2.1.123
 ## Author: Monratis
 ## X-License: MIT
 ## LoadOnDemand: 1

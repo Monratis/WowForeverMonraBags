@@ -15,6 +15,7 @@ local LAYERS = {
     { id = "lb", layer = "L", keys = { "PADLSHOULDER" }, side = "L" },
     { id = "rb", layer = "R", keys = { "PADRSHOULDER" }, side = "R" },
     { id = "lbrb", layer = "B", keys = { "PADLSHOULDER", "PADRSHOULDER" } },
+    { id = "sticks", sticks = { "L3", "R3" }, keys = {}, label = "L3 / R3" },
 }
 Binds.LAYERS = LAYERS
 local SOURCES = { { "spell", "Spells" }, { "item", "Items" }, { "macro", "Macros" }, { "command", "Actions" } }
@@ -23,6 +24,66 @@ local ROWS = 12
 
 local window
 local at, picked, source = 1, 1, "spell"
+-- the form whose set is on screen; nil follows the player
+local shownForm
+local asked = 0 -- when Reset was first pressed
+
+-- everything of ours a button of the pad can be changed by
+local SAVED = { "padBare", "padBareForm", "padForms", "padBareMode", "padLayers", "paddles", "mapButton", "toolsCombo",
+    "viewMap", "padLayout", "padShape", "padButtons" }
+
+local function formNow()
+    local assign = UI.PadAssign
+    local forms = assign.Forms and assign.Forms() or 0
+    if forms == 0 then return nil end
+    local form = shownForm
+    if not form then
+        -- a warrior is always in a stance: until this one has a set of its own, start on the shared one
+        form = assign.Form()
+        if select(2, UnitClass("player")) == "WARRIOR" and not assign.FormSet(form) then form = 0 end
+    end
+    return form <= forms and form or 0
+end
+
+local function formName(form)
+    if not form or form == 0 then return select(2, UnitClass("player")) == "WARRIOR" and "All stances" or "No form" end
+    local id = GetShapeshiftFormInfo and select(4, GetShapeshiftFormInfo(form))
+    return id and C_Spell and C_Spell.GetSpellName and C_Spell.GetSpellName(id) or ("Form " .. form)
+end
+
+-- what is on a stick's click, as an entry of this screen
+local function stickRead(slot)
+    local P = UI.Paddles
+    local action = P and P.Get(slot) or "none"
+    if action == "none" then return nil end
+    local value = P.Value(slot)
+    if action == "spell" then
+        return (C_Spell and C_Spell.GetSpellTexture and C_Spell.GetSpellTexture(value)) or 134400, value
+    elseif action == "item" then
+        local id = tonumber(value:match("%d+"))
+        return id and C_Item and C_Item.GetItemIconByID and C_Item.GetItemIconByID(id) or 134400, value
+    elseif action == "macro" or action == "bind" then
+        return 134400, value
+    end
+    return 134400, P.Preset(action).label
+end
+
+local function stickPut(slot, entry)
+    local P = UI.Paddles
+    if not P then return false, "The controller module is off." end
+    if not entry then return P.Set(slot, "none") end
+    if entry.kind == "spell" then
+        -- a lower rank has to be named, or the highest one is cast
+        local rank = C_Spell and C_Spell.GetSpellSubtext and C_Spell.GetSpellSubtext(entry.id)
+        if not UI.Secret(rank) and rank and rank:find("%d") then
+            return P.Set(slot, "spell", entry.name .. "(" .. rank .. ")")
+        end
+        return P.Set(slot, "spell", entry.name)
+    end
+    if entry.kind == "item" then return P.Set(slot, "item", "item:" .. entry.id) end
+    if entry.kind == "macro" then return P.Set(slot, "macro", entry.name) end
+    return P.Set(slot, "bind", entry.id)
+end
 
 local function glyph(key, size)
     if MonraGamepad and MonraGamepad.ButtonGlyph then return (MonraGamepad.ButtonGlyph(key, size)) end
@@ -46,15 +107,19 @@ end
 
 -- What is on button i of a layer: its picture and, when it can be told, its name.
 function Binds.Read(layer, i)
+    if layer.sticks then
+        if not layer.sticks[i] then return nil end
+        return stickRead(layer.sticks[i])
+    end
     if layer.layer then
-        local entry = UI.PadLayers.Get(layer.layer, i)
+        local entry = UI.PadLayers.Get(layer.layer, i, formNow())
         if entry then return UI.PadLayers.Icon(entry), entry.name end
         return nil
     end
     local id = layer.base + i
     if UI.PadAssign.IsBare(id) then
-        local entry = UI.PadAssign.GetBare(id)
-        if entry then return UI.PadAssign.BareIcon(id), entry.name end
+        local entry = UI.PadAssign.GetBare(id, formNow())
+        if entry then return UI.PadAssign.EntryIcon(entry), entry.name end
         return nil
     end
     local slot = UI.PadAssign.LiveSlot(page(), id)
@@ -75,16 +140,21 @@ end
 
 -- entry = nil takes away. Returns false and why when the game or the layer does not take it.
 function Binds.Put(layer, i, entry)
+    if UI.DB().padUndoFresh then UI.DB().padUndoFresh = nil end
     if InCombatLockdown() then return false, "Not in combat." end
+    if layer.sticks then
+        if not layer.sticks[i] then return false end
+        return stickPut(layer.sticks[i], entry)
+    end
     if layer.layer then
-        return UI.PadLayers.Set(layer.layer, i, entry)
+        return UI.PadLayers.Set(layer.layer, i, entry, formNow())
     end
     if entry and entry.kind == "command" then
         return false, "Game actions go on the LB and RB layers only."
     end
     local id = layer.base + i
     if UI.PadAssign.IsBare(id) then
-        return UI.PadAssign.SetBare(id, entry)
+        return UI.PadAssign.SetBare(id, entry, formNow())
     end
     local slot = UI.PadAssign.LiveSlot(page(), id)
     if not slot then return false, "The game has no slot there." end
@@ -160,12 +230,164 @@ local function commandSources(out)
     end
 end
 
+-- Which of the player's spells a form can cast, by what the game itself says of each spell.
+local tips = {} -- spell id -> its tooltip lines
+-- druid forms that cannot cast what costs mana: bear, dire bear, cat, travel, aquatic
+local NO_MANA = { [5487] = true, [9634] = true, [768] = true, [783] = true, [1066] = true }
+
+local function tipLines(id)
+    if tips[id] then return tips[id] end
+    local data = C_TooltipInfo and C_TooltipInfo.GetSpellByID and C_TooltipInfo.GetSpellByID(id)
+    local out = {}
+    for _, line in ipairs(data and data.lines or {}) do
+        for _, side in ipairs({ "leftText", "rightText" }) do
+            local text = line[side]
+            if not UI.Secret(text) and text then out[#out + 1] = text end
+        end
+    end
+    if #out > 0 then tips[id] = out end
+    return out
+end
+
+local function costsMana(id)
+    local costs = C_Spell and C_Spell.GetSpellPowerCost and C_Spell.GetSpellPowerCost(id)
+    for _, cost in ipairs(not UI.Secret(costs) and costs or {}) do
+        if not UI.Secret(cost.type) and not UI.Secret(cost.cost) and cost.type == 0 and (cost.cost or 0) > 0 then
+            return true
+        end
+    end
+    return false
+end
+
+-- False for a spell that cannot be cast in this form (0: in no form).
+function Binds.UsableIn(id, form)
+    if not GetShapeshiftFormInfo then return true end
+    local spells, names = {}, {}
+    for i = 1, UI.PadAssign.Forms() do
+        local spell = select(4, GetShapeshiftFormInfo(i))
+        if not UI.Secret(spell) and spell then
+            if spell == id then return true end -- changing form is possible from any
+            spells[i] = spell
+            names[i] = C_Spell and C_Spell.GetSpellName and C_Spell.GetSpellName(spell)
+        end
+    end
+    local requires = (_G.SPELL_REQUIRED_FORM or "Requires %s"):match("^(.-)%%s") or ""
+    local named, here = false, false
+    for _, text in ipairs(tipLines(id)) do
+        if requires ~= "" and text:find(requires, 1, true) then
+            for i, name in pairs(names) do
+                if text:find(name, 1, true) then
+                    named = true
+                    here = here or i == form
+                end
+            end
+        end
+    end
+    if named then return here end
+    return not (NO_MANA[spells[form] or 0] and costsMana(id))
+end
+
+-- every spell, however the form stands
+local allSpells = false
+
 local READERS = { spell = spellSources, item = itemSources, macro = macroSources, command = commandSources }
 
 function Binds.Sources(kind)
     local out = {}
     READERS[kind](out)
     return out
+end
+
+local function apply()
+    UI.PadAssign.ApplyBare()
+    if UI.PadLayers then UI.PadLayers.Refresh() end
+    if UI.Paddles and not (UI.PadOff and UI.PadOff()) then UI.Paddles.Apply() end
+end
+
+local function deep(value)
+    if type(value) ~= "table" then return value end
+    local out = {}
+    for k, v in pairs(value) do out[k] = deep(v) end
+    return out
+end
+
+-- what changes with the talent set; the layout on screen does not
+local PER_SPEC = { "padBare", "padBareForm", "padForms", "padLayers", "paddles", "padUndo", "padUndoFresh" }
+
+-- Each talent set has its own spells on our buttons. A set met for the first time starts as a copy of the one just
+-- left. False when it has to wait for the end of a fight.
+function Binds.FollowSpec()
+    local info = C_SpecializationInfo
+    local now = info and info.GetActiveSpecGroup and info.GetActiveSpecGroup()
+    if UI.Secret(now) or not now then return true end
+    local db = UI.DB()
+    if not db.padSpec then db.padSpec = now end
+    if db.padSpec == now then return true end
+    if InCombatLockdown() then return false end
+    db.padSpecs = db.padSpecs or {}
+    local left, own = {}, db.padSpecs[now]
+    for _, key in ipairs(PER_SPEC) do
+        left[key] = deep(db[key])
+        if own then db[key] = own[key] end
+    end
+    db.padSpecs[db.padSpec], db.padSpecs[now] = left, nil
+    db.padSpec = now
+    if not own then db.padUndo, db.padUndoFresh = nil, nil end
+    apply()
+    return true
+end
+
+local follow = CreateFrame("Frame")
+if follow.RegisterEvent then
+    follow:RegisterEvent("PLAYER_LOGIN")
+    follow:RegisterEvent("ACTIVE_TALENT_GROUP_CHANGED")
+    follow:SetScript("OnEvent", function(self)
+        if Binds.FollowSpec() then
+            self:UnregisterEvent("PLAYER_REGEN_ENABLED")
+        else
+            self:RegisterEvent("PLAYER_REGEN_ENABLED")
+        end
+    end)
+end
+
+-- Our bindings and layout as a new player has them. The spells on the game's own LT / RT slots are not touched.
+function Binds.Reset()
+    if InCombatLockdown() then return false end
+    local db, before = UI.DB(), {}
+    for _, key in ipairs(SAVED) do before[key], db[key] = deep(db[key]), nil end
+    -- a second reset with nothing put since must not replace the backup with an empty one
+    if not (db.padUndo and db.padUndoFresh) then db.padUndo = before end
+    db.padUndoFresh = true
+    apply()
+    return true
+end
+
+function Binds.Undo()
+    local db = UI.DB()
+    if InCombatLockdown() or not db.padUndo then return false end
+    for _, key in ipairs(SAVED) do db[key] = db.padUndo[key] end
+    db.padUndo, db.padUndoFresh = nil, nil
+    apply()
+    return true
+end
+
+-- The first press asks, a second one within five seconds does it.
+function Binds.AskReset()
+    if InCombatLockdown() then return UI.Say("Not in combat.") end
+    local now = GetTime()
+    if now - asked > 5 then
+        asked = now
+        if window and window:IsShown() then
+            window:Refresh()
+            -- the button says "Press again" only while a press still counts
+            C_Timer.After(5.1, function() if window:IsShown() then window:Refresh() end end)
+        end
+        return UI.Say("Press Reset again to put every button back to default.")
+    end
+    asked = 0
+    Binds.Reset()
+    UI.Say("Buttons are back to default. Undo is on /mui binds; /reload redraws the bar's layout.")
+    if window and window:IsShown() then window:Refresh() end
 end
 
 local function paint(view)
@@ -177,30 +399,85 @@ local function paint(view)
     end
     for i, cell in ipairs(view.cells) do
         local icon = Binds.Read(layer, i)
+        local key = layer.sticks and (i == 1 and "PADLSTICK" or "PADRSTICK") or KEYS[i]
+        cell:SetShown(not layer.sticks or i <= #layer.sticks)
         cell.icon:SetTexture(icon)
-        cell.glyph:SetText(glyph(KEYS[i], icon and 24 or 34))
+        cell.glyph:SetText(glyph(key, icon and 24 or 34))
         cell.glyph:ClearAllPoints()
         if icon then cell.glyph:SetPoint("BOTTOMRIGHT", 8, -8) else cell.glyph:SetPoint("CENTER") end
         cell.picked:SetShown(i == picked)
     end
     local _, name = Binds.Read(layer, picked)
     local icon = Binds.Read(layer, picked)
-    view.status:SetText(glyph(KEYS[picked], 22) .. "  " .. (name or (icon and "Something of the game's") or "Empty"))
-    if layer.side then
+    view.status:SetText(glyph(layer.sticks and (picked == 1 and "PADLSTICK" or "PADRSTICK") or KEYS[picked], 22) .. "  " .. (name or (icon and "Something of the game's") or "Empty"))
+    if layer.sticks then
+        view.note:SetText("A stick's click. Empty: it does what the game has there.")
+    elseif layer.side then
         local on = UI.PadLayers.On(layer.side)
         view.switch:SetText((on and "Layer is on - turn off" or "Turn this layer on"))
-        view.note:SetText("While it is on, holding " .. glyph(layer.keys[1], 20)
-            .. " no longer targets.")
+        view.note:SetText((on and "While it is on, holding " or "Off now. Turned on, holding ")
+            .. glyph(layer.keys[1], 20) .. " no longer targets.")
     elseif layer.layer then
         view.note:SetText("Works when both shoulders are turned on and held together.")
     elseif layer.base == 0 then
         view.note:SetText("X / Y / B / A alone act in a fight or with a hostile target, else as the game has them.")
     else
-        view.note:SetText(("The game's own slots, page %d."):format(page()))
+        view.note:SetText("The game's own LT / RT slots, the same ones as on its controller bar."
+            .. (formNow() and " In a form, one of the triggers shows that form's own bar." or ""))
     end
     view.switch:SetShown(layer.side ~= nil)
+    local form = formNow()
+    local per = form ~= nil and not layer.sticks and (layer.layer ~= nil or layer.base == 0)
+    local first, last = 0, -1
+    if per then
+        last = UI.PadAssign.Forms()
+    end
+    local x = 280 - (last - first + 1) * 19 + 4
+    for i = 0, 6 do
+        local f = view.forms[i]
+        local shown = i >= first and i <= last
+        f:SetShown(shown)
+        if shown then
+            -- no form: the character's class
+            local tex = i > 0 and GetShapeshiftFormInfo and GetShapeshiftFormInfo(i)
+            if i == 0 then
+                f.icon:SetTexture("Interface\\Icons\\ClassIcon_" .. select(2, UnitClass("player")))
+            else
+                f.icon:SetTexture(tex or 134400)
+            end
+            f.on:SetShown(i == form)
+            f:ClearAllPoints()
+            f:SetPoint("TOPLEFT", view, "TOPLEFT", x + (i - first) * 38, -124)
+        end
+    end
+    local label = ""
+    if per then
+        label = formName(form) .. (form > 0 and form == UI.PadAssign.Form() and " (now)" or "")
+        if form > 0 then
+            label = label .. "\n" .. (UI.PadAssign.FormSet(form) and "its own buttons"
+                or ("same as " .. formName(0):lower() .. " until changed"))
+        end
+    end
+    view.formLabel:SetText(label)
+    -- said only to who has used a second talent set: its buttons are its own
+    local db = UI.DB()
+    local spec = db.padSpec and (db.padSpec > 1 or (db.padSpecs and next(db.padSpecs))) and db.padSpec
+    view.spec:SetText(spec and ("Buttons of talent set " .. spec .. ". The other set has its own.") or "")
+    view.reset:SetText(GetTime() - asked <= 5 and "Press again" or "Reset all")
+    view.undo:SetShown(UI.DB().padUndo ~= nil)
     for i, tab in ipairs(view.sources) do tab.on:SetShown(SOURCES[i][1] == source) end
     local rows = Binds.Sources(source)
+    -- a form shows its own spells; "All stances" is every stance's, so nothing is left out there
+    local filtering = per and source == "spell" and not (form == 0 and select(2, UnitClass("player")) == "WARRIOR")
+    view.all:SetShown(filtering)
+    view.all:SetText(allSpells and "Form only" or "All spells")
+    if filtering and not allSpells then
+        local usable = {}
+        for _, row in ipairs(rows) do
+            if Binds.UsableIn(row.id, form) then usable[#usable + 1] = row end
+        end
+        rows = usable
+    end
     view.empty:SetShown(#rows == 0)
     view.list:Set(rows)
     Kit.Color(view.status, Kit.GOLD_TEXT)
@@ -215,7 +492,7 @@ local function say(ok, why)
 end
 
 local function turnLayer(view, dir)
-    at = (at - 1 + dir) % #LAYERS + 1
+    at, picked = (at - 1 + dir) % #LAYERS + 1, 1
     view.list.offset = 0
     paint(view)
 end
@@ -239,12 +516,12 @@ local function build(view)
     local Kit = UI.Kit
     view.chips = {}
     for i = 1, #LAYERS do
-        local b = chip(Kit, view, view, "", 122, function()
-            at = i
+        local b = chip(Kit, view, view, "", 106, function()
+            at, picked = i, 1
             view.list.offset = 0
             paint(view)
         end)
-        b:SetPoint("TOPLEFT", 20 + (i - 1) * 126, -86)
+        b:SetPoint("TOPLEFT", 20 + (i - 1) * 110, -86)
         view.chips[i] = b
     end
 
@@ -291,6 +568,46 @@ local function build(view)
     view.note = Kit.Paragraph(view, 12, 500)
     view.note:SetPoint("TOP", view, "TOPLEFT", 280, -440)
     view.note:SetJustifyH("CENTER")
+
+    view.spec = Kit.Text(view, 12, Kit.MUTED, "CENTER")
+    view.spec:SetPoint("TOP", view, "TOPLEFT", 280, -482)
+
+    -- one icon per form, the form's own; the first stands for no form
+    view.forms = {}
+    for form = 0, 6 do
+        local f = CreateFrame("Button", nil, view)
+        f:SetSize(30, 30)
+        f.on = f:CreateTexture(nil, "BACKGROUND")
+        f.on:SetColorTexture(1, 0.85, 0.45, 0.9)
+        f.on:SetPoint("TOPLEFT", -3, 3)
+        f.on:SetPoint("BOTTOMRIGHT", 3, -3)
+        f.icon = f:CreateTexture(nil, "ARTWORK")
+        f.icon:SetAllPoints()
+        f.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+        local hover = Kit.Tex(f, "HIGHLIGHT", 0, 1, 0.85, 0.45, 0.3)
+        hover:SetAllPoints()
+        f:SetScript("OnClick", function()
+            shownForm = form
+            paint(view)
+        end)
+        view.forms[form] = f
+    end
+    view.formLabel = Kit.Text(view, 12, Kit.GOLD_TEXT, "CENTER")
+    view.formLabel:SetPoint("TOP", view, "TOPLEFT", 280, -170)
+    view.formLabel:SetWidth(204)
+    view.all = Kit.Button(view, "All spells", 88, function()
+        allSpells = not allSpells
+        view.list.offset = 0
+        paint(view)
+    end)
+    view.all:SetPoint("BOTTOMLEFT", view, "BOTTOMLEFT", 560, 16)
+    view.reset = Kit.Button(view, "Reset all", 120, function() Binds.AskReset() end)
+    view.reset:SetPoint("BOTTOMRIGHT", view, "BOTTOMRIGHT", -20, 16)
+    view.undo = Kit.Button(view, "Undo reset", 120, function()
+        Binds.Undo()
+        paint(view)
+    end)
+    view.undo:SetPoint("RIGHT", view.reset, "LEFT", -8, 0)
 
     view.sources = {}
     for i, entry in ipairs(SOURCES) do
@@ -359,6 +676,7 @@ end
 function Binds.Show()
     if InCombatLockdown() then return UI.Say("Not in combat.") end
     if not window then create() end
+    shownForm, allSpells = nil, false
     window:Show()
     refresh()
 end

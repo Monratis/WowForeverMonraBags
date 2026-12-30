@@ -1,6 +1,6 @@
--- Inbox: a box in each letter's corner to pick several letters, Open selected and Return selected under the list,
--- a chat line with the money collected, and the Y button of the controller for Open selected. The game's own
--- Open all, shift-click and attachment buttons stay as they are; what they take is counted here too.
+-- Inbox: a box in each letter's corner to pick several letters, Open all (Open selected once some are picked) between
+-- the page arrows, Return selected over the list, a chat line with the money collected, and the Y button of the controller for the
+-- open button. The game's own shift-click and attachment buttons stay as they are; what they take is counted here too.
 -- our own question boxes (Monra - Libraries), never the game's StaticPopup: it taints the game's dialogs
 local Popup = MonraPopup or { Dialogs = {}, Show = function()
     if DEFAULT_CHAT_FRAME then DEFAULT_CHAT_FRAME:AddMessage("Monra: please update Monra - Libraries.") end
@@ -163,7 +163,7 @@ local function step()
     end
     -- new mail pushes every number down: stop rather than touch the wrong letter
     local count = GetInboxNumItems() or 0
-    if count > j.count then return finish("new mail came in, pick again") end
+    if count > j.count then return finish("new mail came in, press again") end
     if j.op == "open" then
         -- an emptied letter is deleted by the game and another takes its number: that one was not ours
         if count < j.count then
@@ -229,7 +229,7 @@ local function step()
     end
 end
 
--- Open selected / Return selected: the list is worked through one letter at a time
+-- Open all / Open selected / Return selected: the list is worked through one letter at a time
 function I.Run(list, op)
     if job then return UI.Say("Mail: still busy with the last letters.") end
     if #list == 0 then return end
@@ -262,13 +262,16 @@ local function refreshRows()
         end
     end
     local n = #I.Selected()
-    local canOpen, canReturn = n > 0 and not job, (n > 0 or (InboxFrame.openMailID or 0) > 0) and not job
+    local canOpen = (n > 0 or (GetInboxNumItems() or 0) > 0) and not job
+    local canReturn = (n > 0 or (InboxFrame.openMailID or 0) > 0) and not job
     local state = n .. (canOpen and "o" or "-") .. (canReturn and "r" or "-")
     if state == shownState then return end
     shownState = state
-    I.openBtn.label:SetText(("Open selected (%d)"):format(n))
+    I.openFace.label:SetText(n > 0 and ("Open selected (%d)"):format(n) or "Open all")
     I.returnBtn.label:SetText(("Return selected (%d)"):format(n))
-    ns.Enable(I.openBtn, canOpen)
+    I.openBtn:SetEnabled(canOpen)
+    I.openFace.box.Set({ 0.16, 0.14, 0.12 }, { 0.42, 0.37, 0.28 }, canOpen and 1 or 0.5)
+    UI.Color(I.openFace.label, canOpen and S.text or S.dim)
     ns.Enable(I.returnBtn, canReturn)
 end
 I.RefreshRows = refreshRows
@@ -285,7 +288,16 @@ local function askReturn()
     Popup.Show("MONRAUI_MAIL_RETURN", #snapList, nil, { list = snapList, count = GetInboxNumItems() or 0 })
 end
 
--- the controller: Y opens the picked letters, as a secure press of ours (the game's cursor does the rest)
+-- the picked letters; with no pick, every letter in the inbox
+local function openLetters()
+    local list = I.Selected()
+    if #list == 0 then
+        for i = 1, GetInboxNumItems() or 0 do list[i] = i end
+    end
+    I.Run(list, "open")
+end
+
+-- the controller: Y opens the letters, as a secure press of ours (the game's cursor does the rest)
 local function hasCursor(frame)
     local manager = GamepadMode and GamepadMode.FrameControlsManager
     return manager and manager.isUIFocused and manager:GetActiveFrame() == frame or false
@@ -317,7 +329,7 @@ local function setPad(on)
         ClearOverrideBindings(holder)
     end
     padOn = on
-    if MonraGamepad then MonraGamepad.MarkButton(I.openBtn, on and "PAD4" or nil) end
+    if MonraGamepad then MonraGamepad.MarkButton(I.openFace, on and "PAD4" or nil) end
 end
 
 local function padWanted()
@@ -399,6 +411,31 @@ local function leaving(index)
     if h.money > 0 or h.items > 0 then sentAway = true end
 end
 
+-- The open button, at the foot between the page arrows. What is seen (the face, centred) and what the game's pad
+-- cursor aims at (the button, left of centre) are two frames: the cursor only goes down to a button within 45 degrees,
+-- and from the icon of the seventh letter a centred one is at 64. The clicks are taken over the whole face.
+local function openButton()
+    local face = CreateFrame("Frame", nil, InboxFrame)
+    face:SetSize(121, 22)
+    face:SetPoint("BOTTOM", InboxFrame, "BOTTOM", 0, 15)
+    face.box = UI.Skin.Round(face, 1)
+    face.label = UI.Font(face, 12, "CENTER")
+    face.label:SetPoint("CENTER")
+    face.label:SetText("Open all")
+
+    -- centre at 84, 19 from the inbox's bottom left corner; the face spans 70.5..191.5 by 15..37
+    local b = CreateFrame("Button", nil, InboxFrame)
+    b:SetSize(74, 22)
+    b:SetPoint("BOTTOMLEFT", InboxFrame, "BOTTOMLEFT", 47, 8)
+    b:SetHitRectInsets(23.5, -70.5, -7, 7)
+    b:SetFrameLevel(face:GetFrameLevel() + 1)
+    local wash = b:CreateTexture(nil, "HIGHLIGHT")
+    wash:SetPoint("TOPLEFT", face, "TOPLEFT", 3, -3)
+    wash:SetPoint("BOTTOMRIGHT", face, "BOTTOMRIGHT", -3, 3)
+    wash:SetColorTexture(1, 0.82, 0.4, 0.14)
+    I.openBtn, I.openFace = b, face
+end
+
 function I.Build()
     for _, name in ipairs({ "ReturnInboxItem", "DeleteInboxItem" }) do
         if type(_G[name]) == "function" then hooksecurefunc(name, leaving) end
@@ -428,18 +465,15 @@ function I.Build()
         end
     end
 
-    -- above the list, where the window has room (the game's Open All stays at the bottom)
-    I.openBtn = ns.Button(InboxFrame, "Open selected", 121, 22)
-    I.openBtn:SetPoint("TOPLEFT", InboxFrame, "TOPLEFT", 10, -31)
-    ns.Tip(I.openBtn, "Open the picked letters", "Takes the money and the items; COD and GM letters are left alone. (Y on the controller)")
-    I.openBtn:SetScript("OnClick", function()
-        local list = I.Selected()
-        if #list == 0 then return UI.Say("Mail: pick letters first (the box in a letter's corner).") end
-        I.Run(list, "open")
-    end)
+    openButton()
+    ns.Tip(I.openBtn, "Open the letters",
+        "Takes the money and the items from the picked letters, or from all with none picked. " ..
+        "COD and GM letters are left alone. (Y on the controller)")
+    I.openBtn:SetScript("OnClick", openLetters)
 
-    I.returnBtn = ns.Button(InboxFrame, "Return selected", 121, 22)
-    I.returnBtn:SetPoint("TOPRIGHT", InboxFrame, "TOPRIGHT", -10, -31)
+    -- across the list, under the tabs
+    I.returnBtn = ns.Button(InboxFrame, "Return selected", 242, 22)
+    I.returnBtn:SetPoint("TOPLEFT", InboxFrame, "TOPLEFT", 10, -31)
     ns.Tip(I.returnBtn, "Return the picked letters", "Sends them back to their senders. Asks first. Without a pick: the open letter.")
     I.returnBtn:SetScript("OnClick", askReturn)
 

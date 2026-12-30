@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.2.1.123
+
+- Mail: an Open all button between the page arrows, also with the controller; with letters picked it opens those.
+- Mail: the page arrows show only when there is a page to go to.
+- Controller: druids, warriors, rogues and priests have a set of face buttons and LB / RB layers for every form, edited on /mui binds. A form keeps your common buttons until you change something in it, then it has its own. The spell list shows what the picked form can cast.
+- Controller: each talent set (dual spec) has its own face buttons, layers, back buttons and L3 / R3.
+- Controller: L3 and R3 can be given a spell, item, macro or game action (/mui binds).
+- Controller: one button puts all pad buttons back to default, with an undo.
+- Controller: a crosshair in the middle of the screen, spells go to what is under the crosshair, a marker over the enemy an attack would take, and melee classes pick only nearby enemies (four switches in the controller settings).
+
 ## 0.2.1.122
 
 - Nameplates: no more error when the game keeps a plate's visibility secret.

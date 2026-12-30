@@ -271,11 +271,26 @@ end
 
 local daysText -- how long the open letter still stays, on the sender's line
 
+-- a page arrow with nowhere to go is out of sight: the game only disables it (its own, and the controller's two
+-- corner triangles). Alpha, so the game's own showing and hiding stays in charge.
+local function pageArrows()
+    local inbox = _G.InboxFrame
+    if not inbox then return end
+    for _, key in ipairs({ "PrevPageButton", "NextPageButton", "PageTurnIndicatorLeft", "PageTurnIndicatorRight" }) do
+        local b = inbox[key]
+        if b then
+            local alpha = b:IsEnabled() and 1 or 0
+            if math.abs(b:GetAlpha() - alpha) > 0.01 then b:SetAlpha(alpha) end
+        end
+    end
+end
+
 -- the card of the letter being read is lit, an unread one carries a gold bar; the open letter's days are written
 local function markRows()
     closeLetterOnSend()
     seatLetter()
     paintTabs()
+    pageArrows()
     local open = _G.OpenMailFrame and OpenMailFrame:IsShown() and _G.InboxFrame and InboxFrame.openMailID or 0
     for i = 1, INBOXITEMS_TO_DISPLAY or 7 do
         local row, button = _G["MailItem" .. i], _G["MailItem" .. i .. "Button"]
@@ -431,7 +446,7 @@ local function layout()
         place(inboxFrame.PrevPageButton, "BOTTOMLEFT", inboxFrame, "BOTTOMLEFT", 10, 14)
         place(inboxFrame.NextPageButton, "BOTTOMLEFT", inboxFrame, "BOTTOMLEFT", LEFT - 42, 14)
         place(_G.OpenAllMail, "BOTTOM", inboxFrame, "BOTTOM", 0, 17)
-        -- the tabs in a row of their own under the title, over Open selected and Return selected
+        -- the tabs in a row of their own under the title, over Return selected
         place(_G.MailFrameTab1, "TOPLEFT", frame, "TOPLEFT", 10, -4)
         place(_G.MailFrameTab2, "LEFT", _G.MailFrameTab1, "RIGHT", 0, 0)
         if open then
@@ -475,7 +490,7 @@ local function inbox()
     -- and it has Open and Return for what is picked: ours would be the same twice
     if ns.Inbox and ns.HasPosty() and not postyHidden then
         postyHidden = true
-        for _, part in ipairs({ ns.Inbox.openBtn, ns.Inbox.returnBtn }) do
+        for _, part in ipairs({ ns.Inbox.openBtn, ns.Inbox.openFace, ns.Inbox.returnBtn }) do
             if part then part:Hide() end
         end
         for _, box in ipairs(ns.Inbox.boxes or {}) do box:SetAlpha(0) box:EnableMouse(false) end
@@ -484,6 +499,13 @@ local function inbox()
     if frame then
         pageButton(frame.PrevPageButton, "<")
         pageButton(frame.NextPageButton, ">")
+        pageArrows()
+    end
+    -- our Open all stands in the place of the game's button (Posty keeps the game's)
+    local openAll = _G.OpenAllMail
+    if openAll and ns.Inbox and not ns.HasPosty() then
+        setAlpha(openAll, 0)
+        openAll:EnableMouse(false)
     end
 end
 

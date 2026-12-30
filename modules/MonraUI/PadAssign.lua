@@ -47,7 +47,8 @@ local FORM_SNIPPET = [=[
     for i = 5, 8 do
         local btn = self:GetFrameRef("b" .. i)
         if btn then
-            local k = self:GetAttribute("t" .. form .. "-" .. i) and form or 0
+            -- a form with a set of its own never borrows; the others fall back to the common button
+            local k = (self:GetAttribute("own" .. form) or self:GetAttribute("t" .. form .. "-" .. i)) and form or 0
             local kind = self:GetAttribute("t" .. k .. "-" .. i)
             local value = self:GetAttribute("v" .. k .. "-" .. i)
             btn:SetAttribute("type", kind)
@@ -98,6 +99,14 @@ local function mouseoverKind(kind, id)
     end
     return nil
 end
+
+-- the LB / RB layers cast at the crosshair the same way
+Assign.MouseoverSnippet, Assign.MouseoverKind = MOUSEOVER_SNIPPET, mouseoverKind
+
+function Assign.MouseoverAny()
+    local mod = type(_G.GetModifiedClick) == "function" and _G.GetModifiedClick("MOUSEOVERCAST") or nil
+    return (mod == nil or mod == "NONE") or nil
+end
 local BARE_MODE_BY_ID = {}
 for _, mode in ipairs(BARE_MODES) do BARE_MODE_BY_ID[mode.id] = mode end
 
@@ -127,6 +136,52 @@ local function formStore(form, create)
         db.padBareForm[key] = db.padBareForm[key] or {}
     end
     return db.padBareForm and db.padBareForm[key]
+end
+
+-- Classes whose form changes what they cast. Each of their forms has a whole set of its own: the face buttons and the
+-- LB / RB layers. (A paladin's auras count as forms to the game and are left out.)
+local FORM_CLASSES = { DRUID = true, WARRIOR = true, ROGUE = true, PRIEST = true }
+
+-- A later rank of a form, or the form that takes its place, has a spell of its own: it keeps the first one's set.
+local SAME_FORM = { [9634] = 5487, [1785] = 1784, [1786] = 1784, [1787] = 1784 }
+
+local function classOf()
+    return UnitClass and select(2, UnitClass("player")) or nil
+end
+
+-- How many forms have sets of their own.
+function Assign.Forms()
+    if not (FORM_CLASSES[classOf()] and GetNumShapeshiftForms) then return 0 end
+    return math.min(GetNumShapeshiftForms() or 0, FORMS)
+end
+
+local function copy(from)
+    local out = {}
+    for k, v in pairs(from or {}) do out[k] = v end
+    return out
+end
+
+-- The set of a form: nil for no form, for classes without them, and for a form the player has changed nothing in,
+-- which keeps the common buttons. With create, it starts as a copy of them; from then on the two are separate.
+function Assign.FormSet(form, create)
+    if not (form and form > 0 and form <= Assign.Forms() and UI.DB) then return nil end
+    local db = UI.DB()
+    -- by the form's own spell: a form learned later must not move the others' sets along
+    local spell = GetShapeshiftFormInfo and select(4, GetShapeshiftFormInfo(form))
+    if UI.Secret(spell) or not spell then spell = form end
+    local key = classOf() .. "-" .. (SAME_FORM[spell] or spell)
+    db.padForms = db.padForms or {}
+    local set = db.padForms[key]
+    -- choices made per form before there were whole sets count as that form's own
+    local old = db.padBareForm and db.padBareForm[classOf() .. "-" .. form]
+    if not set and (create or (old and next(old))) then
+        local bare = copy(db.padBare)
+        for i, entry in pairs(old or {}) do bare[i] = entry end
+        local layers = db.padLayers and db.padLayers.sets or {}
+        set = { bare = bare, L = copy(layers.L), R = copy(layers.R), B = copy(layers.B) }
+        db.padForms[key] = set
+    end
+    return set
 end
 
 function Assign.BareMode()
@@ -194,6 +249,8 @@ end
 -- What the button casts in a form (the current one when none is named): the form's own, else the common one.
 function Assign.GetBare(id, form)
     if not Assign.IsBare(id) then return nil end
+    local set = Assign.FormSet(form or Assign.Form())
+    if set then return valid(set.bare[id]) end
     local own = formStore(form or Assign.Form())
     local entry = own and valid(own[id])
     if entry then return entry end
@@ -203,6 +260,7 @@ end
 
 -- true when the current form has its own entry there
 function Assign.BareIsOwn(id)
+    if Assign.FormSet(Assign.Form()) then return true end
     local own = formStore(Assign.Form())
     return own ~= nil and valid(own[id]) ~= nil
 end
@@ -307,8 +365,8 @@ function Assign.ApplyBare()
     end
 
     -- every form's choice goes on the driver; the buttons get the current one
-    local mod = type(_G.GetModifiedClick) == "function" and _G.GetModifiedClick("MOUSEOVERCAST") or nil
-    local anyUnit = (mod == nil or mod == "NONE") or nil
+    for form = 1, FORMS do bareDriver:SetAttribute("own" .. form, Assign.FormSet(form) ~= nil or nil) end
+    local anyUnit = Assign.MouseoverAny()
     local current = Assign.Form()
     for i = 5, 8 do
         local b = bareButtons[i]
@@ -355,7 +413,8 @@ function Assign.SetBare(id, entry, scope)
     if not Assign.IsBare(id) then return false end
     local form = scope or Assign.Form()
     if not scope and not entry and not Assign.BareIsOwn(id) then form = 0 end
-    local store = form > 0 and formStore(form, true) or bareStore()
+    local set = Assign.FormSet(form, true)
+    local store = set and set.bare or form > 0 and formStore(form, true) or bareStore()
     if not store then return false end
     store[id] = entry or nil
     Assign.ApplyBare()
@@ -819,8 +878,10 @@ end
 bareEvents = CreateFrame("Frame")
 if bareEvents.RegisterEvent then
     bareEvents:RegisterEvent("PLAYER_LOGIN")
+    -- the forms are learned, or only now known: the driver needs their sets
+    bareEvents:RegisterEvent("UPDATE_SHAPESHIFT_FORMS")
     bareEvents:SetScript("OnEvent", function(_, event)
-        if event == "PLAYER_LOGIN" or (event == "PLAYER_REGEN_ENABLED" and barePending) then
+        if event == "PLAYER_LOGIN" or event == "UPDATE_SHAPESHIFT_FORMS" or (event == "PLAYER_REGEN_ENABLED" and barePending) then
             Assign.ApplyBare()
         end
     end)

@@ -266,6 +266,7 @@ files["modules"] = {
         "ShowFlightMapFrame", "ShowProfessionsFrame", "ShowTaxiMapFrame",
     },
     read_globals = {
+    "GamepadReticle", "GetShapeshiftFormID", "SetModifiedClick", "C_SpecializationInfo", "GetModifiedClick",
         "ADDONS", "ASSIGN_LOOT", "ATTACHMENTS_MAX", "ATTACHMENTS_MAX_SEND", "AnchorUtil", "AuctionCategories",
         "AuctionHouseFrame", "AuctionHouseFrameDisplayMode", "AuctionHouseUtil", "Auctionator",
         "AuraContainerSortMethod", "BNET_CLIENT_WOW", "BNGetInfo", "BNGetNumFriends", "BNInviteFriend", "BNSetAFK",
