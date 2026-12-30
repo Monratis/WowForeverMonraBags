@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.1.124
+
+- Mail: the tip on a letter's box says where each of the two buttons is.
+
 ## 0.2.1.123
 
 - Mail: an Open all button between the page arrows, also with the controller; with letters picked it opens those.

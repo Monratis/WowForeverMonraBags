@@ -460,7 +460,7 @@ function I.Build()
                 I.selected[index] = (not I.selected[index]) or nil
                 refreshRows()
             end)
-            ns.Tip(box, "Pick this letter", "Pick several letters, then Open selected or Return selected below.")
+            ns.Tip(box, "Pick this letter", "Pick several letters, then Open selected below or Return selected above.")
             I.boxes[#I.boxes + 1] = box
         end
     end
