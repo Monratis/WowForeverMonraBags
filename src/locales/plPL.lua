@@ -98,6 +98,7 @@ ns.locales.plPL = {
     sell_nothing = "Nie ma nic do sprzedania: w torbach nie ma śmieci.",
     repaired_for = "Naprawiono ekwipunek za %s",
     repaired_guild_suffix = " (bank gildii)",
+    open_button = "Otwórz",
     repair_broke = "Za mało złota na naprawę.",
 
 

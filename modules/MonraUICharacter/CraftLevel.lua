@@ -496,9 +496,10 @@ local shopping = {
         end)
         page.send:SetPoint("TOPLEFT", 432, -544)
         page.delete = Kit.Button(page, "Delete list", 114, function()
-            table.remove(UI.Shopping.All(), page.picked)
-            page.picked, page.row = 1, 1
-            h.refresh()
+            UI.Shopping.AskDelete(UI.Shopping.All()[page.picked], function()
+                page.picked, page.row = 1, 1
+                h.refresh()
+            end)
         end)
         page.delete:SetPoint("TOPLEFT", 620, -544)
         page.none = text(page, 13, MUTED, "CENTER")

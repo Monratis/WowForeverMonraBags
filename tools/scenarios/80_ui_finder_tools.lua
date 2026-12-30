@@ -75,6 +75,7 @@ env.MonraUI = { UI = {
         HEADLINE = {}, BODY = {}, GOLD = white, CREAM = white, MUTED = white },
 } }
 local UI = env.MonraUI.UI
+UI.EscapeCloses = function() end -- (Style.lua)
 for _, file in ipairs({ "FinderZones", "FinderLocale", "FinderWords", "Finder", "FinderFilters", "FinderMessages",
     "FinderLead", "FinderPost", "FinderList", "FinderTools", "FinderTalk", "FinderFrame", "RaidPlanner" }) do
     sim.load("modules/MonraUISocial/" .. file .. ".lua", env)

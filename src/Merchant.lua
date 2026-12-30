@@ -31,7 +31,10 @@ end
 local function QuestNeedsItem(itemID)
     local qtp = _G.QuestTrackerProAPI
     if type(qtp) ~= "table" or type(qtp.GetItemQuestInfo) ~= "function" then return false end
-    if type(qtp.IsReady) == "function" and qtp.IsReady() ~= true then return false end
+    if type(qtp.IsReady) == "function" then
+        local asked, ready = pcall(qtp.IsReady)
+        if not asked or ready ~= true then return false end
+    end
     local ok, info = pcall(qtp.GetItemQuestInfo, itemID)
     if not ok or type(info) ~= "table" then return false end
     if type(info.neededBySelf) == "table" and #info.neededBySelf > 0 then return true end
@@ -229,6 +232,12 @@ local function PerformRepairStep(isTopUp)
                 return true
             elseif myMoney >= cost or (guildAvail > 0 and myMoney + guildAvail >= cost) then
                 RepairAllItems(true)
+                -- who paid is only known once the guild's share is in
+                local function Report(ownGold)
+                    if isTopUp then return end
+                    local line = L("repaired_for", FormatMoney(cost))
+                    Print(ownGold and line or line .. " " .. L("repaired_guild_suffix"))
+                end
                 if C_Timer and C_Timer.After then
                     C_Timer.After(0.2, function()
                         if not _merchantOpen then return end
@@ -239,14 +248,16 @@ local function PerformRepairStep(isTopUp)
                         if remCan and remCost and remCost > 0 then
                             if nowMoney >= remCost then
                                 RepairAllItems(false)
+                                Report(true)
                             else
                                 Print(L("repair_broke", FormatMoney(remCost)))
                             end
+                        else
+                            Report(false)
                         end
                     end)
-                end
-                if not isTopUp then
-                    Print(L("repaired_for", FormatMoney(cost)) .. " " .. L("repaired_guild_suffix"))
+                else
+                    Report(false)
                 end
                 return true
             end

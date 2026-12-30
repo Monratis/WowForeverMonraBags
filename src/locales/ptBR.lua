@@ -98,6 +98,7 @@ ns.locales.ptBR = {
     sell_nothing = "Nada para vender: não há lixo nas suas bolsas.",
     repaired_for = "Equipamento reparado por %s",
     repaired_guild_suffix = " (banco da guilda)",
+    open_button = "Abrir",
     repair_broke = "Ouro insuficiente para reparar.",
 
 

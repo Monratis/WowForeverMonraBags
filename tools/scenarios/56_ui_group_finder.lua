@@ -92,6 +92,7 @@ env.MonraUI = { UI = {
 } }
 
 local UI = env.MonraUI.UI
+UI.EscapeCloses = function() end -- (Style.lua)
 
 -- another layer's group, heard over the network; a leader the game also lists is shown once, from the game
 local rows = { { leader = "Far Away", acts = { 7 }, size = 1, need = 2, class = "PRIEST", level = 19, shard = 12,

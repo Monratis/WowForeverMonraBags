@@ -777,6 +777,14 @@ local function openPicker(entries, at)
                 window.title:SetPoint("TOP", 0, -10)
                 window.title:SetText("Enchant")
                 window.rows = {}
+                local close = CreateFrame("Button", nil, window)
+                close:SetSize(24, 24)
+                close:SetPoint("TOPRIGHT", -4, -4)
+                local cross = UI.Font(close, 18, "CENTER")
+                cross:SetPoint("CENTER")
+                cross:SetText("\195\151")
+                close:SetScript("OnClick", function() window:Hide() end)
+                close.padSkip = true -- B closes
             end,
         })
         picker:SetFrameStrata("DIALOG")

@@ -139,6 +139,7 @@ local function pictures(page)
     local back = tex(pane, "BACKGROUND", 0, 0.03, 0.035, 0.05, 0.99)
     back:SetAllPoints()
     Kit.Heading(pane, 8, -8, 566, "Choose a picture")
+    UI.EscapeCloses(pane, function() pane:Hide() end)
     pane.first, pane.cells = 0, {}
     local function draw()
         local count = pane.icons and pane.icons:GetNumIcons() or 0
@@ -381,6 +382,11 @@ local macros = {
         page.save:SetShown(chosen ~= nil)
         page.take:SetShown(chosen ~= nil)
         page.drop:SetShown(chosen ~= nil)
+    end,
+    onCancel = function(page)
+        if not page.pictures:IsShown() then return false end
+        page.pictures:Hide()
+        return true
     end,
     onX = function(_, widget)
         if widget.item and not inFight() then PickupMacro(widget.item.index) end

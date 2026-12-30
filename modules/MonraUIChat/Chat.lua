@@ -992,7 +992,12 @@ UI.Module("chat", function()
     if Chat.SkinGameWindows then Chat.SkinGameWindows() end
     -- whisper windows and new windows come later
     for _, name in ipairs({ "FCF_OpenTemporaryWindow", "FCF_OpenNewWindow" }) do
-        if _G[name] then hooksecurefunc(name, function() all(dress) end) end
+        if _G[name] then
+            hooksecurefunc(name, function()
+                all(dress)
+                if Chat.WatchLines then all(Chat.WatchLines) end
+            end)
+        end
     end
     if FCFDock_UpdateTabs then hooksecurefunc("FCFDock_UpdateTabs", layoutTabs) end
     if MonraGamepad and MonraGamepad.OnStyleChanged then

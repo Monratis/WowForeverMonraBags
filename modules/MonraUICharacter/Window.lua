@@ -436,7 +436,7 @@ local function makeSlot(slotName, where)
         elseif button == "RightButton" then
             -- in a fight the button that uses it is away: a use must not turn into taking the item off
             local item = safeStr(link)
-            if InCombatLockdown() and item ~= "" and C_Item.GetItemSpell(item) then
+            if InCombatLockdown() and item and item ~= "" and C_Item.GetItemSpell(item) then
                 return say(ERR_NOT_IN_COMBAT or "Not in combat.")
             end
             takeOff(self.id)

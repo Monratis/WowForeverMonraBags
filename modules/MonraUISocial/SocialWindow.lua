@@ -717,6 +717,8 @@ end
 
 local function send(page)
     local words = page.input:GetText()
+    -- the game takes no messages just now: the words stay in the box
+    if C_ChatInfo.InChatMessagingLockdown and C_ChatInfo.InChatMessagingLockdown() then return end
     if words ~= "" and page.focus then C_Club.SendMessage(page.focus[1], page.focus[2], words) end
     page.input:SetText("")
     page.input:ClearFocus()

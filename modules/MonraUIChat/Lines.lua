@@ -98,7 +98,11 @@ function Chat.Rewrite(msg)
 end
 
 -- after the game has added a line, ours takes its place in the window's own list
+local watched = {}
+
 local function watch(frame)
+    if watched[frame] then return end
+    watched[frame] = true
     hooksecurefunc(frame, "AddMessage", function(self, text)
         Chat.Woke()
         if UI.Secret(text) or type(text) ~= "string" then return end
@@ -269,6 +273,12 @@ function Chat.Alert(sender, msg)
         local mine = alert.shown
         C_Timer.After(set.alertTime, function() if alert.shown == mine then alert:Hide() end end)
     end
+end
+
+-- a window made later (a whisper window, a new one) gets its lines rewritten too
+function Chat.WatchLines(frame)
+    local name = frame.GetName and frame:GetName()
+    if name ~= "ChatFrame2" then watch(frame) end -- (not the combat log)
 end
 
 function Chat.StartLines()

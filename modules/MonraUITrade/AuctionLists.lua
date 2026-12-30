@@ -94,9 +94,10 @@ local function build(frame)
         draw()
     end):SetFrameLevel(frame:GetFrameLevel())
     ui.delete = A.button(ui.left, 40, 590, 150, 28, "Delete list", { size = 12, click = function()
-        table.remove(UI.Shopping.All(), pickedList)
-        pickedList, pickedItem, rowFrom = 1, nil, 0
-        draw()
+        UI.Shopping.AskDelete(current(), function()
+            pickedList, pickedItem, rowFrom = 1, nil, 0
+            draw()
+        end)
     end })
 
     A.label(ui.middle, 244, 84, "Material", 11, A.MUTED)

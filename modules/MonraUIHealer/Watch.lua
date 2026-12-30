@@ -18,8 +18,10 @@ function Healer.Shows(what) return Healer.DB()[what] ~= false end
 -- The player's own effects. An addon may not read auras in a fight, so the game's container shows them.
 ---------------------------------------------------------------------------
 local function dress(button, size, locked)
-    -- a click goes through to the frame underneath
+    -- a click and the mouse itself go through to the frame underneath: hovering an icon must not take the
+    -- frame's hover keys and wheel away
     pcall(button.SetMouseClickEnabled, button, false)
+    pcall(button.SetMouseMotionEnabled, button, false)
     button:SetSize(size, size)
     local icon = button:CreateTexture(nil, "ARTWORK")
     icon:SetAllPoints()

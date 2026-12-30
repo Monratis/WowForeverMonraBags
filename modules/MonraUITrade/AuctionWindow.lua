@@ -154,6 +154,7 @@ local function showMore(anchor)
         back:SetColorTexture(0.07, 0.062, 0.055, 0.98)
         back:SetAllPoints()
         moreMenu.buttons = {}
+        UI.EscapeCloses(moreMenu, function() moreMenu:Hide() end)
         moreMenu:Hide()
     end
     if moreMenu:IsShown() then moreMenu:Hide() return end
@@ -273,6 +274,7 @@ local function buildDialog()
         if cancel then cancel() end
         dialog:Hide()
     end)
+    UI.EscapeCloses(dialog, closeDialog)
     dialog:Hide()
 end
 

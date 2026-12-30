@@ -343,7 +343,7 @@ function Pad.Create()
             end
         end
         local tracker = unit.PageTracker
-        if tracker and tracker ~= lastTracker then
+        if tracker and tracker ~= lastTracker and not InCombatLockdown() then
             lastTracker = tracker
             if tracker.SetIgnoreParentAlpha then tracker:SetIgnoreParentAlpha(true) end
         end

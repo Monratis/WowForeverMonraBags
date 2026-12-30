@@ -207,13 +207,13 @@ local function lines()
             local member = seats[i]
             if member then
                 local word = member.name
-                if member.role == "TANK" then word = word .. " (" .. T("Tank") .. ")" end
-                if member.role == "HEALER" then word = word .. " (" .. T("Healer") .. ")" end
+                if member.role == "TANK" then word = word .. " (Tank)" end
+                if member.role == "HEALER" then word = word .. " (Healer)" end
                 if text and #text + #word + 2 > LINE then
                     out[#out + 1] = text
                     text = nil
                 end
-                text = text and (text .. ", " .. word) or (T("Group %d"):format(group) .. ": " .. word)
+                text = text and (text .. ", " .. word) or ("Group " .. group .. ": " .. word)
             end
         end
         if text then out[#out + 1] = text end

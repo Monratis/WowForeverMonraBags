@@ -291,7 +291,7 @@ local function inviteWith(candidate)
     local role = candidate.role
     F.invite(candidate.name, role)
     if not (C_ChatInfo.InChatMessagingLockdown and C_ChatInfo.InChatMessagingLockdown()) then
-        C_ChatInfo.SendChatMessage(F.fill("invite", place and place.name or T("a dungeon"), candidate.name, T(role)),
+        C_ChatInfo.SendChatMessage(F.fill("invite", place and place.name or "a dungeon", candidate.name, role),
             "WHISPER", nil, candidate.name)
     end
     F.refresh()
@@ -442,7 +442,7 @@ local first = 0 -- applicants scrolled past
 
 local function textFor(name, role)
     local place = dungeon()
-    return F.fill("invite", place and place.name or T("a dungeon"), name, T(role))
+    return F.fill("invite", place and place.name or "a dungeon", name, role)
 end
 
 local function status(who)

@@ -331,7 +331,9 @@ local function build(window)
         board.tabs[i] = tab
     end
 
-    for i = 1, 15 do -- (the longest page)
+    local longest = 0
+    for _, info in ipairs(PAGES) do longest = math.max(longest, #info[2]) end
+    for i = 1, longest do
         local line = CreateFrame("Frame", nil, board)
         line:SetSize(468, 24)
         line:SetPoint("TOPLEFT", 0, -30 - (i - 1) * 27)

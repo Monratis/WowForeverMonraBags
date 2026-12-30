@@ -98,6 +98,7 @@ ns.locales.koKR = {
     sell_nothing = "판매할 것이 없습니다. 가방에 잡동사니가 없습니다.",
     repaired_for = "수리 완료: %s",
     repaired_guild_suffix = " (길드 은행)",
+    open_button = "열기",
     repair_broke = "수리할 골드가 부족합니다.",
 
 

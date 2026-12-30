@@ -24,13 +24,16 @@ end
 
 local function template(kind)
     local own = UI.DB()[KINDS[kind].setting]
-    return type(own) == "string" and own ~= "" and own or T(KINDS[kind].default)
+    return type(own) == "string" and own ~= "" and own or KINDS[kind].default
 end
 
 local function filled(text, dungeon, name, role)
-    local class, level = UnitClass("player"), UnitLevel("player")
+    -- what goes to other players is English or the player's own words, never the client's language
+    local _, token = UnitClass("player")
+    local level = UnitLevel("player")
+    local class = not UI.Secret(token) and token and token:sub(1, 1) .. token:sub(2):lower() or ""
     local words = {
-        class = not UI.Secret(class) and class or "",
+        class = class,
         level = not UI.Secret(level) and tostring(level or "") or "",
         dungeon = dungeon, name = name, role = role,
     }
@@ -127,7 +130,7 @@ local function nextLanguage()
 end
 
 local function preview(part)
-    part.preview:SetText(filled(part.box:GetText(), "Deadmines", "Thornwick", T("Healer")))
+    part.preview:SetText(filled(part.box:GetText(), "Deadmines", "Thornwick", "Healer"))
 end
 
 local function build(window)
@@ -169,11 +172,11 @@ local function build(window)
         words()
         F.refresh()
     end)
-    language:SetPoint("TOPRIGHT", -28, -24)
+    language:SetPoint("TOPRIGHT", -44, -14)
 
     local function load(defaults)
         for _, part in ipairs(page.parts) do
-            part.box:SetText(defaults and T(KINDS[part.kind].default) or template(part.kind))
+            part.box:SetText(defaults and KINDS[part.kind].default or template(part.kind))
             part.box:ClearFocus()
             preview(part)
         end
@@ -182,7 +185,7 @@ local function build(window)
         local db = UI.DB()
         for _, part in ipairs(page.parts) do
             local kind, text = KINDS[part.kind], F.fit(part.box:GetText())
-            db[kind.setting] = text ~= "" and text ~= T(kind.default) and text or nil
+            db[kind.setting] = text ~= "" and text ~= kind.default and text or nil
         end
         page:Hide()
         F.refresh()
@@ -191,6 +194,18 @@ local function build(window)
 
     local cancel = F.push(page, 100, 30, false, function() page:Hide() end)
     cancel:SetPoint("RIGHT", save, "LEFT", -10, 0)
+
+    -- its own way out: Escape, B and the cross close this page, the finder stays
+    local cross = F.push(page, 24, 24, false, function() page:Hide() end)
+    cross:SetPoint("TOPRIGHT", -12, -14)
+    F.set(cross, "\195\151", true)
+    cross.padSkip = true
+    UI.EscapeCloses(page, function() page:Hide() end)
+    F.closeMessages = function()
+        if not page:IsShown() then return false end
+        page:Hide()
+        return true
+    end
 
     local reset = F.push(page, 100, 30, false, function() load(true) end)
     reset:SetPoint("BOTTOMLEFT", 28, 22)

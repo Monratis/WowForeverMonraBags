@@ -98,6 +98,7 @@ ns.locales.itIT = {
     sell_nothing = "Niente da vendere: non ci sono scarti nelle borse.",
     repaired_for = "Riparato tutto per %s",
     repaired_guild_suffix = " (banca gilda)",
+    open_button = "Apri",
     repair_broke = "Oro insufficiente per riparare.",
 
 

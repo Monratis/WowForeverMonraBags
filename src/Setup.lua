@@ -463,7 +463,7 @@ local function Build()
     AttachPad(f)
 
     -- Closing the guide any way (button, X, Escape) counts as seen; a logout while it is open does not.
-    f:SetScript("OnHide", function()
+    f:HookScript("OnHide", function() -- a SetScript here would drop the pad's own hook
         if _leaving or not ns.accountDB then return end
         ns.accountDB.setupRev = REV
     end)

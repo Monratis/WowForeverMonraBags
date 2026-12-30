@@ -21,11 +21,34 @@ end
 
 local function on() return UI.DB().afflictions ~= false end
 
+-- What it is, on hovering the icon itself. The mouse goes on to the frame underneath (hover keys, wheel and clicks
+-- stay its own); where the game does not allow that, the icon takes no mouse at all.
+local function describe(mark)
+    if not (InCombatLockdown() or not mark.SetPropagateMouseMotion or not mark.SetMouseClickEnabled) then
+        mark:SetMouseClickEnabled(false)
+        mark:SetPropagateMouseMotion(true)
+        mark:SetMouseMotionEnabled(true)
+        mark:SetScript("OnEnter", function(self)
+            local unit = self:GetParent().unit
+            if not (unit and self.aura and GameTooltip.SetUnitDebuffByAuraInstanceID) then return end
+            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+            if pcall(GameTooltip.SetUnitDebuffByAuraInstanceID, GameTooltip, unit, self.aura) then
+                GameTooltip:Show()
+            else
+                GameTooltip:Hide()
+            end
+        end)
+        mark:SetScript("OnLeave", function(self)
+            if GameTooltip:GetOwner() == self then GameTooltip:Hide() end
+        end)
+    end
+end
+
 local function markOf(f)
     if f.affliction then return f.affliction end
     local mark = CreateFrame("Frame", nil, f)
     -- a party frame is large: its mark stays well inside the health bar
-    local size = f.party and math.floor(f:GetHeight() * 0.45) or math.max(16, math.floor(f:GetHeight() * 0.7))
+    local size = f.party and math.floor(f:GetHeight() * 0.4) or math.max(14, math.floor(f:GetHeight() * 0.6))
     mark:SetSize(size, size)
     mark:SetPoint("CENTER")
     mark:SetFrameLevel(f:GetFrameLevel() + 7)
@@ -38,6 +61,7 @@ local function markOf(f)
     mark.cooldown = CreateFrame("Cooldown", nil, mark, "CooldownFrameTemplate")
     mark.cooldown:SetAllPoints(mark.icon)
     mark.cooldown:SetReverse(true)
+    describe(mark)
     mark:Hide()
     f.affliction = mark
     return mark
@@ -63,6 +87,7 @@ local function update(f)
         return
     end
     local mark, id = markOf(f), aura.auraInstanceID
+    mark.aura = id
     mark.icon:SetTexture(aura.icon)
     mark.rim:SetVertexColor(KINDS[0][1], KINDS[0][2], KINDS[0][3], 1)
     if curve() and C_UnitAuras.GetAuraDispelTypeColor then

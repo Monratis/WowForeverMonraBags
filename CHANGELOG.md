@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.2.1.116
+
+- Bags: better controller handling in the addon's own windows and guild tab editor (which has our own close cross); the controller hints follow the window's mode.
+- Bags: keyring count, footer order, worn gear in the full view, category reordering past fixed ones, "or"/"and" inside quoted searches and several settings saved per character are fixed.
+- Bags: the repair message says who really paid.
+- Bags: they stand aside for ControllerForever and Controller Companion bag addons (needs a game restart).
+- Messages sent to other players are always in English (group finder, raid planner).
+- No more blocked-action or "secret value" errors in a few places: chat send during a lockdown, listing comments, controller cross in combat.
+- Esc and controller B close the small pop-up windows (messages, icon picker, auction menus) before the window under them; controller B closes the enchant picker first; own close crosses.
+- Healer lock and HoT icons no longer catch the mouse; extra chat windows get the same line treatment; craft cooldowns are not lost before the name has loaded.
+- The debuff icon on group frames is a little smaller and says what it is when you hover it; keys, wheel and clicks still reach the frame.
+- Deleting a shopping list asks first.
+
 ## 0.2.1.115
 
 - Group finder: click a column header to sort by it. Right-click a listing for a menu (whisper, invite without a message, hide, report); Ctrl+click hides it until you log out.

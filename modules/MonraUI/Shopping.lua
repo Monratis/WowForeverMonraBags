@@ -66,6 +66,25 @@ function Shopping.All()
     return db.craftLists
 end
 
+-- A list is only gone after a yes (our own question box, never the game's StaticPopup).
+function Shopping.AskDelete(list, after)
+    local Popup = MonraPopup
+    if not (list and Popup) then return end
+    Popup.Dialogs.MONRA_DELETE_LIST = Popup.Dialogs.MONRA_DELETE_LIST or {
+        text = "Delete the shopping list \"%s\"?",
+        button1 = YES,
+        button2 = NO,
+        OnAccept = function(box)
+            local all = Shopping.All()
+            for i = #all, 1, -1 do
+                if all[i] == box.data.list then table.remove(all, i) end
+            end
+            box.data.after()
+        end,
+    }
+    Popup.Show("MONRA_DELETE_LIST", list.name, nil, { list = list, after = after })
+end
+
 -- Puts materials on the list of that name, making it if need be. replace: they are what the list holds now (a route
 -- or a step listed again), else they come on top of what it has.
 function Shopping.Add(name, items, replace)

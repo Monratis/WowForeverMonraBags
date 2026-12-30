@@ -20,9 +20,11 @@ local REPEAT_AFTER, REPEAT_EVERY = 0.35, 0.09
 local ITEM_NAME = "^MonraBagItemBtn%d"
 local OTHER_WINDOWS = { "MerchantFrame", "MailFrame", "SendMailFrame", "TradeFrame", "BankFrame", "GuildBankFrame",
     "AuctionHouseFrame", "CharacterFrame", "StaticPopup1", "StaticPopup2" }
--- Our own windows that open off the bags: the pad walks them as it walks the bags.
-local EXTRA_WINDOWS = { "MonraBagKeyringFrame", "MonraBankSnapshotFrame",
-    "MonraBagSidebarMenu", "MonraBagIconPicker" }
+-- Our own windows that open off the bags: the pad walks them as it walks the bags. In the order they lie: what
+-- pops up on top comes first and takes the pad whole.
+local EXTRA_WINDOWS = { "MonraGuildTabEditPopup", "MonraBagSidebarMenu", "MonraBagIconPicker",
+    "MonraBagKeyringFrame", "MonraBankSnapshotFrame" }
+local WHOLE = { MonraGuildTabEditPopup = true, MonraBagSidebarMenu = true, MonraBagIconPicker = true }
 local DIRECTIONS = { UP = "PADDUP", DOWN = "PADDDOWN", LEFT = "PADDLEFT", RIGHT = "PADDRIGHT" }
 
 local owner = CreateFrame("Frame")
@@ -132,6 +134,7 @@ end
 local function CanStandOn(widget)
     local kind = widget:GetObjectType()
     if kind ~= "Button" and kind ~= "ItemButton" and kind ~= "CheckButton" then return false end
+    if widget.padSkip then return false end -- a close cross: B does that
     if widget == marker or widget:GetWidth() < 12 or widget:GetHeight() < 12 then return false end
     if widget.IsEnabled and not widget:IsEnabled() then return false end
     return IsItem(widget) or widget:GetScript("OnClick") ~= nil
@@ -157,6 +160,10 @@ local function ShownExtra()
     end
 end
 
+local function TakesAll(window)
+    return window ~= nil and WHOLE[window:GetName() or ""] == true
+end
+
 function Pad.Candidates()
     local frame = BagWindow.GetFrame()
     local out = frame and Collect(frame, {}) or {}
@@ -164,7 +171,7 @@ function Pad.Candidates()
     local extra = ShownExtra()
     if not extra then return out end
     -- a pop-up menu takes the pad whole; the keyring stands beside the bags
-    if extra == _G.MonraBagSidebarMenu or extra == _G.MonraBagIconPicker then out = {} end
+    if TakesAll(extra) then out = {} end
     return Collect(extra, out)
 end
 
@@ -286,9 +293,13 @@ local function Bind()
             onLine = disenchant and line and line.secure
         end
     end
+    -- the window was opened by itself and the game's bags are not up: B closes ours
+    local bags = GameBags()
+    local alone = asked and not (bags and bags:IsShown())
     local key = (disenchant and "d" .. tostring(C_Container.GetContainerItemID(ItemSlot(focused))) or "")
         .. (onLine and "!" or "") .. (typing and "t" or "") .. (item or "") .. (holding and "+" or "") .. (besides and ">" or "") .. (menu:IsShown() and "m" or "")
         .. (ShownExtra() and "x" or "") .. (Bank() and "b" or "") .. (InGuildBank(focused) and "g" or "") .. (marking and "s" or "")
+        .. (alone and "a" or "")
     if key == bound then return end
     bound = key
     ClearOverrideBindings(owner)
@@ -316,8 +327,6 @@ local function Bind()
     end
     if besides then SetOverrideBinding(owner, true, "PADLTRIGGER", ClickOf("MonraBagPadAway")) end
     -- B puts a held item back, else closes the bags the way the game's own key does
-    local bags = GameBags()
-    local alone = asked and not (bags and bags:IsShown())
     SetOverrideBinding(owner, true, "PAD2",
         (holding or open or marking or ShownExtra() or Bank() or alone) and ClickOf("MonraBagPadCancel") or "OPENALLBAGS")
 end
@@ -648,7 +657,7 @@ local function Refresh()
     if extra ~= lastExtra then
         lastExtra = extra
         -- a menu opened or closed: stand inside it, or back where the bags are
-        if extra == _G.MonraBagSidebarMenu or extra == _G.MonraBagIconPicker then
+        if TakesAll(extra) then
             Stand(Pad.Candidates()[1])
             return
         end

@@ -104,6 +104,7 @@ local UI = {
     Kit = { HidePopup = function() end },
 }
 env.MonraUI = { UI = UI }
+UI.EscapeCloses = function() end -- (Style.lua)
 
 -- our bags: what the sell page asks them to grey
 local bags = { keep = nil, shown = false }

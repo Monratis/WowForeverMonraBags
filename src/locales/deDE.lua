@@ -98,6 +98,7 @@ ns.locales.deDE = {
     sell_nothing = "Nichts zu verkaufen: Es ist kein Müll in deinen Taschen.",
     repaired_for = "Alles repariert für %s",
     repaired_guild_suffix = " (Gildenbank)",
+    open_button = "Öffnen",
     repair_broke = "Nicht genug Gold zum Reparieren.",
 
 

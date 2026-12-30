@@ -158,7 +158,10 @@ local function pad()
             if listing then ChatFrameUtil.SendTell(listing.name) end
         end,
         onTab = turnKind,
-        onCancel = function() window:Hide() end,
+        onCancel = function()
+            if F.closeMessages and F.closeMessages() then return end
+            window:Hide()
+        end,
     })
     window:HookScript("OnHide", unmark)
 

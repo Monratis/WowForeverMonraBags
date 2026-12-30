@@ -1275,8 +1275,8 @@ local function EnsureFrame()
         else
             _header:UpdateButtons()
             _footer:UpdateMoney()
-            _footer:UpdateCurrencies()
             _footer:UpdateValue()
+            _footer:UpdateCurrencies()
         end
         ns.KeepCompanionsClearOfBag()
     end)
@@ -1470,9 +1470,9 @@ function BagWindow.Refresh(keepTiles)
         _header._sub:SetText(L("slots_used", used, all))
     end
     _footer:UpdateMoney()
-    _footer:UpdateCurrencies()
     _footer:UpdateSlotCounts(scan.mainFree, scan.mainTotal, scan.reagFree, scan.reagTotal)
     _footer:UpdateValue()
+    _footer:UpdateCurrencies() -- last: they take what the counts and the value leave
     UpdateBagsBar()
     UpdateFirstBagHint()
 end
@@ -1562,9 +1562,9 @@ local function DrawPicture(f, view)
     _snap:Finish(contentH, ScrollSnap.GridViewHeight(h, stickyH))
     header:UpdateButtons()
     footer:UpdateMoney()
-    footer:UpdateCurrencies()
     footer:UpdateSlotCounts(scan.mainFree, scan.mainTotal, scan.reagFree, scan.reagTotal)
     footer:UpdateValue()
+    footer:UpdateCurrencies()
     return w, h
 end
 
@@ -1784,7 +1784,7 @@ local function IsHeldBag(id)
     return type(id) == "number" and id >= 0 and id <= 5
 end
 
-local KEYRING_BAG_ID = (Enum and Enum.BagIndex and Enum.BagIndex.Keyring) or -1
+local KEYRING_BAG_ID = (Enum and Enum.BagIndex and Enum.BagIndex.Keyring) or -2
 
 -- Parks or restores the stock bag frames to match who owns the bags right now.
 function BagWindow.SyncBlizzardBags()

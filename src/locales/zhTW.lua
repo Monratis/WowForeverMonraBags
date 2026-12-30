@@ -98,6 +98,7 @@ ns.locales.zhTW = {
     sell_nothing = "沒有可出售的物品：背包裡沒有垃圾。",
     repaired_for = "已修理裝備，花費 %s",
     repaired_guild_suffix = "（公會銀行）",
+    open_button = "開啟",
     repair_broke = "金幣不足，無法修理。",
 
 

@@ -102,6 +102,7 @@ ns.locales.enUS = {
     sell_nothing = "Nothing to sell: there is no junk in your bags.",
     repaired_for = "Repaired all items for %s",
     repaired_guild_suffix = " (guild bank)",
+    open_button = "Open",
     repair_broke = "Not enough gold to repair.",
 
     -- settings panel

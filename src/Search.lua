@@ -403,10 +403,14 @@ local function CompileQuery(rawQuery)
     if cached ~= nil then return cached end
 
     -- Normalize " or " / " and " textual conjunctions into symbols
-    local normalized = (" " .. cleaned .. " ")
-        :gsub("%s+or%s+", " | ")
-        :gsub("%s+and%s+", " & ")
-    normalized = Trim(normalized)
+    -- (only outside quotes: "sword and shield" is one phrase)
+    local pieces, quoted = {}, false
+    for piece in (" " .. cleaned .. " " .. '"'):gmatch('([^"]*)"') do
+        if not quoted then piece = piece:gsub("%s+or%s+", " | "):gsub("%s+and%s+", " & ") end
+        pieces[#pieces + 1] = piece
+        quoted = not quoted
+    end
+    local normalized = Trim(table.concat(pieces, '"'))
 
     local branches = {}
     for orPart in normalized:gmatch("[^|]+") do

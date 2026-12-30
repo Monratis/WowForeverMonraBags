@@ -462,7 +462,7 @@ function Panel.Init(api)
         rows.Checkbox("padWindow", "pad_window", "pad_window_tip")
         rows.Dropdown("autoOpen", "auto_open", "auto_open_tip", Choices("auto_open_", { "off", "common", "all" }))
         rows.Checkbox("sortToBottom", "sort_to_bottom", "sort_to_bottom_tip")
-        rows.Button("window_reset", "window_reset_tip", function() ns.Slash.ResetPositions() end, "Reset")
+        rows.Button("window_reset", "window_reset_tip", function() ns.Slash.ResetPositions() end, _G.RESET or "Reset")
     end
     local function VendorRows(rows)
         rows.Checkbox("autoSellJunk", "auto_sell_junk", "auto_sell_junk_tip")
@@ -490,7 +490,7 @@ function Panel.Init(api)
                     end)
                 end
             end
-        end, "Open")
+        end, L("open_button"))
     end
 
     -- With the hub: what changes the look on top, the rest as modules folded until clicked.
@@ -513,13 +513,13 @@ function Panel.Init(api)
             ns.CategoryManager:ResetCategories()
             Print(L("cats_reset_done"))
             RefreshAllUI()
-        end, "Reset")
+        end, _G.RESET or "Reset")
         Module(L("colors_page_title"), "colors", true)
         Panel.AddColorChoices(page)
         rows.Button("colors_reset", "colors_reset_tip", function()
             Theme.ResetPartColors()
             RefreshAllUI()
-        end, "Reset")
+        end, _G.RESET or "Reset")
     else
         WindowRows(b)
         VendorRows(b)

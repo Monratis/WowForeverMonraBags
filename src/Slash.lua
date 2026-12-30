@@ -110,6 +110,7 @@ function Slash.HandleCommand(msg)
         Print("  " .. L("slash_help_reset_cats"))
         Print("  " .. L("slash_help_clear"))
         Print("  " .. L("slash_help_conflicts"))
+        Print("  " .. L("conf_list_reset"))
         Print("  " .. L("slash_help_help"))
     end
 end

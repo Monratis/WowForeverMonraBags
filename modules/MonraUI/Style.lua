@@ -109,6 +109,29 @@ function UI.Try(fn, ...)
     return false
 end
 
+-- Escape closes this layer only, not the window under it (which the game's list of windows would close). Which keys
+-- go on to the game cannot be changed in a fight, so there the layer lets the keyboard be.
+function UI.EscapeCloses(layer, close)
+    local ears = CreateFrame("Frame", nil, layer) -- (a child: it hears only while the layer is up)
+    local function listen()
+        local free = not InCombatLockdown()
+        if free then ears:SetPropagateKeyboardInput(true) end
+        ears:EnableKeyboard(free)
+    end
+    ears:SetScript("OnShow", listen)
+    ears:SetScript("OnEvent", function(_, event)
+        if event == "PLAYER_REGEN_DISABLED" then ears:EnableKeyboard(false) else listen() end
+    end)
+    ears:RegisterEvent("PLAYER_REGEN_DISABLED")
+    ears:RegisterEvent("PLAYER_REGEN_ENABLED")
+    ears:SetScript("OnKeyDown", function(_, key)
+        if InCombatLockdown() then return end
+        ears:SetPropagateKeyboardInput(key ~= "ESCAPE")
+        if key == "ESCAPE" then close() end
+    end)
+    listen()
+end
+
 function UI.Font(parent, size, justify)
     local text = parent:CreateFontString(nil, "OVERLAY")
     text:SetFont(STANDARD_TEXT_FONT, size, "OUTLINE")

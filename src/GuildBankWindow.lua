@@ -138,6 +138,11 @@ local function EnsureEditPopup()
     title:SetText(L("guild_edit_tab"))
     Theme.PaintText(title, "text", 1)
 
+    local closeBtn = ns.Header.MakeIconButton(p, "Interface\\AddOns\\MonraUIBags\\media\\close", 20,
+        function() p:Hide() end, _G.CLOSE)
+    closeBtn:SetPoint("TOPRIGHT", -6, -6)
+    closeBtn.padSkip = true -- B closes; the pad must not start on the cross
+
     local nameLbl = p:CreateFontString(nil, "OVERLAY")
     Theme.SetFont(nameLbl, 10, "")
     nameLbl:SetPoint("TOPLEFT", 12, -32)

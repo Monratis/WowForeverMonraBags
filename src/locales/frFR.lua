@@ -98,6 +98,7 @@ ns.locales.frFR = {
     sell_nothing = "Rien à vendre : il n'y a pas de camelote dans vos sacs.",
     repaired_for = "Équipement réparé pour %s",
     repaired_guild_suffix = " (banque de guilde)",
+    open_button = "Ouvrir",
     repair_broke = "Pas assez d'or pour réparer.",
 
 

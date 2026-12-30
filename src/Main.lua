@@ -36,6 +36,8 @@ local CHAR_ONLY_KEYS = { setupTour = true,
     conflictAsked     = true,
     conflictTold      = true,
     conflictMigrated  = true,
+    conflictMarks     = true, -- what to give back to other addons, as this character found it
+    centerStore       = true,
     newItemsSeen      = true, -- bag counts at the last close, for the new-item marks
 }
 

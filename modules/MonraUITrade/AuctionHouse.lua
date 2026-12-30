@@ -244,6 +244,9 @@ end
 UI.Module("skintrade", function()
     UI.Skin.Frame("AuctionHouseFrame", function(frame)
         if forbidden(frame) then return end
+        -- the game's window waits unseen behind ours: nothing there to dress
+        local ours = UI.Auction and UI.Auction.window
+        if ours and ours:IsShown() then return end
         money(frame)
         topTabs(frame)
         local catList = frame.CategoriesList

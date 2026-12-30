@@ -61,9 +61,10 @@ function Cooldowns.Tell()
     for who, recipes in pairs(store()) do
         for recipe, ready in pairs(recipes) do
             if ready <= now then
-                recipes[recipe] = nil
                 local name = C_Spell and C_Spell.GetSpellName and C_Spell.GetSpellName(recipe)
+                -- a name the client has not loaded yet is asked for again at the next look
                 if DEFAULT_CHAT_FRAME and name then
+                    recipes[recipe] = nil
                     DEFAULT_CHAT_FRAME:AddMessage(("|cffe3bf78Monra:|r %s is ready to craft%s."):format(name,
                         who == mine and "" or " on " .. who))
                 end

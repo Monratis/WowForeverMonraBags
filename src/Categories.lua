@@ -1339,6 +1339,8 @@ function CategoryManager:ReorderCategory(fromIndex, toIndex)
     if cats[fromIndex].isJunk or cats[fromIndex].noMove then return end
     local last = #cats
     if cats[last] and cats[last].isJunk and toIndex > last then toIndex = last end
+    -- nothing goes above the categories that stay on top
+    while cats[toIndex] and cats[toIndex].noMove do toIndex = toIndex + 1 end
     if fromIndex == toIndex or toIndex < 1 or toIndex > last + 1 then return end
     local entry = table.remove(cats, fromIndex)
     local insertAt = toIndex

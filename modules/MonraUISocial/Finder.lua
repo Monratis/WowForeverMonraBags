@@ -333,9 +333,9 @@ local function myRoles()
     local roles = F.mine()
     local words = {}
     for _, role in ipairs(ROLES) do
-        if roles and roles[role[3]] then words[#words + 1] = T(role[4]) end
+        if roles and roles[role[3]] then words[#words + 1] = role[4] end
     end
-    return #words > 0 and table.concat(words, "/") or T("Damage")
+    return #words > 0 and table.concat(words, "/") or "Damage"
 end
 
 -- the role to offer a lone player: one my group has none of, else their first
@@ -364,7 +364,7 @@ F.roleFor = roleFor
 local function message(listing)
     local invite = listing.members == 1
     return F.fill(invite and "invite" or "ask", listing.activity.name, listing.name,
-        invite and T(roleFor(listing)) or myRoles())
+        invite and roleFor(listing) or myRoles())
 end
 
 local ASKED = 600 -- seconds a request to join is taken as waiting for its answer
@@ -740,7 +740,7 @@ local function drawDetail(listing)
     local comment = listing and listing.comment
     if listing then side.note:SetText(comment) end
     -- (the note is the game's protected string: its place is kept whether it says much or little)
-    under(side.note, listing and comment ~= "" and 34 or 0)
+    under(side.note, listing and (UI.Secret(comment) or comment ~= "") and 34 or 0)
     -- before anybody is invited or asked: how far they and I are from the entrance
     local own = listing and Zones.Walk(nil, listing.activity.mapID)
     y = y + 8

@@ -15,14 +15,14 @@
 ## X-License: MIT
 ## Dependencies: MonraLibraries, MonraUI
 ## Group: MonraUI
-## OptionalDeps: ControllerForever, QuestTrackerPro, WhoWonThat, EllesmereUI, EllesmereUIQoL, EllesmereUIBags, ElvUI, Tukui, GW2_UI, NDui, Leatrix_Plus, Scrap, Syndicator, Pawn, GearQuestForever, Auctionator, TradeSkillMaster
+## OptionalDeps: ControllerForever, QuestTrackerPro, WhoWonThat, EllesmereUI, EllesmereUIQoL, EllesmereUIBags, ElvUI, Tukui, GW2_UI, NDui, Leatrix_Plus, Scrap, Syndicator, Pawn, GearQuestForever, Auctionator, TradeSkillMaster, ControllerForever_Bags, ControllerCompanion_Bags
 ## X-Conflict-Handling: auto
-## X-Handles-Conflicts-With: QuestTrackerPro, WhoWonThat, EllesmereUIQoL, EllesmereUIBags, ElvUI, Tukui, GW2_UI, NDui, Leatrix_Plus, Scrap, Vendor, Dejunk, Peddler, Syndicator, BagSync, Altoholic, Baganator, Bagnon, Combuctor, AdiBags, ArkInventory, BetterBags
+## X-Handles-Conflicts-With: QuestTrackerPro, WhoWonThat, EllesmereUIQoL, EllesmereUIBags, ElvUI, Tukui, GW2_UI, NDui, Leatrix_Plus, Scrap, Vendor, Dejunk, Peddler, Syndicator, BagSync, Altoholic, Baganator, Bagnon, Combuctor, AdiBags, ArkInventory, BetterBags, ControllerForever_Bags, ControllerCompanion_Bags
 ## IconTexture: Interface/AddOns/MonraUIBags/icon.tga
 ## Author: Monratis
 ## X-Website: https://github.com/Monratis/WowForeverMonraBags
 ## X-Curse-Project-ID: 1856377
-## Version: 0.2.1.115
+## Version: 0.2.1.116
 ## SavedVariables: MonraBagSystemDB
 ## SavedVariablesPerCharacter: MonraBagSystemCharDB
 src/Locale.lua

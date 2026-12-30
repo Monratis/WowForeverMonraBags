@@ -100,6 +100,7 @@ local function CollectCandidates()
                         or IsQuestSlot(bag, slot)
                         or Data.IsRefundable(bag, slot)
                         or IsProfessionTool(info.itemID)
+                        or Categories:IsWornGear(info.itemID) -- the other set, saved or not
                         or (merchant and merchant.QuestNeedsItem(info.itemID))
                     local count = info.stackCount or 1
                     local value, source = 0, nil
