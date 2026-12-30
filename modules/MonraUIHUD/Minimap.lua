@@ -333,7 +333,7 @@ local function seatPieces(map)
     -- shown only while listed or queued; it keeps the game's own animation
     seat(map, "queue", _G.QueueStatusButton, 23)
     layoutRail(map)
-    -- day and night is not shown: the clock tells the time
+    -- the game's day and night dial is hidden: ours stands with the biomes (Biomes.lua)
     local diel = cluster.DielFrame
     if diel and not (diel.IsForbidden and diel:IsForbidden()) and not InCombatLockdown() then
         local alpha = diel:GetAlpha()
@@ -633,6 +633,7 @@ local function refreshArt()
     end
     if not square then return end
     seatBars()
+    if UI.Biomes then UI.Biomes.Refresh(art.words, art.topBar, art.under) end
     local curW = art.words:GetWidth()
     if type(curW) == "number" and not UI.Secret(curW) and curW >= 100 and curW ~= art.lastMapW then
         art.lastMapW = curW

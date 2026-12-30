@@ -83,6 +83,7 @@ globals = {
     "QuestDifficultyColors",
     "GetQuestDifficultyColor",
     "C_Map",
+    "C_DateAndTime", "CLASS_ICON_TCOORDS", "ReportInfo", "ReportFrame",
     "EquipmentManager_GetLocationData",
     "EventRegistry",
     "GameTooltip",

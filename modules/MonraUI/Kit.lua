@@ -710,13 +710,15 @@ local function syncSwaps()
             end)
             swap.handler = handler
         end
-        if swap.handler then swap.handler:SetAttribute("take", pad and not swap.theirs) end
+        if swap.handler then
+            swap.handler:SetAttribute("take", pad and not swap.theirs and (not swap.when or swap.when()))
+        end
     end
 end
 
--- name: the game's window (it may load later); open: shows ours.
-function Kit.PadSwap(name, open)
-    swaps[name] = { open = open }
+-- name: the game's window (it may load later); open: shows ours; when: asked as the pad comes and goes, whether to swap.
+function Kit.PadSwap(name, open, when)
+    swaps[name] = { open = open, when = when }
     if not swapWatch then
         swapWatch = CreateFrame("Frame")
         for _, event in ipairs({ "ADDON_LOADED", "PLAYER_ENTERING_WORLD", "PLAYER_REGEN_DISABLED",
@@ -755,12 +757,13 @@ end
 -- is nothing of the game's to close again, in a fight too. The game's tooltip still shows.
 -- The pad's radial menu clicks the game's button itself, under the cover, so with a pad its click is ours too (the
 -- game's window could not be taken away afterwards, see Kit.Dismiss).
-function Kit.Cover(name, open)
+-- keep: the button's own click is left to it (a window swapped by Kit.PadSwap needs no more)
+function Kit.Cover(name, open, keep)
     local under = _G[name]
     if not under or InCombatLockdown() then return end
     -- controller handling switched off: under the gamepad interface the button stays the game's
     if Kit.PadOwnsPanels() and UI.PadOff() then return end
-    if Kit.PadOwnsPanels() then under:SetScript("OnClick", open) end
+    if Kit.PadOwnsPanels() and not keep then under:SetScript("OnClick", open) end
     local over = CreateFrame("Button", nil, under)
     over:SetAllPoints()
     over:SetFrameLevel(under:GetFrameLevel() + 2)

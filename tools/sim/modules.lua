@@ -35,6 +35,7 @@ function M.widgets()
         made[#made + 1] = w
         function w:SetScript(name, fn) self.scripts[name] = fn end
         function w:CreateTexture() return widget() end
+        function w:CreateLine() return widget() end
         function w:CreateAnimationGroup()
             local group = widget()
             function group:CreateAnimation() return widget() end

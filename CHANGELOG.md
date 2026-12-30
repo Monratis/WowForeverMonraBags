@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.2.1.115
+
+- Group finder: click a column header to sort by it. Right-click a listing for a menu (whisper, invite without a message, hide, report); Ctrl+click hides it until you log out.
+- Group finder: talks with players met there are kept, in a panel of their own ("Talk").
+- Group finder: drag the lower right corner to resize; it now works with a controller, with the game's window one button away.
+- Group finder: raids tell which bosses are already down, and can show only fresh ones. New raid planner: eight groups, roles, what is missing, saved plans, shared as chat lines.
+- Group finder: a List / Unlist button in the lower right corner lists you for the ticked places.
+- Group finder: who wants to join your group is one list (role, name, level, way to the entrance) with all of it in a window of its own; tick classes to put them on top, then the higher level; a class you already have is dimmed.
+- Group finder: how far a player is from the entrance is shown before you invite or ask.
+- Group finder: a tighter layout, the class table folds away, and it speaks 11 more languages (pick one under "Messages").
+- Minimap: the biomes of the place you are in show as small pictures under the zone name. A green gem marks a biome one of your worn items works in; point at one for its name and your items. Day or night stands beside them, lit when a worn item is stronger then. Biome tables from Lay of the Land by Ninsew (MIT). Restart the game after this update: it adds new files.
+
 ## 0.2.1.114
 
 - Controller: while a Monra pop-up waits for the pad, View does not open the World Map: hold View to get to the pop-up (with Monra - Libraries 1.4.1.41).

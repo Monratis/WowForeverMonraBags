@@ -903,7 +903,8 @@ function Asked.Since(name)
 end
 
 function Asked.Words(seconds)
-    return seconds < 60 and "asked just now" or ("asked " .. math.floor(seconds / 60) .. " m ago")
+    local T = UI.FinderText or function(text) return text end
+    return seconds < 60 and T("asked just now") or T("asked %d m ago"):format(math.floor(seconds / 60))
 end
 
 if hooksecurefunc and C_ChatInfo and C_ChatInfo.SendChatMessage then

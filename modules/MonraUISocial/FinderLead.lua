@@ -3,9 +3,9 @@
 local UI = MonraUI.UI
 local F, Art = UI.Finder, UI.FinderArt
 if not F then return end
+local T = UI.FinderText
 
 local SLOTS = { "TANK", "HEALER", "DAMAGER", "DAMAGER", "DAMAGER" }
-local WHISPERS = 2
 
 -- invited: when (held back for a while, freed by a decline or a new whisper); wantedAs: the role they were asked for;
 -- sent and declined: for the count, of this listing or group only
@@ -22,6 +22,14 @@ local function invitedLately(name)
     return invited[name] ~= nil and GetTime() - invited[name] < HELD
 end
 F.invitedLately = invitedLately
+
+-- (for the saved conversations: somebody whose words ask for a place while I collect a group)
+function F.askedForPlace(name)
+    for _, whisper in ipairs(whispers) do
+        if whisper.name == name then return whisper.intent == "join" end
+    end
+    return false
+end
 
 local function count(set)
     local n = 0
@@ -243,21 +251,6 @@ local function levelOf(text, name)
     return listing and listing.level
 end
 
-local ORDER = { join = 1, talk = 2, no = 3 }
-
--- those who want in first, the newest first among equals
-local function sortedWhispers(here)
-    local out = {}
-    for _, whisper in ipairs(whispers) do
-        if not here[whisper.name] then out[#out + 1] = whisper end
-    end
-    table.sort(out, function(a, b)
-        if a.intent ~= b.intent then return ORDER[a.intent] < ORDER[b.intent] end
-        return a.at > b.at
-    end)
-    return out
-end
-
 local function whisperFrom(name)
     for i, whisper in ipairs(whispers) do
         if whisper.name == name then return whisper, i end
@@ -298,36 +291,74 @@ local function inviteWith(candidate)
     local role = candidate.role
     F.invite(candidate.name, role)
     if not (C_ChatInfo.InChatMessagingLockdown and C_ChatInfo.InChatMessagingLockdown()) then
-        C_ChatInfo.SendChatMessage(F.fill("invite", place and place.name or "a dungeon", candidate.name, role),
+        C_ChatInfo.SendChatMessage(F.fill("invite", place and place.name or T("a dungeon"), candidate.name, T(role)),
             "WHISPER", nil, candidate.name)
     end
     F.refresh()
 end
 
--- whom to invite next: somebody who wrote first, else the closest lone player offering what is missing
-local function nextUp(here, open)
+-- the classes the leader is after (saved): their players stand at the top
+local function wantedClasses()
+    local db = UI.DB()
+    db.finderWant = db.finderWant or {}
+    return db.finderWant
+end
+
+local function classes(members)
+    local has = {}
+    for _, member in ipairs(members) do
+        if member.class then has[member.class] = true end
+    end
+    return has
+end
+
+-- everybody who wants in: those who wrote and asked first (newest on top), then the lone players looking for a role
+-- that is missing, the closest first
+local function applicants(here, open)
+    local out, seen = {}, {}
+    local want, have = wantedClasses(), classes(group())
+    local listed = {}
+    for _, listing in ipairs(F.listings()) do listed[listing.name] = listing end
     for _, whisper in ipairs(whispers) do
         local name = whisper.name
-        -- (one invite each is suggested: an answer such as "no thanks" must not bring them up again)
-        if whisper.intent == "join" and not (sent[name] or skipped[name] or here[name]) then
-            local info = wanted(whisper, open)
-            if info then
-                return { name = name, class = whisper.class, role = info[4], why = "asked you" }
-            end
+        if whisper.intent == "join" and not (here[name] or skipped[name]) then
+            local info, excluded = wanted(whisper, open)
+            seen[name] = true
+            out[#out + 1] = { name = name, class = whisper.class, level = whisper.level, listing = listed[name],
+                said = whisper.text, role = info, excluded = excluded, order = #out }
         end
     end
     for _, listing in ipairs(F.listings()) do
         local name = listing.name
         local whisper = whisperFrom(name)
-        if listing.solo and not listing.own and not (whisper and whisper.intent == "no")
-            and not (sent[name] or skipped[name] or here[name]) then
+        if listing.solo and not listing.own and not seen[name] and not (whisper and whisper.intent == "no")
+            and not (here[name] or skipped[name]) then
             local info = firstMissing(listing.solo, open)
             if info then
-                local why = listing.area and (listing.area .. ", " .. F.how(listing)) or "listed alone"
-                return { name = name, class = listing.class, role = info[4], why = why }
+                out[#out + 1] = { name = name, class = listing.class, level = listing.level, listing = listing,
+                    role = info }
             end
         end
     end
+    local function far(who)
+        local l = who.listing
+        if not l then return 1e7 end
+        if l.distance == -1 then return 0 end
+        return l.walk or l.distance and 1e5 + l.distance * 240 or 1e7
+    end
+    for _, who in ipairs(out) do who.spare = who.class and have[who.class] and true or false end
+    table.sort(out, function(a, b)
+        local x, y = a.class and want[a.class] and 1 or 0, b.class and want[b.class] and 1 or 0
+        if x ~= y then return x > y end
+        x, y = tonumber(a.level) or 0, tonumber(b.level) or 0
+        if x ~= y then return x > y end
+        if (a.order ~= nil) ~= (b.order ~= nil) then return a.order ~= nil end
+        if a.order then return a.order < b.order end
+        x, y = far(a), far(b)
+        if x ~= y then return x < y end
+        return a.name < b.name
+    end)
+    return out
 end
 
 ---------------------------------------------------------------------------
@@ -403,6 +434,83 @@ end)
 ---------------------------------------------------------------------------
 -- The panel, where the picked listing's details are otherwise
 ---------------------------------------------------------------------------
+local ROWS, ROW = 5, 44
+local CLASSES = { "WARRIOR", "PALADIN", "HUNTER", "ROGUE", "PRIEST", "SHAMAN", "MAGE", "WARLOCK", "DRUID" }
+local DIM = 0.5 -- a class the group has already: still there to invite, a step back
+
+local first = 0 -- applicants scrolled past
+
+local function textFor(name, role)
+    local place = dungeon()
+    return F.fill("invite", place and place.name or T("a dungeon"), name, T(role))
+end
+
+local function status(who)
+    local label = invitedLately(who.name) and "Sent" or declined[who.name] and "Declined"
+        or who.excluded and "Excluded" or not who.role and "Taken" or "Invite"
+    return T(label), label == "Invite" and may() and true or false
+end
+
+local function allEntries()
+    local out = {}
+    for _, who in ipairs(applicants(inGroup(group()), missing())) do
+        local reach, color = F.reach(who.listing)
+        local label, on = status(who)
+        out[#out + 1] = { name = who.name, class = who.class, level = who.level, role = who.role and who.role[2],
+            reach = reach, color = color, label = label, on = on, tip = who.said, spare = who.spare,
+            click = function() inviteWith({ name = who.name, role = who.role[4] }) end }
+    end
+    return T("Wants to join"), out
+end
+
+local function hover(self)
+    local who = self.who
+    if not who then return end
+    GameTooltip:SetOwner(self, "ANCHOR_LEFT")
+    GameTooltip:SetText(who.name)
+    local spec = who.listing and who.listing.spec
+    if spec and spec ~= "" then GameTooltip:AddLine(spec, 1, 1, 1) end
+    if who.said then GameTooltip:AddLine(who.said, 1, 1, 1, true) end
+    if who.spare then GameTooltip:AddLine(T("Your group has this class already."), 0.95, 0.75, 0.25, true) end
+    if who.role then GameTooltip:AddLine(textFor(who.name, who.role[4]), F.PINK[1], F.PINK[2], F.PINK[3], true) end
+    GameTooltip:AddLine(T("Click: whisper. Right-click: remove."), 0.6, 0.6, 0.6)
+    GameTooltip:Show()
+end
+
+local function newApplicant(window, parent, i)
+    local y = 364 + (i - 1) * ROW
+    local row = CreateFrame("Button", nil, parent)
+    row:SetSize(206, ROW - 4)
+    row:SetPoint("TOPLEFT", window, "TOPRIGHT", -227, -y)
+    local glow = Art.piece(row, "HIGHLIGHT", 0, "stroke.tga", Art.GOLD[1], Art.GOLD[2], Art.GOLD[3], 0.18)
+    glow:SetAllPoints()
+    row.icon = F.role(row, 20)
+    row.icon:SetPoint("LEFT", 5, 0)
+    row.name = F.words(row, 13, Art.HEADLINE, Art.CREAM)
+    row.name:SetPoint("TOPLEFT", 30, -3)
+    row.name:SetWidth(114)
+    row.level = F.words(row, 11, Art.BODY, Art.MUTED)
+    row.level:SetPoint("BOTTOMLEFT", 30, 4)
+    row.far = F.words(row, 13, Art.HEADLINE, Art.MUTED)
+    row.far:SetPoint("LEFT", row.level, "RIGHT", 6, 0)
+    row.invite = F.push(row, 54, 24, true, function()
+        local who = row.who
+        if who and who.role then inviteWith({ name = who.name, role = who.role[4] }) end
+    end)
+    row.invite:SetPoint("RIGHT", -2, 0)
+    row:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    row:SetScript("OnClick", function(self, button)
+        if button == "RightButton" then
+            skipped[self.who.name] = true
+            return F.refresh()
+        end
+        ChatFrameUtil.SendTell(self.who.name)
+    end)
+    row:SetScript("OnEnter", hover)
+    row:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    return row
+end
+
 local function build(window)
     frame = CreateFrame("Frame", nil, window)
     frame:SetAllPoints()
@@ -427,54 +535,53 @@ local function build(window)
         panel.slots[i] = slot
     end
 
-    panel.inbox = F.stroke(frame, 980, 320, 168, "Messages to you")
-    panel.inbox:SetWidth(160)
-    panel.none = line(-222, 340, 196, 11, Art.BODY, Art.MUTED)
-    panel.none:SetText("Nobody has written yet.")
-    panel.whispers = {}
-    for i = 1, WHISPERS do
-        local y = 340 + (i - 1) * 68
-        local entry = { name = line(-222, y, 92, 12, Art.HEADLINE, Art.CREAM),
-            when = line(-222, y + 17, 92, 10, Art.BODY, Art.MUTED),
-            text = line(-222, y + 32, 196, 11, Art.BODY, F.PINK) }
-        -- (two lines: a refusal or an offer is read here without opening the chat)
-        entry.text:SetWordWrap(true)
-        entry.text:SetHeight(28)
-        entry.text:SetJustifyV("TOP")
-        entry.invite = F.push(frame, 54, 22, true, function() inviteWith(entry.candidate) end)
-        entry.invite:SetPoint("TOPLEFT", window, "TOPRIGHT", -128, -y)
-        entry.close = F.push(frame, 18, 22, false, function()
-            local name = entry.candidate and entry.candidate.name
-            local _, at = whisperFrom(name)
-            if at then table.remove(whispers, at) end
-            if name then skipped[name] = true end
+    panel.head = F.stroke(frame, 980, 320, 168, "")
+    panel.head:SetWidth(160)
+    panel.wants = {}
+    for i, class in ipairs(CLASSES) do
+        local b = CreateFrame("Button", nil, frame)
+        b:SetSize(20, 20)
+        b:SetPoint("TOPLEFT", window, "TOPRIGHT", -224 + (i - 1) * 22.5, -338)
+        b.icon = b:CreateTexture(nil, "ARTWORK")
+        b.icon:SetAllPoints()
+        b.icon:SetTexture("Interface\\Glues\\CharacterCreate\\UI-CharacterCreate-Classes")
+        local at = CLASS_ICON_TCOORDS and CLASS_ICON_TCOORDS[class]
+        if at then b.icon:SetTexCoord(at[1], at[2], at[3], at[4]) end
+        b.class = class
+        b:SetScript("OnClick", function(self)
+            local want = wantedClasses()
+            want[self.class] = not want[self.class] and true or nil
+            first = 0
             F.refresh()
         end)
-        entry.close:SetPoint("TOPLEFT", window, "TOPRIGHT", -32, -y)
-        entry.reply = F.push(frame, 38, 22, false, function()
-            if entry.candidate then ChatFrameUtil.SendTell(entry.candidate.name) end
+        b:SetScript("OnEnter", function(self)
+            local names = _G.LOCALIZED_CLASS_NAMES_MALE
+            GameTooltip:SetOwner(self, "ANCHOR_TOP")
+            GameTooltip:SetText(names and names[self.class] or self.class)
+            GameTooltip:AddLine(T("Click: these players go to the top of the list."), 0.6, 0.6, 0.6, true)
+            GameTooltip:Show()
         end)
-        entry.reply:SetPoint("TOPLEFT", window, "TOPRIGHT", -72, -y)
-        panel.whispers[i] = entry
+        b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+        panel.wants[i] = b
     end
+    F.wantButtons = panel.wants
+    panel.none = line(-222, 366, 196, 11, Art.BODY, Art.MUTED)
+    panel.none:SetWordWrap(true)
+    panel.rows = {}
+    for i = 1, ROWS do panel.rows[i] = newApplicant(window, frame, i) end
+    F.applicantRows = panel.rows
+    panel.all = F.push(frame, 196, 22, false, function() F.openList(allEntries) end)
+    panel.all:SetPoint("TOPLEFT", window, "TOPRIGHT", -222, -(364 + ROWS * ROW + 4))
+    panel.tally = line(-222, 618, 196, 10, Art.BODY, Art.MUTED)
 
-    F.stroke(frame, 980, 488, 168, "Next up")
-    panel.who = line(-222, 508, 196, 13, Art.HEADLINE, Art.CREAM)
-    panel.why = line(-222, 526, 196, 10, Art.BODY, Art.MUTED)
-    panel.message = line(-222, 544, 196, 11, Art.BODY, F.PINK)
-    panel.message:SetWordWrap(true)
-    panel.message:SetHeight(30)
-    panel.message:SetJustifyV("TOP")
-    panel.go = F.push(frame, 196, 36, true, function() inviteWith(panel.candidate) end)
-    panel.go:SetPoint("TOPLEFT", window, "TOPRIGHT", -222, -580)
-    panel.skip = F.push(frame, 80, 24, false, function()
-        if panel.candidate then skipped[panel.candidate.name] = true end
+    local wheel = CreateFrame("Frame", nil, frame)
+    wheel:SetPoint("TOPLEFT", window, "TOPRIGHT", -227, -364)
+    wheel:SetSize(206, ROWS * ROW)
+    wheel:EnableMouseWheel(true)
+    wheel:SetScript("OnMouseWheel", function(_, delta)
+        first = first - delta
         F.refresh()
     end)
-    panel.skip:SetPoint("TOPLEFT", window, "TOPRIGHT", -222, -622)
-    panel.remove = F.push(frame, 112, 24, false, function() C_LFGList.RemoveListing() end)
-    panel.remove:SetPoint("TOPLEFT", window, "TOPRIGHT", -138, -622)
-    panel.tally = line(-222, 656, 196, 10, Art.BODY, Art.MUTED)
 end
 
 local function refresh(shown)
@@ -482,7 +589,7 @@ local function refresh(shown)
     if not shown then return end
     local place = dungeon()
     local filled = slots()
-    panel.title:SetText(place and place.name or "My group")
+    panel.title:SetText(place and place.name or T("My group"))
     local members = group()
     local size = room()
     panel.size:SetText(#members .. (size > 0 and (" / " .. size) or ""))
@@ -491,60 +598,47 @@ local function refresh(shown)
         Art.roleArt(slot.icon, i == 1 and "tank" or i == 2 and "heal" or "dps")
         slot.icon:SetDesaturated(not member)
         slot.icon:SetAlpha(member and 1 or 0.35)
-        slot.text:SetText(member and (member.name .. "  " .. (member.level or "") .. (member.me and "  (you)" or ""))
-            or "open")
+        slot.text:SetText(member and (member.name .. "  " .. (member.level or "")
+            .. (member.me and ("  (" .. T("you") .. ")") or "")) or T("open"))
         F.paint(slot.text, member and F.classColor(member.class) or Art.MUTED)
     end
 
-    local here, open = inGroup(members), missing()
-    local waiting = sortedWhispers(here)
-    local n = math.min(#waiting, WHISPERS)
-    for i = 1, n do
-        local whisper, entry = waiting[i], panel.whispers[i]
-        local info, out = wanted(whisper, open)
-        entry.candidate = { name = whisper.name, role = info and info[4] }
-        entry.name:SetText(whisper.name)
-        F.paint(entry.name, F.classColor(whisper.class))
-        local class = whisper.class and LOCALIZED_CLASS_NAMES_MALE and LOCALIZED_CLASS_NAMES_MALE[whisper.class]
-        local who = whisper.intent == "no" and "said no"
-            or whisper.level and class and (whisper.level .. " " .. class)
-            or whisper.level and ("lvl " .. whisper.level) or class or ""
-        local ago = math.floor((GetTime() - whisper.at) / 60) .. " m"
-        entry.when:SetText(who ~= "" and (who .. ", " .. ago) or (ago .. " ago"))
-        entry.text:SetText(whisper.text)
-        F.paint(entry.text, whisper.intent == "join" and F.PINK or Art.MUTED)
-        local held = invitedLately(whisper.name)
-        local label = held and "Sent" or out and "Excluded" or not info and "Taken" or "Invite"
-        F.set(entry.invite, label, label == "Invite" and may() and true or false)
-        F.set(entry.reply, "Reply", true)
-        F.set(entry.close, "x", true)
+    local list = applicants(inGroup(members), missing())
+    local want = wantedClasses()
+    for _, b in ipairs(panel.wants) do
+        local on = not next(want) or want[b.class]
+        b.icon:SetDesaturated(not on)
+        b.icon:SetAlpha(on and 1 or 0.45)
     end
-    for i, entry in ipairs(panel.whispers) do
-        for _, part in ipairs({ entry.name, entry.when, entry.text, entry.invite, entry.reply, entry.close }) do
-            part:SetShown(i <= n)
+    first = math.max(0, math.min(first, #list - ROWS))
+    panel.head:SetText(T("Wants to join") .. (#list > 0 and (" (" .. #list .. ")") or ""))
+    for i, row in ipairs(panel.rows) do
+        local who = list[i + first]
+        row.who = who
+        row:SetShown(who ~= nil)
+        if who then
+            local role = who.role
+            for _, part in ipairs({ row.icon, row.name, row.level, row.far }) do part:SetAlpha(who.spare and DIM or 1) end
+            row.icon:SetShown(role ~= nil)
+            if role then Art.roleArt(row.icon, role[2]) end
+            row.name:SetText(who.name)
+            F.paint(row.name, F.classColor(who.class))
+            row.level:SetText(who.level and T("lvl %s"):format(who.level) or "")
+            local reach, color = F.reach(who.listing)
+            -- (the row is narrow: an unknown way is a question mark, the words for it are in the other panel)
+            row.far:SetText(who.listing and who.listing.distance and reach or "? min")
+            F.paint(row.far, color)
+            F.set(row.invite, status(who))
         end
     end
-    panel.inbox:SetText(#waiting > WHISPERS and ("Messages to you (" .. #waiting .. ")") or "Messages to you")
-    panel.none:SetShown(n == 0)
-
-    local candidate = may() and nextUp(here, open) or nil
-    panel.candidate = candidate
-    local done = full()
-    local convert = not done and not IsInRaid() and #members >= 5
-    panel.who:SetText(candidate and candidate.name or done and "Your group is full."
-        or convert and "Make it a raid to add more." or "Nobody to suggest.")
-    F.paint(panel.who, candidate and F.classColor(candidate.class) or Art.MUTED)
-    panel.why:SetText(candidate and candidate.why or (done or convert) and "" or "Search to see who is looking.")
-    panel.message:SetText(candidate and F.fill("invite", place and place.name or "a dungeon", candidate.name,
-        candidate.role) or "")
-    F.set(panel.go, candidate and ("Invite next: " .. candidate.role:lower()) or "Invite next",
-        candidate ~= nil)
-    F.set(panel.skip, "Skip", candidate ~= nil)
-    local listed = C_LFGList.HasActiveEntryInfo and C_LFGList.HasActiveEntryInfo()
-    panel.remove:SetShown(listed and true or false)
-    F.set(panel.remove, "Remove listing", true)
+    panel.all:SetShown(#list > ROWS)
+    if #list > ROWS then F.set(panel.all, T("Show all (%d)"):format(#list), true) end
+    panel.none:SetShown(#list == 0)
+    panel.none:SetText(full() and T("Your group is full.")
+        or not IsInRaid() and #members >= 5 and T("Make it a raid to add more.")
+        or T("Search to see who is looking."))
     local n_sent = count(sent)
-    panel.tally:SetText(n_sent > 0 and (n_sent .. " invited, " .. count(declined) .. " declined") or "")
+    panel.tally:SetText(n_sent > 0 and T("%d invited, %d declined"):format(n_sent, count(declined)) or "")
 end
 
 -- collecting for a listed dungeon: the list starts on it

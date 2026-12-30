@@ -51,12 +51,18 @@ Chinese scripts. The other modules are in English only.
   shopping lists, inspect, dressing room, collections, macros, pet stable and pet training.
 - **Trading** - merchant, auction house, player trade, trainer and loot.
 - **World** - conversations, quests, map and quest log, flight master with flight times, books.
-- **Social** - friends, guild and communities, and a large group finder.
+- **Social** - friends, guild and communities, and a large group finder (sortable, resizable, with saved talks, a controller mode and a raid planner, in 12 languages).
 - **Menus and tooltips** - game menu, dialogs, tooltips, addon list, clock, help and death recap.
 - **Minimap and buffs** - the minimap, a tray for addon buttons, and the buffs in the corner.
 - **Mail** - the mail windows with recipient lists, picking letters together and attaching from the bags.
 
 Where another addon does the same job, the "Who does what" window asks which of the two you want.
+
+## Biomes on the minimap
+
+Which biome each place has and which items care about it comes from
+[Lay of the Land](https://github.com/Ninsew/lay-of-the-land) (MIT License, Copyright (c) 2026 Ninsew, see
+[LAYOFTHELAND-LICENSE.txt](modules/MonraUIHUD/LAYOFTHELAND-LICENSE.txt)). Thank you to its author.
 
 ## Groups from other layers (OpenGroup)
 

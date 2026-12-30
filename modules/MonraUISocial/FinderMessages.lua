@@ -3,6 +3,7 @@
 local UI = MonraUI.UI
 local F, Art = UI.Finder, UI.FinderArt
 if not F then return end
+local T = UI.FinderText
 
 local KINDS = {
     ask = { setting = "finderAsk", title = "Asking to join",
@@ -23,7 +24,7 @@ end
 
 local function template(kind)
     local own = UI.DB()[KINDS[kind].setting]
-    return type(own) == "string" and own ~= "" and own or KINDS[kind].default
+    return type(own) == "string" and own ~= "" and own or T(KINDS[kind].default)
 end
 
 local function filled(text, dungeon, name, role)
@@ -107,10 +108,26 @@ end
 -- The page
 ---------------------------------------------------------------------------
 
-local page
+local page, words
+
+-- the languages that can be picked over the game's own (Chinese and Korean need their own client's letters: those
+-- come with the game's language alone)
+local LANGUAGES = { "enUS", "plPL", "deDE", "frFR", "esES", "itIT", "ptBR", "ruRU", "trTR" }
+local NAMES = { enUS = "English", plPL = "Polski", deDE = "Deutsch", frFR = "Fran\195\167ais", esES = "Espa\195\177ol",
+    itIT = "Italiano", ptBR = "Portugu\195\170s", ruRU = "\208\160\209\131\209\129\209\129\208\186\208\184\208\185",
+    trTR = "T\195\188rk\195\167e" }
+
+local function nextLanguage()
+    local db = UI.DB()
+    local at = 0
+    for i, code in ipairs(LANGUAGES) do
+        if code == db.finderLanguage then at = i end
+    end
+    db.finderLanguage = LANGUAGES[at + 1] -- past the last: the game's own again
+end
 
 local function preview(part)
-    part.preview:SetText(filled(part.box:GetText(), "Deadmines", "Thornwick", "Healer"))
+    part.preview:SetText(filled(part.box:GetText(), "Deadmines", "Thornwick", T("Healer")))
 end
 
 local function build(window)
@@ -126,18 +143,17 @@ local function build(window)
     solid:SetPoint("BOTTOMRIGHT", -8, 8)
     local canvas = Art.piece(page, "BACKGROUND", -7, "canvas.tga")
     canvas:SetAllPoints()
-    F.stroke(page, 28, 30, 240, "Your messages")
+    local title = F.stroke(page, 28, 30, 240, "")
     local hint = F.words(page, 11, Art.BODY, Art.MUTED)
     hint:SetPoint("TOPLEFT", 30, -54)
-    hint:SetText("{class}  {level}  {dungeon}  {role}  {name}  are filled in when the message is sent.")
+    hint:SetWidth(460)
 
     page.parts = {}
     for i, kind in ipairs({ "ask", "invite" }) do
         local top = 78 + (i - 1) * 136
         local head = F.words(page, 14, Art.HEADLINE, Art.GOLD)
         head:SetPoint("TOPLEFT", 30, -top)
-        head:SetText(KINDS[kind].title)
-        local part = { kind = kind }
+        local part = { kind = kind, head = head }
         part.box = F.editBox(page, 460, 48, Art.CREAM)
         part.box:SetPoint("TOPLEFT", 30, -top - 24)
         part.preview = F.words(page, 11, Art.BODY, F.PINK)
@@ -148,9 +164,16 @@ local function build(window)
         page.parts[i] = part
     end
 
+    local language = F.push(page, 160, 24, false, function()
+        nextLanguage()
+        words()
+        F.refresh()
+    end)
+    language:SetPoint("TOPRIGHT", -28, -24)
+
     local function load(defaults)
         for _, part in ipairs(page.parts) do
-            part.box:SetText(defaults and KINDS[part.kind].default or template(part.kind))
+            part.box:SetText(defaults and T(KINDS[part.kind].default) or template(part.kind))
             part.box:ClearFocus()
             preview(part)
         end
@@ -159,29 +182,41 @@ local function build(window)
         local db = UI.DB()
         for _, part in ipairs(page.parts) do
             local kind, text = KINDS[part.kind], F.fit(part.box:GetText())
-            db[kind.setting] = text ~= "" and text ~= kind.default and text or nil
+            db[kind.setting] = text ~= "" and text ~= T(kind.default) and text or nil
         end
         page:Hide()
-        window.side.key = nil -- (the message shown is written anew)
         F.refresh()
     end)
     save:SetPoint("BOTTOMRIGHT", -28, 22)
-    F.set(save, "Save", true)
+
     local cancel = F.push(page, 100, 30, false, function() page:Hide() end)
     cancel:SetPoint("RIGHT", save, "LEFT", -10, 0)
-    F.set(cancel, "Cancel", true)
+
     local reset = F.push(page, 100, 30, false, function() load(true) end)
     reset:SetPoint("BOTTOMLEFT", 28, 22)
-    F.set(reset, "Default", true)
-    page:SetScript("OnShow", function() load(false) end)
+    local open = F.push(window, 76, 22, false, function() page:SetShown(not page:IsShown()) end)
+    open:SetPoint("BOTTOMLEFT", window, "BOTTOMLEFT", 74, 14)
 
-    local open = F.push(window, 88, 22, false, function() page:SetShown(not page:IsShown()) end)
-    open:SetPoint("TOPLEFT", window, "TOPLEFT", 114, -674)
-    F.set(open, "Messages", true)
+    function words()
+        title:SetText(T("Your messages"))
+        hint:SetText(T("{class}  {level}  {dungeon}  {role}  {name}  are filled in when the message is sent."))
+        for _, part in ipairs(page.parts) do part.head:SetText(T(KINDS[part.kind].title)) end
+        local code = UI.DB().finderLanguage
+        F.set(language, T("Language") .. ": " .. (code and NAMES[code] or "Auto"), true)
+        F.set(save, T("Save"), true)
+        F.set(cancel, T("Cancel"), true)
+        F.set(reset, T("Default"), true)
+        F.set(open, T("Messages"), true)
+    end
+    page:SetScript("OnShow", function()
+        words()
+        load(false)
+    end)
+    words()
 end
 
 local function show()
     if page then page:Hide() end
 end
 
-table.insert(F.parts, { build = build, show = show })
+table.insert(F.parts, { build = build, show = show, refresh = function() words() end })

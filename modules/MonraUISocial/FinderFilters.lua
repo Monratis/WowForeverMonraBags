@@ -5,6 +5,7 @@
 local UI = MonraUI.UI
 local F, Art = UI.Finder, UI.FinderArt
 if not F then return end
+local T = UI.FinderText
 
 local CLASSES = { "WARRIOR", "PALADIN", "HUNTER", "ROGUE", "PRIEST", "SHAMAN", "MAGE", "WARLOCK", "DRUID" }
 local FULL = { TANK = 1, HEALER = 1, DAMAGER = 3 } -- in a group of five
@@ -29,7 +30,8 @@ local function banCount()
 end
 
 local roles, classes = {}, {}
-local window, tally, roleButtons, classButtons, marks, clear
+local window, block, tally, roleButtons, classButtons, marks, clear, head, fold
+local table_ = {} -- the table of classes: folded away until asked for
 
 local function match(listing)
     if next(roles) then
@@ -87,18 +89,18 @@ local function cell(width, height, tip)
 end
 
 local function roleTip(self)
-    return self.word, F.leading and F.leading() and "Click: only players offering this role."
-        or "Click: only groups that need this role."
+    return T(self.word), F.leading and F.leading() and T("Click: only players offering this role.")
+        or T("Click: only groups that need this role.")
 end
 
 local function classTip(self)
-    return className(self.class), "Click: show only this class. Click again for all."
+    return className(self.class), T("Click: show only this class. Click again for all.")
 end
 
 local function markTip(self)
-    local title = className(self.class) .. " as " .. self.word:lower()
-    if F.banned(self.class, self.role) then return title, "Left out. Click to allow again." end
-    return title, "Allowed. Click to leave out: such players are not listed or suggested for this role."
+    local title = T("%s as %s"):format(className(self.class), T(self.word):lower())
+    if F.banned(self.class, self.role) then return title, T("Left out. Click to allow again.") end
+    return title, T("Allowed. Click to leave out: such players are not listed or suggested for this role.")
 end
 
 local function leaveOut(self)
@@ -111,11 +113,14 @@ end
 
 -- the columns' middles and the first row's, from the window's top left corner
 local COLUMNS = { 116, 152, 188 }
-local FIRST, STEP = 482, 21
+local FIRST, STEP = 510, 19
 
+-- the whole block stands on a sheet of its own, so that it can move up under a short list of places
 local function build(parent)
-    window = parent
-    F.stroke(window, 24, 426, 176, "Roles and classes")
+    block = CreateFrame("Frame", nil, parent)
+    block:SetAllPoints()
+    window = block
+    head = F.stroke(window, 24, 426, 176, "")
     tally = F.words(window, 10, Art.BODY, Art.GOLD)
     tally:SetPoint("LEFT", window, "TOPLEFT", 26, -454)
     roleButtons, classButtons, marks = {}, {}, {}
@@ -136,6 +141,7 @@ local function build(parent)
             local band = Art.piece(window, "BACKGROUND", -6, "stroke.tga", 0.8, 0.7, 0.5, 0.09)
             band:SetPoint("LEFT", window, "TOPLEFT", 6, y)
             band:SetSize(204, STEP)
+            table_[#table_ + 1] = band
         end
         local name = cell(76, STEP, classTip)
         name:SetPoint("LEFT", window, "TOPLEFT", 20, y)
@@ -149,6 +155,7 @@ local function build(parent)
         name.class = class
         name:SetScript("OnClick", function(self) toggle(classes, self.class) end)
         classButtons[row] = name
+        table_[#table_ + 1] = name
         for i, info in ipairs(F.ROLES) do
             if F.CAN[class][info[1]] then
                 local b = cell(32, STEP, markTip)
@@ -163,18 +170,28 @@ local function build(parent)
                 b.class, b.role, b.word = class, info[1], info[4]
                 b:SetScript("OnClick", leaveOut)
                 marks[#marks + 1] = b
+                table_[#table_ + 1] = b
             end
         end
     end
-    clear = F.push(window, 88, 22, false, function()
+    fold = F.push(window, 176, 22, false, function()
+        local db = UI.DB()
+        db.finderClasses = not db.finderClasses or nil
+        F.refresh()
+    end)
+    fold:SetPoint("TOPLEFT", window, "TOPLEFT", 22, -473)
+    clear = F.push(parent, 52, 22, false, function()
         wipe(roles)
         wipe(classes)
         F.regather()
     end)
-    clear:SetPoint("TOPLEFT", window, "TOPLEFT", 22, -674)
+    clear:SetPoint("BOTTOMLEFT", parent, "BOTTOMLEFT", 18, 14)
 end
 
 local function refresh()
+    block:ClearAllPoints()
+    block:SetPoint("TOPLEFT", F.window(), "TOPLEFT", 0, math.max(0, 388 - (F.placesBottom or 388)))
+    block:SetSize(F.width, F.height)
     for _, b in ipairs(roleButtons) do
         -- none picked: all three stand bright; some picked: the others step back
         local on = not next(roles) or roles[b.key]
@@ -191,9 +208,15 @@ local function refresh()
         b.icon:SetAlpha(out and 0.35 or 0.85)
         b.cross:SetShown(out)
     end
+    -- folded, the places get the room
+    local open = UI.DB().finderClasses and true or false
+    for _, part in ipairs(table_) do part:SetShown(open) end
+
+    F.set(fold, open and T("Hide classes") or T("Show classes"), true)
     local n = banCount()
-    tally:SetText(n > 0 and (n .. " left out") or "")
-    F.set(clear, "Clear", filtered())
+    tally:SetText(n > 0 and T("%d left out"):format(n) or "")
+    head:SetText(T("Roles and classes"))
+    F.set(clear, T("Clear"), filtered())
 end
 
 table.insert(F.parts, { match = match, build = build, refresh = refresh })

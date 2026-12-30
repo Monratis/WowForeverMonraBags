@@ -79,7 +79,10 @@ local white = { 1, 1, 1 }
 env.MonraUI = { UI = {
     Secret = function() return false end,
     Try = function(fn, ...) fn(...) return true end,
-    Module = function(_, fn) module = fn end,
+    Module = function(_, fn)
+        local first = module
+        module = first and function() first() fn() end or fn
+    end,
     Kit = { Keys = function(list) keys = list end, Cover = function() return cover end },
     Skin = { When = function(_, fn) skins[#skins + 1] = fn end },
     DB = function() return saved end,
@@ -98,7 +101,8 @@ UI.OpenGroup = { listeners = {}, Rows = function() return rows end, IsOn = funct
     AskAll = function() end, Theirs = function() return false end, SetOn = function() end, Shares = function() return true end, SetShare = function() end, Probe = function() probed = probed + 1 end,
     Start = function() end }
 
-for _, file in ipairs({ "FinderZones", "Finder", "FinderFilters", "FinderMessages", "FinderLead" }) do
+for _, file in ipairs({ "FinderZones", "FinderLocale", "FinderWords", "Finder", "FinderFilters", "FinderMessages", "FinderLead", "FinderPost", "FinderList", "FinderTools",
+    "FinderTalk", "FinderFrame", "RaidPlanner" }) do
     sim.load("modules/MonraUISocial/" .. file .. ".lua", env)
 end
 
@@ -142,8 +146,12 @@ assert(not keys[1][4](), "with a gamepad the key stays the game's")
 cover.scripts.OnEvent(cover)
 assert(not cover.shown, "and so does the button")
 window.shown = true
-theirsHidden()
+theirsHidden({ IsShown = function() return true end })
 assert(not window.shown, "their window opens: ours steps aside")
+-- with a pad theirs is hidden again before its own hooks run, and ours has just opened in its place
+window.shown = true
+theirsHidden({ IsShown = function() return false end })
+assert(window.shown, "their window swapped away: ours stays")
 
 -- only the roles my class can take, and only the places of my level
 env.UnitClass = function() return "Hunter", "HUNTER" end
@@ -184,53 +192,66 @@ local leader = row.listing.name
 row.go.scripts.OnClick(row.go)
 assert(UI.Finder.answersMe(leader), "the request to join waits for its answer")
 local listener
-for _, w in ipairs(made) do if w.events.CHAT_MSG_WHISPER then listener = w end end
+for _, w in ipairs(made) do if w.events.CHAT_MSG_SYSTEM then listener = w end end -- (the leader panel's, not the talks')
 local function written(text)
     for _, w in ipairs(made) do if w.words == text then return true end end
     return false
 end
+-- the list of who wants in: one row each
+local function entry(name)
+    UI.Finder.refresh()
+    for _, r in ipairs(UI.Finder.applicantRows) do
+        if r:IsShown() and r.who and r.who.name == name then return r end
+    end
+end
 listener.scripts.OnEvent(listener, "CHAT_MSG_WHISPER", "sorry, full", leader)
-assert(not written("sorry, full"), "a refusal is not listed as somebody who wants in")
+assert(not entry(leader), "a refusal is not listed as somebody who wants in")
 listener.scripts.OnEvent(listener, "CHAT_MSG_WHISPER", "inv dps", "Newcomer")
-assert(written("inv dps") and written("Newcomer"), "somebody else who writes is listed")
+assert(entry("Newcomer") and entry("Newcomer").who.said == "inv dps", "somebody else who asks is listed")
 UI.Finder.invite("Newcomer", "Damage")
 listener.scripts.OnEvent(listener, "CHAT_MSG_WHISPER", "no thanks", "Newcomer")
-UI.Finder.refresh()
-local suggested = 0
-for _, w in ipairs(made) do if w.words == "Newcomer" then suggested = suggested + 1 end end
-assert(suggested == 1, "an invited player who answers is listed, not suggested again, got " .. suggested)
--- only somebody who wants in is suggested: chat and a refusal are read, not acted on
-local function count(text)
-    local n = 0
-    for _, w in ipairs(made) do if w.words == text then n = n + 1 end end
-    return n
-end
+assert(not entry("Newcomer"), "who turns it down leaves the list")
 listener.scripts.OnEvent(listener, "CHAT_MSG_WHISPER", "did you watch the game?", "Chatter")
-assert(not written("Invite next: damage") or count("Chatter") == 1, "chat is listed but not suggested")
+assert(not entry("Chatter"), "chat is not somebody who wants in")
 listener.scripts.OnEvent(listener, "CHAT_MSG_WHISPER", "lvl 21 heal, inv pls", "Healbot")
-UI.Finder.refresh()
-assert(count("Healbot") == 2, "who asks for a place is listed and suggested next, got " .. count("Healbot"))
-assert(written("lvl 21, 0 m"), "the level they gave stands under the name")
+local healbot = entry("Healbot")
+assert(healbot and healbot.who.role and healbot.who.level == 21, "who asks for a place is listed with role and level")
+assert(written("? min"), "a player the game tells no zone of is not guessed at")
 listener.scripts.OnEvent(listener, "CHAT_MSG_WHISPER", "nvm", "Healbot")
+assert(not entry("Healbot"), "who turns it down is no longer listed")
+-- the classes wanted stand at the top, then the higher level; a class the group has is dimmed
+listener.scripts.OnEvent(listener, "CHAT_MSG_WHISPER", "lvl 25 dps inv", "Highone")
+listener.scripts.OnEvent(listener, "CHAT_MSG_WHISPER", "lvl 30 dps inv", "Higher")
+local function at(name) for i, r in ipairs(UI.Finder.applicantRows) do
+    if r:IsShown() and r.who and r.who.name == name then return i end end end
 UI.Finder.refresh()
-assert(count("Healbot") == 1 and written("said no, 0 m"), "who turns it down is no longer suggested")
+assert(at("Higher") < at("Highone"), "the higher level stands first")
+entry("Highone").who.class = nil -- (a whisper in this test carries no class)
+assert(#UI.Finder.wantButtons == 9, "a button for every class")
+UI.Finder.wantButtons[6].scripts.OnClick(UI.Finder.wantButtons[6])
+assert(UI.DB().finderWant.SHAMAN, "a wanted class is remembered")
+UI.Finder.wantButtons[6].scripts.OnClick(UI.Finder.wantButtons[6])
+-- the window with the whole list: every player a row, the invite beside them
+UI.Finder.openList(function() return "Wants to join", { { name = "Listed", level = 9, label = "Invite", on = true,
+    click = function() end } } end)
+assert(UI.Finder.listWindow and UI.Finder.listWindow.rows[1].who.name == "Listed", "the whole list opens")
+UI.Finder.listWindow:Hide()
 -- every language of the game is read, whatever the client's own
 local function alone(name, text)
     listener.scripts.OnEvent(listener, "GROUP_LEFT")
     listener.scripts.OnEvent(listener, "CHAT_MSG_WHISPER", text, name)
-    UI.Finder.refresh()
 end
 local joins = { "Lad mich ein, Stufe 20", "une place pour un soigneur ?", "¿me invitáis? sanador", "mi inviti? curatore",
     "me convida pra vaga", "ИНВ, ХИЛ 22", "возьмите танком", "组我", "求組 坦", "초대해주세요", "힐 가능", "dawaj, leczę" }
 for i, text in ipairs(joins) do
     alone("Joiner" .. i, text)
-    assert(count("Joiner" .. i) == 2, "asks for a place, so is suggested: " .. text)
+    assert(entry("Joiner" .. i), "asks for a place, so is listed: " .. text)
 end
 local noes = { "Nein danke", "non merci", "no gracias", "no grazie", "não obrigado", "Не надо", "不用了", "괜찮아요",
     "nie dzięki", "Désolé, complet" }
 for i, text in ipairs(noes) do
     alone("Refuser" .. i, text)
-    assert(written("said no, 0 m") and count("Refuser" .. i) == 1, "turns it down: " .. text)
+    assert(not entry("Refuser" .. i), "turns it down: " .. text)
 end
 
 -- the game's small window: asking to join waits for an answer, offering a lone player a group invites and does not
