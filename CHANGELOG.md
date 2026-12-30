@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.1.129
+
+- The Smart buff reminder now starts just right of the middle, clear of the controller crosshair and your character.
+
 ## 0.2.1.128
 
 - The Smart buff reminder starts in the middle of the screen; where you moved it in Edit UI, it stays.

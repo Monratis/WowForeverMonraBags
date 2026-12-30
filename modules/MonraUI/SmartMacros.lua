@@ -170,7 +170,7 @@ local function buttons()
     reminder.text = reminder:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
     reminder.text:SetPoint("TOP", reminder, "BOTTOM", 0, -2)
     reminder:Hide()
-    UI.Movable(reminder, "smartbuff", "Smart buff reminder", 0, 0)
+    UI.Movable(reminder, "smartbuff", "Smart buff reminder", 96, 0) -- (beside the middle: the crosshair and the character are there)
     return true
 end
 
