@@ -60,6 +60,23 @@ end
 UI.PadSettings(function(api, page, layout)
     local C = UI.HubControls(api, page)
     local function header(title) layout:AddInitializer(api.CreateSettingsListSectionHeaderInitializer(title)) end
+    header("Buttons and layers")
+
+    layout:AddInitializer(api.CreateSettingsButtonInitializer("All controller bindings", "Open", function()
+        if MonraHub and MonraHub.frame then MonraHub.frame:Hide() end
+        UI.PadBinds.Show()
+    end, "Every button on every layer on one screen (/mui binds).", true))
+
+    for _, side in ipairs({ { "L", "LB" }, { "R", "RB" } }) do
+        C.check("pad_layer_" .. side[1], side[2] .. " held is a layer of its own",
+            function() return UI.PadLayers.On(side[1]) end,
+            function(on)
+                if not UI.PadLayers.SetOn(side[1], on) then UI.Say("Not in combat.") end
+            end,
+            "The D-pad and X/Y/B/A do what you put there while " .. side[2] .. " is held, in a fight too. "
+                .. side[2] .. " then no longer targets.")
+    end
+
     header("Wheel and face buttons")
 
     if UI.QuickWheel then
@@ -93,10 +110,15 @@ UI.PadSettings(function(api, page, layout)
         local actions = P.ChoiceList()
         header("Back paddles")
 
-        C.check("view_map", "View / Back button opens World Map",
+        C.check("view_map", "A button opens the World Map",
             function() return P.ViewMap() end,
             function(on) P.SetViewMap(on) end,
-            "Binds PADBACK to TOGGLEWORLDMAP (same as M, no taint). Yields to invites, popups, combat, bags, loot rolls and Edit Mode.")
+            "The same as M. Yields to invites, popups, combat, bags, loot rolls and Edit Mode.")
+        C.choice("map_button", "World Map button", P.MAP_BUTTONS, P.MapButton,
+            function(value) P.SetShortcut("mapButton", value) end, "View as shipped.")
+        C.choice("tools_combo", "Party tools", P.TOOL_COMBOS, P.ToolsChoice,
+            function(value) P.SetShortcut("toolsCombo", value) end,
+            "In a group, out of combat: hold the trigger and press the button. In a fight View opens them, as the game has it.")
 
         if api.CreatePreviewInitializer then
             layout:AddInitializer(api.CreatePreviewInitializer("Current paddle assignments", function(frame)

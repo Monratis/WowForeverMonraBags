@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- Nameplates: enemy plates that are switched off come on for a fight and go off after it (on by default, a switch on the Nameplates page).
+- Controller: LB, RB and LB + RB can be layers of their own (spells, items, macros and game actions on the D-pad and X / Y / B / A), in a fight too. Off until turned on; a shoulder that is a layer no longer targets.
+- Controller: one screen for every button on every layer, with lists of spells, items, macros and actions (/mui binds).
+- Controller: in a group View still opens the world map; the party tools are LT + View. Both buttons can be changed in the controller settings.
+- Group tools: the closed drawer's arrow is a slim painted tab instead of the game's framed block.
+- Gamepad bar: ready layouts (cross, halves apart, one row, cross hotbar), round or square buttons, and every button moved and sized by mouse or controller.
+
 ## 0.2.1.121
 
 - Controller: in the spell assigning window a bare B assigns the spell like X, Y and A; View closes the window.

@@ -20,6 +20,8 @@ Shell.lua
 Kit.lua
 PadAssign.lua
 PadArrange.lua
+PadLayers.lua
+PadBinds.lua
 Shopping.lua
 CraftCooldownData.lua
 CraftCooldowns.lua

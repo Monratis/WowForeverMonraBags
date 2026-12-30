@@ -184,18 +184,37 @@ local function markerTab(tab)
     end
 end
 
-local function arrow(b)
-    local picture = b and b.GetNormalTexture and b:GetNormalTexture()
-    if not picture then return end
-    picture:SetDesaturated(true)
-    picture:SetVertexColor(unpack(GOLD))
+-- The arrow is drawn by us, a gold chevron: the game's own picture is a framed block of its old art.
+local function arrow(b, way)
+    if not (b and b.GetNormalTexture) then return end
+    for _, get in ipairs({ "GetNormalTexture", "GetPushedTexture", "GetDisabledTexture" }) do
+        local picture = b[get] and b[get](b)
+        if picture then picture:SetAlpha(0) end
+    end
+    if made[b] then return end
+    local dots = {}
+    for step = -4, 4 do
+        local dot = b:CreateTexture(nil, "OVERLAY")
+        dot:SetSize(3, 3)
+        dot:SetPoint("CENTER", way * (4 - math.abs(step) * 2), step * 2)
+        dots[#dots + 1] = dot
+    end
+    made[b] = dots
+    local function light(alpha)
+        for _, dot in ipairs(dots) do dot:SetColorTexture(GOLD[1], GOLD[2], GOLD[3], alpha) end
+    end
+    light(0.85)
+    b:HookScript("OnEnter", function() light(1) end)
+    b:HookScript("OnLeave", function() light(0.85) end)
 end
 
 local function dress(f)
     if not f or (f.IsForbidden and f:IsForbidden()) then return end
     local art = made[f]
     if not art then
-        art = { bg = f:CreateTexture(nil, "BACKGROUND", nil, -8), tab = f:CreateTexture(nil, "BACKGROUND", nil, -7) }
+        art = { bg = f:CreateTexture(nil, "BACKGROUND", nil, -8), tab = f:CreateTexture(nil, "BACKGROUND", nil, -7),
+            edge = f:CreateTexture(nil, "BACKGROUND", nil, -6) }
+        art.edge:SetColorTexture(GOLD[1], GOLD[2], GOLD[3], 0.7)
         art.bg:SetTexture(MEDIA .. "canvas.tga")
         art.bg:SetAllPoints()
         art.tab:SetColorTexture(0.045, 0.043, 0.048, 0.95)
@@ -212,8 +231,29 @@ local function dress(f)
         art.tab:SetPoint("TOPLEFT", forward, -3, 4)
         art.tab:SetPoint("BOTTOMRIGHT", forward, 3, -4)
     end
-    arrow(forward)
-    arrow(f.toggleButtonBack)
+    art.edge:SetShown(art.tab:IsShown())
+    if forward then
+        art.edge:ClearAllPoints()
+        art.edge:SetPoint("TOPRIGHT", art.tab)
+        art.edge:SetPoint("BOTTOMRIGHT", art.tab)
+        art.edge:SetWidth(2)
+    end
+    arrow(forward, 1)
+    arrow(f.toggleButtonBack, -1)
+    -- the game shows the View picture there; with the map on View the trigger goes with it
+    local icon, G = f.GamepadInputIcon, MonraGamepad
+    local trigger, button
+    if icon and G and G.IsGamepadStyle() and UI.Paddles then trigger, button = UI.Paddles.ToolsCombo() end
+    local combo = button == "PADBACK"
+    if icon and combo and not art.trigger then
+        -- on the icon's own frame, so it comes and goes with it
+        art.trigger = icon:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+        art.trigger:SetPoint("RIGHT", icon, "LEFT", -1, 0)
+    end
+    if art.trigger then
+        art.trigger:SetShown(combo and true or false)
+        if combo then art.trigger:SetText(G.ButtonGlyph(trigger, 24) .. " +") end
+    end
     strip(f, 0) -- the dividers lie on the drawer itself
     local display = f.displayFrame
     if display then

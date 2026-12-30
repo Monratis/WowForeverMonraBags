@@ -208,7 +208,11 @@ function Assign.BareIsOwn(id)
 end
 
 function Assign.BareIcon(id)
-    local entry = Assign.GetBare(id)
+    return Assign.EntryIcon(Assign.GetBare(id))
+end
+
+-- The picture of a spell, item or macro as it is now.
+function Assign.EntryIcon(entry)
     if not entry then return nil end
     if entry.kind == "spell" then
         return (C_Spell and C_Spell.GetSpellTexture and C_Spell.GetSpellTexture(entry.id))
@@ -362,7 +366,7 @@ function Assign.Available()
     return C_GamepadUI ~= nil and C_GamepadUI.GetFirstGamepadActionStorageSlotIndex ~= nil
 end
 
-local function currentPage()
+function Assign.CurrentPage()
     local unit = GamepadMainActionBarFrame and GamepadMainActionBarFrame.PageUnit
     local tracker = unit and unit.PageTracker
     local page = tracker and tracker.currentPage or 1
@@ -702,7 +706,7 @@ end
 local function open(name, pickUp, icon, owner, peek)
     if not panel then build() end
     if not (panel:IsShown() and panel.name == name and panel.peek == peek) then
-        panel.page, panel.placed = currentPage(), nil
+        panel.page, panel.placed = Assign.CurrentPage(), nil
     end
     panel:SetParent(owner)
     panel:SetFrameStrata("FULLSCREEN_DIALOG")

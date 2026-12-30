@@ -303,7 +303,27 @@ do
     _G.CompactRaidFrameManager = { IsShown = function() return raidShown end }
     mapEvent(mapOwner, "GROUP_ROSTER_UPDATE")
     if _G.C_Timer and _G.C_Timer.After then P.Apply() end
-    check(overrides[mapOwner]["PADBACK"] == nil, "PADBACK left to the raid manager in a group")
+    check(overrides[mapOwner]["PADBACK"] == "TOGGLEWORLDMAP", "View stays the map in a group")
+    local oldPad, held = _G.C_GamePad, { false, false, false }
+    _G.C_GamePad = { ButtonBindingToIndex = function() return 1 end,
+        GetDeviceMappedState = function() return { buttons = held } end }
+    held[2] = true
+    P.Apply()
+    check(overrides[mapOwner]["PADBACK"] == "CLICK:CompactRaidFrameManagerToggleButtonForward", "LT + View is the party tools")
+    held[2] = false
+    P.Apply()
+    check(overrides[mapOwner]["PADBACK"] == "TOGGLEWORLDMAP", "the map again with LT let go")
+    P.SetShortcut("mapButton", "PADRSTICK")
+    check(overrides[mapOwner]["PADRSTICK"] == "TOGGLEWORLDMAP" and overrides[mapOwner]["PADBACK"] == nil,
+        "the map follows the player's button")
+    P.SetShortcut("mapButton", nil)
+    P.SetShortcut("toolsCombo", "off")
+    held[2] = true
+    P.Apply()
+    check(overrides[mapOwner]["PADBACK"] == "TOGGLEWORLDMAP", "tools switched off: no combo")
+    held[2] = false
+    P.SetShortcut("toolsCombo", nil)
+    _G.C_GamePad = oldPad
     raidShown = false
     P.Apply()
     check(overrides[mapOwner]["PADBACK"] == "TOGGLEWORLDMAP", "PADBACK back after leaving the group")

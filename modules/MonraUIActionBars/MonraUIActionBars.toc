@@ -12,6 +12,7 @@
 
 Flyout.lua
 Bars.lua
+PadLayout.lua
 PadCross.lua
 PadCopy.lua
 Advice.lua

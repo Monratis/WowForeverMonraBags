@@ -12,6 +12,7 @@ local DEFAULTS = {
     cast = true, castTarget = true, debuffs = true, buffs = true, aura = 22, quest = true, combo = true, marker = true,
     mobTarget = false, execute = 0, questColour = true, threatText = true, highlight = true, fade = 0.65, class = true,
     aggroColour = { 1, 0.02, 0.02 }, friends = "name", focus = true, mouseover = true, absorb = true, cc = true, dispel = true, interrupter = true,
+    combatShow = true,
 }
 
 -- asked many times for every event of every plate: the defaults are filled in once for each table
@@ -973,6 +974,22 @@ local function flushQuest()
     end
 end
 
+-- Enemy plates switched off (V) come on for a fight and go off again after it. The game still takes the change
+-- when a fight is only starting; what we switched on is remembered, so a reload in between gives it back too.
+local ENEMIES = "nameplateShowEnemies"
+function Plates.ShowForFight(fighting)
+    local db = UI.DB()
+    if fighting then
+        if Plates.Settings().combatShow and GetCVar(ENEMIES) == "0" then
+            db.platesWereOff = true
+            SetCVar(ENEMIES, "1")
+        end
+    elseif db.platesWereOff and not InCombatLockdown() then
+        db.platesWereOff = nil
+        SetCVar(ENEMIES, "0")
+    end
+end
+
 local function onEvent(_, event, unit)
     if event == "NAME_PLATE_UNIT_ADDED" then
         Plates.Added(unit)
@@ -1003,6 +1020,9 @@ local function onEvent(_, event, unit)
         roleNow = findRole()
         if was ~= roleNow then staleAll("colour") end
     else
+        if event == "PLAYER_REGEN_DISABLED" or event == "PLAYER_REGEN_ENABLED" then
+            Plates.ShowForFight(event == "PLAYER_REGEN_DISABLED")
+        end
         -- a fight starting or ending, a new group, a new form: threat colours may change
         roleNow = nil
         findTanks()
@@ -1038,6 +1058,7 @@ function Plates.Build()
     end
     findTanks()
     Plates.Apply()
+    Plates.ShowForFight(false)
     C_Timer.After(0, prepare)
 end
 

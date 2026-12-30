@@ -125,6 +125,9 @@ local function build(api, parent)
     end
     both("EFFECTS", "Effects on enemies", "Your debuffs, crowd control and the buffs an enemy has.",
         { "debuffs", "cc", "buffs", "dispel" })
+    both("COMBAT", "Enemy plates on in combat",
+        "With enemy nameplates switched off, a fight switches them on and its end switches them off again.",
+        { "combatShow" })
     both("CASTS", "Casts", "The cast bar, who it is aimed at and who interrupted it.",
         { "cast", "castTarget", "interrupter" })
     both("QUESTS", "Quest progress", "The count on a quest mob's bar, and its colour.", { "quest", "questColour" })
