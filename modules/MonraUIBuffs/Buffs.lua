@@ -11,7 +11,8 @@ local MANA = { MAGE = true, PRIEST = true, WARLOCK = true, DRUID = true, SHAMAN 
 -- by class: the spell (rank 1 id, the name comes in the client's language) and the others that give the same;
 -- `self`: on the player only; `off`: not offered until switched on; `tank`: a tank gets it unless switched off
 local BUFFS = {
-    PRIEST = { { key = "fortitude", id = 1243, also = { 21562 } }, { key = "spirit", id = 14752, also = { 27681 } },
+    PRIEST = { { key = "fortitude", id = 1243, also = { 21562 } },
+        { key = "spirit", id = 14752, classes = MANA, also = { 27681 } },
         { key = "shadow", id = 976, also = { 27683 } }, { key = "innerfire", id = 588, self = true } },
     DRUID = { { key = "wild", id = 1126, also = { 21849 } }, { key = "thorns", id = 467, off = true, tank = true } },
     MAGE = { { key = "intellect", id = 1459, classes = MANA, also = { 23028 } },
@@ -160,9 +161,12 @@ local function hasIn(set, names)
     return false
 end
 
-local function canCast(spell, unit)
-    local usable = C_Spell.IsSpellUsable(spell)
-    if UI.Secret(usable) or not usable then return false end
+-- `anyway`: whether the spell can be cast as we stand is not asked (a shifted druid leaves the form first)
+local function canCast(spell, unit, anyway)
+    if not anyway then
+        local usable = C_Spell.IsSpellUsable(spell)
+        if UI.Secret(usable) or not usable then return false end
+    end
     if C_Spell.IsSpellInRange then
         local reach = C_Spell.IsSpellInRange(spell, unit)
         if not UI.Secret(reach) and reach == false then return false end
@@ -271,8 +275,21 @@ local function offeredTo(buff, unit, me)
     return wanted(buff)
 end
 
--- the buff for the left click, and every missing one when there are several
-function Buffs.Missing(unit, known)
+-- for the smart macro: the class's buffs by name, the most wanted first; which of them are a tank's; who tanks
+function Buffs.Order()
+    local order = {}
+    for _, buff in ipairs((mine())) do
+        local name = not buff.any and spellName(buff.id)
+        if name then order[#order + 1] = { name = name, tank = buff.tank } end
+    end
+    return order
+end
+Buffs.IsTank = isTank
+
+-- the buff for the left click, and every missing one when there are several. opts, for the smart macro: `anyway` as
+-- for canCast, `renew` lists what is already on the unit too.
+function Buffs.Missing(unit, known, opts)
+    local anyway, renew = opts and opts.anyway, opts and opts.renew
     if not unit or not safeBool(UnitExists(unit)) or safeBool(UnitIsDeadOrGhost(unit))
         or not safeBool(UnitIsConnected(unit)) or not safeBool(UnitCanAssist("player", unit)) then
         return
@@ -286,12 +303,12 @@ function Buffs.Missing(unit, known)
     if not helpful then return end
     local list = {}
     local function add(name)
-        if name and known[name] and #list < 4 and canCast(name, unit) then list[#list + 1] = name end
+        if name and known[name] and #list < 4 and canCast(name, unit, anyway) then list[#list + 1] = name end
     end
     for _, buff in ipairs(buffs) do
         if offeredTo(buff, unit, me) and (not buff.self or me) and (not buff.classes or (theirs and buff.classes[theirs])) then
             if buff.any then
-                if hasIn(helpful, cachedNames(buff)) == false then
+                if renew or hasIn(helpful, cachedNames(buff)) == false then
                     for _, ids in ipairs(buff.any) do
                         for _, id in ipairs(ids) do
                             local name = spellName(id)
@@ -299,7 +316,7 @@ function Buffs.Missing(unit, known)
                         end
                     end
                 end
-            elseif hasIn(helpful, cachedNames(buff)) == false then
+            elseif renew or hasIn(helpful, cachedNames(buff)) == false then
                 add(spellName(buff.id))
             end
         end
@@ -702,7 +719,7 @@ local HOLD = { { "off", "Off" }, { "PADLTRIGGER", "Left trigger" }, { "PADRTRIGG
     { "PADRSHOULDER", "Right bumper" } }
 
 UI.HubPage(function(api, parent)
-    local page = api.Settings.RegisterVerticalLayoutSubcategory(parent, "Buffs")
+    local page, layout = api.Settings.RegisterVerticalLayoutSubcategory(parent, "Buffs")
     local C = UI.HubControls(api, page)
     local function offer(entry, label)
         C.check("buff_" .. entry.key, label,
@@ -738,6 +755,15 @@ UI.HubPage(function(api, parent)
     if select(2, mine()) == "PALADIN" then
         for _, entry in ipairs(BLESSINGS) do offer(entry, spellName(entry.id) or entry.key) end
     end
+    if not UI.SmartMacros then return end
+    C.check("smart_reminder", "Show the Smart buff reminder",
+        function() return UI.DB().smartReminder ~= false end,
+        function(on)
+            UI.DB().smartReminder = on
+            UI.SmartMacros.Refresh()
+        end, "An icon while somebody lacks a buff: click it to cast.")
+    layout:AddInitializer(api.CreateSettingsButtonInitializer("Smart buff key", "Set a key",
+        function() UI.SmartMacros.AskKey() end))
 end)
 
 UI.PadSettings(function(api, page, layout)

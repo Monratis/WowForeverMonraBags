@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.2.1.127
+
+- Controller: out of a fight, hold RB and press RT to cast Smart buff. In a fight RT is the game's as before. While
+  somebody lacks a buff, its icon with "RB + RT" is on screen (movable in Edit UI); a click on it casts, with mouse
+  and keyboard too.
+- Buffs settings: a switch for that reminder and an optional key for Smart buff.
+- Smart buff: the main buff reaches everyone before the next one is started; Thorns are not spent on you while somebody
+  else tanks, Divine Spirit goes to mana users only; only a friendly target picked by hand gets a buff renewed; a druid
+  in a form leaves it first (out of a fight and stealth).
+- Controller: a spell on A / B / X / Y no longer takes over LT, RT and LT + RT with that button: with a trigger held
+  the press casts what is in that layer's slot again (of the page the bar showed when the fight began).
+- Healer frames: in a party the tank has their own frame only, and the party column closes the gap.
+
 ## 0.2.1.126
 
 - Controller: two ready actions on the binding screen, first in the Macros list: "Smart buff" and "Use quest item".

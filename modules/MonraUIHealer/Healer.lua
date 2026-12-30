@@ -338,9 +338,25 @@ function Healer.Names()
     return names
 end
 
+-- a tank has their own frame, so the party column leaves them out and closes the gap
 local function placeTanks()
-    local tanks = Healer.Tanks()
-    for i, f in ipairs(tankButtons) do f:SetAttribute("unit", tanks[i]) end
+    local tanks, shown = Healer.Tanks(), {}
+    for i, f in ipairs(tankButtons) do
+        f:SetAttribute("unit", tanks[i])
+        if tanks[i] then shown[tanks[i]] = true end
+    end
+    local row = 0
+    for _, f in ipairs(UI.GroupButtons.party) do
+        if shown[f:GetAttribute("unit")] then
+            UnregisterUnitWatch(f)
+            f:Hide()
+        else
+            f:ClearAllPoints()
+            f:SetPoint("TOP", 0, -row * (f:GetHeight() + 3))
+            RegisterUnitWatch(f)
+            row = row + 1
+        end
+    end
 end
 
 ---------------------------------------------------------------------------

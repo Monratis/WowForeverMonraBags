@@ -337,7 +337,7 @@ files["modules"] = {
         "PickupInventoryItem", "PickupItem", "PickupMacro", "PickupPetAction", "PickupSpell", "PlaceAction",
         "PlayerSpellsFrame", "PlayerSpellsUtil", "PrivateFriendsListAPI", "ProfessionsFrame", "PutItemInBackpack",
         "PutItemInBag", "QuestFrame", "QuestTrackerProAPI", "QuestWatchFrame", "REQUEST_ROLL", "RETURN_TO_GAME",
-        "RegisterStateDriver", "RegisterUnitWatch", "RequestInspectHonorData", "RequestRaidInfo", "ResetInstances",
+        "RegisterStateDriver", "RegisterUnitWatch", "UnregisterUnitWatch", "RequestInspectHonorData", "RequestRaidInfo", "ResetInstances",
         "ReturnInboxItem", "SLASH_CAST1", "SLASH_EQUIP1", "SLASH_USE1", "STAT_CATEGORY_RESISTANCE",
         "SecureHandlerExecute", "SecureHandlerSetFrameRef", "SecureHandlerWrapScript", "SendMailMoney",
         "SendMailNameEditBox", "SendMailSendMoneyButton", "SendMailSubjectEditBox", "SetCVar",

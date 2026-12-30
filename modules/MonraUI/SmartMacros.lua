@@ -29,17 +29,55 @@ local function inTurn()
     return units
 end
 
+-- A druid in a form that cannot cast it leaves the form with the same press: out of a fight and of stealth only, as
+-- the lines stand unchanged through a fight.
+local function cast(unit, spell)
+    local when = unit == "player" and "@player" or ("@" .. unit .. ",help,nodead")
+    local out = "#showtooltip\n"
+    local _, class = UnitClass("player")
+    local usable = C_Spell.IsSpellUsable(spell)
+    if class == "DRUID" and GetShapeshiftForm() > 0 and not UI.Secret(usable) and not usable then
+        out = out .. "/cancelform [nocombat,nostealth]\n"
+    end
+    return out .. "/cast [" .. when .. "] " .. spell
+end
+
+-- What is needed, by whom: the class's main buff goes to everyone who lacks it before the next one is started on
+-- anyone, and a tank's buff (Thorns) is not spent on oneself while somebody else tanks. Nothing is cast that nobody
+-- lacks; only a friendly player picked by hand gets a buff renewed.
 function body.buff()
     local Buffs = UI.Buffs
     local known = Buffs.Known()
-    for _, unit in ipairs(inTurn()) do
+    local units = inTurn()
+    local lacks, tanked = {}, false
+    for i, unit in ipairs(units) do
         -- (Missing says nothing about one who is not there, out of reach or in need of nothing)
-        local spell, list = Buffs.Missing(unit, known)
-        spell = spell or (list and list[1])
-        if spell then
-            local when = unit == "player" and "@player" or ("@" .. unit .. ",help,nodead")
-            return "#showtooltip\n/cast [" .. when .. "] " .. spell
+        local spell, list = Buffs.Missing(unit, known, { anyway = true })
+        lacks[i] = list or (spell and { spell }) or {}
+        if unit ~= "player" and Buffs.IsTank(unit) then tanked = true end
+    end
+    local spare = tanked and not Buffs.IsTank("player")
+    local order, forTank = Buffs.Order(), {}
+    for _, buff in ipairs(order) do
+        if buff.tank then forTank[buff.name] = true end
+        for i, unit in ipairs(units) do
+            if not (buff.tank and spare and unit == "player") then
+                for _, name in ipairs(lacks[i]) do
+                    if name == buff.name then return cast(unit, name) end
+                end
+            end
         end
+    end
+    -- what the order does not name (a blessing, one of several armors)
+    for i, unit in ipairs(units) do
+        for _, name in ipairs(lacks[i]) do
+            if not (spare and unit == "player" and forTank[name]) then return cast(unit, name) end
+        end
+    end
+    if units[1] == "target" then
+        local spell, list = Buffs.Missing("target", known, { anyway = true, renew = true })
+        spell = spell or (list and list[1])
+        if spell then return cast("target", spell) end
     end
     return "#showtooltip"
 end
@@ -104,8 +142,126 @@ function Smart.IsOurs(name)
     return false
 end
 
+-- Smart buff without a game macro, for the reminder, RB + RT and the player's own key: two secure buttons of ours
+-- that carry the same lines as the macro. One is hidden and only ever clicked by a binding; the other is the reminder,
+-- on screen while somebody lacks something (out of a fight), and a click on it casts.
+local BUTTON = "MonraUISmartBuffButton"
+local button, reminder
+
+local function secureButton(name)
+    local b = CreateFrame("Button", name, UIParent, "SecureActionButtonTemplate")
+    b:RegisterForClicks("AnyDown", "AnyUp")
+    b:SetAttribute("type", "macro")
+    return b
+end
+
+local function buttons()
+    if button then return true end
+    if not (CreateFrame and UI.Movable and UI.Buffs and UI.Buffs.CanOffer()) or InCombatLockdown() then
+        return false
+    end
+    button = secureButton(BUTTON)
+    button:Hide()
+    reminder = secureButton("MonraUI_SmartBuffReminder")
+    reminder:SetSize(36, 36)
+    reminder.icon = reminder:CreateTexture(nil, "ARTWORK")
+    reminder.icon:SetAllPoints()
+    reminder.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    reminder.text = reminder:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    reminder.text:SetPoint("TOP", reminder, "BOTTOM", 0, -2)
+    reminder:Hide()
+    UI.Movable(reminder, "smartbuff", "Smart buff reminder", -260, -333)
+    return true
+end
+
+local function refresh()
+    if InCombatLockdown() or not buttons() then
+        if reminder and not InCombatLockdown() then reminder:Hide() end
+        return
+    end
+    local text = body.buff()
+    button:SetAttribute("macrotext", text)
+    reminder:SetAttribute("macrotext", text)
+    local spell = text:match("/cast %b[] ([^\n]+)")
+    local picture = spell and C_Spell.GetSpellTexture and C_Spell.GetSpellTexture(spell)
+    local db = UI.DB()
+    if not picture or db.smartReminder == false then
+        reminder:Hide()
+        return
+    end
+    local pad = MonraGamepad and MonraGamepad.IsGamepadStyle()
+    reminder.icon:SetTexture(picture)
+    reminder.text:SetText(pad and "RB + RT" or db.smartKey or "")
+    reminder:Show()
+end
+Smart.Refresh = refresh
+
+-- the player's own key, ours alone: the game's saved bindings are not written
+local keys = CreateFrame and CreateFrame("Frame")
+local function applyKey()
+    if InCombatLockdown() or not (keys and SetOverrideBindingClick) then return end
+    ClearOverrideBindings(keys)
+    local key = UI.DB().smartKey
+    if key and buttons() then SetOverrideBindingClick(keys, false, key, BUTTON, "LeftButton") end
+end
+
+function Smart.SetKey(key)
+    UI.DB().smartKey = key
+    applyKey()
+    refresh()
+end
+
+local MODIFIER = { LSHIFT = true, RSHIFT = true, LCTRL = true, RCTRL = true, LALT = true, RALT = true }
+local asking
+
+-- asks for the key, for the button on the Buffs page
+function Smart.AskKey()
+    if InCombatLockdown() then return UI.Say("Not in combat.") end
+    if not asking then
+        asking = CreateFrame("Frame", nil, UIParent)
+        asking:SetAllPoints()
+        asking:SetFrameStrata("TOOLTIP")
+        local shade = asking:CreateTexture(nil, "BACKGROUND")
+        shade:SetAllPoints()
+        shade:SetColorTexture(0, 0, 0, 0.7)
+        local text = asking:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+        text:SetPoint("CENTER")
+        text:SetText("Press the key for Smart buff.\nEsc cancels, Delete takes the key off.\n"
+            .. "A click or a controller button cancels too.")
+        asking:SetScript("OnKeyDown", function(self, key)
+            if MODIFIER[key] then return end
+            if key == "DELETE" then
+                Smart.SetKey(nil)
+            elseif key ~= "ESCAPE" then
+                Smart.SetKey((IsAltKeyDown() and "ALT-" or "") .. (IsControlKeyDown() and "CTRL-" or "")
+                    .. (IsShiftKeyDown() and "SHIFT-" or "") .. key)
+            end
+            self:Hide()
+        end)
+        -- a player with a controller or the mouse alone is not to be left behind the shade
+        asking:EnableMouse(true)
+        asking:SetScript("OnMouseDown", asking.Hide)
+        asking:SetScript("OnGamePadButtonDown", asking.Hide)
+        asking:RegisterEvent("PLAYER_REGEN_DISABLED")
+        asking:SetScript("OnEvent", asking.Hide)
+    end
+    asking:Show()
+    asking:EnableKeyboard(true)
+    if asking.EnableGamePadButton then asking:EnableGamePadButton(true) end
+end
+
+if keys then
+    keys:RegisterEvent("PLAYER_ENTERING_WORLD")
+    keys:RegisterEvent("PLAYER_REGEN_ENABLED")
+    -- (the first buff may be learnt, or the spellbook read in, after login)
+    keys:RegisterEvent("SPELLS_CHANGED")
+    keys:SetScript("OnEvent", applyKey)
+end
+
 function Smart.Update()
-    if InCombatLockdown() or not EditMacro then return end
+    if InCombatLockdown() then return end
+    refresh()
+    if not EditMacro then return end
     -- an edit makes the game's macro window reload its text, losing what the player is typing there
     local macros = _G.MacroFrame
     if macros and macros:IsShown() then return end
@@ -184,6 +340,65 @@ local function placeLater()
     if C_Timer and C_Timer.After then C_Timer.After(5, Smart.Place) end
 end
 
+-- RB held and then RT: Smart buff, out of a fight only. RT is ours just while RB is held: RT alone stays the game's
+-- layer, and in a fight nothing here binds. The pad is read, not listened to, so the game's own handling of RB is left
+-- as it is.
+local bumper, bound = CreateFrame and CreateFrame("Frame"), false
+
+local function padHeld()
+    local pad = C_GamePad and C_GamePad.GetDeviceMappedState and C_GamePad.GetDeviceMappedState()
+    local held = pad and pad.buttons
+    local index = held and C_GamePad.ButtonBindingToIndex
+    if not index then return end
+    return function(key)
+        local i = index(key)
+        return i ~= nil and held[i + 1] == true
+    end
+end
+
+local function wantsBumper()
+    local pad = MonraGamepad
+    if not (pad and pad.IsGamepadStyle()) or (UI.PadOff and UI.PadOff()) then return false end
+    local held = padHeld()
+    if not held or not held("PADRSHOULDER") or held("PADLSHOULDER") or held("PADLTRIGGER") then return false end
+    -- a window of the game holds the buttons: RB turns its tabs there
+    local shared = GamepadSharedUtility
+    local manager = shared and shared.InputBindingManager
+    if manager and manager.IsOnlyCoreBindingSetActive and not manager:IsOnlyCoreBindingSetActive() then return false end
+    local loaded = C_AddOns and C_AddOns.IsAddOnLoaded
+    if loaded and loaded("ControllerForever") then return false end
+    -- an RT already down is a layer the player is in
+    if not bound and held("PADRTRIGGER") then return false end
+    return UI.Buffs ~= nil and UI.Buffs.CanOffer()
+end
+
+function Smart.Bumper()
+    if InCombatLockdown() or not (bumper and SetOverrideBindingClick) then return end
+    local want = wantsBumper() and true or false
+    if want == bound then return end
+    if want then
+        if not button then refresh() end
+        if not button then return end
+        SetOverrideBindingClick(bumper, true, "PADRTRIGGER", BUTTON, "LeftButton")
+    else
+        ClearOverrideBindings(bumper)
+    end
+    bound = want
+end
+
+if bumper then
+    bumper:RegisterEvent("PLAYER_REGEN_DISABLED")
+    bumper:SetScript("OnEvent", function()
+        if reminder then reminder:Hide() end
+        -- the last moment before the lockdown: RT goes back to the game for the whole fight
+        if bound then
+            ClearOverrideBindings(bumper)
+            bound = false
+        end
+    end)
+    bumper:SetScript("OnUpdate", function() Smart.Bumper() end)
+end
+
 if CreateFrame then
     if MonraGamepad and MonraGamepad.OnStyleChanged then MonraGamepad.OnStyleChanged(placeLater) end
     local placing = CreateFrame("Frame")
@@ -192,7 +407,8 @@ if CreateFrame then
 
     local watch, waiting = CreateFrame("Frame"), false
     for _, event in ipairs({ "PLAYER_ENTERING_WORLD", "PLAYER_REGEN_ENABLED", "PLAYER_TARGET_CHANGED", "UNIT_AURA",
-        "BAG_UPDATE_DELAYED", "QUEST_LOG_UPDATE", "SUPER_TRACKING_CHANGED", "SPELLS_CHANGED", "GROUP_ROSTER_UPDATE" }) do
+        "BAG_UPDATE_DELAYED", "QUEST_LOG_UPDATE", "SUPER_TRACKING_CHANGED", "SPELLS_CHANGED", "GROUP_ROSTER_UPDATE",
+        "UPDATE_SHAPESHIFT_FORM" }) do
         pcall(watch.RegisterEvent, watch, event)
     end
     local function soon()
@@ -214,7 +430,7 @@ if CreateFrame then
     -- walking into reach has no event
     if C_Timer and C_Timer.NewTicker then
         C_Timer.NewTicker(2, function()
-            if UI.Buffs and IsInGroup() and exists(KINDS[1].macro) then soon() end
+            if UI.Buffs and IsInGroup() then soon() end
         end)
     end
 end

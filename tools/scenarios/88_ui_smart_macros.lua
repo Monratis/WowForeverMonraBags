@@ -6,9 +6,17 @@ end
 local macros, combat, room, edits = {}, false, true, 0
 local friendly, missing, tracked = false, { player = "Thorns", target = "Mark of the Wild" }, nil
 local bagItem = 111
+local renew, form, usable = {}, 0, true
+local tank
 
 local UI = { Secret = function() return false end,
-    Buffs = { Known = function() return {} end, Missing = function(unit) return missing[unit] end } }
+    Buffs = { Known = function() return {} end,
+    Order = function() return { { name = "Mark of the Wild" }, { name = "Thorns", tank = true } } end,
+    IsTank = function(unit) return tank == unit end,
+    Missing = function(unit, _, opts)
+        if opts and opts.renew then return renew[unit] end
+        return missing[unit]
+    end } }
 local onEvent
 local slots, cursor, said, canBuff = {}, nil, {}, true
 local env = setmetatable({
@@ -25,6 +33,9 @@ local env = setmetatable({
     end,
     InCombatLockdown = function() return combat end,
     IsInRaid = function() return false end,
+    UnitClass = function() return "Druid", "DRUID" end,
+    GetShapeshiftForm = function() return form end,
+    C_Spell = { IsSpellUsable = function() return usable end },
     IsInGroup = function() return true end,
     CreateMacro = function(name, _, text) if room then macros[name] = text end end,
     EditMacro = function(name, _, _, text) macros[name], edits = text, edits + 1 end,
@@ -72,6 +83,26 @@ check(macros.MonraBuff == "#showtooltip\n/cast [@party2,help,nodead] Mark of the
 missing.party2 = nil
 onEvent(nil, "UNIT_AURA", "party2")
 check(macros.MonraBuff == "#showtooltip", "everybody buffed: the macro casts nothing")
+renew.target = "Mark of the Wild"
+onEvent(nil, "PLAYER_TARGET_CHANGED")
+check(macros.MonraBuff == "#showtooltip\n/cast [@target,help,nodead] Mark of the Wild", "nothing missing: renew")
+form, usable = 3, false
+onEvent(nil, "UPDATE_SHAPESHIFT_FORM")
+check(macros.MonraBuff:find("/cancelform [nocombat,nostealth]", 1, true), "a shifted druid leaves the form first")
+renew.target, form, usable = nil, 0, true
+onEvent(nil, "PLAYER_TARGET_CHANGED")
+missing.player, missing.party2 = "Thorns", "Mark of the Wild"
+onEvent(nil, "PLAYER_TARGET_CHANGED")
+check(macros.MonraBuff:find("@party2,help,nodead] Mark of the Wild", 1, true), "the main buff for all, then the rest")
+missing.party2, tank = nil, "party1"
+onEvent(nil, "PLAYER_TARGET_CHANGED")
+check(macros.MonraBuff == "#showtooltip", "somebody else tanks: no Thorns on oneself")
+missing.player = "Frost Armor"
+onEvent(nil, "PLAYER_TARGET_CHANGED")
+check(macros.MonraBuff == "#showtooltip\n/cast [@player] Frost Armor",
+    "somebody else tanks: one's own armor, which the order does not name, is still cast")
+missing.player, tank = nil, nil
+onEvent(nil, "PLAYER_TARGET_CHANGED")
 local before = edits
 Smart.Update()
 check(edits == before, "an unchanged macro is not written again")
@@ -82,6 +113,7 @@ Smart.Update()
 check(macros.MonraQuest == "#showtooltip\n/use item:222", "the tracked quest's item first")
 
 -- the default places: LT + RT + B and X, only empty ones, once a character
+local buffs = UI.Buffs
 local db = {}
 UI.DB = function() return db end
 UI.Say = function(text) said[#said + 1] = text end
@@ -103,5 +135,27 @@ check(not ok and why ~= nil, "a full macro book is said, not ignored")
 
 UI.Buffs = nil
 check(#Smart.Entries() == 1, "without the buffs module there is no buff action")
+
+-- the reminder and our own secure button: the same lines as the macro, shown only while something would be cast
+local shown, picture, lines = false, nil, nil
+env.MonraGamepad = nil
+env.C_Spell.GetSpellTexture = function(spell) return "icon of " .. spell end
+env.UIParent = {}
+env.CreateFrame = function()
+    local part = setmetatable({ SetTexture = function(_, t) picture = t end }, { __index = function() return function() end end })
+    return setmetatable({ Show = function() shown = true end, Hide = function() shown = false end,
+        SetAttribute = function(_, k, v) if k == "macrotext" then lines = v end end,
+        CreateTexture = function() return part end, CreateFontString = function() return part end },
+        { __index = function() return function() end end })
+end
+UI.Movable = function() end
+UI.Buffs = buffs
+missing.player = "Mark of the Wild"
+Smart.Update()
+check(shown and picture == "icon of Mark of the Wild", "something lacking: the reminder shows it")
+check(lines == "#showtooltip\n/cast [@player] Mark of the Wild", "the button casts it")
+missing.player = nil
+Smart.Update()
+check(not shown, "nothing lacking: gone")
 
 print("PASS smart macros")

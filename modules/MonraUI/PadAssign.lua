@@ -106,7 +106,22 @@ local MOUSEOVER_SNIPPET = [[
 -- clock's driver off its value and each look that puts it back is one tick. Three ticks (about half a second) are a
 -- hold. The idea is Controller Forever's.
 local HOLD_TICKS = 3
+-- Without that, the button's own choice would be cast for LT / RT + X too: the game has one binding per face button
+-- and tells the layers apart by the held trigger, so ours, lying over it, has to do the same. With a trigger held the
+-- press casts that layer's slot of the game's bar.
 local CLICK_SNIPPET = [[
+    local pad = GetGamePadState and GetGamePadState()
+    local held = pad and pad.buttons
+    if held then
+        local lt = held[self:GetAttribute("monra-lt") or 0]
+        local rt = held[self:GetAttribute("monra-rt") or 0]
+        local layer = (lt and rt and "ltrt") or (lt and "lt") or (rt and "rt")
+        if layer and self:GetAttribute("type-" .. layer) then
+            self:SetAttribute("monra-pending", nil)
+            self:SetAttribute("unit", nil)
+            return layer
+        end
+    end
     local pick
     local kindAt = "monra-mo"
     if self:GetAttribute("type-hold") then
@@ -495,6 +510,41 @@ local function watchBindings()
     end
 end
 
+-- the slots of the game's bar behind each trigger layer, on every one of our four
+local LAYER_BASE = { lt = 8, rt = 16, ltrt = 24 }
+local function writeLayers()
+    if not bareButtons or InCombatLockdown() then return end
+    local index = C_GamePad and C_GamePad.ButtonBindingToIndex
+    local lt, rt = index and index("PADLTRIGGER"), index and index("PADRTRIGGER")
+    local page = Assign.CurrentPage()
+    for i, b in pairs(bareButtons) do
+        b:SetAttribute("monra-lt", lt and lt + 1)
+        b:SetAttribute("monra-rt", rt and rt + 1)
+        for layer, base in pairs(LAYER_BASE) do
+            local slot = Assign.LiveSlot(page, base + i)
+            b:SetAttribute("type-" .. layer, slot and "action" or nil)
+            b:SetAttribute("action-" .. layer, slot)
+        end
+    end
+end
+
+-- the game turns its own pages, and a form may swap a bar: the slots are read again
+local pagesWatched = false
+local function watchPages()
+    if pagesWatched then return end
+    pagesWatched = true
+    local bar = GamepadMainActionBarFrame
+    for _, name in ipairs({ "NextActionBarPage", "PreviousActionBarPage" }) do
+        if bar and bar[name] and hooksecurefunc then hooksecurefunc(bar, name, writeLayers) end
+    end
+    local forms = CreateFrame("Frame")
+    pcall(forms.RegisterEvent, forms, "UPDATE_SHAPESHIFT_FORM")
+    forms:RegisterEvent("PLAYER_REGEN_ENABLED")
+    forms:SetScript("OnEvent", function()
+        if C_Timer and C_Timer.After then C_Timer.After(0.1, writeLayers) else writeLayers() end
+    end)
+end
+
 function Assign.ApplyBare()
     if not RegisterStateDriver then return false end
     if InCombatLockdown() then
@@ -589,6 +639,9 @@ function Assign.ApplyBare()
         bareDriver:SetAttribute("key" .. i, bound and KEYS[i] or nil)
         bareDriver:SetAttribute("btn" .. i, bound and b:GetName() or nil)
     end
+
+    watchPages()
+    writeLayers()
 
     if ClearOverrideBindings then ClearOverrideBindings(bareDriver) end
     -- the driver sets the state only when it changes: forget it, or the cleared buttons are never bound again
