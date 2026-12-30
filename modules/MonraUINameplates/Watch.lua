@@ -15,17 +15,22 @@ local function forbidden(frame)
     return frame.IsForbidden and frame:IsForbidden()
 end
 
+-- what a plate answers may be secret, and asking "if" of a secret is an error: taken as no
+local function yes(value)
+    return not UI.Secret(value) and value and true or false
+end
+
 -- How much of a region is seen below a parent seen that much. Worked out here: a hidden plate's own alpha is 0 and
 -- still a piece of it that ignores its parent's alpha is in sight (font strings have no effective alpha to ask for).
 local function alphaOf(region, above)
     local own = region.GetAlpha and region:GetAlpha() or 1
     if UI.Secret(own) then return 0 end
-    if region.IsIgnoringParentAlpha and region:IsIgnoringParentAlpha() then return own end
+    if region.IsIgnoringParentAlpha and yes(region:IsIgnoringParentAlpha()) then return own end
     return above * own
 end
 
 local function seen(region, above)
-    return region.IsVisible and region:IsVisible() and alphaOf(region, above) > 0.05
+    return region.IsVisible and yes(region:IsVisible()) and alphaOf(region, above) > 0.05
 end
 
 -- the text is the unit's name: a name of its own, not a number on an icon
@@ -37,7 +42,7 @@ end
 
 -- The health bars and names in sight below a frame. skip: a child left out, with all it holds.
 local function pieces(frame, name, skip, found, depth, above)
-    if frame == skip or forbidden(frame) or not (frame.IsVisible and frame:IsVisible()) then return found end
+    if frame == skip or forbidden(frame) or not (frame.IsVisible and yes(frame:IsVisible())) then return found end
     local alpha = alphaOf(frame, above)
     if alpha > 0.05 and frame.GetObjectType and frame:GetObjectType() == "StatusBar" then found[#found + 1] = frame end
     if frame.GetRegions then
@@ -59,6 +64,7 @@ end
 
 local function culprit(child)
     local own = child.GetName and child:GetName()
+    if UI.Secret(own) then own = nil end -- it becomes a table key
     local loaded = {}
     local isLoaded = C_AddOns and C_AddOns.IsAddOnLoaded or IsAddOnLoaded
     for _, addon in ipairs(KNOWN) do

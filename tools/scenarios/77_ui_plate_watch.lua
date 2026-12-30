@@ -47,3 +47,13 @@ run()
 run()
 assert(#said == 2 and said[2]:find("Two nameplates", 1, true), "another addon's name is said once")
 print("plate watch: ok")
+
+-- answers that are secret: asking "if" of one is an error in the game, so none may be tested
+local secret = setmetatable({}, { __name = "secret" })
+UI.Secret = function(v) return v == secret end
+other.IsVisible = function() return secret end
+leaked.ignores, leaked.alpha = secret, 1
+run()
+assert(#said == 2, "a frame whose visibility is secret is left alone")
+assert(leaked.alpha == 1, "a secret answer is taken as no")
+print("plate watch with secrets: ok")
