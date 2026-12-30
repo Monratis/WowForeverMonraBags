@@ -478,6 +478,13 @@ local function toolsAsked(trigger)
     return state ~= nil and index ~= nil and state.buttons[index + 1] == true
 end
 
+-- Another addon's button on a key (Who Won That's loot rolls, above all) is left on top of ours.
+local function foreign(key)
+    local now = GetBindingAction and GetBindingAction(key, true)
+    return type(now) == "string" and now:match("^CLICK ") ~= nil
+        and not now:match("^CLICK InputFunctionBindingButton") and not now:match("^CLICK " .. TOOLS)
+end
+
 local function recheckViewMap()
     if not mapOwner then return end
     if InCombatLockdown() then return end
@@ -496,8 +503,8 @@ local function recheckViewMap()
     if want == mapBound then return end
     ClearOverrideBindings(mapOwner)
     mapBound = want
-    if map ~= "" then SetOverrideBinding(mapOwner, true, map, "TOGGLEWORLDMAP") end
-    if tools ~= "" then
+    if map ~= "" and not foreign(map) then SetOverrideBinding(mapOwner, true, map, "TOGGLEWORLDMAP") end
+    if tools ~= "" and not foreign(tools) then
         for _, prefix in ipairs(PREFIXES) do
             SetOverrideBindingClick(mapOwner, true, prefix .. tools, TOOLS, "LeftButton")
         end
@@ -511,7 +518,9 @@ local function watchView(_, elapsed)
     if since < 0.1 or not mapBound or InCombatLockdown() then return end
     since = 0
     local map = mapBound:match("^([^|]+)|")
-    if map and GetBindingAction and GetBindingAction(map, true) ~= "TOGGLEWORLDMAP" then mapBound = false end
+    if map and GetBindingAction and GetBindingAction(map, true) ~= "TOGGLEWORLDMAP" and not foreign(map) then
+        mapBound = false
+    end
     recheckViewMap()
 end
 

@@ -210,5 +210,12 @@ end
 local start = CreateFrame("Frame")
 if start.RegisterEvent then
     start:RegisterEvent("PLAYER_LOGIN")
-    start:SetScript("OnEvent", function() Layers.Refresh() end)
+    -- logged in or reloaded in a fight: set up when it ends
+    start:SetScript("OnEvent", function(self)
+        if Layers.Refresh() then
+            self:UnregisterEvent("PLAYER_REGEN_ENABLED")
+        else
+            self:RegisterEvent("PLAYER_REGEN_ENABLED")
+        end
+    end)
 end

@@ -1,7 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.2.1.122
 
+- Nameplates: no more error when the game keeps a plate's visibility secret.
 - Nameplates: enemy plates that are switched off come on for a fight and go off after it (on by default, a switch on the Nameplates page).
 - Controller: LB, RB and LB + RB can be layers of their own (spells, items, macros and game actions on the D-pad and X / Y / B / A), in a fight too. Off until turned on; a shoulder that is a layer no longer targets.
 - Controller: one screen for every button on every layer, with lists of spells, items, macros and actions (/mui binds).

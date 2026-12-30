@@ -446,6 +446,16 @@ do
     over.scripts.OnUpdate(over, 0.2)
     check(W.IsOpen() == false, "the wheel yields instead of re-asserting priority over other bindings")
     _G.GetBindingAction = nil
+    do -- another addon's button on View stays on top of the map
+        local asked = 0
+        _G.GetBindingAction = function() asked = asked + 1 return "CLICK WhoWonThatPadPADBACK:LeftButton" end
+        UI.Paddles.SetShortcut("viewMap", false)
+        UI.Paddles.SetShortcut("viewMap", true)
+        check(asked > 0 and not (overrides[mapOwner] or {})["PADBACK"], "View is left to another addon")
+        _G.GetBindingAction = nil
+        UI.Paddles.SetShortcut("viewMap", false)
+        UI.Paddles.SetShortcut("viewMap", true)
+    end
     W.Hide()
 
     _G.NUM_BAG_SLOTS = 1
