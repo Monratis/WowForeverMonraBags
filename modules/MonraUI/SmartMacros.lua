@@ -31,15 +31,21 @@ end
 
 -- A druid in a form that cannot cast it leaves the form with the same press: out of a fight and of stealth only, as
 -- the lines stand unchanged through a fight.
-local function cast(unit, spell)
+-- `fight`: the spell the same press casts in a fight (a hunter's aspect); the rest is then for out of one only
+local function inFight(fight)
+    return fight and ("\n/cast [combat] !" .. fight) or ""
+end
+
+local function cast(unit, spell, fight)
     local when = unit == "player" and "@player" or ("@" .. unit .. ",help,nodead")
+    if fight then when = when .. ",nocombat" end
     local out = "#showtooltip\n"
     local _, class = UnitClass("player")
     local usable = C_Spell.IsSpellUsable(spell)
     if class == "DRUID" and GetShapeshiftForm() > 0 and not UI.Secret(usable) and not usable then
         out = out .. "/cancelform [nocombat,nostealth]\n"
     end
-    return out .. "/cast [" .. when .. "] " .. spell
+    return out .. "/cast [" .. when .. "] " .. spell .. inFight(fight)
 end
 
 -- What is needed, by whom: the class's main buff goes to everyone who lacks it before the next one is started on
@@ -49,6 +55,7 @@ end
 function body.buff()
     local Buffs = UI.Buffs
     local known = Buffs.Known()
+    local fight = Buffs.CombatSpell and Buffs.CombatSpell(known)
     local units = inTurn()
     local lacks = {}
     for i, unit in ipairs(units) do
@@ -59,20 +66,20 @@ function body.buff()
     for _, wanted in ipairs(Buffs.Order()) do
         for i, unit in ipairs(units) do
             for _, name in ipairs(lacks[i]) do
-                if name == wanted then return cast(unit, name), unit end
+                if name == wanted then return cast(unit, name, fight), unit end
             end
         end
     end
     -- what the order does not name (a blessing, one of several armors)
     for i, unit in ipairs(units) do
-        if lacks[i][1] then return cast(unit, lacks[i][1]), unit end
+        if lacks[i][1] then return cast(unit, lacks[i][1], fight), unit end
     end
     if units[1] == "target" then
         local spell, list = Buffs.Missing("target", known, { anyway = true, renew = true })
         spell = spell or (list and list[1])
-        if spell then return cast("target", spell) end
+        if spell then return cast("target", spell, fight) end
     end
-    return "#showtooltip"
+    return "#showtooltip" .. inFight(fight)
 end
 
 -- the item of the quest the arrow points at, else the first usable quest item in the bags
@@ -204,7 +211,8 @@ end
 
 -- whose buff it is, unless it is the player's own
 local function nameOf(unit)
-    if unit == "player" or not UnitName or (UnitIsUnit and UnitIsUnit(unit, "player")) then return "" end
+    local me = UnitIsUnit and UnitIsUnit(unit, "player")
+    if unit == "player" or not UnitName or (not UI.Secret(me) and me) then return "" end
     local name = UnitName(unit)
     return not UI.Secret(name) and name or ""
 end

@@ -3,7 +3,7 @@
 ## Category: Monra Addons
 ## Group: MonraUI
 ## Notes: Automatic Gamepad UI, back paddles, tap/hold triggers, and a contextual quick wheel.
-## Version: 0.2.1.131
+## Version: 0.2.1.132
 ## Author: Monratis
 ## X-License: MIT
 ## LoadOnDemand: 1

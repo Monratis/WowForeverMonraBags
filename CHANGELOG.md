@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.1.132
+
+- Buffs page: pick which armor or aspect you are reminded of, and set every buff separately for dungeons and raids.
+- Hunters: Aspect of the Cheetah out of combat (Hawk in dungeons and raids), and the Smart buff key casts Aspect of
+  the Hawk in a fight. Change any of it on the Buffs page.
+
 ## 0.2.1.131
 
 - Smart buff reminder: no longer asks you to renew a buff that is still fresh. It shows for a missing buff, or one

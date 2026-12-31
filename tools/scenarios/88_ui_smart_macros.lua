@@ -152,4 +152,14 @@ friendly, renew.target = true, "Mark of the Wild"
 Smart.Update()
 check(lines:find("@target", 1, true) and not shown, "a fresh buff of ours: the key renews it, no reminder")
 
+-- a hunter's press in a fight: the combat aspect, and the rest only out of one
+UI.Buffs.CombatSpell = function() return "Aspect of the Hawk" end
+missing.player = "Aspect of the Cheetah"
+Smart.Update()
+check(lines == "#showtooltip\n/cast [@player,nocombat] Aspect of the Cheetah\n/cast [combat] !Aspect of the Hawk",
+    "one line for out of a fight, one for in it")
+missing.player, renew.target, friendly = nil, nil, false
+Smart.Update()
+check(lines == "#showtooltip\n/cast [combat] !Aspect of the Hawk" and not shown, "nothing lacking: ready for a fight")
+
 print("PASS smart macros")

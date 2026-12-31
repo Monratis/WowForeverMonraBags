@@ -301,3 +301,35 @@ do
     assert(not Buffs.Missing("player", known, { anyway = true }), "the frames still offer only what is missing")
     print("PASS buff running out")
 end
+
+-- a picked armor is asked for even while another is up; a dungeon may have its own pick
+do
+    local up, inside = "Ice Armor", false
+    env.UnitClass = function() return "Mage", "MAGE" end
+    env.C_Spell.GetSpellName = function(id)
+        return ({ [7302] = "Ice Armor", [6117] = "Mage Armor" })[id]
+    end
+    env.C_UnitAuras.GetAuraDataByIndex = function(_, i) return i == 1 and { name = up } or nil end
+    env.IsInInstance = function() return inside, inside and "party" or "none" end
+    Buffs.Forget()
+    local known = { ["Ice Armor"] = true, ["Mage Armor"] = true }
+    local now = 1000
+    local function asked()
+        now = now + 100 -- what was last read of a unit is kept for a while
+        env.GetTime = function() return now end
+        return Buffs.Missing("player", known, { anyway = true })
+    end
+    db.buffSettings.armor, db.buffSettings.armorInside = nil, nil
+    assert(not asked(), "any armor will do until one is picked")
+    db.buffSettings.armorInside = 2
+    assert(not asked(), "the dungeon's pick is not for outside")
+    inside = true
+    assert(asked() == "Mage Armor", "in a dungeon the picked armor is asked for")
+    up = "Mage Armor"
+    assert(not asked(), "and is enough once on")
+    db.buffSettings.armorInside = false
+    up = "none"
+    assert(not asked(), "off in dungeons")
+    db.buffSettings.armorInside = nil
+    print("PASS buff choices")
+end

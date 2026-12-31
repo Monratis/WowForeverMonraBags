@@ -16,12 +16,15 @@ local BUFFS = {
         { key = "shadow", id = 976, also = { 27683 } }, { key = "innerfire", id = 588, self = true } },
     DRUID = { { key = "wild", id = 1126, also = { 21849 } }, { key = "thorns", id = 467, off = true, tank = true } },
     MAGE = { { key = "intellect", id = 1459, classes = MANA, also = { 23028 } },
-        -- `any`: one of these at a time, the player picks; a variant is its ranks of name, best first
+        -- `any`: one of these at a time, the player picks; a variant is its ranks of name, best first. `preset`: the
+        -- variant offered before the player picks one (`presetInside` in a dungeon or raid, `combat` in a fight)
         { key = "armor", label = "Armor", self = true, any = { { 7302, 168 }, { 6117 } } } },
     WARLOCK = { { key = "demon", label = "Demon armor", self = true, any = { { 706, 687 } } },
         { key = "breath", id = 5697, off = true } },
     SHAMAN = { { key = "shield", id = 324, self = true } },
-    HUNTER = { { key = "aspect", label = "Aspect", self = true, off = true, any = { { 13165 }, { 13163 }, { 5118 } } } },
+    -- Cheetah to run about, Hawk to fight (and in a dungeon, where a daze pulls)
+    HUNTER = { { key = "aspect", label = "Aspect", self = true, preset = 3, presetInside = 1, combat = 1,
+        any = { { 13165 }, { 13163 }, { 5118 }, { 13161 }, { 13159 }, { 20043 } } } },
 }
 
 -- A paladin gives one blessing per player. Where the class alone does not say which (a druid may be a cat, a bear,
@@ -60,8 +63,24 @@ local function settings()
     return db.buffSettings
 end
 
+local function instanced()
+    if not IsInInstance then return false end
+    local inside, kind = IsInInstance()
+    return not UI.Secret(inside) and inside and not UI.Secret(kind) and (kind == "party" or kind == "raid") or false
+end
+
+-- what the player chose for where we are: nil (nothing chosen), off, on, or the number of a variant
+local function chosen(buff)
+    local db = settings()
+    if instanced() then
+        local value = db[buff.key .. "Inside"]
+        if value ~= nil then return value end
+    end
+    return db[buff.key]
+end
+
 local function wanted(buff)
-    local value = settings()[buff.key]
+    local value = chosen(buff)
     if value == nil then return not buff.off end
     return value
 end
@@ -300,10 +319,39 @@ end
 
 -- a tank's buff the player has not decided about (Thorns): the tanks', and one's own only while nobody else tanks
 local function offeredTo(buff, unit, me)
-    if buff.tank and settings()[buff.key] == nil then
+    local value = chosen(buff)
+    if buff.tank and (value == nil or value == "tanks") then
         return isTank(unit) or (me and not otherTank())
     end
     return wanted(buff)
+end
+
+-- the best rank the player knows of one variant
+local function variantName(ids, known)
+    for _, id in ipairs(ids or {}) do
+        local name = spellName(id)
+        if name and known[name] then return name end
+    end
+end
+
+local function variantSet(ids)
+    local set = {}
+    for _, id in ipairs(ids) do
+        local name = spellName(id)
+        if name then set[name] = true end
+    end
+    return set
+end
+
+-- what the smart macro casts in a fight (a hunter's aspect), nil for none
+function Buffs.CombatSpell(known)
+    for _, buff in ipairs((mine())) do
+        if buff.combat then
+            local value = settings()[buff.key .. "Combat"]
+            if value == false then return end
+            return variantName(buff.any[value or buff.combat], known)
+        end
+    end
 end
 
 -- for the smart macro: the class's buffs by name, the most wanted first
@@ -347,13 +395,23 @@ function Buffs.Missing(unit, known, opts)
     for _, buff in ipairs(buffs) do
         if offeredTo(buff, unit, me) and (not buff.self or me) and (not buff.classes or (theirs and buff.classes[theirs])) then
             if buff.any then
-                if lacking(cachedNames(buff)) then
+                local value = chosen(buff)
+                if type(value) ~= "number" and value == nil then value = instanced() and buff.presetInside or buff.preset end
+                if type(value) == "number" then
+                    -- the picked one: another of its kind does not do
+                    local ids = buff.any[value]
+                    if ids and lacking(variantSet(ids)) then add(variantName(ids, known)) end
+                elseif lacking(cachedNames(buff)) then
+                    -- one running out is renewed as it is, else the first the player knows
+                    local pick
                     for _, ids in ipairs(buff.any) do
-                        for _, id in ipairs(ids) do
-                            local name = spellName(id)
-                            if name and known[name] then add(name) break end
-                        end
+                        if hasIn(helpful, variantSet(ids)) then pick = variantName(ids, known) break end
                     end
+                    for _, ids in ipairs(buff.any) do
+                        if pick then break end
+                        pick = variantName(ids, known)
+                    end
+                    add(pick)
                 end
             elseif again(buff) or lacking(cachedNames(buff)) then
                 add(spellName(buff.id))
@@ -760,39 +818,101 @@ local HOLD = { { "off", "Off" }, { "PADLTRIGGER", "Left trigger" }, { "PADRTRIGG
 UI.HubPage(function(api, parent)
     local page, layout = api.Settings.RegisterVerticalLayoutSubcategory(parent, "Buffs")
     local C = UI.HubControls(api, page)
-    local function offer(entry, label)
-        C.check("buff_" .. entry.key, label,
-            function() return wanted(entry) and true or false end,
-            function(on)
-                settings()[entry.key] = on
-                Buffs.Refresh()
-            end)
+    local function changed()
+        Buffs.Refresh()
+        if UI.SmartMacros then UI.SmartMacros.Refresh() end
     end
-    for _, buff in ipairs((mine())) do
-        local label = buff.label or spellName(buff.id) or buff.key
+    -- the saved value <-> a dropdown's word
+    local function word(value)
+        if value == nil then return "default" end
+        if value == true then return "any" end
+        if value == false then return "off" end
+        return tostring(value)
+    end
+    local function value(chosenWord)
+        if chosenWord == "default" then return nil end
+        if chosenWord == "any" then return true end
+        if chosenWord == "off" then return false end
+        return tonumber(chosenWord) or chosenWord
+    end
+    local function dropdown(id, label, key, list, tip)
+        C.choice(id, label, list,
+            function() return word(settings()[key]) end,
+            function(picked)
+                settings()[key] = value(picked)
+                changed()
+            end, tip)
+    end
+    local function labelOf(buff)
+        return buff.label or spellName(buff.id) or buff.key
+    end
+    -- "Ice Armor", "Mage Armor", ...
+    local function variants(buff, list)
+        for i, ids in ipairs(buff.any) do list[#list + 1] = { tostring(i), spellName(ids[1]) or ("#" .. i) } end
+        list[#list + 1] = { "off", "Off" }
+        return list
+    end
+    local function several(buff)
+        return buff.any and #buff.any > 1
+    end
+    local entries = {}
+    for _, buff in ipairs((mine())) do entries[#entries + 1] = buff end
+    if select(2, mine()) == "PALADIN" then
+        for _, entry in ipairs(BLESSINGS) do entries[#entries + 1] = entry end
+    end
+    for _, buff in ipairs(entries) do
+        local label = labelOf(buff)
         if buff.tank then
             -- untouched: offered to the tanks, or to the player while nobody else tanks
-            C.choice("buff_" .. buff.key, label,
-                { { "tanks", "Tanks, else you" }, { "all", "Everyone" }, { "off", "Off" } },
-                function()
-                    local value = settings()[buff.key]
-                    if value == nil then return "tanks" end
-                    return value and "all" or "off"
-                end,
-                function(value)
-                    if value == "tanks" then
-                        settings()[buff.key] = nil
-                    else
-                        settings()[buff.key] = value == "all"
-                    end
-                    Buffs.Refresh()
-                end)
+            dropdown("buff_" .. buff.key, label, buff.key,
+                { { "default", "Tanks, else you" }, { "any", "Everyone" }, { "off", "Off" } })
+        elseif several(buff) then
+            local first = buff.preset and spellName(buff.any[buff.preset][1]) or "Any of them"
+            dropdown("buff_" .. buff.key, label, buff.key, variants(buff, { { "default", first .. " (default)" },
+                { "any", "Any of them" } }), "The one the reminder asks for outside dungeons and raids.")
         else
-            offer(buff, label)
+            C.check("buff_" .. buff.key, label,
+                function()
+                    local v = settings()[buff.key]
+                    if v == nil then return not buff.off end
+                    return v and true or false
+                end,
+                function(on)
+                    settings()[buff.key] = on
+                    changed()
+                end)
+        end
+        if buff.combat then
+            local list = variants(buff, {})
+            C.choice("buff_" .. buff.key .. "Combat", label .. " in combat", list,
+                function()
+                    local v = settings()[buff.key .. "Combat"]
+                    if v == nil then v = buff.combat end
+                    return word(v)
+                end,
+                function(picked)
+                    settings()[buff.key .. "Combat"] = value(picked)
+                    changed()
+                end, "Smart buff casts it when you press it in a fight.")
         end
     end
-    if select(2, mine()) == "PALADIN" then
-        for _, entry in ipairs(BLESSINGS) do offer(entry, spellName(entry.id) or entry.key) end
+    if #entries > 0 then
+        layout:AddInitializer(api.CreateSettingsListSectionHeaderInitializer("In dungeons and raids"))
+    end
+    for _, buff in ipairs(entries) do
+        local list = { { "default", "Same as outside" } }
+        if buff.presetInside then
+            list[1][2] = "Default (" .. (spellName(buff.any[buff.presetInside][1]) or "?") .. " if none picked)"
+        end
+        if several(buff) then
+            list[#list + 1] = { "any", "Any of them" }
+            variants(buff, list)
+        else
+            if buff.tank then list[#list + 1] = { "tanks", "Tanks, else you" } end
+            list[#list + 1] = { "any", buff.tank and "Everyone" or "On" }
+            list[#list + 1] = { "off", "Off" }
+        end
+        dropdown("buffInside_" .. buff.key, labelOf(buff), buff.key .. "Inside", list)
     end
     if not UI.SmartMacros then return end
     C.check("smart_reminder", "Show the Smart buff reminder",
