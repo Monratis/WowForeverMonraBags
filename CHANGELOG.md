@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.1.131
+
+- Smart buff reminder: no longer asks you to renew a buff that is still fresh. It shows for a missing buff, or one
+  with less than two minutes left. The Smart buff key still renews your own buff on a friendly target you picked.
+- A new look for the reminder: a round medallion with a gold ring, the name of who needs the buff under it, then
+  how to cast it.
+
 ## 0.2.1.130
 
 - Trainer window: the game's own list lies inside ours, so clicks on skills work; flat rows, no second frame around it.

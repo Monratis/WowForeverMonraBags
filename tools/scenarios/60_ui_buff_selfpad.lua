@@ -282,3 +282,22 @@ do
     assert(thorns("party1") and not thorns("player"), "a tank: Thorns for the tank only")
     print("PASS thorns go to the tank")
 end
+
+-- a fresh buff is left alone; one running out within two minutes is due again for who asks for that
+do
+    local ends
+    env.C_UnitAuras.GetAuraDataByIndex = function(_, i)
+        return i == 1 and { name = "Mark of the Wild", expirationTime = ends } or nil
+    end
+    local known = { ["Mark of the Wild"] = true }
+    local opts = { anyway = true, soon = true }
+    -- (later each time: what was last read of a unit is kept for ten seconds)
+    env.GetTime = function() return 200 end
+    ends = 200 + 3600
+    assert(not Buffs.Missing("player", known, opts), "an hour left: nothing to say")
+    env.GetTime = function() return 300 end
+    ends = 300 + 90
+    assert(Buffs.Missing("player", known, opts) == "Mark of the Wild", "running out: offered again")
+    assert(not Buffs.Missing("player", known, { anyway = true }), "the frames still offer only what is missing")
+    print("PASS buff running out")
+end

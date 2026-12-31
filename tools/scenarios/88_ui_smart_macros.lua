@@ -148,5 +148,8 @@ check(lines == "#showtooltip\n/cast [@player] Mark of the Wild", "the button cas
 missing.player = nil
 Smart.Update()
 check(not shown, "nothing lacking: gone")
+friendly, renew.target = true, "Mark of the Wild"
+Smart.Update()
+check(lines:find("@target", 1, true) and not shown, "a fresh buff of ours: the key renews it, no reminder")
 
 print("PASS smart macros")

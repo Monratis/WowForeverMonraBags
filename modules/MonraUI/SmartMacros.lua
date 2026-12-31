@@ -44,7 +44,8 @@ end
 
 -- What is needed, by whom: the class's main buff goes to everyone who lacks it before the next one is started on
 -- anyone. Who is offered what (Thorns: the tank, else oneself) and what counts as lacking is the buff module's to say.
--- Nothing is cast that nobody lacks; only a friendly player picked by hand gets our own buff renewed.
+-- Nothing is cast that nobody lacks (or is about to); only a friendly player picked by hand gets our own buff renewed.
+-- Returns the lines, and whom they are for when that is somebody in need: a mere renewal is not worth a reminder.
 function body.buff()
     local Buffs = UI.Buffs
     local known = Buffs.Known()
@@ -52,19 +53,19 @@ function body.buff()
     local lacks = {}
     for i, unit in ipairs(units) do
         -- (Missing says nothing about one who is not there, out of reach or in need of nothing)
-        local spell, list = Buffs.Missing(unit, known, { anyway = true })
+        local spell, list = Buffs.Missing(unit, known, { anyway = true, soon = true })
         lacks[i] = list or (spell and { spell }) or {}
     end
     for _, wanted in ipairs(Buffs.Order()) do
         for i, unit in ipairs(units) do
             for _, name in ipairs(lacks[i]) do
-                if name == wanted then return cast(unit, name) end
+                if name == wanted then return cast(unit, name), unit end
             end
         end
     end
     -- what the order does not name (a blessing, one of several armors)
     for i, unit in ipairs(units) do
-        if lacks[i][1] then return cast(unit, lacks[i][1]) end
+        if lacks[i][1] then return cast(unit, lacks[i][1]), unit end
     end
     if units[1] == "target" then
         local spell, list = Buffs.Missing("target", known, { anyway = true, renew = true })
@@ -147,33 +148,65 @@ local function secureButton(name)
     return b
 end
 
--- The reminder's look: our button plate with the gold edge around the picture, lighter under the pointer, sunk while
--- pressed, and a small plate under it saying how to cast: the pad's two buttons, or the player's key.
+-- The reminder's look: a medallion (the picture cut round, in a gold ring, on a soft light), under it whose buff it
+-- is and how to cast: the pad's two buttons, or the player's key.
+local CIRCLE = "Interface\\CharacterFrame\\TempPortraitAlphaMask"
+local GLOW = "Interface\\AddOns\\MonraUI\\media\\glow.tga"
+
 function Smart.Dress(b)
-    b:SetSize(44, 44)
-    if UI.ButtonArt then UI.ButtonArt(b).Set("buttonmain") end
-    if UI.Border then UI.Border(b) end
-    b.icon = b:CreateTexture(nil, "ARTWORK")
-    b.icon:SetPoint("TOPLEFT", 4, -4)
-    b.icon:SetPoint("BOTTOMRIGHT", -4, 4)
-    b.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-    local function wash(r, g, bl, a, blend)
-        local t = b:CreateTexture(nil, "OVERLAY")
-        t:SetPoint("TOPLEFT", b.icon)
-        t:SetPoint("BOTTOMRIGHT", b.icon)
-        t:SetColorTexture(r, g, bl, a)
-        t:SetBlendMode(blend)
+    b:SetSize(68, 68)
+    local function glow(size, layer, r, g, bl, a)
+        local t = b:CreateTexture(nil, "BACKGROUND", nil, layer)
+        t:SetPoint("CENTER")
+        t:SetSize(size, size)
+        t:SetTexture(GLOW)
+        t:SetVertexColor(r, g, bl, a)
+    end
+    glow(170, -8, 0, 0, 0, 0.9)
+    glow(120, -7, 0.89, 0.75, 0.47, 0.55)
+    local function round(t, size)
+        t:SetPoint("CENTER")
+        t:SetSize(size, size)
+        local mask = b.CreateMaskTexture and b:CreateMaskTexture()
+        if mask then
+            mask:SetTexture(CIRCLE, "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+            mask:SetAllPoints(t)
+            t:AddMaskTexture(mask)
+        end
         return t
     end
-    b:SetHighlightTexture(wash(1, 0.9, 0.6, 0.22, "ADD"))
-    b:SetPushedTexture(wash(0, 0, 0, 0.35, "BLEND"))
-    b.plate = CreateFrame("Frame", nil, b)
-    b.plate:SetPoint("TOP", b, "BOTTOM", 0, -2)
-    b.plate:SetSize(44, 20)
-    if UI.ButtonArt then UI.ButtonArt(b.plate) end
-    if UI.Border then UI.Border(b.plate) end
-    b.text = b.plate:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-    b.text:SetPoint("CENTER", 0, 0)
+    local function disc(size, layer, sub, r, g, bl, a)
+        local t = round(b:CreateTexture(nil, layer, nil, sub), size)
+        t:SetColorTexture(r, g, bl, a)
+        return t
+    end
+    -- the ring: a dark rim, gold, and dark again against the picture
+    disc(68, "BORDER", 1, 0, 0, 0, 0.9)
+    disc(65, "BORDER", 2, 0.89, 0.75, 0.47, 1)
+    disc(59, "BORDER", 3, 0, 0, 0, 0.9)
+    b.icon = round(b:CreateTexture(nil, "ARTWORK"), 56)
+    b.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    local hover = disc(56, "OVERLAY", 1, 1, 0.9, 0.6, 0.22)
+    hover:SetBlendMode("ADD")
+    b:SetHighlightTexture(hover)
+    b:SetPushedTexture(disc(56, "OVERLAY", 2, 0, 0, 0, 0.35))
+    local function line(font, anchor, gap, r, g, bl)
+        local text = b:CreateFontString(nil, "OVERLAY", font)
+        text:SetPoint("TOP", anchor, "BOTTOM", 0, gap)
+        text:SetTextColor(r, g, bl)
+        text:SetShadowColor(0, 0, 0, 1)
+        text:SetShadowOffset(1, -1)
+        return text
+    end
+    b.who = line("GameFontNormal", b, -5, 1, 0.93, 0.73)
+    b.text = line("GameFontHighlightSmall", b.who, -3, 0.82, 0.8, 0.75)
+end
+
+-- whose buff it is, unless it is the player's own
+local function nameOf(unit)
+    if unit == "player" or not UnitName or (UnitIsUnit and UnitIsUnit(unit, "player")) then return "" end
+    local name = UnitName(unit)
+    return not UI.Secret(name) and name or ""
 end
 
 local function howTo()
@@ -193,10 +226,7 @@ local function howTo()
 end
 
 function Smart.Label(b, text)
-    b.plate:SetShown(text ~= nil)
-    if not text then return end
-    b.text:SetText(text)
-    b.plate:SetWidth(math.max(44, math.ceil(b.text:GetStringWidth() or 0) + 14))
+    b.text:SetText(text or "")
 end
 
 local function buttons()
@@ -218,18 +248,19 @@ local function refresh()
         if reminder and not InCombatLockdown() then reminder:Hide() end
         return
     end
-    local text = body.buff()
+    local text, unit = body.buff()
     button:SetAttribute("macrotext", text)
     reminder:SetAttribute("macrotext", text)
     local spell = text:match("/cast %b[] ([^\n]+)")
     local picture = spell and C_Spell.GetSpellTexture and C_Spell.GetSpellTexture(spell)
     local db = UI.DB()
-    if not picture or db.smartReminder == false then
+    if not picture or not unit or db.smartReminder == false then
         reminder:Hide()
         return
     end
     reminder.icon:SetTexture(picture)
     Smart.Label(reminder, howTo())
+    reminder.who:SetText(nameOf(unit))
     reminder:Show()
 end
 Smart.Refresh = refresh
@@ -465,10 +496,10 @@ if CreateFrame then
             or unit:match("^party%d") or unit:match("^raid%d"))) then return end
         soon()
     end)
-    -- walking into reach has no event
+    -- walking into reach and a buff running low have no event
     if C_Timer and C_Timer.NewTicker then
         C_Timer.NewTicker(2, function()
-            if UI.Buffs and IsInGroup() then soon() end
+            if UI.Buffs then soon() end
         end)
     end
 end

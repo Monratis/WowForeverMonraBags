@@ -132,7 +132,9 @@ local function readAuras(unit, filter)
         if not aura then return names end
         local name = aura.name
         if UI.Secret(name) then return end
-        names[name] = true
+        -- when it runs out, or just "there" for one without an end
+        local ends = aura.expirationTime
+        names[name] = not UI.Secret(ends) and ends and ends > 0 and ends or true
     end
     return names
 end
@@ -159,6 +161,21 @@ local function hasIn(set, names)
         if set[name] then return true end
     end
     return false
+end
+
+-- a buff this close to its end is as good as missing, to whoever asks for it (`soon`)
+local SOON = 120
+
+-- there, but every one of these runs out shortly
+local function ending(set, names)
+    local found = false
+    for name, ends in pairs(names) do
+        if set[name] then
+            if ends == true or ends - GetTime() > SOON then return false end
+            found = true
+        end
+    end
+    return found
 end
 
 -- `anyway`: whether the spell can be cast as we stand is not asked (a shifted druid leaves the form first)
@@ -218,9 +235,19 @@ local function ready(entry, unit, known, helpful)
 end
 
 -- what a paladin can give this unit: one name for the left click, or several to pick from
-local function blessings(unit, class, known)
-    -- one of ours on them is enough: a second would only replace it
-    if hasIn(scanAuras(unit, "HELPFUL|PLAYER"), allBlessingNames()) ~= false then return end
+local function blessings(unit, class, known, soon)
+    -- one of ours on them is enough: a second would only replace it, unless ours is running out
+    local own = scanAuras(unit, "HELPFUL|PLAYER")
+    if hasIn(own, allBlessingNames()) ~= false then
+        if not (soon and own) then return end
+        for _, entry in ipairs(BLESSINGS) do
+            local name = spellName(entry.id)
+            if name and known[name] and wanted(entry) and ending(cachedNames(entry), own) and canCast(name, unit) then
+                return name
+            end
+        end
+        return
+    end
     local helpful = scanAuras(unit, "HELPFUL")
     if not helpful then return end
     if class and ONLY[class] then
@@ -290,9 +317,9 @@ function Buffs.Order()
 end
 
 -- the buff for the left click, and every missing one when there are several. opts, for the smart macro: `anyway` as
--- for canCast, `renew` lists what is already on the unit too.
+-- for canCast, `renew` lists what is already on the unit too, `soon` what is about to run out.
 function Buffs.Missing(unit, known, opts)
-    local anyway, renew = opts and opts.anyway, opts and opts.renew
+    local anyway, renew, soon = opts and opts.anyway, opts and opts.renew, opts and opts.soon
     if not unit or not safeBool(UnitExists(unit)) or safeBool(UnitIsDeadOrGhost(unit))
         or not safeBool(UnitIsConnected(unit)) or not safeBool(UnitCanAssist("player", unit)) then
         return
@@ -301,7 +328,7 @@ function Buffs.Missing(unit, known, opts)
     local _, theirs = UnitClass(unit)
     if UI.Secret(theirs) then theirs = nil end
     local me = safeBool(UnitIsUnit(unit, "player"))
-    if class == "PALADIN" then return blessings(unit, theirs, known) end
+    if class == "PALADIN" then return blessings(unit, theirs, known, soon) end
     local helpful = scanAuras(unit, "HELPFUL")
     if not helpful then return end
     local own = renew and scanAuras(unit, "HELPFUL|PLAYER")
@@ -310,6 +337,9 @@ function Buffs.Missing(unit, known, opts)
         local name = renew and not buff.any and spellName(buff.id)
         return name and own and own[name] and true or false
     end
+    local function lacking(names)
+        return hasIn(helpful, names) == false or (soon and ending(names, helpful)) or false
+    end
     local list = {}
     local function add(name)
         if name and known[name] and #list < 4 and canCast(name, unit, anyway) then list[#list + 1] = name end
@@ -317,7 +347,7 @@ function Buffs.Missing(unit, known, opts)
     for _, buff in ipairs(buffs) do
         if offeredTo(buff, unit, me) and (not buff.self or me) and (not buff.classes or (theirs and buff.classes[theirs])) then
             if buff.any then
-                if hasIn(helpful, cachedNames(buff)) == false then
+                if lacking(cachedNames(buff)) then
                     for _, ids in ipairs(buff.any) do
                         for _, id in ipairs(ids) do
                             local name = spellName(id)
@@ -325,7 +355,7 @@ function Buffs.Missing(unit, known, opts)
                         end
                     end
                 end
-            elseif again(buff) or hasIn(helpful, cachedNames(buff)) == false then
+            elseif again(buff) or lacking(cachedNames(buff)) then
                 add(spellName(buff.id))
             end
         end
