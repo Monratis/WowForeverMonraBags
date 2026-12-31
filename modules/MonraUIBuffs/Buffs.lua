@@ -23,7 +23,7 @@ local BUFFS = {
         { key = "breath", id = 5697, off = true } },
     SHAMAN = { { key = "shield", id = 324, self = true } },
     -- Cheetah to run about, Hawk to fight (and in a dungeon, where a daze pulls)
-    HUNTER = { { key = "aspect", label = "Aspect", self = true, preset = 3, presetInside = 1, combat = 1,
+    HUNTER = { { key = "aspect", label = "Aspect", self = true, preset = 3, presetInside = 1, combat = 1, spare = 2,
         any = { { 13165 }, { 13163 }, { 5118 }, { 13161 }, { 13159 }, { 20043 } } } },
 }
 
@@ -343,13 +343,23 @@ local function variantSet(ids)
     return set
 end
 
+-- the pick for a fight: its own, else the class's; switching the buff off takes that one with it
+local function combatPick(buff)
+    local value = settings()[buff.key .. "Combat"]
+    if value ~= nil then return value end
+    if chosen(buff) == false then return false end
+    return buff.combat
+end
+
 -- what the smart macro casts in a fight (a hunter's aspect), nil for none
 function Buffs.CombatSpell(known)
     for _, buff in ipairs((mine())) do
         if buff.combat then
-            local value = settings()[buff.key .. "Combat"]
-            if value == false then return end
-            return variantName(buff.any[value or buff.combat], known)
+            local value = combatPick(buff)
+            if not value then return end
+            -- one not learnt yet: the class's, else what comes before it (never an aspect to run about in)
+            return variantName(buff.any[value], known) or variantName(buff.any[buff.combat], known)
+                or variantName(buff.spare and buff.any[buff.spare], known)
         end
     end
 end
@@ -397,21 +407,22 @@ function Buffs.Missing(unit, known, opts)
             if buff.any then
                 local value = chosen(buff)
                 if type(value) ~= "number" and value == nil then value = instanced() and buff.presetInside or buff.preset end
-                if type(value) == "number" then
-                    -- the picked one: another of its kind does not do
-                    local ids = buff.any[value]
-                    if ids and lacking(variantSet(ids)) then add(variantName(ids, known)) end
+                -- the picked one, if learnt: another of its kind does not do
+                local ids = type(value) == "number" and buff.any[value]
+                local picked = ids and variantName(ids, known)
+                if picked then
+                    if lacking(variantSet(ids)) then add(picked) end
                 elseif lacking(cachedNames(buff)) then
-                    -- one running out is renewed as it is, else the first the player knows
-                    local pick
-                    for _, ids in ipairs(buff.any) do
-                        if hasIn(helpful, variantSet(ids)) then pick = variantName(ids, known) break end
+                    -- one running out is renewed as it is; with none up, every one the player knows
+                    local up
+                    for _, other in ipairs(buff.any) do
+                        if hasIn(helpful, variantSet(other)) then up = variantName(other, known) break end
                     end
-                    for _, ids in ipairs(buff.any) do
-                        if pick then break end
-                        pick = variantName(ids, known)
+                    if up then
+                        add(up)
+                    else
+                        for _, other in ipairs(buff.any) do add(variantName(other, known)) end
                     end
-                    add(pick)
                 end
             elseif again(buff) or lacking(cachedNames(buff)) then
                 add(spellName(buff.id))
@@ -867,9 +878,23 @@ UI.HubPage(function(api, parent)
             dropdown("buff_" .. buff.key, label, buff.key,
                 { { "default", "Tanks, else you" }, { "any", "Everyone" }, { "off", "Off" } })
         elseif several(buff) then
-            local first = buff.preset and spellName(buff.any[buff.preset][1]) or "Any of them"
-            dropdown("buff_" .. buff.key, label, buff.key, variants(buff, { { "default", first .. " (default)" },
-                { "any", "Any of them" } }), "The one the reminder asks for outside dungeons and raids.")
+            local tip = "The one the reminder asks for outside dungeons and raids."
+            if buff.preset then
+                local first = spellName(buff.any[buff.preset][1]) or "?"
+                dropdown("buff_" .. buff.key, label, buff.key,
+                    variants(buff, { { "default", first .. " (default)" }, { "any", "Any of them" } }), tip)
+            else
+                -- with no preset, the default is any of them
+                C.choice("buff_" .. buff.key, label, variants(buff, { { "default", "Any of them" } }),
+                    function()
+                        local v = settings()[buff.key]
+                        return v == true and "default" or word(v)
+                    end,
+                    function(picked)
+                        settings()[buff.key] = value(picked)
+                        changed()
+                    end, tip)
+            end
         else
             C.check("buff_" .. buff.key, label,
                 function()
@@ -887,7 +912,7 @@ UI.HubPage(function(api, parent)
             C.choice("buff_" .. buff.key .. "Combat", label .. " in combat", list,
                 function()
                     local v = settings()[buff.key .. "Combat"]
-                    if v == nil then v = buff.combat end
+                    if v == nil then v = settings()[buff.key] ~= false and buff.combat end
                     return word(v)
                 end,
                 function(picked)

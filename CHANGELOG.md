@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.1.133
+
+- Hunters: switching the aspect off also switches off the one cast in a fight, unless you picked that one yourself.
+- A picked armor or aspect you have not learnt yet no longer silences the reminder; it offers what you have.
+- Mages: with any armor wanted, the frames show both to choose from again; the list no longer says it twice.
+
 ## 0.2.1.132
 
 - Buffs page: pick which armor or aspect you are reminded of, and set every buff separately for dungeons and raids.

@@ -333,3 +333,39 @@ do
     db.buffSettings.armorInside = nil
     print("PASS buff choices")
 end
+
+-- with any armor wanted both are offered; a pick not learnt yet falls back
+do
+    env.IsInInstance = function() return false, "none" end
+    env.C_UnitAuras.GetAuraDataByIndex = function() return nil end
+    env.GetTime = function() return 5000 end
+    Buffs.Forget()
+    local both = { ["Ice Armor"] = true, ["Mage Armor"] = true }
+    db.buffSettings.armor = nil
+    local spell, list = Buffs.Missing("player", both, { anyway = true })
+    assert(spell == "Ice Armor" and list and list[2] == "Mage Armor", "both armors to pick from")
+    db.buffSettings.armor = 2
+    assert(Buffs.Missing("player", { ["Ice Armor"] = true }, { anyway = true }) == "Ice Armor",
+        "the picked one is not learnt: what there is")
+    db.buffSettings.armor = nil
+    print("PASS buff fallback")
+end
+
+-- a hunter's aspect in a fight: off together with the aspect unless picked by itself, never Cheetah for want of Hawk
+do
+    env.UnitClass = function() return "Hunter", "HUNTER" end
+    env.C_Spell.GetSpellName = function(id)
+        return ({ [13165] = "Hawk", [13163] = "Monkey", [5118] = "Cheetah" })[id]
+    end
+    Buffs.Forget()
+    local all = { Hawk = true, Monkey = true, Cheetah = true }
+    db.buffSettings.aspect, db.buffSettings.aspectCombat = nil, nil
+    assert(Buffs.CombatSpell(all) == "Hawk", "Hawk by default")
+    assert(Buffs.CombatSpell({ Monkey = true }) == "Monkey", "no Hawk yet: Monkey")
+    db.buffSettings.aspect = false
+    assert(not Buffs.CombatSpell(all), "the aspect switched off takes the fight's with it")
+    db.buffSettings.aspectCombat = 1
+    assert(Buffs.CombatSpell(all) == "Hawk", "unless picked for itself")
+    db.buffSettings.aspect, db.buffSettings.aspectCombat = nil, nil
+    print("PASS hunter combat aspect")
+end
