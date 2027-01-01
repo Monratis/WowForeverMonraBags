@@ -216,16 +216,21 @@ local function openFlyout(slot)
     else openList(slot, LABELS[slot.slotName], entries, "TOPLEFT", "TOPRIGHT", 8, 0) end
 end
 
+local function setTitle(id)
+    if InCombatLockdown() then return say(ERR_NOT_IN_COMBAT or "Not in combat.") end
+    if SetCurrentTitle then SetCurrentTitle(id) end
+end
+
 -- the known titles; the game keeps them as numbers with gaps
 local function openTitles(anchor)
     local now = GetCurrentTitle and GetCurrentTitle() or 0
     local entries = { { name = "No title", color = now <= 0 and GOLD_TEXT or TEXT,
-        act = function() SetCurrentTitle(-1) end } }
+        act = function() setTitle(-1) end } }
     for i = 1, GetNumTitles and GetNumTitles() or 0 do
         local name = IsTitleKnown(i) and GetTitleName(i)
         if name then
             entries[#entries + 1] = { name = strtrim(name), color = now == i and GOLD_TEXT or TEXT,
-                act = function() SetCurrentTitle(i) end }
+                act = function() setTitle(i) end }
         end
     end
     openList(anchor, "Titles", entries, "BOTTOMLEFT", "TOPLEFT", 0, 6)

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.1.138
+
+- Character window: guard `SetCurrentTitle()` against `InCombatLockdown()` in the Titles flyout so switching or clearing a title during combat shows `ERR_NOT_IN_COMBAT` instead of triggering `ADDON_ACTION_BLOCKED`.
+
 ## 0.2.1.137
 
 - Nameplates: in dungeons, `Name only` uses the game's name-only mode with class colors and an outlined readable font (`Plates.lua`, `HubPage.lua`).
