@@ -26,11 +26,15 @@ for _, group in ipairs(GROUPS) do
     end
 end
 
+local function OwnsBags()
+    local bagWindow = ns.BagWindow
+    return not (bagWindow and bagWindow.YieldsWindow and bagWindow.YieldsWindow())
+end
+
 local function Wanted(frame)
     local group = groupOf[frame:GetName()]
     if group.ownsBags then
-        local bagWindow = ns.BagWindow
-        return not (bagWindow and bagWindow.YieldsWindow and bagWindow.YieldsWindow())
+        return OwnsBags()
     end
     return Data.GetSetting(group.setting) == true
 end
@@ -107,6 +111,138 @@ local function HookArt()
     hooksecurefunc(bar, "UpdateDividers", TrimArt)
 end
 
+-- Blizzard tutorial pointers and HelpTips anchored to the stock bag bar or container frames
+-- (for example the reagent bag tip that gets stuck without a close button when a bag addon
+-- replaces ContainerFrame*) are hidden while MonraUIBags owns the bags.
+local BAG_TIP_ROOTS = {
+    BagsBar = true,
+    MainMenuBarBackpackButton = true,
+    CharacterBag0Slot = true,
+    CharacterBag1Slot = true,
+    CharacterBag2Slot = true,
+    CharacterBag3Slot = true,
+    CharacterReagentBag0Slot = true,
+    BagBarExpandToggle = true,
+    KeyRingButton = true,
+    ContainerFrameCombinedBags = true,
+}
+for i = 1, 13 do
+    BAG_TIP_ROOTS["ContainerFrame" .. i] = true
+end
+
+local function IsBagRegion(region)
+    local at = region
+    for _ = 1, 10 do
+        if not at then return false end
+        local okName, name = pcall(function() return at.GetName and at:GetName() end)
+        if okName and name and BAG_TIP_ROOTS[name] then return true end
+        local okParent, parent = pcall(function() return at.GetParent and at:GetParent() end)
+        if not okParent then return false end
+        at = parent
+    end
+    return false
+end
+
+local function TipTargetsBag(tip)
+    if not tip then return false end
+    if tip.relativeRegion and IsBagRegion(tip.relativeRegion) then return true end
+    local okParent, parent = pcall(function() return tip.GetParent and tip:GetParent() end)
+    if okParent and parent and IsBagRegion(parent) then return true end
+    local okNum, num = pcall(function() return tip.GetNumPoints and tip:GetNumPoints() or 0 end)
+    if okNum and num then
+        for i = 1, num do
+            local okPt, _, relativeTo = pcall(tip.GetPoint, tip, i)
+            if okPt and relativeTo and IsBagRegion(relativeTo) then return true end
+        end
+    end
+    return false
+end
+
+local POINTER_FRAME_NAMES = { "TutorialPointerFrame", "NPE_TutorialPointerFrame" }
+
+local function HidePointerTip(pointer, id, tip)
+    if pointer.Hide then
+        pcall(pointer.Hide, pointer, id)
+    end
+    if tip.IsShown and tip:IsShown() and tip.Hide then
+        pcall(tip.Hide, tip)
+    end
+end
+
+local function SweepPointerFrame(pointer, anchorHint)
+    if not (pointer and pointer.InUseFrames and OwnsBags()) then return end
+    local latestId = (pointer.NextID or 0) - 1
+    local latestTip = anchorHint and pointer.InUseFrames[latestId]
+    local toHide
+    for id, tip in pairs(pointer.InUseFrames) do
+        if tip and (tip == latestTip or TipTargetsBag(tip)) then
+            toHide = toHide or {}
+            toHide[#toHide + 1] = { id = id, tip = tip }
+        end
+    end
+    if not toHide then return end
+    for _, entry in ipairs(toHide) do
+        HidePointerTip(pointer, entry.id, entry.tip)
+    end
+end
+
+local function SweepHelpTips(help, targetRegion)
+    if not (help and help.framePool and OwnsBags()) then return end
+    local toHide
+    for tip in help.framePool:EnumerateActive() do
+        if tip and ((targetRegion and tip.relativeRegion == targetRegion) or TipTargetsBag(tip)) then
+            toHide = toHide or {}
+            toHide[#toHide + 1] = tip
+        end
+    end
+    if not toHide then return end
+    for _, tip in ipairs(toHide) do
+        if help.Hide and tip.info and tip.info.text then
+            local okParent, parent = pcall(function() return tip.GetParent and tip:GetParent() end)
+            if okParent and parent then
+                pcall(help.Hide, help, parent, tip.info.text)
+            end
+        end
+        if tip.IsShown and tip:IsShown() and tip.Hide then
+            pcall(tip.Hide, tip)
+        end
+    end
+end
+
+local hookedTips = {}
+
+local function HookTips()
+    if not hooksecurefunc then return end
+    for _, name in ipairs(POINTER_FRAME_NAMES) do
+        local pointer = _G[name]
+        if pointer and pointer.Show and not hookedTips[name] then
+            hookedTips[name] = true
+            hooksecurefunc(pointer, "Show", function(self, _, _, anchorFrame)
+                if OwnsBags() and IsBagRegion(anchorFrame) then
+                    SweepPointerFrame(self, anchorFrame)
+                end
+            end)
+        end
+    end
+    local help = _G.HelpTip
+    if help and help.Show and help.framePool and not hookedTips.HelpTip then
+        hookedTips.HelpTip = true
+        hooksecurefunc(help, "Show", function(self, parent, _, relativeRegion)
+            local region = relativeRegion or parent
+            if OwnsBags() and IsBagRegion(region) then
+                SweepHelpTips(self, region)
+            end
+        end)
+    end
+end
+
+local function SweepAllBagTips()
+    for _, name in ipairs(POINTER_FRAME_NAMES) do
+        SweepPointerFrame(_G[name])
+    end
+    SweepHelpTips(_G.HelpTip)
+end
+
 function BagBar.Apply()
     needsRetry = false
     for _, group in ipairs(GROUPS) do
@@ -120,6 +256,8 @@ function BagBar.Apply()
     end
     HookArt()
     TrimArt()
+    HookTips()
+    SweepAllBagTips()
 end
 
 -- The game UI keeps laying its bars out for a few seconds after a login or zone change, and not every
@@ -140,9 +278,15 @@ events:RegisterEvent("PLAYER_REGEN_ENABLED")
 events:RegisterEvent("PLAYER_MOUNT_DISPLAY_CHANGED")
 events:RegisterEvent("UPDATE_BONUS_ACTIONBAR")
 events:RegisterEvent("UPDATE_OVERRIDE_ACTIONBAR")
+events:RegisterEvent("ADDON_LOADED")
 -- Edit Mode applies the saved bar layout after login; clients without it reject the event.
 pcall(events.RegisterEvent, events, "EDIT_MODE_LAYOUTS_UPDATED")
 events:SetScript("OnEvent", function(_, event)
+    if event == "ADDON_LOADED" then
+        HookTips()
+        SweepAllBagTips()
+        return
+    end
     if event == "PLAYER_REGEN_ENABLED" and not needsRetry then return end
     if event == "PLAYER_LOGIN" or event == "PLAYER_ENTERING_WORLD" then
         ApplyWhileSettling()
