@@ -35,6 +35,7 @@ local asked = false -- the player opened this window by itself (/eb, its key, "O
 local away, besides, fighting = false, false, false
 local focused, lastX, lastY, bound, shownTip
 local marker, hints, menu
+local useButton, useText
 local menuAt = 0
 local lastExtra
 local faded = {}
@@ -282,6 +283,18 @@ local function Bind()
     local typing = BagWindow.SearchHasFocus()
     -- pin, junk and the other marking modes: the item buttons mark instead of picking up or using
     local marking = ns.Select.IsActive()
+    -- an item that asks where to put it down (a sleeping bag, a campfire kit, a bomb): one press places it.
+    -- Not while a bank, vendor, mail, trade, or auction window is open: there X has to move, sell, attach or post it.
+    local groundCommand
+    local panelOpen = Bank() or InGuildBank(focused) or besides
+        or (ns.Data and ns.Data.IsAnyItemPanelOpen and ns.Data.IsAnyItemPanelOpen())
+    if item and not marking and not panelOpen then
+        local bag, slot = ItemSlot(focused)
+        local id = bag and C_Container.GetContainerItemID(bag, slot)
+        local ui = _G.MonraUI and _G.MonraUI.UI
+        local ground = ui and ui.GroundItems
+        if ground and id then groundCommand = ground.Command(id) end
+    end
     -- what the right stick takes apart here, and whether the menu stands on that line
     local disenchant, onLine
     if item and not marking and ns.Disenchant then
@@ -297,11 +310,17 @@ local function Bind()
     local bags = GameBags()
     local alone = asked and not (bags and bags:IsShown())
     local key = (disenchant and "d" .. tostring(C_Container.GetContainerItemID(ItemSlot(focused))) or "")
-        .. (onLine and "!" or "") .. (typing and "t" or "") .. (item or "") .. (holding and "+" or "") .. (besides and ">" or "") .. (menu:IsShown() and "m" or "")
+        .. (onLine and "!" or "") .. (typing and "t" or "") .. (item or "") .. (groundCommand and ("u" .. groundCommand) or "")
+        .. (holding and "+" or "") .. (besides and ">" or "") .. (menu:IsShown() and "m" or "")
         .. (ShownExtra() and "x" or "") .. (Bank() and "b" or "") .. (InGuildBank(focused) and "g" or "") .. (marking and "s" or "")
         .. (alone and "a" or "")
     if key == bound then return end
     bound = key
+    if groundCommand and groundCommand ~= useText then
+        useText = groundCommand
+        useButton:SetAttribute("type", "macro")
+        useButton:SetAttribute("macrotext", groundCommand)
+    end
     ClearOverrideBindings(owner)
     for direction, pad in pairs(DIRECTIONS) do
         SetOverrideBinding(owner, true, pad, ClickOf(buttons[direction]:GetName()))
@@ -310,7 +329,8 @@ local function Bind()
     local open = menu:IsShown()
     local mark = item and not open and marking and ClickOf("MonraBagPadMark")
     SetOverrideBinding(owner, true, "PAD1", mark or item and not open and ClickOf(item) or ClickOf("MonraBagPadConfirm"))
-    SetOverrideBinding(owner, true, "PAD3", mark or item and not open and ClickOf(item, "RightButton")
+    local useClick = item and (groundCommand and ClickOf("MonraBagPadUse") or ClickOf(item, "RightButton"))
+    SetOverrideBinding(owner, true, "PAD3", mark or item and not open and useClick
         or not open and InGuildBank(focused) and ClickOf("MonraBagPadTake") or noop)
     SetOverrideBinding(owner, true, "PAD4", item and ClickOf("MonraBagPadMenu") or noop)
     SetOverrideBinding(owner, true, "PADLSHOULDER", ClickOf("MonraBagPadPrevious"))
@@ -841,6 +861,11 @@ MakeButton("MonraBagPadCancel", function()
     end
 end)
 MakeButton("MonraBagPadNothing", function() end)
+-- an ordinary button of ours clicked for an item that would otherwise leave its ground circle up for a mouse
+useButton = CreateFrame("Button", "MonraBagPadUse", UIParent, "SecureActionButtonTemplate")
+useButton:SetSize(1, 1)
+useButton:SetPoint("TOPLEFT", UIParent, "TOPLEFT", -20, 20)
+useButton:RegisterForClicks("AnyDown", "AnyUp")
 if ns.Disenchant then
     ns.Disenchant.OnPadDone = function()
         CloseMenu()

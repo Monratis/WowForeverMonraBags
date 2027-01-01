@@ -248,12 +248,20 @@ local function Chosen(ui)
 end
 
 local function Finish(ui)
+    if not _exp.changed then
+        _exp:Hide()
+        return
+    end
+    -- the game blocks a reload during a fight: the window stays, so the button can be used once it is over
+    if InCombatLockdown and InCombatLockdown() then
+        ns.Print(_G.ERR_NOT_IN_COMBAT or "Not in combat.")
+        return
+    end
     local keys = {}
     for _, m in ipairs(Chosen(ui)) do keys[#keys + 1] = m.key end
-    _exp:Hide()
-    if not _exp.changed then return end
     _exp.changed = nil
     if ns.db then ns.db.setupTour = keys end
+    _exp:Hide()
     ReloadUI()
 end
 

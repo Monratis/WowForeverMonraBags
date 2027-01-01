@@ -95,7 +95,16 @@ do
     local function edges() return { widget(), widget(), widget(), widget() } end
 
     local base = widget()
-    base.UnitFrame = false
+    local softIgnored = false
+    local softFrame = widget()
+    softFrame.SetIgnoreParentAlpha = function(_, v) softIgnored = v end
+    base.UnitFrame = widget()
+    base.UnitFrame.SoftTargetFrame = softFrame
+    base.UnitFrame.CastBarsContainer = false
+    base.UnitFrame.AurasFrame = false
+    base.UnitFrame.ClassificationFrame = false
+    base.UnitFrame.HealthBarsContainer = false
+    base.UnitFrame.WidgetContainer = false
     local db = {}
     local UI = blank({
         DB = function() return db end,
@@ -111,6 +120,7 @@ do
     local env = environment({
         MonraUI = { UI = UI },
         CreateFrame = function() return widget() end,
+        hooksecurefunc = function() end,
         C_NamePlate = blank({ GetNamePlateForUnit = function(unit) return unit == "nameplate1" and base or nil end }),
         C_Timer = blank(),
         UnitCanAttack = function() return hostile end,
@@ -139,6 +149,7 @@ do
     function Plates.Added(unit) added = added + 1 return add(unit) end
 
     Plates.Added("nameplate1")
+    assert(softIgnored, "gamepad interact icon stays visible when the game's plate is hidden")
     for _, frame in ipairs(made) do
         if frame.scripts.OnEvent and frame.unit == "nameplate1" then plate = frame end
     end
@@ -156,9 +167,31 @@ do
     assert(added == 2 and plate.nameOnly, "turned friendly: a bare name")
     assert(plate.edges.off and not plate.edges[1]:IsShown() and not plate.combo[1]:IsShown(),
         "no edge or combo point is left on it")
+    -- WoW Forever player names carry a surname as the second return of UnitName
+    local fontArgs = {}
+    local realSetFont = plate.name.SetFont
+    plate.name.SetFont = function(self, ...) fontArgs = { ... }; if realSetFont then return realSetFont(self, ...) end end
+    env.RAID_CLASS_COLORS = { MAGE = { r = 0.25, g = 0.78, b = 0.92 } }
+    env.UnitIsPlayer = function() return true end
+    env.UnitName = function() return "Jan", "Kowalski" end
+    Plates.Added("nameplate1")
+    assert(plate.name.words == "Jan Kowalski", "name-only shows first and surname for players")
+    assert(fontArgs[2] == 15 and fontArgs[3] == "OUTLINE", "name-only uses larger outlined letters")
+    env.UnitIsPlayer = function() return false end
+    env.UnitName = function() return "Bob" end
+    Plates.Added("nameplate1")
+    assert(plate.name.words == "Bob", "NPC keeps its single name")
+    env.RAID_CLASS_COLORS = { MAGE = { r = 0.25, g = 0.78, b = 0.92 } }
+    env.UnitIsPlayer = function() return true end
+    env.UnitName = function() return "Jan Kowalski", "Ignored" end
+    Plates.Added("nameplate1")
+    assert(plate.name.words == "Jan Kowalski", "already combined name is not doubled")
+    env.UnitIsPlayer = function() return false end
+    env.UnitName = function() return "Ann" end
     hostile = true
     event(plate, "UNIT_FACTION", "nameplate1")
     assert(not plate.nameOnly and not plate.edges.off, "hostile again: the whole plate")
+    assert(fontArgs[2] == 11 and fontArgs[3] == "", "back to bar: normal plate font")
 
     -- a mailbox: nothing of ours over it, the game shows its name without health or level
     env.UnitIsGameObject = function() return true end

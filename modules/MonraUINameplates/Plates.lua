@@ -312,6 +312,24 @@ local function showQuest(f, shown)
     f.beside:SetPoint("LEFT", f, "RIGHT", 6 + (shown and QUEST_TAB + 1 or 0), 0)
 end
 
+-- A bare name has no bar behind it: bigger letters, an outline and a crisp shadow keep it readable over any ground.
+local function styleName(f, set)
+    local look = Frames.Look and Frames.Look() or nil
+    local add = look and look.font or 0
+    if f.nameOnly then
+        local font = (UI.ReadableFont and UI.ReadableFont()) or STANDARD_TEXT_FONT
+        f.name:SetFont(font, 15 + add, "OUTLINE")
+        f.name:SetShadowColor(0, 0, 0, 1)
+        f.name:SetShadowOffset(1, -1)
+        f.name:SetWidth(set.width + 160)
+    else
+        f.name:SetFont(STANDARD_TEXT_FONT, 11 + add, "")
+        f.name:SetShadowColor(0, 0, 0, 1)
+        f.name:SetShadowOffset(1, -1)
+        f.name:SetWidth(set.width + 60)
+    end
+end
+
 -- sizes and what is shown, after the player's choices
 function Plates.Layout(f, set)
     f.layoutVersion = layoutVersion
@@ -324,8 +342,8 @@ function Plates.Layout(f, set)
         combo:SetPoint("BOTTOMLEFT", 1 + (i - 1) * (pip + 1), 1)
     end
     f.ink:SetShown(set.ink)
-    f.name:SetShown(set.name or set.level)
-    f.name:SetWidth(set.width + 60)
+    f.name:SetShown(f.nameOnly or set.name or set.level)
+    styleName(f, set)
     f.percent:SetShown(set.text ~= "none")
     f.line:ClearAllPoints()
     f.line:SetPoint("TOP", f, "TOPLEFT", set.width * set.execute / 100, 0)
@@ -459,10 +477,23 @@ local function writeTitle(f, set, name, level, r, g, b)
         math.floor(b * 255 + 0.5), level, name)
 end
 
+-- WoW Forever players have a first name and a surname returned separately by UnitName.
+-- Secret values are handed straight to the FontString without touching them in Lua.
+local function setBareName(f, unit)
+    local first, surname = UnitName(unit)
+    if not known(UnitIsPlayer(unit)) or UI.Secret(first) or type(first) ~= "string" then
+        return f.name:SetText(first)
+    end
+    if not UI.Secret(surname) and type(surname) == "string" and surname ~= "" and not first:find(" ", 1, true) then
+        return f.name:SetText(first .. " " .. surname)
+    end
+    return f.name:SetText(first)
+end
+
 local function updateName(f)
     local unit = f.unit
-    -- a bare name is only the name
-    if f.nameOnly then return f.name:SetText(UnitName(unit)) end
+    -- a bare name shows only the name (first and surname for WoW Forever players)
+    if f.nameOnly then return setBareName(f, unit) end
     local set = Plates.Settings()
     local level = known(UnitLevel(unit))
     if not level then return writeTitle(f, set, UnitName(unit)) end
@@ -726,6 +757,7 @@ local function showParts(f)
         f.name:SetShown(Plates.Settings().name or Plates.Settings().level)
         f.line:SetShown(Plates.Settings().execute > 0)
     end
+    styleName(f, Plates.Settings())
     -- the edge belongs to the text layer, which a bare name keeps; marked so a new look leaves it off
     f.edges.off = bare
     for _, edge in ipairs(f.edges) do edge:SetShown(not bare and Frames.Look().border > 0) end
@@ -741,7 +773,7 @@ local function updateAll(f)
     showParts(f)
     updateName(f)
     if f.nameOnly then
-        f.name:SetTextColor(0.55, 0.9, 0.55)
+        f.name:SetTextColor(0.45, 1.0, 0.50)
         if set.class and known(UnitIsPlayer(f.unit)) then
             local _, class = UnitClass(f.unit)
             local c = not UI.Secret(class) and class and RAID_CLASS_COLORS[class]
@@ -897,9 +929,11 @@ function Plates.Added(unit)
     local container = game and game.HealthBarsContainer
     f:ClearAllPoints()
     f:SetPoint("CENTER", container or base, "CENTER")
-    -- what quests and events hang on a plate stays in sight
+    -- what quests, events and the gamepad interact icon hang on a plate stays in sight
     local widgets = game and game.WidgetContainer
     if widgets and widgets.SetIgnoreParentAlpha then widgets:SetIgnoreParentAlpha(true) end
+    local soft = game and game.SoftTargetFrame
+    if soft and soft.SetIgnoreParentAlpha then soft:SetIgnoreParentAlpha(true) end
     f:Show()
     updateAll(f)
     if Plates.Watch then Plates.Watch(unit) end

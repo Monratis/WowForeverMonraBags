@@ -1,5 +1,30 @@
 # Changelog
 
+## 0.2.1.134
+
+- Controller ground-target items (Cozy Sleeping Bag, campfire kits, campsite items, bombs and grenades) cast in one
+  press at your feet (`[@player]`) or at the crosshair (`[@cursor]`) from pad face buttons, LB/RB layers, L3/R3,
+  Quick Items, paddles, Smart quest item macro, and open bags (`X`). Beside a bank, vendor, mail, trade or auction
+  house window, `X` in bags stays a normal right-click. Placing these items on game bar slots (D-pad / triggers) is
+  refused with a clear message instead of storing a broken raw item.
+- Nameplates (`Name only`): shows both first name and surname for WoW Forever players, uses a larger outlined readable
+  font (`15 px`, `OUTLINE`, shadow, wider width) and brighter friendly color, and keeps the game's gamepad interact
+  icon (`SoftTargetFrame`) visible above Flight Masters and other NPCs while Monra nameplates are active.
+- Controller taint fixes: removed method hooks on `GamepadSharedUtility.InputBindingManager`,
+  `GamepadMainActionBarFrame`, `AuctionHouseFrame`, and Blizzard sell frames (replaced with lightweight polling and
+  a safe global `StaticPopup_OnClick` hook) to prevent `SetPreferredGamepadInteractTarget` blocked actions.
+- Auction house watcher: avoids hijacking back to Buy on the first empty search read and tolerates scale rounding
+  when keeping the game's window tucked away.
+- Controller binding screen opened from the spellbook/macro window hides the source window cleanly and restores it
+  after closing (never restoring into combat).
+- Smart buff reminder: smaller medallion with larger outlined text (`UI.ReadableFont()`), bigger RB/RT glyphs, and
+  ignores friendly NPC targets.
+- Chat: defaults to the readable font (`Clear (all letters)`, `ARIALN.TTF` for Latin/Cyrillic and game fonts for CJK)
+  with Polish letters, migrating previous default `"game"` once.
+- Setup: blocks `ReloadUI()` during combat with a message instead of triggering a blocked action error.
+- Additional fixes across bags, bank, auction buying, mail, crafting leveler, inspect, talent plan, aim/auto-target
+  CVars, OpenGroup relay handling, death recap rounding, unit frames layout, flight timer saving, and build cleanup.
+
 ## 0.2.1.133
 
 - Hunters: switching the aspect off also switches off the one cast in a fight, unless you picked that one yourself.

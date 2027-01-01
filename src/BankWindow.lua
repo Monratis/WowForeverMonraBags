@@ -45,6 +45,7 @@ local _tabsBar
 local _blizzStash
 local _origBankParent
 local _origBankPoints
+local _pendingBankRestore = false
 local _bankParents = {}
 local _buttons = {}
 local _previewButtons = {}
@@ -403,26 +404,30 @@ local function ScanBank()
     local totalFree = 0
 
     for _, t in ipairs(tabs) do
-        local free = 0
-        for slot = 1, t.numSlots do
-            local info = GetContainerItemInfoFn and GetContainerItemInfoFn(t.bagID, slot)
-            if info and info.itemID then
-                local link = info.hyperlink or (GetLinkFn and GetLinkFn(t.bagID, slot))
-                local entry = Data.AcquireSlotTable("bank")
-                entry.bag = t.bagID
-                entry.slot = slot
-                entry.info = info
-                entry.itemLink = link
-                entry.pinned = Data.IsItemPinned(link, info.itemID)
-                items[#items + 1] = entry
-                slotByKey[t.bagID * 1000 + slot] = entry
-            else
-                free = free + 1
+        if Data.IsBagHidden and Data.IsBagHidden(t.bagID) then
+            t.freeSlots = 0
+        else
+            local free = 0
+            for slot = 1, t.numSlots do
+                local info = GetContainerItemInfoFn and GetContainerItemInfoFn(t.bagID, slot)
+                if info and info.itemID then
+                    local link = info.hyperlink or (GetLinkFn and GetLinkFn(t.bagID, slot))
+                    local entry = Data.AcquireSlotTable("bank")
+                    entry.bag = t.bagID
+                    entry.slot = slot
+                    entry.info = info
+                    entry.itemLink = link
+                    entry.pinned = Data.IsItemPinned(link, info.itemID)
+                    items[#items + 1] = entry
+                    slotByKey[t.bagID * 1000 + slot] = entry
+                else
+                    free = free + 1
+                end
             end
+            t.freeSlots = free
+            totalSlots = totalSlots + t.numSlots
+            totalFree = totalFree + free
         end
-        t.freeSlots = free
-        totalSlots = totalSlots + t.numSlots
-        totalFree = totalFree + free
     end
 
     Data.PreCacheSortFields(items)
@@ -830,6 +835,11 @@ function BankWindow.UpdateButtonLock(bag, slot)
 end
 
 function BankWindow.OnCombatEnded()
+    if _pendingBankRestore and not _bankOpen and _origBankParent and CanReparentBankFrame() then
+        _pendingBankRestore = false
+        BankFrame:SetParent(_origBankParent)
+        RestoreBankPoints()
+    end
     if not _frame then return end
     if _frame:IsShown() and _bankOpen then
         if _dirty or #_previewButtons > 0 then
@@ -991,6 +1001,7 @@ end
 
 function BankWindow.OnBankOpened()
     _bankOpen = true
+    _pendingBankRestore = false
     Data.SetItemPanelOpen("bank", true)
     -- the bank snapshot is still taken on every visit; only the window is left to the chosen bag addon
     -- with a controller the bag key stays the game's, but the bank is ours when the player uses our pad window
@@ -1042,9 +1053,13 @@ function BankWindow.OnBankClosed()
     Data.SetItemPanelOpen("bank", false)
     local shouldCloseBags = Data.ConsumeAutoOpened("bank")
 
-    if _origBankParent and CanReparentBankFrame() then
-        BankFrame:SetParent(_origBankParent)
-        RestoreBankPoints()
+    if _origBankParent then
+        if CanReparentBankFrame() then
+            BankFrame:SetParent(_origBankParent)
+            RestoreBankPoints()
+        else
+            _pendingBankRestore = true
+        end
     end
     if _frame and _frame:IsShown() then
         _frame:Hide()

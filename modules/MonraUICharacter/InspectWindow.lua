@@ -293,7 +293,8 @@ UI.Module("skinchar", function()
             model.facing, model.zoom = 0, 0
             pcall(model.SetUnit, model, unit)
             if RequestInspectHonorData then RequestInspectHonorData() end
-            window:Show()
+            -- an already shown window skips OnShow, so refresh it here; a normal open refreshes in OnShow
+            if window:IsShown() then window:Refresh() else window:Show() end
         elseif guid and answer == guid and window:IsShown() then
             window:Refresh()
         end

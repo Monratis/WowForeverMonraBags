@@ -56,7 +56,7 @@ local function showTip(row)
     GameTooltip:SetText(hit.name, 1, 1, 1)
     if hit.amount then GameTooltip:AddLine("-" .. BreakUpLargeNumbers(hit.amount), RED[1], RED[2], RED[3]) end
     for _, part in ipairs(hit.parts) do GameTooltip:AddLine(part, 0.8, 0.8, 0.8) end
-    if hit.share then GameTooltip:AddLine(("Health before the hit: %d%%"):format(hit.share * 100), 0.8, 0.8, 0.8) end
+    if hit.share then GameTooltip:AddLine(("Health before the hit: %d%%"):format(math.floor(hit.share * 100 + 0.5)), 0.8, 0.8, 0.8) end
     GameTooltip:Show()
 end
 

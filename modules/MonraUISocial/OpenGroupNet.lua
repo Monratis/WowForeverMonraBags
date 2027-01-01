@@ -532,6 +532,8 @@ end
 function handlers.U1(sender, d, message)
     local held = listings[d.leader] or listings[sender]
     if not held or d.seq < held.seq then return end
+    -- a listing heard straight from its leader can only be taken back by that leader; relayed ones by any relay
+    if held.hops == 0 and short(sender) ~= short(held.leader) then return end
     listings[held.leader] = nil
     changed()
     if d.seq > 0 then

@@ -13,6 +13,7 @@ local item, guid -- the item's place in the bags and what stood there when it wa
 local duration, offers, offerFrom, offerPick = 2, {}, 0, nil
 local typed -- the player has set a price of their own
 local pending -- a post the game asks about first
+local hookedPost -- the game's warning popup is hooked once
 
 local function present()
     if not item then return false end
@@ -435,12 +436,16 @@ function page.build(frame)
     A.on("AUCTION_HOUSE_THROTTLED_SYSTEM_READY", again)
     A.on("AUCTION_HOUSE_THROTTLED_MESSAGE_SENT", again)
 
-    local house = A.house
-    if house.CommoditiesSellFrame and house.CommoditiesSellFrame.ConfirmPost then
-        hooksecurefunc(house.CommoditiesSellFrame, "ConfirmPost", function() confirmed(true) end)
-    end
-    if house.ItemSellFrame and house.ItemSellFrame.ConfirmPost then
-        hooksecurefunc(house.ItemSellFrame, "ConfirmPost", function() confirmed(false) end)
+    -- The game's "Are you sure?" popup: its Accept runs the game's sell frames first. Hooking those frames (or the
+    -- game's window) taints them and breaks controller focus; the global popup click is a safe hook.
+    if not hookedPost and hooksecurefunc and type(_G.StaticPopup_OnClick) == "function" then
+        hookedPost = true
+        hooksecurefunc("StaticPopup_OnClick", function(dialog, index)
+            if index ~= 1 or type(dialog) ~= "table" or dialog.which ~= "AUCTION_HOUSE_POST_WARNING" then return end
+            if not (A.window and A.window:IsShown()) then return end
+            confirmed(true)
+            confirmed(false)
+        end)
     end
     duration = tonumber(GetCVar and GetCVar("auctionHouseDurationDropdown")) or 2
     if not DURATIONS[duration] then duration = 2 end

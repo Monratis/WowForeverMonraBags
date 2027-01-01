@@ -233,10 +233,11 @@ function SoftEnemy.Disabled()
 end
 
 function SoftEnemy.Apply()
-    if softBusy or not (C_CVar and C_CVar.SetTempCVar) then return end
+    if softBusy or not (C_CVar and C_CVar.SetTempCVar and C_CVar.RemoveTempCVar) then return end
+    local db = UI.DB()
     -- the game refuses these changes in a fight: PLAYER_REGEN_ENABLED finishes the job
     if InCombatLockdown() then
-        softPending = softPending or softApplied or SoftEnemy.Disabled()
+        softPending = softPending or softApplied or SoftEnemy.Disabled() or db.softEnemyTemp == true
         return
     end
     softBusy = true
@@ -249,22 +250,20 @@ function SoftEnemy.Apply()
                 if getCVar(name) ~= "0" then refused = true end
             end
         end
+        -- the temporary values outlive a reload, our memory does not: remember them in saved variables
+        db.softEnemyTemp = true
         softApplied = not refused
         softPending = refused
         if refused and not softTold then
             softTold = true
             UI.Say("Game refused to disable gamepad auto-targeting.")
         end
-    elseif softApplied or softPending then
+    elseif softApplied or softPending or db.softEnemyTemp then
+        local cleared = true
         for _, name in ipairs(AUTO_TARGET_CVARS) do
-            if getCVar(name) ~= nil then
-                if pad then
-                    pcall(C_CVar.SetTempCVar, name, 1)
-                elseif C_CVar.RemoveTempCVar then
-                    pcall(C_CVar.RemoveTempCVar, name)
-                end
-            end
+            if getCVar(name) ~= nil and not pcall(C_CVar.RemoveTempCVar, name) then cleared = false end
         end
+        if cleared then db.softEnemyTemp = nil end
         softApplied, softPending = false, false
     end
     softBusy = false
@@ -281,7 +280,7 @@ function SoftEnemy.SetDisabled(on)
 end
 
 local function startSoftEnemy()
-    if not (C_CVar and C_CVar.SetTempCVar) then return end
+    if not (C_CVar and C_CVar.SetTempCVar and C_CVar.RemoveTempCVar) then return end
     local f = CreateFrame("Frame", "MonraUISoftEnemyWatcher", UIParent)
     for _, event in ipairs({ "PLAYER_ENTERING_WORLD", "VARIABLES_LOADED", "INPUT_DEVICE_INTERFACE_TRANSITION",
         "PLAYER_REGEN_ENABLED", "CVAR_UPDATE" }) do

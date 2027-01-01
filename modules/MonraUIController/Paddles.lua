@@ -724,8 +724,15 @@ function Paddles.Apply()
                         sec:SetAttribute("spell", value)
                         moKind = mouseoverKind("spell", value)
                     elseif cfg.action == "item" then
-                        sec:SetAttribute("type", "item")
-                        sec:SetAttribute("item", value)
+                        local ground = UI.GroundItems
+                        local command = ground and ground.Command(value)
+                        if command then
+                            sec:SetAttribute("type", "macro")
+                            sec:SetAttribute("macrotext", command)
+                        else
+                            sec:SetAttribute("type", "item")
+                            sec:SetAttribute("item", value)
+                        end
                         moKind = mouseoverKind("item", value)
                     elseif cfg.action == "macro" then
                         sec:SetAttribute("type", "macro")

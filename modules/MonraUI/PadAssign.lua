@@ -22,7 +22,13 @@ end
 function Assign.Secure(entry)
     if not entry then return nil end
     if isAttack(entry) then return "macro", nil, ATTACK end
-    if entry.kind == "item" then return "item", "item:" .. entry.id end
+    if entry.kind == "item" then
+        -- an item that asks where to put it down is used by a macro: at your feet or at the crosshair
+        local ground = UI.GroundItems
+        local command = ground and ground.Command(entry.id)
+        if command then return "macro", nil, command end
+        return "item", "item:" .. entry.id
+    end
     return entry.kind, entry.id
 end
 
@@ -319,7 +325,10 @@ local function syncMenu()
     if not bareDriver or InCombatLockdown() then return false end
     local manager = inputManager()
     local open = false
-    if manager and manager.IsOnlyCoreBindingSetActive then open = not manager:IsOnlyCoreBindingSetActive() end
+    if manager and manager.IsOnlyCoreBindingSetActive then
+        local ok, only = pcall(manager.IsOnlyCoreBindingSetActive, manager)
+        if ok and not (UI.Secret and UI.Secret(only)) then open = not only end
+    end
     bareDriver:SetAttribute("monra-menu", open or nil)
     -- what a fight bound over the menu goes too: the snippet leaves everything alone from here on
     if open and ClearOverrideBindings then ClearOverrideBindings(bareDriver) end
@@ -496,27 +505,48 @@ local function taken(owner, _, key)
     end
 end
 
+-- A menu may come and go without touching a face button: the game's binding stack is asked. Taking hooks of its
+-- Lua methods would taint it, and then the game menu's own SetPreferredGamepadInteractTarget is blocked as ours.
+local menuElapsed, menuSeen
+local function pollMenu(_, elapsed)
+    menuElapsed = (menuElapsed or 0) + (elapsed or 0)
+    if menuElapsed < 0.1 then return end
+    menuElapsed = 0
+    if InCombatLockdown() or not bareDriver then return end
+    local manager = inputManager()
+    local open = false
+    if manager and manager.IsOnlyCoreBindingSetActive then
+        local ok, only = pcall(manager.IsOnlyCoreBindingSetActive, manager)
+        if ok and not (UI.Secret and UI.Secret(only)) then open = not only end
+    end
+    if menuSeen == nil then
+        menuSeen = open
+        if open then later() end
+    elseif open ~= menuSeen then
+        menuSeen = open
+        later()
+    end
+end
+
 local function watchBindings()
     if watched or not hooksecurefunc then return end
     watched = true
     for _, name in ipairs({ "SetOverrideBinding", "SetOverrideBindingClick" }) do
         if _G[name] then hooksecurefunc(name, taken) end
     end
-    -- a menu may come and go without touching a face button: the game's stack of binding sets says when
-    local manager = inputManager()
-    if not manager then return end
-    for _, name in ipairs({ "AddBindingSet", "RemoveSet", "ClearBindings", "AssumeCoreBindingsAreUsable" }) do
-        if manager[name] then hooksecurefunc(manager, name, later) end
-    end
+    local poll = CreateFrame("Frame")
+    poll:SetScript("OnUpdate", pollMenu)
 end
 
 -- the slots of the game's bar behind each trigger layer, on every one of our four
 local LAYER_BASE = { lt = 8, rt = 16, ltrt = 24 }
+local pageSeen
 local function writeLayers()
     if not bareButtons or InCombatLockdown() then return end
     local index = C_GamePad and C_GamePad.ButtonBindingToIndex
     local lt, rt = index and index("PADLTRIGGER"), index and index("PADRTRIGGER")
     local page = Assign.CurrentPage()
+    pageSeen = page
     for i, b in pairs(bareButtons) do
         b:SetAttribute("monra-lt", lt and lt + 1)
         b:SetAttribute("monra-rt", rt and rt + 1)
@@ -528,20 +558,27 @@ local function writeLayers()
     end
 end
 
--- the game turns its own pages, and a form may swap a bar: the slots are read again
+-- the game turns its own pages, and a form may swap a bar: the slots are read again. The game's bar is watched, not
+-- hooked: hooking a method on its frame table would taint the game's own controller action bar.
 local pagesWatched = false
 local function watchPages()
     if pagesWatched then return end
     pagesWatched = true
-    local bar = GamepadMainActionBarFrame
-    for _, name in ipairs({ "NextActionBarPage", "PreviousActionBarPage" }) do
-        if bar and bar[name] and hooksecurefunc then hooksecurefunc(bar, name, writeLayers) end
-    end
     local forms = CreateFrame("Frame")
     pcall(forms.RegisterEvent, forms, "UPDATE_SHAPESHIFT_FORM")
     forms:RegisterEvent("PLAYER_REGEN_ENABLED")
     forms:SetScript("OnEvent", function()
         if C_Timer and C_Timer.After then C_Timer.After(0.1, writeLayers) else writeLayers() end
+    end)
+    local pages = CreateFrame("Frame")
+    local since = 0
+    pages:SetScript("OnUpdate", function(_, elapsed)
+        since = since + (elapsed or 0)
+        if since < 0.2 then return end
+        since = 0
+        if not bareButtons or InCombatLockdown() then return end
+        local now = Assign.CurrentPage()
+        if now ~= pageSeen then writeLayers() end
     end)
 end
 

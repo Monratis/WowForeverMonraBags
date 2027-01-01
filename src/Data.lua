@@ -1461,7 +1461,9 @@ local function ScanBags(opts)
         end
         local skipCat = d.pinned
         local ci = d.categoryIndex
-        if ci and not skipCat then
+        if ci and skipCat and counts[ci] and counts[ci] > 0 then
+            counts[ci] = counts[ci] - 1
+        elseif ci and not skipCat then
             if not byCategory[ci] then byCategory[ci] = {} end
             byCategory[ci][#byCategory[ci] + 1] = d
         end
@@ -1471,8 +1473,10 @@ local function ScanBags(opts)
     for ci, cat in ipairs(cats) do
         if cat.isPinned then
             byCategory[ci] = pinnedItems
+            counts[ci] = #pinnedItems
         elseif cat.isRecent then
             byCategory[ci] = recentItems
+            counts[ci] = #recentItems
         end
     end
 

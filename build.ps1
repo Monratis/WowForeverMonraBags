@@ -58,6 +58,8 @@ if (Test-Path $stageDir) {
     Remove-Item -Recurse -Force $stageDir
 }
 New-Item -ItemType Directory -Force -Path $stageDir | Out-Null
+$moduleDirs = @()
+try {
 
 # Copy the addon files
 $filesToInclude = @(
@@ -108,7 +110,6 @@ if (Test-Path $mediaSrc) {
 }
 
 # The core and the modules: addon folders of their own beside MonraUIBags
-$moduleDirs = @()
 foreach ($module in Get-ChildItem (Join-Path $scriptDir "modules") -Directory) {
     $dest = Join-Path $outDir $module.Name
     if (Test-Path $dest) { Remove-Item -Recurse -Force $dest }
@@ -153,8 +154,12 @@ try {
     $zip.Dispose()
 }
 
-# Clean up the staging folder
-Remove-Item -Recurse -Force $stageDir
+} finally {
+    foreach ($dir in $moduleDirs) {
+        if (Test-Path $dir) { Remove-Item -Recurse -Force $dir -ErrorAction SilentlyContinue }
+    }
+    if (Test-Path $stageDir) { Remove-Item -Recurse -Force $stageDir -ErrorAction SilentlyContinue }
+}
 
 Write-Host "`nDone! Created archives for WoW Forever ($($zipNames.Count) entries):" -ForegroundColor Green
 Write-Host "  - $versionZip" -ForegroundColor Yellow

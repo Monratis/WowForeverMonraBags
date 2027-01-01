@@ -38,6 +38,17 @@ local carry, placed
 -- true while the screen is only up under a held trigger
 local peeking = false
 local turnNo = 0
+-- the window this screen was opened from (the spellbook): put away while it is up, back after it closes
+local hiddenOwner, hidingOwner, sourceOwner
+
+local function inFight()
+    if InCombatLockdown and InCombatLockdown() then return true end
+    if UnitAffectingCombat then
+        local ok, yes = pcall(UnitAffectingCombat, "player")
+        return ok and yes and not (UI.Secret and UI.Secret(yes)) and true or false
+    end
+    return false
+end
 
 -- everything of ours a button of the pad can be changed by
 local SAVED = { "padBare", "padHold", "padBareForm", "padForms", "padBareMode", "padLayers", "paddles", "mapButton", "toolsCombo",
@@ -154,9 +165,14 @@ function Binds.Read(layer, i)
     return GetActionTexture(slot), name
 end
 
+-- Only a Put that changed something ends the window in which Undo keeps the first backup.
+local function done(ok, ...)
+    if ok then UI.DB().padUndoFresh = nil end
+    return ok, ...
+end
+
 -- entry = nil takes away. Returns false and why when the game or the layer does not take it.
 function Binds.Put(layer, i, entry)
-    if UI.DB().padUndoFresh then UI.DB().padUndoFresh = nil end
     if InCombatLockdown() then return false, "Not in combat." end
     local pickUp = entry and entry.pickUp
     if entry and entry.smart then
@@ -173,24 +189,28 @@ function Binds.Put(layer, i, entry)
     if layer.hold then
         if not UI.PadAssign.IsBare(i) then return false end
         if entry and entry.kind == "command" then return false, "Game actions go on the LB and RB layers only." end
-        return UI.PadAssign.SetHold(i, entry)
+        return done(UI.PadAssign.SetHold(i, entry))
     end
     if layer.sticks then
         if not layer.sticks[i] then return false end
-        return stickPut(layer.sticks[i], entry)
+        return done(stickPut(layer.sticks[i], entry))
     end
     if layer.layer then
-        return UI.PadLayers.Set(layer.layer, i, entry, formNow())
+        return done(UI.PadLayers.Set(layer.layer, i, entry, formNow()))
     end
     if entry and entry.kind == "command" then
         return false, "Game actions go on the LB and RB layers only."
     end
     local id = layer.base + i
     if UI.PadAssign.IsBare(id) then
-        return UI.PadAssign.SetBare(id, entry, formNow())
+        return done(UI.PadAssign.SetBare(id, entry, formNow()))
     end
     local slot = UI.PadAssign.LiveSlot(page(), id)
     if not slot then return false, "The game has no slot there." end
+    -- a game action slot cannot hold our macro: such an item goes on a button or a layer of ours
+    if entry and entry.kind == "item" and UI.GroundItems and UI.GroundItems.Command(entry.id) then
+        return false, "This item asks where to place it: put it on X / Y / B / A or an LB / RB layer."
+    end
     ClearCursor()
     if entry then
         if pickUp then pickUp() else UI.PadAssign.PickUpEntry(entry) end
@@ -201,7 +221,7 @@ function Binds.Put(layer, i, entry)
     end
     -- what was there before is now on the cursor
     ClearCursor()
-    return true
+    return done(true)
 end
 
 local function spellSources(out)
@@ -566,7 +586,7 @@ end
 local function choose(item)
     carry, placed = nil, nil
     turnNo = turnNo + 1
-    say(Binds.Put(LAYERS[at], picked, { kind = item.kind, id = item.id, name = item.name, icon = item.icon }))
+    say(Binds.Put(LAYERS[at], picked, { kind = item.kind, id = item.id, name = item.name, icon = item.icon, smart = item.smart }))
 end
 
 local function turnLayer(view, dir)
@@ -758,21 +778,40 @@ local function create()
     window:HookScript("OnEvent", function(self, event)
         if event == "PLAYER_REGEN_DISABLED" then self:Hide() end
     end)
-    window:HookScript("OnHide", drop)
+    window:HookScript("OnHide", function()
+        drop()
+        local owner = hiddenOwner
+        hiddenOwner, sourceOwner = nil, nil
+        if owner and not owner:IsShown() and owner.Show and not inFight() then owner:Show() end
+    end)
 end
 
 local hooked = {}
 
-local function open(entry, owner)
+local function open(entry, owner, keepOwner)
     if not window then create() end
+    local wasPeeking = peeking
     drop()
     carry, shownForm, shownPage, allSpells = entry, nil, nil, false
-    if owner and owner.HookScript and not hooked[owner] then
-        hooked[owner] = true
-        -- the window it came from takes the screen along as it closes
-        owner:HookScript("OnHide", function()
-            if (carry or placed) and window:IsShown() then window:Hide() end
-        end)
+    if owner then
+        -- opened from the spellbook or the macro window: that window steps aside, so the screen is the one from settings
+        if not keepOwner and owner:IsShown() and (not window:IsShown() or wasPeeking) then
+            hiddenOwner = owner
+            hidingOwner = true
+            owner:Hide()
+            hidingOwner = false
+        end
+        sourceOwner = owner
+        if owner.HookScript and not hooked[owner] then
+            hooked[owner] = true
+            -- the window it came from closed for a fight or by the game: this screen goes, and it stays closed
+            owner:HookScript("OnHide", function()
+                if hidingOwner or sourceOwner ~= owner then return end
+                sourceOwner = nil
+                if hiddenOwner == owner then hiddenOwner = nil end
+                if window:IsShown() then window:Hide() end
+            end)
+        end
     end
 end
 
@@ -797,7 +836,7 @@ end
 function Binds.Peek(entry, owner, base)
     local shown = window ~= nil and window:IsShown()
     if not shown then
-        open(entry, owner)
+        open(entry, owner, true)
         peeking = true
     end
     carry, placed = entry, nil

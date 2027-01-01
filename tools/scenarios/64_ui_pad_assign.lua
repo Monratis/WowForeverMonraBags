@@ -90,6 +90,7 @@ env = setmetatable({
     end,
 }, { __index = _G })
 env.MonraGamepad, env.GamepadMainActionBarFrame, env.GamepadActionBarBindingUtil = false, false, false
+assert(loadfile("modules/MonraUI/GroundItems.lua", "t", env))()
 assert(loadfile("modules/MonraUI/PadAssign.lua", "t", env))()
 assert(loadfile("modules/MonraUI/PadBinds.lua", "t", env))()
 -- the screen itself is drawn elsewhere; here it only has to come and go
@@ -117,6 +118,39 @@ local held, isOpen = Binds.Holding()
 check(screen.shown and isOpen and held.id == 133 and held.name == "Spell133" and held.label == "Fireball",
     "A opens the binding screen with the spell in hand")
 check(cursor == nil, "the cursor is left empty")
+
+-- the window the spell came from steps aside and comes back after the binding screen closes
+screen:Hide()
+owner.shown = true
+open()
+check(not owner.shown and screen.shown, "the spellbook steps aside for the binding screen")
+screen:Hide()
+check(owner.shown and not screen.shown, "and comes back when the binding screen closes")
+owner.shown = false
+
+-- a fight starting (InCombatLockdown is still false on PLAYER_REGEN_DISABLED, the player is in combat) does not bring
+-- the spellbook back on screen
+owner.shown = true
+open()
+env.UnitAffectingCombat = function(unit) return unit == "player" end
+screen:Hide()
+check(not owner.shown and not screen.shown, "a fight leaves the spellbook closed")
+env.UnitAffectingCombat = nil
+owner.shown = false
+open()
+
+-- ground items on a pad button become macros: at your feet or at the crosshair
+local gkind, gvalue, gtext = UI.PadAssign.Secure({ kind = "item", id = 211527 })
+check(gkind == "macro" and gvalue == nil and gtext == "/use [@player] item:211527", "sleeping bag goes at your feet")
+local skind, _, stext = UI.PadAssign.Secure({ kind = "item", id = 279981 })
+check(skind == "macro" and stext == "/use [@cursor] item:279981", "campfire kit goes at the crosshair")
+local ikind, ivalue, itext = UI.PadAssign.Secure({ kind = "item", id = 6948 })
+check(ikind == "item" and ivalue == "item:6948" and itext == nil, "an ordinary item stays a direct item use")
+local byId = {}
+for _, layer in ipairs(Binds.LAYERS) do byId[layer.id] = layer end
+local onBar, why = Binds.Put(byId.rt, 8, { kind = "item", id = 211527, name = "Cozy Sleeping Bag" })
+check(onBar == false and why and why:find("asks where to place it", 1, true),
+    "a ground item is not put on a game action bar slot as a plain item")
 
 -- bare A is button 8 of the first layer: kept by us, not in a slot of the game
 Binds.PlaceAt(8)
@@ -383,21 +417,34 @@ check(db.padBare[6] == nil and slots[1001].id == 20, "bare slot moves to empty n
 arrange:Hide()
 check(owner.shown, "and comes back")
 
--- a menu of the game holds the face buttons: no state change takes them back until it is gone
+-- a menu of the game holds the face buttons: no state change takes them back until it is gone. The game's binding
+-- stack is polled, never hooked: a hook on its Lua methods taints it and blocks the game menu in Gamepad UI.
 local coreOnly, hooks = true, {}
 env.GamepadSharedUtility = { InputBindingManager = {
     IsOnlyCoreBindingSetActive = function() return coreOnly end,
     AddBindingSet = function() end, RemoveSet = function() end,
+    ClearBindings = function() end, AssumeCoreBindingsAreUsable = function() end,
 } }
 _G.GamepadSharedUtility = env.GamepadSharedUtility
 env.hooksecurefunc = function(a, b, c)
     if type(a) == "table" then hooks[b] = c else hooks[a] = b end
 end
 combat = false
+local poll
+local prevCreate = env.CreateFrame
+env.CreateFrame = function(kind, name)
+    local f = prevCreate(kind, name)
+    if not name and kind == "Frame" then poll = f end
+    return f
+end
 UI.PadAssign.ApplyBare()
-check(hooks.AddBindingSet and hooks.RemoveSet, "the game's stack of binding sets is watched")
+env.CreateFrame = prevCreate
+check(not hooks.AddBindingSet and not hooks.RemoveSet and not hooks.ClearBindings
+    and not hooks.AssumeCoreBindingsAreUsable, "the game's binding stack is not hooked")
+check(poll and poll.scripts.OnUpdate, "the binding stack is looked at on a timer")
+poll.scripts.OnUpdate(poll, 0.25) -- the first look remembers where the stack stands
 coreOnly = false
-hooks.AddBindingSet()
+poll.scripts.OnUpdate(poll, 0.25)
 _G.padTimer()
 check(driver.attrs["monra-menu"] == true, "an open menu is marked on the driver")
 local cleared = clears
@@ -408,7 +455,7 @@ bound = {}
 assert(load(driver.attrs["_onstate-loot"], "snippet", "t", snippetEnv))()
 check(next(bound) == nil and clears == cleared, "a state change leaves an open menu its buttons")
 coreOnly = true
-hooks.RemoveSet()
+poll.scripts.OnUpdate(poll, 0.25)
 _G.padTimer()
 check(driver.attrs["monra-menu"] == nil, "the menu gone, the buttons are ours again")
 assert(load(driver.attrs["_onstate-loot"], "snippet", "t", snippetEnv))()

@@ -129,7 +129,7 @@ local function categoryRows()
         for i, node in ipairs(list or {}) do
             local token = node.HasFlag and node:HasFlag("WOW_TOKEN_FLAG")
             if not token then
-                local here = { unpack(trail) }
+                local here = { (table.unpack or unpack)(trail) }
                 here[depth] = i
                 local open = path[depth] == i
                 for d = 1, depth - 1 do open = open and path[d] == trail[d] end
@@ -201,7 +201,7 @@ local function buildLeft(frame)
             local entry = self.entry
             if not entry then return end
             local exact = entry.open and #path == entry.depth
-            path = { unpack(entry.path) }
+            path = { (table.unpack or unpack)(entry.path) }
             if exact then path[entry.depth] = nil end
             drawCategories()
             page.search()
@@ -581,6 +581,7 @@ end
 ---------------------------------------------------------------------------
 local purchase -- a commodity purchase under way: itemID, quantity, total
 local paying -- one confirmed, whose answer is still to come even if its question was closed
+local ANSWER_TIMEOUT = 60 -- seconds to wait for a confirmed purchase's answer before letting go
 
 local function confirm(title, price, act, extra)
     local d = {
@@ -592,6 +593,7 @@ local function confirm(title, price, act, extra)
 end
 
 local function buyCommodity()
+    if paying then return UI.Kit.Say("Wait for the last purchase to finish.") end
     local itemID = picked.itemKey.itemID
     local got, total = basket(quantity)
     if got == 0 then return end
@@ -599,10 +601,20 @@ local function buyCommodity()
     purchase = order
     local name = pickedInfo.itemName .. (got > 1 and ("  \195\151" .. got) or "")
     order.dialog = confirm("Buy this item?", total, function()
-        C_AuctionHouse.ConfirmCommoditiesPurchase(order.itemID, order.quantity)
         order.sent = true
         order.list = shopping and shopping.itemID == order.itemID and shopping.list or nil
         paying = order
+        C_AuctionHouse.ConfirmCommoditiesPurchase(order.itemID, order.quantity)
+        C_Timer.After(ANSWER_TIMEOUT, function()
+            if paying ~= order then return end
+            paying = nil
+            if purchase == order then purchase = nil end
+            if order.dialog then
+                order.dialog.act = nil
+                order.dialog.yes:SetOff(true)
+                order.dialog.note:SetText("The auction house did not answer.")
+            end
+        end)
     end, { name = name, waiting = true, note = "Asking for the price...", cancel = function()
         if purchase == order then
             purchase = nil
@@ -823,20 +835,29 @@ local function listen()
             end)
         end
     end)
-    local function refused()
-        paying = nil
-        local order = purchase
-        if not order then return end
+    local function refused(order)
+        if not order or not order.dialog then return end
         order.dialog.act = nil
         order.dialog.yes:SetOff(true)
         order.dialog.note:SetText("Not available at this price any more.")
     end
-    A.on("COMMODITY_PRICE_UNAVAILABLE", refused)
-    A.on("COMMODITY_PURCHASE_FAILED", refused)
-    A.on("COMMODITY_PURCHASE_SUCCEEDED", function()
-        local order = paying or purchase
+    A.on("COMMODITY_PRICE_UNAVAILABLE", function()
+        local order = purchase
+        if not order or order.sent then return end
+        refused(order)
+    end)
+    A.on("COMMODITY_PURCHASE_FAILED", function()
+        local order = paying
         if not order then return end
-        purchase, paying = nil, nil
+        paying = nil
+        if purchase == order then purchase = nil end
+        refused(order)
+    end)
+    A.on("COMMODITY_PURCHASE_SUCCEEDED", function()
+        local order = paying
+        if not order then return end
+        paying = nil
+        if purchase == order then purchase = nil end
         A.CloseDialog()
         if order.list then
             UI.Shopping.Bought(order.list, order.itemID, order.quantity)

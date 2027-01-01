@@ -47,6 +47,26 @@ local function mailKey(h)
     return (h.sender or "") .. "\1" .. (h.subject or "")
 end
 
+-- a letter as the job remembers it; money/items may go down as this job takes them
+local function sameLetter(entry, h, taking)
+    if h.sender ~= entry.sender or h.subject ~= entry.subject or h.cod ~= entry.cod then return false end
+    if not taking then
+        return h.money == entry.money and h.items == entry.items
+    end
+    if h.money > entry.leftMoney or h.items > entry.leftItems then return false end
+    if h.money < entry.leftMoney then
+        if not (entry.moneyDue and h.money == 0) then return false end
+        entry.leftMoney = h.money
+        entry.moneyDue = false
+    end
+    if h.items < entry.leftItems then
+        if not (entry.itemsDue and h.items == entry.leftItems - 1) then return false end
+        entry.leftItems = h.items
+        entry.itemsDue = false
+    end
+    return true
+end
+
 -- what went out of the letters between two looks: letters emptied, and the copper taken from them
 local function tally(old, new)
     local totalOldMoney, totalNewMoney = 0, 0
@@ -163,7 +183,7 @@ local function step()
     end
     -- new mail pushes every number down: stop rather than touch the wrong letter
     local count = GetInboxNumItems() or 0
-    if count > j.count then return finish("new mail came in, press again") end
+    if count > j.count then return finish("the inbox changed, pick the letters again") end
     if j.op == "open" then
         -- an emptied letter is deleted by the game and another takes its number: that one was not ours
         if count < j.count then
@@ -179,7 +199,7 @@ local function step()
                 j.pos = j.pos + 1
             else
                 local h = header(index)
-                if h.sender ~= entry.sender or h.subject ~= entry.subject then
+                if not sameLetter(entry, h, true) then
                     return finish("the inbox changed, pick the letters again")
                 end
                 if h.gm or h.cod > 0 then
@@ -187,6 +207,7 @@ local function step()
                     j.pos = j.pos + 1
                 elseif h.money > 0 and attempt(j, index .. "/m") then
                     countLetter(j, index)
+                    entry.moneyDue = true
                     TakeInboxMoney(index)
                     j.wait = BETWEEN
                     return
@@ -196,6 +217,7 @@ local function step()
                         if HasInboxItem(index, a) and attempt(j, index .. "/" .. a) then
                             if freeSlots() == 0 then return finish("the bags are full") end
                             countLetter(j, index)
+                            entry.itemsDue = true
                             TakeInboxItem(index, a)
                             j.wait = BETWEEN
                             took = true
@@ -208,7 +230,7 @@ local function step()
             end
         end
     else
-        j.count = count
+        if count < j.count then j.count = count end
         -- returned from the last one up: a letter sent back does not move the ones below it
         local entry = j.list[j.pos]
         if not entry then return finish() end
@@ -216,7 +238,7 @@ local function step()
         j.pos = j.pos + 1
         if index > (GetInboxNumItems() or 0) then return end
         local h = header(index)
-        if h.sender ~= entry.sender or h.subject ~= entry.subject then
+        if not sameLetter(entry, h, false) then
             return finish("the inbox changed, pick the letters again")
         end
         if h.gm or InboxItemCanDelete(index) then
@@ -235,12 +257,17 @@ function I.Run(list, op)
     if #list == 0 then return end
     local copy = {}
     for i, item in ipairs(list) do
+        local entry
         if type(item) == "table" then
-            copy[i] = { index = item.index, sender = item.sender, subject = item.subject }
+            entry = { index = item.index, sender = item.sender, subject = item.subject,
+                money = item.money or 0, cod = item.cod or 0, items = item.items or 0 }
         else
             local h = header(item)
-            copy[i] = { index = item, sender = h.sender, subject = h.subject }
+            entry = { index = item, sender = h.sender, subject = h.subject,
+                money = h.money, cod = h.cod, items = h.items }
         end
+        entry.leftMoney, entry.leftItems = entry.money, entry.items
+        copy[i] = entry
     end
     -- from the last one up, both ways: a letter that goes away does not move the ones above it in the list
     table.sort(copy, function(a, b) return a.index > b.index end)
@@ -283,7 +310,8 @@ local function askReturn()
     local snapList = {}
     for i, index in ipairs(list) do
         local h = header(index)
-        snapList[i] = { index = index, sender = h.sender, subject = h.subject }
+        snapList[i] = { index = index, sender = h.sender, subject = h.subject,
+            money = h.money, cod = h.cod, items = h.items }
     end
     Popup.Show("MONRAUI_MAIL_RETURN", #snapList, nil, { list = snapList, count = GetInboxNumItems() or 0 })
 end

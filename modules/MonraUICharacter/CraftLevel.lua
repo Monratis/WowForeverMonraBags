@@ -15,6 +15,12 @@ local RANK_NAMES = { [75] = "Journeyman", [150] = "Expert", [225] = "Artisan" }
 
 local h -- the window's helpers: priceOf, vendorPrice, itemName, linked, findAtAuction, refresh, open
 
+-- The picked-row light, made once per frame: redraws reuse it instead of stacking new textures.
+local function light(frame)
+    frame.pick = frame.pick or Kit.Picked(frame)
+    return frame.pick
+end
+
 local function number(value, fallback)
     if value == nil or (issecretvalue and issecretvalue(value)) then return fallback end
     return tonumber(value) or fallback
@@ -98,7 +104,7 @@ end
 local function candidates(line)
     local list, makers = {}, {}
     for id, data in pairs(UI.CraftData and UI.CraftData[line] or {}) do
-        local learn, yellow, grey, output, count, pattern, needs, taughtFee = unpack(data)
+        local learn, yellow, grey, output, count, pattern, needs, taughtFee = (table.unpack or unpack)(data)
         local info = C_TradeSkillUI.GetRecipeInfo(id)
         local learned = info and info.learned and true or false
         local fee
@@ -216,7 +222,7 @@ local function drawStep(row, step)
         Kit.Color(row.name, GOLD_TEXT)
         row.note:SetText("Show >")
         Kit.Color(row.note, GOLD_TEXT)
-        Kit.Picked(row):SetShown(false)
+        light(row):SetShown(false)
         return
     end
     local recipe = step.recipe
@@ -264,7 +270,7 @@ local levelling = {
             end,
             draw = function(row, step)
                 drawStep(row, step)
-                if not step.rank then Kit.Picked(row):SetShown(step.recipe.id == page.picked) end
+                if not step.rank then light(row):SetShown(step.recipe.id == page.picked) end
             end,
             click = function(step)
                 if step.rank then
@@ -343,8 +349,8 @@ local levelling = {
         if not ok then error(route, 0) end
         page.route = route
         page.head:SetText("Route  " .. skill .. "  >  " .. target)
-        Kit.Picked(page.cheap):SetShown(page.mode == "cheap")
-        Kit.Picked(page.profit):SetShown(page.mode == "profit")
+        light(page.cheap):SetShown(page.mode == "cheap")
+        light(page.profit):SetShown(page.mode == "profit")
         local rows = stepRows(route, maxSkill)
         page.list:Set(rows)
 
@@ -416,7 +422,7 @@ local shopping = {
             end,
             draw = function(row, entry)
                 row.name:SetText(entry.list.name)
-                Kit.Picked(row):SetShown(entry.index == page.picked)
+                light(row):SetShown(entry.index == page.picked)
             end,
             click = function(entry)
                 page.picked, page.row = entry.index, 1
@@ -458,7 +464,7 @@ local shopping = {
                 Kit.Color(row.from, item.short == 0 and GREEN or GOLD_TEXT)
                 row.price:SetText(item.short > 0 and item.price and coins(item.price) or "-")
                 row.cost:SetText(item.short > 0 and item.cost and coins(item.cost) or "-")
-                Kit.Picked(row):SetShown(item.id == page.row)
+                light(row):SetShown(item.id == page.row)
             end,
             click = function(item)
                 page.row = item.id

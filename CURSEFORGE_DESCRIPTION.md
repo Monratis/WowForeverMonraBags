@@ -1,6 +1,6 @@
 ![Monra UI](https://raw.githubusercontent.com/Monratis/WowForeverMonraBags/media/images/overview.gif)
 
-**Monra UI** is a user interface for WoW Forever that you put together yourself. Every module has its own switch, so take only the parts you want: mix and match with the addons you already use. Bags and bank are finished and on from the start. Every other module is experimental and off until you switch it on. Requires **Monra - Libraries**.
+**Monra UI** is a user interface for WoW Forever that you put together yourself. Every module has its own switch, so take only the parts you want: mix and match with the addons you already use. Bags and bank are finished and on from the start. Every other module is experimental and off until you switch it on. Requires the free [Monra - Libraries](https://www.curseforge.com/wow/addons/monralib) addon (the CurseForge app installs it for you).
 
 ## Mix and match
 

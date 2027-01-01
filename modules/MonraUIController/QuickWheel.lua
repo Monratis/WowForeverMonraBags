@@ -494,8 +494,10 @@ local function renderTab()
             end
             local name = getName and getName(entry.itemID) or ("Item " .. entry.itemID)
             b.label:SetText(name)
-            b:SetAttribute("type", "item")
-            b:SetAttribute("item", "item:" .. entry.itemID)
+            local kind, value, text = UI.PadAssign.Secure({ kind = "item", id = entry.itemID })
+            b:SetAttribute("type", kind or "item")
+            b:SetAttribute("item", kind == "item" and value or nil)
+            b:SetAttribute("macrotext", text)
             b:SetAttribute("monra-smartunit", entry.smartUnit and 1 or nil)
             b:Show()
         end
@@ -671,10 +673,11 @@ local function build()
     owner:SetScript("OnEvent", function(_, event)
         if event == "PLAYER_REGEN_DISABLED" then
             -- Last safe moment before combat locks down override bindings and secure item children.
+            -- Restore cursor/glow while locked() is still false, since it returns early once combatLocked is set.
+            setBlizzardCursorHidden(false)
             combatLocked = true
             releaseCrossGuard()
             unbind()
-            setBlizzardCursorHidden(false)
             if frame:IsShown() then
                 if not InCombatLockdown() then
                     frame:Hide()

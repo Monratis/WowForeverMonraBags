@@ -1029,7 +1029,7 @@ local function makeRoom(width)
     if width == 0 then
         if moved then
             window:ClearAllPoints()
-            window:SetPoint(unpack(moved))
+            window:SetPoint((table.unpack or unpack)(moved))
             moved = nil
         end
         if _G.UIPanelUpdateScaleForFit then pcall(UIPanelUpdateScaleForFit, window, FIT_WIDTH, FIT_HEIGHT) end

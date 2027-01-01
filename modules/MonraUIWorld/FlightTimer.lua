@@ -14,6 +14,10 @@ local RUNNERS = { Horde = { display = 2084, size = 48 }, Alliance = { display = 
 local RUN = 5 -- the run animation
 local SPEED = 30.4 -- yards a second on a flight
 local TAKEOFF_WAIT = 10 -- seconds: a flight that has not begun by then was refused
+local POINTS = {
+    TOPLEFT = true, TOP = true, TOPRIGHT = true, LEFT = true, CENTER = true,
+    RIGHT = true, BOTTOMLEFT = true, BOTTOM = true, BOTTOMRIGHT = true,
+}
 local bar, ride, clock
 
 local function store()
@@ -80,11 +84,15 @@ local function build()
     f:SetScript("OnDragStart", f.StartMoving)
     f:SetScript("OnDragStop", function(self)
         self:StopMovingOrSizing()
-        local point, _, _, x, y = self:GetPoint()
-        UI.DB().flightBarAt = { point, x, y }
+        local point, _, relativePoint, x, y = self:GetPoint()
+        -- Kept in full: restoring with a guessed relativePoint moves the bar on reload.
+        UI.DB().flightBarAt = { point, relativePoint, x, y }
     end)
     local at = UI.DB().flightBarAt
-    f:SetPoint(at and at[1] or "TOP", UIParent, at and at[1] or "TOP", at and at[2] or 0, at and at[3] or -110)
+    -- Older saves hold only point, x, y: their relativePoint is unknown, so the point pair is not
+    -- certain and they fall back to the default (which keeps the bar on screen).
+    local saved = at and POINTS[at[1]] and POINTS[at[2]] and type(at[3]) == "number" and type(at[4]) == "number"
+    f:SetPoint(saved and at[1] or "TOP", UIParent, saved and at[2] or "TOP", saved and at[3] or 0, saved and at[4] or -110)
 
     tex(f, "BACKGROUND", -2, 0.045, 0.043, 0.048, 0.94):SetAllPoints()
     local top = tex(f, "BORDER", 0, Kit.GOLD[1], Kit.GOLD[2], Kit.GOLD[3], 0.55)

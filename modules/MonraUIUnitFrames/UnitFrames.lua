@@ -462,9 +462,9 @@ function Units.Layout(f, spec, set)
         f.power:SetPoint("BOTTOMRIGHT", -1, 1)
     end
     local room = f.plated and Frames.nameRoom(set.h) or 0
+    if not set.name then room = 0 end
     power = math.max(0, math.min(power, set.h - room - 6))
     if f.box then f.box:SetPoint("TOPLEFT", 0, set.name and -room or 0) end
-    if not set.name then room = 0 end
     for _, piece in ipairs(f.plate or {}) do piece:SetShown(true) end
     f.health:ClearAllPoints()
     f.health:SetPoint("TOPLEFT", 1, -1 - room)

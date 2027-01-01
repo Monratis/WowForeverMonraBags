@@ -153,7 +153,23 @@ local keys = Keys()
 assert(keys.PADRTRIGGER and not keys.PADDRIGHT and not keys.PAD1, "only RT is held while the merchant has the pad")
 env.MonraBagPadBack:GetScript("OnClick")(env.MonraBagPadBack, "LeftButton", false)
 assert(Keys().PADDRIGHT and Keys().PADLTRIGGER, "RT brings the pad to the bags, LT leads back")
+-- a ground-target item uses its macro in open bags, but X stays a normal right-click beside a merchant
+local prevUI = env.MonraUI
+env.MonraUI = { UI = { GroundItems = { Command = function(id)
+    if id == 211527 then return "/use [@player] item:211527" end
+end } } }
+local gFocus = ns.Pad.Focused()
+local gBag, gSlot = gFocus:GetParent():GetID(), gFocus:GetID()
+local gOld = env.C_Container.GetContainerItemID(gBag, gSlot)
+c.setItem(gBag, gSlot, 211527, { name = "Cozy Sleeping Bag" })
+ns.Pad.Check()
+assert(Keys().PAD3 == "CLICK " .. gFocus:GetName() .. ":RightButton", "beside a merchant, X stays a right-click to sell")
 merchant:Hide()
+ns.Pad.Check()
+assert(Keys().PAD3 == "CLICK MonraBagPadUse:LeftButton", "in open bags, X places a ground item in one press")
+assert(env.MonraBagPadUse:GetAttribute("macrotext") == "/use [@player] item:211527", "its macro targets the player")
+c.setItem(gBag, gSlot, gOld)
+env.MonraUI = prevUI
 ns.Pad.Check()
 
 -- a fight: every button goes back to the game, and the window returns after it

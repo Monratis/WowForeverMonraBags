@@ -19,6 +19,7 @@ Painted.lua
 Shell.lua
 TrainerDock.lua
 Kit.lua
+GroundItems.lua
 PadAssign.lua
 PadArrange.lua
 PadLayers.lua

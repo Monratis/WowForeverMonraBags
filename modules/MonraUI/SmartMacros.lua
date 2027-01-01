@@ -15,7 +15,9 @@ local KINDS = {
 
 local function friend(unit)
     local function yes(value) return not UI.Secret(value) and value and true or false end
-    return yes(UnitExists(unit)) and yes(UnitCanAssist("player", unit)) and not yes(UnitIsDeadOrGhost(unit))
+    -- an NPC is not somebody to buff: only a player
+    return yes(UnitExists(unit)) and yes(UnitIsPlayer and UnitIsPlayer(unit)) and yes(UnitCanAssist("player", unit))
+        and not yes(UnitIsDeadOrGhost(unit))
 end
 
 local body = {}
@@ -88,12 +90,14 @@ local function questItem()
     if not UI.Secret(tracked) and tracked and tracked > 0 and C_QuestLog and C_QuestLog.GetLogIndexForQuestID
         and GetQuestLogSpecialItemInfo then
         local index = C_QuestLog.GetLogIndexForQuestID(tracked)
-        local link
-        if not UI.Secret(index) and index then link = GetQuestLogSpecialItemInfo(index) end
+        local link, itemID
+        if not UI.Secret(index) and index then link, itemID = GetQuestLogSpecialItemInfo(index) end
         if not UI.Secret(link) and link then
             local id = tonumber(link:match("item:(%d+)"))
             if id then return id end
         end
+        -- the link may be absent while the ID still says which item the quest wants
+        if not UI.Secret(itemID) and type(itemID) == "number" then return itemID end
     end
     local bags = C_Container
     if not (bags and bags.GetContainerItemQuestInfo) then return nil end
@@ -110,7 +114,10 @@ end
 
 function body.quest()
     local id = questItem()
-    return id and ("#showtooltip\n/use item:" .. id) or "#showtooltip"
+    if not id then return "#showtooltip" end
+    local ground = UI.GroundItems
+    local command = ground and ground.Command(id)
+    return "#showtooltip\n" .. (command or ("/use item:" .. id))
 end
 
 local function available(kind)
@@ -161,7 +168,8 @@ local CIRCLE = "Interface\\CharacterFrame\\TempPortraitAlphaMask"
 local GLOW = "Interface\\AddOns\\MonraUI\\media\\glow.tga"
 
 function Smart.Dress(b)
-    b:SetSize(68, 68)
+    -- a small medallion with big letters under it: the reminder is read from the sofa, on a controller screen
+    b:SetSize(52, 52)
     local function glow(size, layer, r, g, bl, a)
         local t = b:CreateTexture(nil, "BACKGROUND", nil, layer)
         t:SetPoint("CENTER")
@@ -169,8 +177,8 @@ function Smart.Dress(b)
         t:SetTexture(GLOW)
         t:SetVertexColor(r, g, bl, a)
     end
-    glow(170, -8, 0, 0, 0, 0.9)
-    glow(120, -7, 0.89, 0.75, 0.47, 0.55)
+    glow(130, -8, 0, 0, 0, 0.9)
+    glow(92, -7, 0.89, 0.75, 0.47, 0.55)
     local function round(t, size)
         t:SetPoint("CENTER")
         t:SetSize(size, size)
@@ -188,25 +196,27 @@ function Smart.Dress(b)
         return t
     end
     -- the ring: a dark rim, gold, and dark again against the picture
-    disc(68, "BORDER", 1, 0, 0, 0, 0.9)
-    disc(65, "BORDER", 2, 0.89, 0.75, 0.47, 1)
-    disc(59, "BORDER", 3, 0, 0, 0, 0.9)
-    b.icon = round(b:CreateTexture(nil, "ARTWORK"), 56)
+    disc(52, "BORDER", 1, 0, 0, 0, 0.9)
+    disc(50, "BORDER", 2, 0.89, 0.75, 0.47, 1)
+    disc(46, "BORDER", 3, 0, 0, 0, 0.9)
+    b.icon = round(b:CreateTexture(nil, "ARTWORK"), 42)
     b.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-    local hover = disc(56, "OVERLAY", 1, 1, 0.9, 0.6, 0.22)
+    local hover = disc(42, "OVERLAY", 1, 1, 0.9, 0.6, 0.22)
     hover:SetBlendMode("ADD")
     b:SetHighlightTexture(hover)
-    b:SetPushedTexture(disc(56, "OVERLAY", 2, 0, 0, 0, 0.35))
-    local function line(font, anchor, gap, r, g, bl)
-        local text = b:CreateFontString(nil, "OVERLAY", font)
+    b:SetPushedTexture(disc(42, "OVERLAY", 2, 0, 0, 0, 0.35))
+    local font = UI.ReadableFont and UI.ReadableFont() or "Fonts\\ARIALN.TTF"
+    local function line(size, anchor, gap, r, g, bl)
+        local text = b:CreateFontString(nil, "OVERLAY")
+        text:SetFont(font, size, "OUTLINE")
         text:SetPoint("TOP", anchor, "BOTTOM", 0, gap)
         text:SetTextColor(r, g, bl)
         text:SetShadowColor(0, 0, 0, 1)
         text:SetShadowOffset(1, -1)
         return text
     end
-    b.who = line("GameFontNormal", b, -5, 1, 0.93, 0.73)
-    b.text = line("GameFontHighlightSmall", b.who, -3, 0.82, 0.8, 0.75)
+    b.who = line(17, b, -5, 1, 0.93, 0.73)
+    b.text = line(16, b.who, -2, 0.82, 0.8, 0.75)
 end
 
 -- whose buff it is, unless it is the player's own
@@ -222,7 +232,7 @@ local function howTo()
     if pad and pad.IsGamepadStyle() then
         local function glyph(key, name)
             if pad.ButtonGlyph then
-                local text, picture = pad.ButtonGlyph(key, 18)
+                local text, picture = pad.ButtonGlyph(key, 22)
                 if picture then return text end
             end
             return name
@@ -422,15 +432,20 @@ end
 -- as it is.
 local bumper, bound = CreateFrame and CreateFrame("Frame"), false
 
+local padButtons, padIndex
+
+local function padKeyHeld(key)
+    local i = padIndex(key)
+    return i ~= nil and padButtons[i + 1] == true
+end
+
 local function padHeld()
     local pad = C_GamePad and C_GamePad.GetDeviceMappedState and C_GamePad.GetDeviceMappedState()
     local held = pad and pad.buttons
     local index = held and C_GamePad.ButtonBindingToIndex
     if not index then return end
-    return function(key)
-        local i = index(key)
-        return i ~= nil and held[i + 1] == true
-    end
+    padButtons, padIndex = held, index
+    return padKeyHeld
 end
 
 local function wantsBumper()
@@ -504,10 +519,19 @@ if CreateFrame then
             or unit:match("^party%d") or unit:match("^raid%d"))) then return end
         soon()
     end)
+    -- what the result is for: the reminder, the player's key, the macro on a button or the pad's RB + RT
+    local function wanted()
+        local db = UI.DB()
+        if db.smartReminder ~= false or db.smartKey then return true end
+        for _, kind in ipairs(KINDS) do
+            if kind.key == "buff" and exists(kind.macro) then return true end
+        end
+        return MonraGamepad and MonraGamepad.IsGamepadStyle() and true or false
+    end
     -- walking into reach and a buff running low have no event
     if C_Timer and C_Timer.NewTicker then
         C_Timer.NewTicker(2, function()
-            if UI.Buffs then soon() end
+            if UI.Buffs and wanted() then soon() end
         end)
     end
 end

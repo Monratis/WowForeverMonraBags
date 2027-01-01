@@ -14,6 +14,7 @@ local window, dialog, house, events
 local saved -- the game window's own scale and alpha while it is out of sight
 local switching, current
 local tabs, spare, moreMenu = {}, {}, nil
+local watcher, watchElapsed, seenMode, seenPost, seenSearch
 
 ---------------------------------------------------------------------------
 -- The game's window: out of sight, never hidden
@@ -537,6 +538,84 @@ function A.Open(pageKey)
     C_Timer.After(1, function() if window:IsShown() then header() end end)
 end
 
+-- The game's frame is watched, not hooked: hooking a method on a Blizzard frame table taints the frame, and the game's
+-- controller then blames us when that frame loses focus (SetPreferredGamepadInteractTarget).
+local function stillTucking()
+    if not house then return false end
+    if house.GetAlpha then
+        local ok, alpha = pcall(house.GetAlpha, house)
+        if ok and type(alpha) == "number" and alpha > 0 then return false end
+    end
+    if house.GetPoint then
+        local ok, point, _, _, x, y = pcall(house.GetPoint, house, 1)
+        if ok and point and (point ~= "TOPLEFT" or type(x) ~= "number" or type(y) ~= "number"
+            or math.abs(x + 10000) > 1 or math.abs(y - 10000) > 1) then return false end
+        return not ok or point ~= nil
+    end
+    return false
+end
+
+local function postedItem()
+    if not house then return nil end
+    for _, key in ipairs({ "CommoditiesSellFrame", "ItemSellFrame", "WoWTokenSellFrame" }) do
+        local sell = house[key]
+        if sell and sell.GetItem then
+            local ok, location = pcall(sell.GetItem, sell)
+            if ok and location then return location end
+        end
+    end
+    return nil
+end
+
+local function searchedText()
+    local bar = house and house.SearchBar
+    local box = bar and (bar.SearchBox or bar)
+    if box and box.GetText then
+        local ok, text = pcall(box.GetText, box)
+        if ok and type(text) == "string" and not (UI.Secret and UI.Secret(text)) then return text end
+    end
+    return nil
+end
+
+local function watch(_, elapsed)
+    watchElapsed = (watchElapsed or 0) + (elapsed or 0)
+    if watchElapsed < 0.2 then return end
+    watchElapsed = 0
+    if not house or not house:IsShown() then
+        seenMode, seenPost, seenSearch = nil, nil, nil
+        return
+    end
+    local mode = house.GetDisplayMode and house:GetDisplayMode()
+    if mode ~= nil then
+        if seenMode == nil then
+            seenMode = mode
+        elseif mode ~= seenMode then
+            seenMode = mode
+            if type(mode) == "table" and #mode == 0 and window and window:IsShown() then
+                A.ShowGame()
+            elseif (not window or not window:IsShown()) and not switching then
+                local pageKey = pageForMode(mode)
+                if pageKey then A.Open(pageKey) end
+            end
+        end
+    end
+    local location = postedItem()
+    if location ~= seenPost then
+        seenPost = location
+        if location and window and window:IsShown() and A.TakeItem then A.TakeItem(location) end
+    end
+    local text = searchedText()
+    if text ~= nil then
+        if seenSearch == nil then
+            seenSearch = text
+        elseif text ~= seenSearch then
+            seenSearch = text
+            if window and window:IsShown() and A.TakeSearch then A.TakeSearch(text) end
+        end
+    end
+    if saved and window and window:IsShown() and not stillTucking() then tuckAway() end
+end
+
 local function closed()
     switching = true
     if window then window:Hide() end
@@ -561,40 +640,12 @@ function A.Attach(frame)
 
     frame:HookScript("OnShow", function() A.Open() end)
     frame:HookScript("OnHide", closed)
-    -- the game lays its panels out anew (the character window beside it): out of sight again
-    if frame.SetPoint then
-        local queued
-        hooksecurefunc(frame, "SetPoint", function()
-            if tucking or queued or not saved then return end
-            queued = true
-            C_Timer.After(0, function()
-                queued = false
-                if saved then tuckAway() end
-            end)
-        end)
-    end
-    -- another addon opening its page asks the game for no page of its own (Auctionator's start tab, a slash command);
-    -- returning to Buy, Sell or Auctions brings Monra view right back on that tab.
-    if frame.SetDisplayMode then
-        hooksecurefunc(frame, "SetDisplayMode", function(_, mode)
-            if type(mode) == "table" and #mode == 0 and window and window:IsShown() then
-                A.ShowGame()
-            elseif (not window or not window:IsShown()) and not switching and frame:IsShown() then
-                local pageKey = pageForMode(mode)
-                if pageKey then A.Open(pageKey) end
-            end
-        end)
-    end
-    -- an item right-clicked in the bags, and a name shift-clicked into the search
-    if frame.SetPostItem then
-        hooksecurefunc(frame, "SetPostItem", function(_, location)
-            if window and window:IsShown() and A.TakeItem then A.TakeItem(location) end
-        end)
-    end
-    if frame.SetSearchText then
-        hooksecurefunc(frame, "SetSearchText", function(_, value)
-            if window and window:IsShown() and A.TakeSearch then A.TakeSearch(value) end
-        end)
+    -- the panel layout, pages another addon asks for, a posted item and a search text are watched above: a frame hook
+    -- would taint the game's auction house window and break the controller's focus changes
+    if not watcher then
+        watcher = CreateFrame("Frame", "MonraAuctionWatch")
+        watcher:SetScript("OnUpdate", watch)
+        A.watch = watcher
     end
     if frame:IsShown() then A.Open() end
 end

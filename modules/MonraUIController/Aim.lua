@@ -73,8 +73,7 @@ end
 local function put(name, value)
     if getCVar(name) == nil then return end
     if value == nil then
-        if not cleared[name] then pcall(C_CVar.RemoveTempCVar, name) end
-        cleared[name] = true
+        if not cleared[name] and pcall(C_CVar.RemoveTempCVar, name) then cleared[name] = true end
     elseif getCVar(name) ~= tostring(value) then
         pcall(C_CVar.SetTempCVar, name, value)
         cleared[name] = nil
@@ -116,11 +115,13 @@ function Aim.Apply()
     local pad = padStyle()
     -- "Disable gamepad auto-targeting" is about who gets picked, not about where a spell is aimed
     local near = pad and Aim.MeleeRangeOn() and not (UI.SoftEnemy and UI.SoftEnemy.Disabled())
-    -- the game refuses a change of the range in a fight: PLAYER_REGEN_ENABLED brings us back
-    if not InCombatLockdown() then put(RANGE, near and Aim.Range() or nil) end
     local cast = pad and Aim.CastOn() and not yields()
-    put(MOUSEOVER, cast and 1 or nil)
-    if not InCombatLockdown() then castWithoutKey(cast) end
+    -- the game refuses a change of the range in a fight: PLAYER_REGEN_ENABLED brings us back
+    if not InCombatLockdown() then
+        put(RANGE, near and Aim.Range() or nil)
+        put(MOUSEOVER, cast and 1 or nil)
+        castWithoutKey(cast)
+    end
     if getCVar(MOUSEOVER) then rebuild() end
 end
 

@@ -53,6 +53,16 @@ env = sim.environment({
     C_GamePad = { IsEnabled = function() return gamepad end },
     C_Timer = { After = function(_, fn) timers[#timers + 1] = fn end },
     hooksecurefunc = function(object, name, fn)
+        if type(object) == "string" then
+            local global, hook = object, name
+            local before = env[global] or function() end
+            env[global] = function(...)
+                local out = { before(...) }
+                hook(...)
+                return table.unpack(out)
+            end
+            return
+        end
         local before = object[name]
         object[name] = function(...)
             local out = { before(...) }
@@ -60,6 +70,7 @@ env = sim.environment({
             return table.unpack(out)
         end
     end,
+    StaticPopup_OnClick = function() end,
     Enum = {
         AuctionHouseSortOrder = { Name = 1, Price = 2, Level = 3, Buyout = 4, Bid = 5 },
         AuctionHouseFilter = { PoorQuality = 1, CommonQuality = 2, UncommonQuality = 3, RareQuality = 4,
@@ -121,13 +132,23 @@ env.ItemLocation = { CreateFromBagAndSlot = function(_, bag, slot) return { bag 
 local house = frame()
 house.Tabs = {}
 house.shown = true
-house.ItemSellFrame = { ConfirmPost = function() end }
-house.CommoditiesSellFrame = { ConfirmPost = function() end }
+local function sellFrame()
+    return { ConfirmPost = function() end, GetItem = function(self) return self.item end }
+end
+house.ItemSellFrame = sellFrame()
+house.CommoditiesSellFrame = sellFrame()
 house.SetDisplayMode = function(self, mode) self.displayMode = mode end
-house.SetPostItem = function() end
-house.SetSearchText = function() end
+house.GetDisplayMode = function(self) return self.displayMode end
+house.SetPostItem = function(self, location)
+    self.ItemSellFrame.item, self.CommoditiesSellFrame.item = location, location
+end
+house.SearchBar = { SearchBox = { text = "", GetText = function(self) return self.text end } }
+house.SetSearchText = function(self, text) self.searchText = text; self.SearchBar.SearchBox.text = text or "" end
 local released = 0
-house.ClearPostItem = function() released = released + 1 end
+house.ClearPostItem = function(self)
+    released = released + 1
+    self.ItemSellFrame.item, self.CommoditiesSellFrame.item = nil, nil
+end
 env.AuctionHouseFrame = house
 
 sim.load("modules/MonraUI/Painted.lua", env)
@@ -147,18 +168,33 @@ gamepad = true
 A.Open()
 local window = env.MonraAuctionFrame
 assert(window and window.shown and house.alpha == 0 and house.shown, "ours opens, the game's stays open unseen")
+local watcher = env.MonraAuctionWatch
+assert(watcher and watcher.scripts.OnUpdate, "the game's window is watched on a timer")
+local function watch() watcher.scripts.OnUpdate(watcher, 0.3) end
+
+A.Select("sell")
+watch()
+assert(A.Current() == "sell", "the first look at an empty search box does not leave the sell page")
+house:SetSearchText("Copper Ore")
+watch()
+assert(A.Current() == "buy", "a new search text opens the buy page")
+house:SetSearchText("")
+watch()
 
 house:SetPoint("TOPLEFT", env.UIParent, "TOPLEFT", 16, -116) -- a panel opened beside it
 assert(house.point[4] == 16)
+watch()
 while #timers > 0 do table.remove(timers, 1)() end
 assert(house.point[4] == -10000 and #timers == 0, "the game window is out of sight again, once")
 
 -- the game's own page changes are not another addon's
 house:SetDisplayMode({ "BrowseResultsFrame" })
+watch()
 assert(window.shown, "a page of the game's leaves ours up")
 
 -- another addon opens its page: ours stands aside, the visit goes on, nothing is heard
 house:SetDisplayMode({})
+watch()
 assert(not window.shown and house.alpha == 1 and house.scale == 1, "another addon's page is shown as it was")
 assert(calls.closed == 0, "standing aside does not end the visit")
 assert(next(registered) == nil, "a closed window hears nothing")
@@ -203,6 +239,7 @@ local function item(guid) return { guid = guid, IsValid = function() return true
 -- a post declined earlier in the game's window still waits there: our warning's Accept must not send it
 house.CommoditiesSellFrame.pendingPost = { "declined" }
 house:SetPostItem(item("a"))
+watch()
 assert(A.Current() == "sell", "an item from the bags turns to the sell page")
 local page = A.pages.sell
 assert(page.frame.shown)
@@ -216,20 +253,25 @@ local create = assert(button("Create Auction"), "a Create Auction button")
 create:Click()
 assert(#calls.post == 1 and #calls.confirm == 0, "the game's warning comes first")
 assert(house.CommoditiesSellFrame.pendingPost == nil, "the game's older post does not ride along")
-house.ItemSellFrame.ConfirmPost()
-house.ItemSellFrame.ConfirmPost()
+local function acceptWarning()
+    env.StaticPopup_OnClick({ which = "AUCTION_HOUSE_POST_WARNING" }, 1)
+end
+acceptWarning()
+acceptWarning()
 assert(#calls.confirm == 1, "its Accept posts once")
 assert(released > 0, "the game lets go of the posted item")
 house:SetPostItem(item("b"))
+watch()
 create:Click()
 house:SetPostItem(item("c"))
-house.ItemSellFrame.ConfirmPost()
+watch()
+acceptWarning()
 assert(#calls.confirm == 1, "a changed item is not posted on an old answer")
 
 -- leaving the page forgets a post that was asked about
 create:Click()
 A.Select("buy")
-house.ItemSellFrame.ConfirmPost()
+acceptWarning()
 assert(#calls.confirm == 1, "nothing is posted for a page that was left")
 
 -- the player closes ours: the visit ends

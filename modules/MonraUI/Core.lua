@@ -7,6 +7,17 @@ function ns.say(msg)
     print("|cff66ccffMonra UI:|r " .. msg)
 end
 
+-- Letters players read names and chat in: the game's title font lacks Polish and other Central European letters.
+-- ARIALN has them and Cyrillic; CJK clients keep their own game fonts.
+function ns.UI.ReadableFont()
+    local locale = GetLocale and GetLocale() or "enUS"
+    if locale == "koKR" then return "Fonts\\2002.TTF" end
+    if locale == "zhCN" then return "Fonts\\ARKai_T.ttf" end
+    if locale == "zhTW" then return "Fonts\\blei00d.TTF" end
+    return "Fonts\\ARIALN.TTF"
+end
+ns.ReadableFont = ns.UI.ReadableFont
+
 function ns.InitDB()
     if ns.db then return ns.db end
     MonraUIDB = MonraUIDB or {}

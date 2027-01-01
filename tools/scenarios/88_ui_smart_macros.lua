@@ -7,6 +7,7 @@ local macros, combat, room, edits = {}, false, true, 0
 local friendly, missing, tracked = false, { player = "Thorns", target = "Mark of the Wild" }, nil
 local bagItem = 111
 local renew, form, usable = {}, 0, true
+local isPlayer = {}
 
 local UI = { Secret = function() return false end,
     Buffs = { Known = function() return {} end,
@@ -39,7 +40,8 @@ local env = setmetatable({
     EditMacro = function(name, _, _, text) macros[name], edits = text, edits + 1 end,
     GetMacroBody = function(name) return macros[name] end,
     GetMacroIndexByName = function(name) return macros[name] and 1 or 0 end,
-    UnitExists = function(unit) return unit == "player" or friendly end,
+    UnitExists = function(unit) return unit == "player" or (friendly and unit == "target") end,
+    UnitIsPlayer = function(unit) return isPlayer[unit] ~= false end,
     UnitCanAssist = function() return true end,
     UnitIsDeadOrGhost = function() return false end,
     C_SuperTrack = { GetSuperTrackedQuestID = function() return tracked end },
@@ -55,6 +57,7 @@ local env = setmetatable({
     C_Item = { GetItemSpell = function() return "Use" end },
 }, { __index = _G })
 
+assert(loadfile("modules/MonraUI/GroundItems.lua", "t", env))()
 assert(loadfile("modules/MonraUI/SmartMacros.lua", "t", env))()
 local Smart = UI.SmartMacros
 
@@ -66,6 +69,14 @@ check(macros.MonraBuff == "#showtooltip\n/cast [@player] Thorns", "with no frien
 friendly = true
 onEvent(nil, "PLAYER_TARGET_CHANGED")
 check(macros.MonraBuff == "#showtooltip\n/cast [@target,help,nodead] Mark of the Wild", "the friendly target comes first")
+
+-- a friendly NPC is not somebody to buff: the player is
+isPlayer.target = false
+onEvent(nil, "PLAYER_TARGET_CHANGED")
+check(macros.MonraBuff == "#showtooltip\n/cast [@player] Thorns", "an NPC target is ignored")
+isPlayer.target = nil
+missing.target = "Mark of the Wild"
+onEvent(nil, "PLAYER_TARGET_CHANGED")
 
 combat = true
 missing.target = nil
@@ -102,6 +113,11 @@ check(Smart.Ensure("quest") and macros.MonraQuest == "#showtooltip\n/use item:11
 tracked = 5
 Smart.Update()
 check(macros.MonraQuest == "#showtooltip\n/use item:222", "the tracked quest's item first")
+tracked, bagItem = nil, 211527
+Smart.Update()
+check(macros.MonraQuest == "#showtooltip\n/use [@player] item:211527",
+    "a quest item that asks for a spot goes at your feet")
+bagItem = 111
 
 -- the default places: LT + RT + B and X, only empty ones, once a character
 local buffs = UI.Buffs

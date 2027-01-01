@@ -560,7 +560,7 @@ do
         GetCVar = function(k) return cvars[k] end,
         SetCVar = function(k, v) cvars[k] = tostring(v) end,
         SetTempCVar = function(k, v) cvars[k] = tostring(v) end,
-        RemoveTempCVar = function(k) removed[k] = true end,
+        RemoveTempCVar = function(k) removed[k] = true; cvars[k] = "1" end,
     }
     _G.C_Timer = { After = function() end, NewTimer = function() return {} end }
     _G.time = _G.time or os.time

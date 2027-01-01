@@ -11,7 +11,7 @@ local DEFAULTS = {
     alpha = 0.95, bg = "theme", texture = "flat", border = 1, borderColor = "subtle", show = "always",
     idle = false, idleDelay = 15, idleStrength = 0.6, wakeCombat = false, scrollOnPanel = false,
     -- text and typing line
-    face = "game", font = 0, outline = "shadow", spacing = 2, fade = true, top = false, editHeight = 32, editSize = 0,
+    face = "clear", font = 0, outline = "shadow", spacing = 2, fade = true, top = false, editHeight = 32, editSize = 0,
     -- lines
     channels = "short", trade = true, stampAll = false, namesInText = false, hover = true, history = true, keep = 100,
     rolls = false, rollStarts = true,
@@ -36,6 +36,9 @@ function Chat.Settings()
     if look.alpha == 0.75 and not look.readable then look.alpha = nil end
     if look.font == 0 and not look.readable then look.font = nil end
     look.readable = true
+    -- the game's title letters have no Polish (or other Central European) letters: a font that has them by default
+    if look.face == "game" and not look.allLetters then look.face = "clear" end
+    look.allLetters = true
     -- (two switches said how channel names read)
     if look.short then look.channels = look.letters and "short" or "number" end
     look.short, look.letters = nil, nil
@@ -82,9 +85,11 @@ function Chat.Color(name, key)
     return WHITE
 end
 
--- the letters on offer: the game's own, and whatever other addons registered
-local FACES = { { "narrow", "Clear (narrow)", "Fonts\\ARIALN.TTF" }, { "game", "The game's titles" },
-    { "morpheus", "Morpheus", "Fonts\\MORPHEUS.TTF" }, { "skurri", "Skurri", "Fonts\\skurri.ttf" } }
+-- the letters on offer: the clear face (all letters: Polish, Cyrillic, and the game's own for CJK clients),
+-- the narrow one, the game's titles, and whatever other addons registered
+local FACES = { { "clear", "Clear (all letters)" }, { "narrow", "Clear (narrow)", "Fonts\\ARIALN.TTF" },
+    { "game", "The game's titles" }, { "morpheus", "Morpheus", "Fonts\\MORPHEUS.TTF" },
+    { "skurri", "Skurri", "Fonts\\skurri.ttf" } }
 
 function Chat.Faces()
     local list = {}
@@ -104,6 +109,7 @@ local faceCache = {}
 
 function Chat.FacePath(key)
     if not key then return STANDARD_TEXT_FONT end
+    if key == "clear" then return (UI.ReadableFont and UI.ReadableFont()) or "Fonts\\ARIALN.TTF" end
     local cached = faceCache[key]
     if cached then return cached end
     local built = FACE_PATHS[key]
