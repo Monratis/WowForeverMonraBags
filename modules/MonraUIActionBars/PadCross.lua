@@ -167,6 +167,11 @@ local function native(b, button)
         else
             local loot = UnitHasLootInteraction and UnitHasLootInteraction("softinteract")
             if UI.Secret(loot) then loot = false end
+            if not loot and UnitHasLootInteraction and UnitIsDead then
+                local dead = UnitIsDead("target")
+                local targetLoot = not UI.Secret(dead) and dead and UnitHasLootInteraction("target")
+                if not UI.Secret(targetLoot) and targetLoot then loot = true end
+            end
             b.native:SetTexture("Interface\\Cursor\\" .. (loot and "LootAll" or "Interact"))
         end
     end

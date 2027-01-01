@@ -123,7 +123,7 @@ local FORMS = 6
 -- A fight and a living enemy targeted keep X ours (a pull). World objects (chest, ore, herb) no condition can see:
 -- they are marked from Lua out of a fight.
 local LOOT_DRIVER = "[combat] fight; [@target,harm,nodead] fight; [@softinteract,exists,dead]"
-    .. "[@softinteract,exists,noharm] interact; idle"
+    .. "[@softinteract,exists,noharm][@target,harm,dead] interact; idle"
 local FORM_DRIVER = "[form:1] 1; [form:2] 2; [form:3] 3; [form:4] 4; [form:5] 5; [form:6] 6; 0"
 
 -- Vehicles, possess bars, pet battles, and override bars keep bare X/Y/B/A so those UIs stay playable.

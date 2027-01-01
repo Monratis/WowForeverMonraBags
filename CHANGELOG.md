@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.1.136
+
+- Controller looting: out of combat, targeting a dead enemy mob (`[@target,harm,dead]`) lets `X` yield to the game to
+  loot even before `softinteract` picks up the corpse, and the cross bar shows the loot icon for a targeted dead
+  lootable mob too. Dead friendly players are unaffected.
+
 ## 0.2.1.135
 
 - Controller buttons: when a saved spell ID is no longer known (e.g. an older rank replaced by a higher one such as

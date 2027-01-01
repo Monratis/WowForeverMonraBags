@@ -165,7 +165,7 @@ check(driver and stateDrivers.combat
         == "[vehicleui][possessbar][petbattle][overridebar] nocombat; combat",
     "default state driver is always on while yielding vehicles/petbattle/overridebar")
 check(driver.attrs.key8 == "PAD1" and driver.attrs.btn8 == "MonraUIPadBareBtn8", "driver binds PAD1 to btn8")
-check(stateDrivers.loot and stateDrivers.loot.macro == "[combat] fight; [@target,harm,nodead] fight; [@softinteract,exists,dead][@softinteract,exists,noharm] interact; idle",
+check(stateDrivers.loot and stateDrivers.loot.macro == "[combat] fight; [@target,harm,nodead] fight; [@softinteract,exists,dead][@softinteract,exists,noharm][@target,harm,dead] interact; idle",
     "a corpse to loot is watched for")
 local kind, value, text = UI.PadAssign.Secure({ kind = "spell", id = 6603 })
 check(kind == "macro" and value == nil and text:find("/targetenemy", 1, true) and text:find("/startattack", 1, true),
