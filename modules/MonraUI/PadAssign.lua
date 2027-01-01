@@ -18,6 +18,41 @@ local function isAttack(entry)
     return entry ~= nil and entry.kind == "spell" and entry.id == ATTACK_ID
 end
 
+-- A saved spell ID can stop working once a higher rank replaces it (e.g. Claw 1082 -> 3029 on WoW Forever).
+-- When the saved ID is no longer known, cast by name so the button uses the player's current rank instead.
+local function spellKnown(id)
+    local checked = false
+    if IsSpellKnown then
+        local ok, yes = pcall(IsSpellKnown, id)
+        if ok and not (UI.Secret and UI.Secret(yes)) then
+            if yes then return true end
+            checked = true
+        end
+    end
+    if IsPlayerSpell then
+        local ok, yes = pcall(IsPlayerSpell, id)
+        if ok and not (UI.Secret and UI.Secret(yes)) then
+            if yes then return true end
+            checked = true
+        end
+    end
+    return not checked
+end
+
+local function spellName(entry)
+    if type(entry.name) == "string" and entry.name ~= "" and not (UI.Secret and UI.Secret(entry.name)) then
+        return entry.name
+    end
+    if C_Spell and C_Spell.GetSpellName then
+        local ok, name = pcall(C_Spell.GetSpellName, entry.id)
+        if ok and type(name) == "string" and name ~= "" and not (UI.Secret and UI.Secret(name)) then return name end
+    elseif GetSpellInfo then
+        local ok, name = pcall(GetSpellInfo, entry.id)
+        if ok and type(name) == "string" and name ~= "" and not (UI.Secret and UI.Secret(name)) then return name end
+    end
+    return nil
+end
+
 -- What a secure button is told for a choice: type, its spell / item, and the lines of a macro of ours.
 function Assign.Secure(entry)
     if not entry then return nil end
@@ -28,6 +63,10 @@ function Assign.Secure(entry)
         local command = ground and ground.Command(entry.id)
         if command then return "macro", nil, command end
         return "item", "item:" .. entry.id
+    end
+    if entry.kind == "spell" and type(entry.id) == "number" and not spellKnown(entry.id) then
+        local name = spellName(entry)
+        if name then return "spell", name end
     end
     return entry.kind, entry.id
 end

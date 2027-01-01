@@ -170,6 +170,15 @@ check(stateDrivers.loot and stateDrivers.loot.macro == "[combat] fight; [@target
 local kind, value, text = UI.PadAssign.Secure({ kind = "spell", id = 6603 })
 check(kind == "macro" and value == nil and text:find("/targetenemy", 1, true) and text:find("/startattack", 1, true),
     "Attack picks an enemy and starts swinging")
+-- an older rank replaced by a higher one casts by name instead of the stale ID
+local prevKnown, prevPlayer = env.IsSpellKnown, env.IsPlayerSpell
+env.IsSpellKnown = function(id) return id == 3029 end
+env.IsPlayerSpell = function(id) return id == 3029 end
+local rkind, rvalue = UI.PadAssign.Secure({ kind = "spell", id = 1082, name = "Claw" })
+check(rkind == "spell" and rvalue == "Claw", "an unlearnt older spell rank casts by name")
+local kkind, kvalue = UI.PadAssign.Secure({ kind = "spell", id = 3029, name = "Claw" })
+check(kkind == "spell" and kvalue == 3029, "a known spell keeps its ID")
+env.IsSpellKnown, env.IsPlayerSpell = prevKnown, prevPlayer
 check(btn8 and btn8.attrs.type == "spell" and btn8.attrs.spell == 133 and btn8.attrs.macrotext == nil,
     "btn8 uses direct spell binding")
 check(btn8.attrs.useOnKeyDown == nil and btn8.clicks and btn8.clicks[1] == "AnyDown" and btn8.clicks[2] == "AnyUp",
