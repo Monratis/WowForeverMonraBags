@@ -22,6 +22,7 @@ local parts -- what we made: chrome (header, footer), tabs, pane
 -- the map always opens on the quests; a tab picked by hand lasts until it closes
 local START_TAB = "quests"
 local tab, overrideTab = START_TAB, nil
+local detailQuestID, detailFromBlizz = nil, false
 
 local function page()
     return overrideTab or tab
@@ -157,6 +158,18 @@ local TABS = {
 local draw -- below
 local watched -- the frame that watches the map (it remembers the tab a quest's page took over from)
 
+local function closeDetails()
+    local wasBlizz = detailFromBlizz
+    detailQuestID, detailFromBlizz = nil, false
+    if wasBlizz and not InCombatLockdown() and type(_G.QuestMapFrame_CloseQuestDetails) == "function" then
+        pcall(_G.QuestMapFrame_CloseQuestDetails)
+    end
+    if watched and watched.before then
+        overrideTab, watched.before = nil, nil
+    end
+    draw()
+end
+
 local function buildTabs(chrome)
     local tabs = {}
     for i, info in ipairs(TABS) do
@@ -182,6 +195,10 @@ local function buildTabs(chrome)
         b.info = info
         Art.Hover(b)
         b:SetScript("OnClick", function()
+            if detailFromBlizz and not InCombatLockdown() and type(_G.QuestMapFrame_CloseQuestDetails) == "function" then
+                pcall(_G.QuestMapFrame_CloseQuestDetails)
+            end
+            detailQuestID, detailFromBlizz = nil, false
             overrideTab = nil
             tab = info.page
             if watched then watched.before = nil end -- a tab picked by hand stays
@@ -375,6 +392,16 @@ local function build(map)
         pane = Panel.Build(chrome),
     }
     Panel.OnAction = function() draw() end
+    Panel.OnOpenDetails = function(questID)
+        if type(questID) ~= "number" or questID <= 0 then return end
+        local log = _G.QuestMapFrame
+        local df = log and log.QuestsFrame and log.QuestsFrame.DetailsFrame
+        detailQuestID = questID
+        detailFromBlizz = (df and df:IsShown()) and true or false
+        local b = Data.Buddy()
+        if b and type(b.FocusQuest) == "function" then pcall(b.FocusQuest, questID) end
+        draw()
+    end
 end
 
 ---------------------------------------------------------------------------
@@ -472,7 +499,8 @@ function draw()
         b:SetFrameLevel(top + 2)
     end
 
-    local paned = ours and log ~= nil and page() ~= "quests" and (page() ~= "party" or Data.Buddy() ~= nil)
+    local showDetailsPane = detailQuestID ~= nil and Data.HasDetails()
+    local paned = ours and log ~= nil and (showDetailsPane or (page() ~= "quests" and (page() ~= "party" or Data.Buddy() ~= nil)))
     parts.pane:SetShown(paned)
     local steps, turnins
     if paned then
@@ -482,7 +510,11 @@ function draw()
         parts.pane:SetPoint("BOTTOMRIGHT", log, "BOTTOMRIGHT", -2, 0)
         -- above the log's own rows, quest pages and reward boxes
         parts.pane:SetFrameLevel(log:GetFrameLevel() + 600)
-        steps, turnins = Panel.Fill(page())
+        if showDetailsPane then
+            Panel.FillDetails(detailQuestID, closeDetails)
+        else
+            steps, turnins = Panel.Fill(page())
+        end
     end
     if ours then
         if not (steps and turnins) then
@@ -521,21 +553,37 @@ UI.Module("skinworld", function()
         local clock = CreateFrame("Frame", nil, map)
         watched = clock
         local since = 1
-        local lastReading, lastLog, lastWidth, lastPad
+        local lastReading, lastLog, lastWidth, lastPad, lastBlizzQ
         clock:SetScript("OnUpdate", function(_, elapsed)
             since = since + elapsed
             local log = _G.QuestMapFrame
             local details = log and log.QuestsFrame and log.QuestsFrame.DetailsFrame
             local reading = details and details:IsShown() and true or false
-            -- A quest's page was opened (by a click or another addon): our page gives way to it, and comes back
-            -- when it closes. A click on a step opens and closes it on the way.
+            local bq = reading and details.questID
+            if UI.Secret(bq) or type(bq) ~= "number" or bq <= 0 then bq = nil end
+            -- A quest's page was opened (by a click or another addon): with Quest Buddy we render its rich details
+            -- directly inside our pane and sync map focus; without it we give way to Blizzard's styled page.
             if reading and not clock.reading then
                 clock.before = page()
-                overrideTab = "quests"
+                if Data.HasDetails() and bq then
+                    detailQuestID, detailFromBlizz = bq, true
+                    local b = Data.Buddy()
+                    if b and type(b.FocusQuest) == "function" then pcall(b.FocusQuest, bq) end
+                else
+                    overrideTab = "quests"
+                end
+            elseif reading and bq ~= lastBlizzQ then
+                if Data.HasDetails() and bq then
+                    detailQuestID, detailFromBlizz = bq, true
+                    local b = Data.Buddy()
+                    if b and type(b.FocusQuest) == "function" then pcall(b.FocusQuest, bq) end
+                end
             elseif clock.reading and not reading and clock.before then
+                if detailFromBlizz then detailQuestID, detailFromBlizz = nil, false end
                 overrideTab, clock.before = nil, nil
             end
             clock.reading = reading
+            lastBlizzQ = bq
             local logShown = log and log:IsShown() and true or false
             local w = math.floor((map:GetWidth() or 0) + 0.5)
             local padNow = padView()
@@ -553,7 +601,7 @@ UI.Module("skinworld", function()
         -- watched from outside: a script of ours that runs inside the game's closing of the window would taint it
         events:SetScript("OnUpdate", function()
             if map:IsShown() then return end
-            tab, overrideTab, clock.before = START_TAB, nil, nil
+            tab, overrideTab, detailQuestID, detailFromBlizz, clock.before = START_TAB, nil, nil, false, nil
             since = 1
         end)
         local a = _G.QuestTrackerProAPI

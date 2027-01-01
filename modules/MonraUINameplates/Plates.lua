@@ -958,6 +958,7 @@ function Plates.Apply()
     if not Plates.built then return end
     roleNow = nil
     layoutVersion = layoutVersion + 1
+    if Plates.SyncFriendly then Plates.SyncFriendly(true) end
     local units = {}
     for _, base in ipairs(C_NamePlate.GetNamePlates()) do
         local unit = base.namePlateUnitToken or (base.GetUnit and base:GetUnit())
@@ -1006,6 +1007,179 @@ local function flushQuest()
             if had ~= f.hasQuest then later("colour", f) end
         end
     end
+end
+
+---------------------------------------------------------------------------
+-- Friendly nameplates in dungeons and raids (like EllesmereUI): addons cannot replace
+-- forbidden instance frames, so Name only drives the game's own CVars and shared font objects.
+---------------------------------------------------------------------------
+local NP_FONTS = { "SystemFont_NamePlate", "SystemFont_NamePlate_Outlined" }
+local NP_ALPHABETS = { "roman", "russian", "korean", "simplifiedchinese", "traditionalchinese" }
+local fontSnap, fontApplied, fontFaceNow, fontSizeNow
+local friendlyPending, fontReapplyPending = false, false
+
+local function inInstance()
+    if not IsInInstance then return false end
+    local ok, inside = pcall(IsInInstance)
+    return ok and not UI.Secret(inside) and inside and true or false
+end
+
+local function setOwnedCVar(cvar, value, saved)
+    if not (GetCVar and SetCVar) then return end
+    if value == nil then
+        local prev = saved[cvar]
+        if prev ~= nil then
+            saved[cvar] = nil
+            pcall(SetCVar, cvar, prev)
+        end
+        return
+    end
+    local ok, cur = pcall(GetCVar, cvar)
+    if not ok or UI.Secret(cur) or cur == nil then return end
+    cur = tostring(cur)
+    if saved[cvar] == nil then saved[cvar] = cur end
+    if cur ~= value then pcall(SetCVar, cvar, value) end
+end
+
+local function snapshotFont(obj)
+    if type(obj) ~= "table" or not obj.GetFont then return nil end
+    local snap = {}
+    local ok, face, size, flags = pcall(obj.GetFont, obj)
+    if ok and type(face) == "string" and type(size) == "number" and size > 0 then
+        snap.own = { face = face, size = size, flags = type(flags) == "string" and flags or "" }
+    end
+    if obj.GetFontObjectForAlphabet then
+        snap.members = {}
+        for _, alpha in ipairs(NP_ALPHABETS) do
+            local mok, member = pcall(obj.GetFontObjectForAlphabet, obj, alpha)
+            if mok and type(member) == "table" and member.GetFont then
+                local fok, mface, msize, mflags = pcall(member.GetFont, member)
+                if fok and type(mface) == "string" and type(msize) == "number" and msize > 0 then
+                    snap.members[alpha] = { face = mface, size = msize, flags = type(mflags) == "string" and mflags or "" }
+                end
+            end
+        end
+    end
+    return snap
+end
+
+local function restoreFont(obj, snap)
+    if type(obj) ~= "table" or not snap then return end
+    if snap.own and obj.SetFont then
+        pcall(obj.SetFont, obj, snap.own.face, snap.own.size, snap.own.flags)
+    end
+    if snap.members and obj.GetFontObjectForAlphabet then
+        for alpha, s in pairs(snap.members) do
+            local mok, member = pcall(obj.GetFontObjectForAlphabet, obj, alpha)
+            if mok and type(member) == "table" and member.SetFont then
+                pcall(member.SetFont, member, s.face, s.size, s.flags)
+            end
+        end
+    end
+end
+
+local function withOutline(flags)
+    flags = type(flags) == "string" and flags or ""
+    if flags:find("OUTLINE", 1, true) then return flags end
+    return flags == "" and "OUTLINE" or (flags .. ", OUTLINE")
+end
+
+local function applyFontMember(member, face, size, origFlags)
+    if type(member) ~= "table" or not member.SetFont then return end
+    local ok, curFace, curSize, curFlags = false, nil, nil, nil
+    if member.GetFont then ok, curFace, curSize, curFlags = pcall(member.GetFont, member) end
+    local flags = withOutline(origFlags or (ok and curFlags) or "")
+    local setOk = pcall(member.SetFont, member, face, size, flags)
+    if not setOk and ok and type(curFace) == "string" and curSize then
+        pcall(member.SetFont, member, curFace, size, flags)
+    end
+end
+
+local function restoreFriendlyFonts()
+    if not fontApplied or not fontSnap then return end
+    fontApplied, fontFaceNow, fontSizeNow = false, nil, nil
+    for _, name in ipairs(NP_FONTS) do
+        restoreFont(_G[name], fontSnap[name])
+    end
+end
+
+local function applyFriendlyFonts(force)
+    local look = Frames.Look and Frames.Look() or nil
+    local face = (UI.ReadableFont and UI.ReadableFont()) or STANDARD_TEXT_FONT
+    if type(face) ~= "string" then return end
+    local size = 15 + (look and look.font or 0)
+    if not force and fontApplied and fontFaceNow == face and fontSizeNow == size then return end
+    if not fontSnap then
+        fontSnap = {}
+        for _, name in ipairs(NP_FONTS) do
+            fontSnap[name] = snapshotFont(_G[name])
+        end
+    end
+    -- restore first when re-applying: the game ignores SetFont with the same face/size
+    if fontApplied then restoreFriendlyFonts() end
+    for _, name in ipairs(NP_FONTS) do
+        local obj, snap = _G[name], fontSnap[name]
+        if type(obj) == "table" and snap then
+            applyFontMember(obj, face, size, snap.own and snap.own.flags)
+            if snap.members and obj.GetFontObjectForAlphabet then
+                for alpha, s in pairs(snap.members) do
+                    local mok, member = pcall(obj.GetFontObjectForAlphabet, obj, alpha)
+                    if mok and type(member) == "table" then
+                        applyFontMember(member, face, size, s.flags)
+                    end
+                end
+            end
+        end
+    end
+    fontApplied, fontFaceNow, fontSizeNow = true, face, size
+end
+
+function Plates.SyncFriendly(forceFont)
+    local set = Plates.Settings()
+    local mode = set.friends
+    if mode == "name" then
+        applyFriendlyFonts(forceFont)
+    else
+        restoreFriendlyFonts()
+    end
+    if InCombatLockdown and InCombatLockdown() then
+        friendlyPending = true
+        return
+    end
+    friendlyPending = false
+    local db = UI.DB()
+    local saved = db.platesFriendlyWas
+    if not saved then
+        saved = {}
+        db.platesFriendlyWas = saved
+    end
+    local inside = inInstance()
+    if mode == "name" then
+        setOwnedCVar("nameplateShowOnlyNameForFriendlyPlayerUnits", "1", saved)
+        setOwnedCVar("nameplateUseClassColorForFriendlyPlayerUnitNames", set.class and "1" or "0", saved)
+        setOwnedCVar("nameplateShowFriendlyNPCs", inside and "0" or nil, saved)
+        setOwnedCVar("nameplateShowFriendlyNpcs", inside and "0" or nil, saved)
+    elseif mode == "bar" then
+        setOwnedCVar("nameplateShowOnlyNameForFriendlyPlayerUnits", "0", saved)
+        setOwnedCVar("nameplateUseClassColorForFriendlyPlayerUnitNames", set.class and "1" or "0", saved)
+        setOwnedCVar("nameplateShowFriendlyNPCs", inside and "0" or nil, saved)
+        setOwnedCVar("nameplateShowFriendlyNpcs", inside and "0" or nil, saved)
+    else
+        setOwnedCVar("nameplateShowOnlyNameForFriendlyPlayerUnits", nil, saved)
+        setOwnedCVar("nameplateUseClassColorForFriendlyPlayerUnitNames", nil, saved)
+        setOwnedCVar("nameplateShowFriendlyNPCs", nil, saved)
+        setOwnedCVar("nameplateShowFriendlyNpcs", nil, saved)
+    end
+    if next(saved) == nil then db.platesFriendlyWas = nil end
+end
+
+local function scheduleFontReapply()
+    if fontReapplyPending or Plates.Settings().friends ~= "name" then return end
+    fontReapplyPending = true
+    C_Timer.After(0, function()
+        fontReapplyPending = false
+        if Plates.Settings().friends == "name" then applyFriendlyFonts(true) end
+    end)
 end
 
 -- Enemy plates switched off (V) come on for a fight and go off again after it. The game still takes the change
@@ -1073,9 +1247,15 @@ local function onEvent(_, event, unit)
         local was = roleNow
         roleNow = findRole()
         if was ~= roleNow then staleAll("colour") end
+    elseif event == "PLAYER_ENTERING_WORLD" or event == "ZONE_CHANGED_NEW_AREA" then
+        Plates.SyncFriendly(true)
+        roleNow = nil
+        findTanks()
+        staleAll("colour")
     else
         if event == "PLAYER_REGEN_DISABLED" or event == "PLAYER_REGEN_ENABLED" then
             Plates.ShowForFight(event == "PLAYER_REGEN_DISABLED")
+            if event == "PLAYER_REGEN_ENABLED" and friendlyPending then Plates.SyncFriendly() end
         end
         -- a fight starting or ending, a new group, a new form: threat colours may change
         roleNow = nil
@@ -1091,7 +1271,7 @@ function Plates.Build()
     for _, event in ipairs({ "NAME_PLATE_UNIT_ADDED", "NAME_PLATE_UNIT_REMOVED", "PLAYER_TARGET_CHANGED",
         "RAID_TARGET_UPDATE", "QUEST_LOG_UPDATE", "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED",
         "GROUP_ROSTER_UPDATE", "PLAYER_ROLES_ASSIGNED", "UPDATE_SHAPESHIFT_FORM", "PLAYER_FOCUS_CHANGED",
-        "UPDATE_MOUSEOVER_UNIT" }) do
+        "UPDATE_MOUSEOVER_UNIT", "PLAYER_ENTERING_WORLD", "ZONE_CHANGED_NEW_AREA" }) do
         pcall(events.RegisterEvent, events, event)
     end
     events:RegisterUnitEvent("UNIT_AURA", "player")
@@ -1109,6 +1289,10 @@ function Plates.Build()
             hideGame(f.base.UnitFrame, true)
             quiet(f.base.UnitFrame)
         end)
+    end
+    -- the game resets its shared nameplate fonts whenever options update; re-apply ours for Name only
+    if NamePlateDriverFrame and NamePlateDriverFrame.UpdateNamePlateOptions then
+        hooksecurefunc(NamePlateDriverFrame, "UpdateNamePlateOptions", scheduleFontReapply)
     end
     findTanks()
     Plates.Apply()

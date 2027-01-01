@@ -11,6 +11,8 @@ env = sim.environment({
     CreateFrame = function(_, name)
         local f = widget()
         f.GetEffectiveScale = function() return 1 end
+        f.SetEnabled = function(self, on) self.enabled = on and true or false end
+        f.IsEnabled = function(self) return self.enabled ~= false end
         f.Clear = function() end
         f.lines = {}
         f.AddMessage = function(self, text) self.lines[#self.lines + 1] = text end
@@ -161,6 +163,63 @@ saved.finderLanguage = "plPL"
 assert(UI.FinderText("Search") == "Szukaj")
 saved.finderLanguage = nil
 assert(UI.FinderText("Search") == "Search")
+-- raid buttons: shown only when browsing a raid category, never merely because the player is in a raid
+assert(F.freshButton:IsShown() and F.plannerButton:IsShown(), "raid category shows raid buttons")
+local actInfo = {
+    [7] = { shortName = "Deadmines", mapID = 36, maxNumPlayers = 5, categoryID = 2,
+        minLevelSuggestion = 17, maxLevelSuggestion = 26 },
+    [8] = { shortName = "UBRS", mapID = 229, maxNumPlayers = 10, categoryID = 2,
+        minLevelSuggestion = 55, maxLevelSuggestion = 60 },
+    [9] = { shortName = "Molten Core", mapID = 409, maxNumPlayers = 40, categoryID = 1,
+        minLevelSuggestion = 60, maxLevelSuggestion = 60 },
+    [10] = { shortName = "Warsong Gulch", mapID = 489, maxNumPlayers = 10, categoryID = 4,
+        isPvpActivity = true, minLevelSuggestion = 10, maxLevelSuggestion = 60 },
+}
+local catActs = { [1] = { 9 }, [2] = { 7 }, [3] = { 7, 8 }, [4] = { 10 } }
+env.C_LFGList.GetAvailableActivities = function(cat) return catActs[cat] or {} end
+env.C_LFGList.GetActivityInfoTable = function(id) return actInfo[id] end
+-- still IsInRaid() == true: non-raid categories must hide the raid buttons
+F.setCategory(2)
+F.refresh()
+assert(not F.freshButton:IsShown() and not F.plannerButton:IsShown(), "dungeons hide raid buttons even while in a raid")
+F.setCategory(3)
+F.refresh()
+assert(not F.freshButton:IsShown() and not F.plannerButton:IsShown(), "mixed dungeon category hides raid buttons")
+F.setCategory(4)
+F.refresh()
+assert(not F.freshButton:IsShown() and not F.plannerButton:IsShown(), "pvp category hides raid buttons")
+F.setCategory(1)
+F.refresh()
+assert(F.freshButton:IsShown() and F.plannerButton:IsShown(), "raid category shows raid buttons again")
+
+-- ready check & role check buttons: visible, enabled only for group leader or assistant
+local readyCalls, roleCalls = 0, 0
+env.C_PartyInfo.DoReadyCheck = function() readyCalls = readyCalls + 1 end
+env.InitiateRolePoll = function() roleCalls = roleCalls + 1 end
+F.refresh()
+assert(F.readyButton:IsShown() and F.roleCheckButton:IsShown(), "ready check and role check buttons are shown")
+assert(not F.readyButton:IsEnabled() and not F.roleCheckButton:IsEnabled(), "regular member cannot start checks")
+F.readyButton.scripts.OnClick(F.readyButton)
+F.roleCheckButton.scripts.OnClick(F.roleCheckButton)
+assert(readyCalls == 0 and roleCalls == 0, "clicking while disabled does nothing")
+env.UnitIsGroupAssistant = function() return true end
+F.refresh()
+assert(F.readyButton:IsEnabled() and F.roleCheckButton:IsEnabled(), "assistant can start checks")
+F.readyButton.scripts.OnClick(F.readyButton)
+F.roleCheckButton.scripts.OnClick(F.roleCheckButton)
+assert(readyCalls == 1 and roleCalls == 1, "assistant click starts checks")
+env.UnitIsGroupAssistant = function() return false end
+env.UnitIsGroupLeader = function() return true end
+F.refresh()
+assert(F.readyButton:IsEnabled() and F.roleCheckButton:IsEnabled(), "leader can start checks")
+F.readyButton.scripts.OnClick(F.readyButton)
+F.roleCheckButton.scripts.OnClick(F.roleCheckButton)
+assert(readyCalls == 2 and roleCalls == 2, "leader click starts checks")
+env.InitiateRolePoll = nil
+F.refresh()
+assert(not F.roleCheckButton:IsEnabled(), "role check disabled without InitiateRolePoll")
+env.InitiateRolePoll = function() roleCalls = roleCalls + 1 end
+
 -- the List button: the ticked places go up, and come down again
 local up, listedWith = false, nil
 env.C_LFGList.HasActiveEntryInfo = function() return up end
@@ -168,6 +227,8 @@ env.C_LFGList.CreateListing = function(data) up, listedWith = true, data.activit
 env.C_LFGList.RemoveListing = function() up = false end
 env.IsInGroup = function() return false end
 env.IsInRaid = function() return false end
+F.refresh()
+assert(not F.readyButton:IsEnabled() and not F.roleCheckButton:IsEnabled(), "solo player cannot start checks")
 F.listButton.scripts.OnClick(F.listButton)
 assert(not up, "nothing ticked: nothing listed")
 F.chosen()[9] = true

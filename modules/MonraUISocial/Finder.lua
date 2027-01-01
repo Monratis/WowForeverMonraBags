@@ -55,7 +55,7 @@ local function activity(id)
         if not info then return nil end
         local name = info.shortName ~= "" and info.shortName or info.fullName
         known = { id = id, name = name, mapID = info.mapID, size = info.maxNumPlayers or 5, -- 0: no limit
-            category = info.categoryID,
+            category = info.categoryID, isRaid = info.isRaid, isPvp = info.isPvpActivity,
             low = info.minLevelSuggestion or 0, high = info.maxLevelSuggestion or 0 }
         activities[id] = known
     end

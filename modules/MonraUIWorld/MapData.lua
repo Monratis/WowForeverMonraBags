@@ -61,6 +61,15 @@ end
 
 local function track(questID)
     if C_SuperTrack and C_SuperTrack.SetSuperTrackedQuestID then C_SuperTrack.SetSuperTrackedQuestID(questID) end
+    if C_QuestLog and C_QuestLog.SetSelectedQuest then pcall(C_QuestLog.SetSelectedQuest, questID) end
+end
+
+local function currentFocus()
+    if C_SuperTrack and C_SuperTrack.GetSuperTrackedQuestID then
+        local q = C_SuperTrack.GetSuperTrackedQuestID()
+        if not UI.Secret(q) and type(q) == "number" and q > 0 then return q end
+    end
+    return nil
 end
 
 local GAME_LOG = {
@@ -68,7 +77,8 @@ local GAME_LOG = {
         local out = {}
         for _, q in ipairs(logQuests()) do
             if not skipped[q.questID] then
-                out[#out + 1] = { key = q.questID, name = q.name, word = q.done and "Hand in" or "Next",
+                out[#out + 1] = { key = q.questID, questID = q.questID, name = q.name,
+                    word = q.done and "Hand in" or "Next", distance = q.distance,
                     detail = not q.done and openObjective(q.questID) or Data.Distance(q.distance) }
                 if #out == count then break end
             end
@@ -86,11 +96,33 @@ local GAME_LOG = {
     LeadStep = track,
     SkipStep = function(questID) skipped[questID] = true end,
     PointToQuest = track,
+    FocusQuest = track,
+    GetFocusedQuest = currentFocus,
+    OpenQuestDetails = function() end,
+    GetQuestDetails = function() return nil end,
 }
 
 function Data.Buddy()
     local a = _G.QuestTrackerProAPI
     if a and a.GetRouteSteps and a.IsReady and a.IsReady() then return a end
+end
+
+function Data.HasDetails()
+    local a = Data.Buddy()
+    return a ~= nil and type(a.GetQuestDetails) == "function"
+end
+
+function Data.SelectedQuest()
+    local a = Data.Buddy()
+    if a and type(a.GetFocusedQuest) == "function" then
+        local ok, q = pcall(a.GetFocusedQuest)
+        if ok and not UI.Secret(q) and type(q) == "number" and q > 0 then return q end
+    end
+    if _G.QuestMapFrame_GetFocusedQuestID then
+        local q = _G.QuestMapFrame_GetFocusedQuestID()
+        if not UI.Secret(q) and type(q) == "number" and q > 0 then return q end
+    end
+    return currentFocus()
 end
 
 function Data.Source()

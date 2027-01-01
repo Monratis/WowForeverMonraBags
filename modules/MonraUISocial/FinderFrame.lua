@@ -166,7 +166,7 @@ local function pad()
     window:HookScript("OnHide", unmark)
 
     theirs = F.push(window, 170, 24, false, toTheirs)
-    theirs:SetPoint("LEFT", window, "TOPLEFT", 300, -88)
+    theirs:SetPoint("LEFT", window, "TOPLEFT", 222, -88)
 end
 
 table.insert(F.parts, {

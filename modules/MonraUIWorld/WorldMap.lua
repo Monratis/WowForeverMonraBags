@@ -391,6 +391,11 @@ local function questRows()
         end
     end
     local tracked = C_SuperTrack and C_SuperTrack.GetSuperTrackedQuestID and C_SuperTrack.GetSuperTrackedQuestID()
+    if UI.Secret(tracked) then tracked = nil end
+    local focused = _G.QuestMapFrame_GetFocusedQuestID and _G.QuestMapFrame_GetFocusedQuestID()
+    if UI.Secret(focused) then focused = nil end
+    local buddyFocus = UI.MapData and UI.MapData.SelectedQuest and UI.MapData.SelectedQuest()
+    if UI.Secret(buddyFocus) then buddyFocus = nil end
     local rows = {}
     for title in titles:EnumerateActive() do
         local top = title:GetTop()
@@ -432,7 +437,8 @@ local function questRows()
             ours.rule:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 31, -drop)
             ours.rule:SetSize(math.max(1, width - 35), 1)
             ours.rule:SetColorTexture(1, 1, 1, 0.07)
-            local on = tracked ~= nil and title.questID == tracked
+            local id = title.questID
+            local on = id ~= nil and (id == tracked or id == focused or id == buddyFocus)
             ours.lit:SetShown(on)
             ours.mark:ClearAllPoints()
             ours.mark:SetPoint("TOPLEFT", ours.lit)

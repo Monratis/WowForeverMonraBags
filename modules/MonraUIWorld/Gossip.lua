@@ -55,7 +55,16 @@ local function gapAt(provider)
 end
 
 -- Run once after each of the game's own layouts, which puts every row where it was: a row is never shifted twice.
+-- TODO(pad): In WoW Forever gamepad mode, D-pad down could not move from the first talk option to
+-- "I wish to unlearn my class or legacy talents." on Turak Runetotem. While using a controller, keep the
+-- painted look but skip layout mutations (SetPadding, FullUpdate, closeGap, headings, fit, GoodbyeButton move)
+-- that can desync or taint Blizzard's FrameControlsManager / ScrollBox navigation. Revisit with in-game dump.
+local function gamepadStyle()
+    return MonraGamepad and MonraGamepad.IsGamepadStyle and MonraGamepad.IsGamepadStyle() and true or false
+end
+
 local function closeGap(box)
+    if gamepadStyle() then return end
     local provider = box.GetDataProvider and box:GetDataProvider()
     local line = gapAt(provider)
     if not (line and provider.FindIndex) then return end
@@ -76,6 +85,13 @@ end
 
 local function headings(box)
     local rows = box:GetFrames() or {}
+    if gamepadStyle() then
+        for _, row in ipairs(rows) do
+            local head = heads[row]
+            if head then head.holder:Hide() end
+        end
+        return
+    end
     local first = {} -- group -> the number of its first row in the list
     local provider = box.GetDataProvider and box:GetDataProvider()
     if provider and provider.Enumerate then
@@ -110,7 +126,7 @@ local FULL, HEAD, FOOT, LEAST = 496, 65, 50, 150
 
 -- air between the lines of the talk, so the plates do not touch
 local function space(box)
-    if made[box] then return end
+    if made[box] or gamepadStyle() then return end
     local view = box.GetView and box:GetView()
     if not (view and view.SetPadding) then return end
     made[box] = true
@@ -122,6 +138,7 @@ local function space(box)
 end
 
 local function fit(frame)
+    if gamepadStyle() then return end
     local panel = frame.GreetingPanel
     local box, scroll = panel and panel.ScrollBox, panel and panel.ScrollBar
     if not (box and box.GetDerivedExtent) then return end
@@ -174,7 +191,7 @@ local function head(frame)
     local bar = frame.FriendshipStatusBar
     Talk.head(frame, "npc", bar and bar:IsShown())
     local bye = frame.GreetingPanel and frame.GreetingPanel.GoodbyeButton
-    if bye then
+    if bye and not gamepadStyle() then
         bye:ClearAllPoints()
         bye:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -10, 8)
         bye:SetSize(96, 24)

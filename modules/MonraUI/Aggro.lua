@@ -19,11 +19,20 @@ function Aggro.Colour()
     return plates and plates.aggroColour or RED
 end
 
--- a tank is meant to have aggro: by the group's role or mark, by what is on them, or the player's own stance
+-- a tank is meant to have aggro: by the group's role, mark or healer pick, else by what is on them or the player's own stance
 function Aggro.IsTank(unit)
-    if UnitHasEffectivelyTankAura and known(UnitHasEffectivelyTankAura(unit)) then return true end
-    if UnitGroupRolesAssigned and known(UnitGroupRolesAssigned(unit)) == "TANK" then return true end
+    local role = UnitGroupRolesAssigned and known(UnitGroupRolesAssigned(unit))
+    if role == "TANK" then return true end
     if GetPartyAssignment and known(GetPartyAssignment("MAINTANK", unit)) then return true end
+    local db = UI.DB and UI.DB()
+    local pick = db and db.heal and db.heal.tank
+    if type(pick) == "string" and pick ~= "" and UnitName and known(UnitName(unit)) == pick
+        and (not UnitIsPlayer or known(UnitIsPlayer(unit))) then
+        return true
+    end
+    -- an explicit DPS or healer role is not overridden by a tank aura or stance
+    if role == "DAMAGER" or role == "HEALER" then return false end
+    if UnitHasEffectivelyTankAura and known(UnitHasEffectivelyTankAura(unit)) then return true end
     if unit ~= "player" then return false end
     local _, class = UnitClass("player")
     -- a warrior in Defensive Stance, a druid as a bear

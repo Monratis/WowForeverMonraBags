@@ -176,21 +176,51 @@ local freshOnly = false
 local function isRaidKind()
     local category = F.category()
     local ids = category and C_LFGList.GetAvailableActivities(category) or {}
+    local total, raids = 0, 0
     for _, id in ipairs(ids) do
         local at = F.activity(id)
-        if at and at.size > 5 then return true end
+        if at then
+            total = total + 1
+            if at.isRaid ~= nil then
+                if at.isRaid then raids = raids + 1 end
+            elseif not at.isPvp and at.size > 5 then
+                raids = raids + 1
+            end
+        end
     end
-    return false
+    return total > 0 and raids == total
 end
 
 local function match(listing)
-    return not (freshOnly and listing.bosses)
+    return not (freshOnly and isRaidKind() and listing.bosses)
+end
+
+local function canReady()
+    if not (IsInGroup and F.plain(IsInGroup())) then return false end
+    return (UnitIsGroupLeader and F.plain(UnitIsGroupLeader("player")) == true)
+        or (UnitIsGroupAssistant and F.plain(UnitIsGroupAssistant("player")) == true)
+        or false
+end
+
+local function canPoll()
+    return canReady() and InitiateRolePoll ~= nil
+end
+
+local function doReadyCheck()
+    if not canReady() then return end
+    local check = (C_PartyInfo and C_PartyInfo.DoReadyCheck) or DoReadyCheck
+    if check then check() end
+end
+
+local function doRoleCheck()
+    if not canPoll() then return end
+    InitiateRolePoll()
 end
 
 ---------------------------------------------------------------------------
 -- The parts of the window
 ---------------------------------------------------------------------------
-local heads, again, fresh, planner = {}, nil, nil, nil
+local heads, again, fresh, planner, roleCheck, ready = {}, nil, nil, nil, nil, nil
 
 local function build(window)
     for i, column in ipairs(COLUMNS) do
@@ -220,15 +250,38 @@ local function build(window)
     again:SetScript("OnClick", showAll)
     again:Hide()
 
-    fresh = F.push(window, 190, 24, false, function()
+    fresh = F.push(window, 176, 24, false, function()
         freshOnly = not freshOnly
         F.regather()
     end)
-    fresh:SetPoint("LEFT", window, "TOPLEFT", 470, -88)
-    planner = F.push(window, 130, 24, false, function()
+    fresh:SetPoint("LEFT", window, "TOPLEFT", 400, -88)
+    planner = F.push(window, 116, 24, false, function()
         if UI.OpenRaidPlanner then UI.OpenRaidPlanner() end
     end)
-    planner:SetPoint("LEFT", fresh, "RIGHT", 10, 0)
+    planner:SetPoint("LEFT", fresh, "RIGHT", 8, 0)
+    ready = F.push(window, 120, 24, false, doReadyCheck)
+    ready:SetPoint("RIGHT", window, "TOPRIGHT", -244, -88)
+    ready:HookScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+        GameTooltip:SetText(T("Ready check"))
+        if not canReady() then
+            GameTooltip:AddLine(T("Only the leader or an assistant can start one."), 0.6, 0.6, 0.6, true)
+        end
+        GameTooltip:Show()
+    end)
+    ready:HookScript("OnLeave", function() GameTooltip:Hide() end)
+    roleCheck = F.push(window, 120, 24, false, doRoleCheck)
+    roleCheck:SetPoint("RIGHT", ready, "LEFT", -8, 0)
+    roleCheck:HookScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+        GameTooltip:SetText(T("Role check"))
+        if not canPoll() then
+            GameTooltip:AddLine(T("Only the leader or an assistant can start one."), 0.6, 0.6, 0.6, true)
+        end
+        GameTooltip:Show()
+    end)
+    roleCheck:HookScript("OnLeave", function() GameTooltip:Hide() end)
+    F.freshButton, F.plannerButton, F.roleCheckButton, F.readyButton = fresh, planner, roleCheck, ready
 
     buildMenu(window)
 end
@@ -256,11 +309,13 @@ local function refresh()
         again:SetPoint("LEFT", window.status, "LEFT", (window.status:GetStringWidth() or 0) + 8, 0)
     end
 
-    local raid = isRaidKind() or (IsInRaid and IsInRaid()) or false
+    local raid = isRaidKind()
     fresh:SetShown(raid)
     planner:SetShown(raid)
     F.set(fresh, freshOnly and T("Only fresh raids: on") or T("Only fresh raids: off"), true)
     F.set(planner, T("Raid planner"), true)
+    F.set(roleCheck, T("Role check"), canPoll())
+    F.set(ready, T("Ready check"), canReady())
 end
 
 local function show()

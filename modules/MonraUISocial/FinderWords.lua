@@ -82,6 +82,9 @@ row{ "fresh", "sin empezar", "frisch", "neuf", "nuovo", "novo", "свежий", 
 row{ "Only fresh raids: on", "Solo bandas sin empezar: sí", "Nur frische Raids: an", "Raids neufs seuls : oui", "Solo incursioni nuove: sì", "Só raides novas: sim", "Только свежие рейды: да", "只看全新团本：开", "只看全新團本：開", "새 공대만: 켬", "Sadece taze raidler: açık", "Tylko świeże rajdy: tak" }
 row{ "Only fresh raids: off", "Solo bandas sin empezar: no", "Nur frische Raids: aus", "Raids neufs seuls : non", "Solo incursioni nuove: no", "Só raides novas: não", "Только свежие рейды: нет", "只看全新团本：关", "只看全新團本：關", "새 공대만: 끔", "Sadece taze raidler: kapalı", "Tylko świeże rajdy: nie" }
 row{ "Raid planner", "Planificador de banda", "Raidplaner", "Plan de raid", "Piano incursione", "Planejador de raide", "План рейда", "团队规划", "團隊規劃", "공대 편성", "Raid planlayıcı", "Planer rajdu" }
+row{ "Ready check", "Comprobar listos", "Bereitschaft", "Vérif. prêt", "Controllo pronti", "Verificar prontos", "Готовность", "就位确认", "就位確認", "전투 준비", "Hazırlık", "Gotowość" }
+row{ "Role check", "Pedir roles", "Rollenabfrage", "Choix rôles", "Scelta ruoli", "Checar funções", "Выбор ролей", "职责确认", "職責確認", "역할 확인", "Rol kontrolü", "Wybór ról" }
+row{ "Only the leader or an assistant can start one.", "Solo el líder o un ayudante pueden iniciarlo.", "Nur der Anführer oder ein Assistent kann sie starten.", "Seuls le chef ou un assistant peuvent le lancer.", "Solo il capo o un assistente possono avviarlo.", "Apenas o líder ou um assistente podem iniciar.", "Начать проверку может только лидер или помощник.", "只有队长或助理可以发起。", "只有隊長或助理可以發起。", "파티장 또는 부파티장만 시작할 수 있습니다.", "Yalnızca lider veya yardımcı başlatabilir.", "Tylko lider lub asystent może to rozpocząć." }
 
 -- the other layers
 row{ "Other layers", "Otras capas", "Andere Ebenen", "Autres couches", "Altri strati", "Outras camadas", "Другие слои", "其他位面", "其他位面", "다른 레이어", "Diğer katmanlar", "Inne warstwy" }

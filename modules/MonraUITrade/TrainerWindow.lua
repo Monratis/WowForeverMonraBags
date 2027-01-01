@@ -65,8 +65,34 @@ end
 ---------------------------------------------------------------------------
 -- The picked skill
 ---------------------------------------------------------------------------
+-- TODO(pad): Verify in-game that GetTrainerServiceDescription(item.index) matches when pickedRowIndex()
+-- overrides a stale GetTrainerSelectionIndex() after buying a skill, and revisit window.sub / THEIR_Y overlap.
+local function pickedRowIndex()
+    local theirs = Dock.Theirs()
+    local target = theirs and theirs.ScrollBox and theirs.ScrollBox.ScrollTarget
+    if not (target and not (target.IsForbidden and target:IsForbidden()) and target.GetChildren) then return 0 end
+    for _, child in ipairs({ target:GetChildren() }) do
+        if not (child.IsForbidden and child:IsForbidden()) and child:IsShown()
+            and child.buttonContext == "ButtonContext_TrainerUISkill"
+            and child.selectedTex and child.selectedTex:IsShown() then
+            local id = num(child.GetID and child:GetID())
+            if id > 0 then return id end
+        end
+    end
+    return 0
+end
+
 local function selection()
+    local row = pickedRowIndex()
+    if row > 0 then return row end
     return num(GetTrainerSelectionIndex and GetTrainerSelectionIndex())
+end
+
+local function selectionKey(index)
+    if index <= 0 or index > num(GetNumTrainerServices()) then return "0" end
+    local name, kind = GetTrainerServiceInfo(index)
+    if not name then return tostring(index) end
+    return index .. ":" .. str(name) .. ":" .. str(kind)
 end
 
 -- the lines at the foot of the panel: what it asks, its price, and what that does to the purse
@@ -186,7 +212,7 @@ local function draw(page)
     window.title:SetText(str(UnitName("npc")))
     window.sub:SetText(subline())
     if SetPortraitTexture then SetPortraitTexture(page.face, "npc") end
-    page.seen = selection()
+    page.seen = selectionKey(selection())
     Dock.Bare(window)
     drawDetail(page)
 end
@@ -204,8 +230,9 @@ local training = {
             if not Dock.Docked(window) then return end
             Dock.Bare(window)
             moveTooltip()
-            if selection() ~= page.seen then
-                page.seen = selection()
+            local key = selectionKey(selection())
+            if key ~= page.seen then
+                page.seen = key
                 drawDetail(page)
             end
         end)

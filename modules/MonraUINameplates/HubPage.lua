@@ -135,7 +135,7 @@ local function build(api, parent)
         function() return Plates.Settings().friends end,
         function(value) apply({ friends = value }) end),
         options({ { "name", "Name only" }, { "bar", "Full bar" }, { "game", "The game's own" } }),
-        "Friendly plates in dungeons are always the game's own.")
+        "In dungeons, Name only uses the game's name-only mode, class colors and an outlined readable font.")
 
     layout:AddInitializer(api.CreateModuleInitializer("All options", "Every detail of the plates.", "mui.plates.all",
         true))

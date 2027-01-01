@@ -105,6 +105,25 @@ local function skillRow(row)
     if row.disabledBG then row.disabledBG:SetAlpha(flat and 0 or 1) end
     if band then band:SetShown(not flat) end
 
+    -- TODO(pad): Verify in-game why a selected skill row in the 2nd slot (e.g. Challenging Roar) lost its icon.
+    -- Defensive restore until we have the runtime dump: keep row.icon visible and refill from service info if empty.
+    local icon = row.icon
+    if icon and not forbidden(icon) and isType(icon, "Texture") and not OURS[icon] then
+        local tex = icon.GetTexture and icon:GetTexture()
+        if not UI.Secret(tex) and (not tex or tex == "") then
+            local id = row.GetID and row:GetID()
+            if not UI.Secret(id) and id and id > 0 and GetTrainerServiceInfo then
+                local _, _, serviceIcon = GetTrainerServiceInfo(id)
+                if not UI.Secret(serviceIcon) and serviceIcon then
+                    icon:SetTexture(serviceIcon)
+                end
+            end
+        end
+        local alpha = icon.GetAlpha and icon:GetAlpha()
+        if not UI.Secret(alpha) and alpha and alpha < 0.01 then icon:SetAlpha(1) end
+        if icon.IsShown and not icon:IsShown() then icon:Show() end
+    end
+
     local unavailable = row.disabledBG and row.disabledBG:IsShown() and true or false
     if row.name then
         recolourWords(row.name)

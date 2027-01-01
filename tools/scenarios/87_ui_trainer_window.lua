@@ -154,6 +154,21 @@ money, selected = 50, 2
 page.scripts.OnUpdate(page)
 assert(page.detail.name.words == "Devotion Aura", "follows the pick in their list")
 assert(pairs_[3].label.words == "You are short", "told when the purse does not reach")
+
+-- a highlighted row in their ScrollBox wins when GetTrainerSelectionIndex lags behind
+local pickedRow = part("HIGH")
+pickedRow.buttonContext = "ButtonContext_TrainerUISkill"
+pickedRow.selectedTex = part("HIGH")
+pickedRow.GetID = function() return 3 end
+theirs.ScrollBox.ScrollTarget = { GetChildren = function() return pickedRow end }
+selected = 1
+page.scripts.OnUpdate(page)
+assert(page.detail.name.words == "Seal of Righteousness", "follows the highlighted ScrollBox row")
+-- buying a skill can shift the list while keeping the same numeric index
+offered[3] = { "Holy Light", "available", 6, "Rank 2", 200 }
+page.scripts.OnUpdate(page)
+assert(page.detail.name.words == "Holy Light", "refreshes when the skill at the same index changes")
+theirs.ScrollBox.ScrollTarget = nil
 print("PASS trainer window: docking and detail")
 
 -- a profession trainer is named by its skill
